@@ -127,6 +127,10 @@ html{scroll-padding-top:84px}
 .inspiration-side .inspiration-copy h3{font-size:21px}
 @media(max-width:760px){.inspiration-grid{grid-template-columns:1fr}.inspiration-main,.inspiration-main img{min-height:390px}.inspiration-side{grid-template-columns:1fr 1fr;grid-template-rows:none;gap:10px}.inspiration-side .inspiration-card img{min-height:240px;aspect-ratio:3/4}.inspiration-copy{left:17px;right:17px;bottom:17px}.inspiration-side .inspiration-copy{left:14px;right:14px;bottom:14px}.inspiration-side .inspiration-copy h3{font-size:17px}}
 @media(max-width:480px){.inspiration-main,.inspiration-main img{min-height:340px}.inspiration-side{grid-template-columns:1fr}.inspiration-side .inspiration-card img{min-height:230px;aspect-ratio:16/10}}
+
+/* Partner value / clearer conversion */
+.hero-highlights{display:flex;flex-wrap:wrap;gap:10px 24px;margin-top:24px;color:#cbd7cd;font-size:12px}.hero-highlights span{display:inline-flex;align-items:center;gap:7px}.hero-highlights strong{color:#fff;font-size:15px;letter-spacing:-.02em}.partner-value{padding-top:26px}.benefit-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.benefit-card{background:var(--white);border:1px solid var(--line);border-radius:22px;padding:26px;min-height:250px;transition:transform .2s,box-shadow .2s}.benefit-card:hover{transform:translateY(-3px);box-shadow:0 16px 30px rgba(28,46,32,.06)}.benefit-icon{display:flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:14px;background:#e8efe6;color:var(--green);font-size:23px;margin-bottom:25px}.benefit-card h3{font-size:23px;line-height:1.15;letter-spacing:-.04em;margin:12px 0}.benefit-card p{font-size:14px;color:var(--muted);margin:0}.benefit-foot{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-top:18px;padding:17px 20px;border:1px solid #d5ded2;border-radius:16px;background:#e8ece4;font-size:13px;color:#586b5b}.benefit-foot a{color:var(--forest);font-weight:800;text-decoration:none}.benefit-foot a:hover{color:#287e85}
+@media(max-width:760px){.hero-highlights{gap:9px 16px}.benefit-grid{grid-template-columns:1fr}.benefit-card{min-height:0;padding:22px}.benefit-icon{margin-bottom:18px}.partner-value{padding-top:10px}}
 </style>
 </head>
 <body>
@@ -139,8 +143,8 @@ html{scroll-padding-top:84px}
 <section class="hero"><div class="hero-shell">
 <div class="eyebrow">Партнёрская программа · Екатеринбург</div>
 <h1>Вы принимаете квартиру.<br><em>Мы отвечаем за ремонт.</em></h1>
-<p class="hero-copy">Вы знакомите клиента с командой PLASTER. Мы берём на себя консультацию, смету, договор и организацию ремонта. Вы получаете партнёрское вознаграждение — без необходимости вести объект.</p>
-<div class="actions"><a class="btn light" href="#application">Обсудить сотрудничество <span aria-hidden="true">↗</span></a><a class="btn" href="#calculator">Рассчитать доход</a></div>
+<p class="hero-copy">Рекомендуйте PLASTER клиентам, которым предстоит ремонт. Мы берём на себя консультацию, смету, договор и организацию работ — вы получаете партнёрское вознаграждение, не управляя объектом.</p><div class="hero-highlights"><span><strong>3–5%</strong> партнёрское вознаграждение</span><span><strong>0</strong> необходимости вести ремонт</span><span><strong>1</strong> понятное соглашение</span></div>
+<div class="actions"><a class="btn light" href="#application">Стать партнёром <span aria-hidden="true">↗</span></a><a class="btn" href="#calculator">Рассчитать вознаграждение</a></div>
 <div class="hero-bottom"><span>Для специалистов рынка недвижимости</span><span>Екатеринбург и Свердловская область</span></div>
 </div></section>
 <section class="section" id="partners"><div class="section-head"><div class="kicker">Партнёрство для профессионалов</div><h2>Вы уже рядом с клиентом.<br>Давайте продолжим путь вместе.</h2><p>Программа для специалистов, которые сопровождают собственника при покупке квартиры и подготовке к ремонту.</p></div>
@@ -150,6 +154,12 @@ html{scroll-padding-top:84px}
 <article class="card"><div class="card-index">03 / НЕДВИЖИМОСТЬ</div><h3>Агенты и агентства</h3><p>Помогаете клиенту не только найти квартиру, но и подготовиться к жизни в ней.</p></article>
 <article class="card"><div class="card-index">04 / ИНТЕРЬЕР</div><h3>Дизайнеры и комплектаторы</h3><p>Партнёрство на этапе реализации проекта и организации ремонтных работ.</p></article>
 </div></section>
+<section class="section partner-value" id="benefits"><div class="section-head"><div class="kicker">Почему это удобно</div><h2>Вы рекомендуете.<br>PLASTER ведёт клиента.</h2><p>Партнёрство дополняет вашу услугу и помогает клиенту перейти от покупки или приёмки квартиры к следующему этапу — ремонту.</p></div>
+<div class="benefit-grid">
+<article class="benefit-card"><div class="benefit-icon">↗</div><div class="card-index">01 / РЕКОМЕНДАЦИЯ</div><h3>Дополнительный доход</h3><p>Получаете вознаграждение за подтверждённую рекомендацию в соответствии с партнёрским соглашением.</p></article>
+<article class="benefit-card"><div class="benefit-icon">◎</div><div class="card-index">02 / СОПРОВОЖДЕНИЕ</div><h3>Без управления ремонтом</h3><p>Не нужно составлять сметы, координировать бригады или контролировать ход работ.</p></article>
+<article class="benefit-card"><div class="benefit-icon">✓</div><div class="card-index">03 / ПРОЗРАЧНОСТЬ</div><h3>Условия заранее</h3><p>Фиксируем размер вознаграждения, базу расчёта и порядок выплат до передачи клиента.</p></article>
+</div><div class="benefit-foot"><span>Контакт передаётся только с согласия клиента.</span><a href="#application">Обсудить партнёрство ↗</a></div></section>
 <section class="section" id="reward"><div class="section-head"><div class="kicker">Прозрачная экономика</div><h2>Рекомендация, которая приносит доход.</h2><p>Размер вознаграждения и база расчёта фиксируются в партнёрском соглашении до передачи клиента.</p></div>
 <div class="income-layout">
 <div class="income-panel"><div><div class="eyebrow">Партнёрское вознаграждение</div><div class="rate">3–5<small>%</small></div><h3>От оплаченной стоимости договора на ремонт</h3><p>Вы передаёте рекомендацию. PLASTER ведёт клиента и проект. Вы получаете вознаграждение по согласованным этапам.</p></div><span class="pill">50% после старта · 50% после этапа</span></div>
