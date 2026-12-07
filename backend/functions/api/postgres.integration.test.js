@@ -54,7 +54,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
 
   const approvedLead = await repository.reviewLead(leadId, {
     status: "approved", note: "Synthetic test review", reviewerSubject: "integration-admin",
-    reviewedAt: now, allowedPreviousStatuses: ["submitted"]
+    reviewedAt: new Date(Date.parse(now) + 1000).toISOString(), allowedPreviousStatuses: ["submitted"]
   });
   assert.equal(approvedLead.status, "approved");
 
