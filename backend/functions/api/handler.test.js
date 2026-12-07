@@ -225,6 +225,6 @@ test("partner activation consumes a valid invitation through repository", async 
   );
   assert.equal(res.statusCode, 201);
   assert.equal(activation.hash, "hashed:" + token);
-  assert.match(activation.passwordHash, /^scrypt\\$/);
+  assert.equal(activation.passwordHash.startsWith("scrypt$"), true);
   assert.equal(JSON.parse(res.body).status, "activated");
 });
