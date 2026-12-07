@@ -11,11 +11,22 @@ create table if not exists users (
   email_hash text not null unique,
   email_cipher text not null,
   password_hash text not null,
-  role text not null check (role in ('admin','partner')),
+  role text not null check (role in ('admin','partner','company')),
   partner_id uuid,
+  company_id uuid,
   active boolean not null default true,
   token_version bigint not null default 0,
   created_at timestamptz not null default now()
+);
+
+create table if not exists companies (
+  company_id uuid primary key default gen_random_uuid(),
+  name_cipher text not null,
+  contact_cipher text not null,
+  contact_hash text not null unique,
+  status text not null default 'active' check (status in ('active','paused')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
 );
 
 create table if not exists partner_applications (
@@ -58,9 +69,16 @@ alter table users drop constraint if exists users_partner_id_fkey;
 alter table users add constraint users_partner_id_fkey
   foreign key (partner_id) references partners(partner_id) on delete restrict;
 
+alter table users drop constraint if exists users_company_id_fkey;
+alter table users add constraint users_company_id_fkey
+  foreign key (company_id) references companies(company_id) on delete restrict;
+
 create table if not exists leads (
   lead_id uuid primary key default gen_random_uuid(),
   partner_id uuid not null references partners(partner_id) on delete restrict,
+  company_id uuid references companies(company_id) on delete restrict,
+  company_assigned_at timestamptz,
+  company_responded_at timestamptz,
   client_name_cipher text not null,
   client_phone_cipher text not null,
   phone_hash text not null,
@@ -85,6 +103,7 @@ create table if not exists leads (
 );
 create index if not exists leads_partner_date_idx on leads(partner_id, created_at desc);
 create index if not exists leads_status_date_idx on leads(status, created_at desc);
+create index if not exists leads_company_date_idx on leads(company_id, created_at desc) where company_id is not null;
 create index if not exists leads_phone_hash_idx on leads(phone_hash);
 create index if not exists leads_duplicate_of_idx on leads(duplicate_of);
 
