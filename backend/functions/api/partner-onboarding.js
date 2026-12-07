@@ -15,8 +15,11 @@ export async function activatePartnerInvitation(client, { tokenHash, passwordHas
   const userId = crypto.randomUUID();
   const partnerId = crypto.randomUUID();
   const referralCode = "PL-" + crypto.randomBytes(8).toString("hex").toUpperCase();
-  await client.query("insert into users(user_id,email_hash,email_cipher,password_hash,role,partner_id,active,token_version,created_at) values ($1,$2,$3,$4,$5,$6,true,0,$7)", [userId,invitation.contact_hash,invitation.contact_cipher,passwordHash,"partner",partnerId,activatedAt]);
+  // The users.partner_id FK points back to partners. Insert user with NULL partner_id,
+  // create the partner row, then connect both sides within this transaction.
+  await client.query("insert into users(user_id,email_hash,email_cipher,password_hash,role,partner_id,active,token_version,created_at) values ($1,$2,$3,$4,$5,null,true,0,$6)", [userId,invitation.contact_hash,invitation.contact_cipher,passwordHash,"partner",activatedAt]);
   await client.query("insert into partners(partner_id,user_id,name_cipher,contact_cipher,contact_hash,city,role,company_cipher,status,referral_code,created_at,updated_at) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11)", [partnerId,userId,invitation.name_cipher,invitation.contact_cipher,invitation.contact_hash,invitation.city,invitation.role,invitation.company_cipher,"active",referralCode,activatedAt]);
+  await client.query("update users set partner_id=$1 where user_id=$2", [partnerId,userId]);
   await client.query("update partner_invitations set consumed_at=$1 where invitation_id=$2", [activatedAt,invitation.invitation_id]);
   await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values ($1,$2,$3,$4,$5::jsonb)", [userId,"partner.account_activated","partner",partnerId,JSON.stringify({ applicationId: invitation.application_id })]);
   return { userId, partnerId, referralCode, contact: security.decrypt(invitation.contact_cipher) };
