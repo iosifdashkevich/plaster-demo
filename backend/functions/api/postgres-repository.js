@@ -74,6 +74,20 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     });
   }
 
+  async function getPartnerProfile(partnerId) {
+    const result = await pool.query(
+      `select partner_id,name_cipher,city,role,status,referral_code,created_at
+       from partners where partner_id=$1 limit 1`,
+      [partnerId]
+    );
+    if (!result.rowCount) return null;
+    const row = result.rows[0];
+    return {
+      partnerId: row.partner_id, name: security.decrypt(row.name_cipher), city: row.city,
+      role: row.role, status: row.status, referralCode: row.referral_code, createdAt: iso(row.created_at)
+    };
+  }
+
   async function listPartnerLeads(partnerId, { limit, offset }) {
     const [items, count] = await Promise.all([
       pool.query(`select lead_id,city,object_type,requested_service,budget_amount,status,created_at,updated_at
@@ -187,5 +201,5 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     });
   }
 
-  return { ready, insertApplication, insertLead, listPartnerLeads, listAdminLeads, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
+  return { ready, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listAdminLeads, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }
