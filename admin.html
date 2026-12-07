@@ -100,7 +100,7 @@ const open=a.status==="pending"||a.status==="clarify";
 const contact=a.contact||"Контактные данные в демо не собираются";
 const actions=open?'<div class="application-actions"><button class="btn secondary" data-app-action="approved" data-app-id="'+a.id+'">Одобрить (демо)</button><button class="btn ghost" data-app-action="clarify" data-app-id="'+a.id+'">Нужно уточнение</button><button class="btn ghost" data-app-action="rejected" data-app-id="'+a.id+'">Отклонить</button></div>':'<p><strong>Решение зафиксировано в демо.</strong></p>';
 return '<article class="application-card"><div class="row"><span class="lead-id">'+esc(a.id)+'</span><span class="application-status">'+applicationStatus(a.status)+'</span></div><h3>'+esc(a.name)+'</h3><p>'+esc(a.type)+' · '+esc(a.city)+'<br>'+esc(contact)+' · '+esc(a.date)+'</p>'+actions+'</article>';
-}).join("")||'<div class="empty">Демо-заявок нет</div>'
+}).join("")||'<div class="empty">Демо-заявок нет</div>';
 document.querySelector("#historyList").innerHTML=events.map(x=>'<div class="history-row"><div class="history-time">'+esc(x.time)+'</div><div><b>'+esc(x.title)+'</b><span class="muted">'+esc(x.detail)+'</span></div></div>').join("");
 }
 function toast(message){const el=document.querySelector("#toast");el.textContent=message;el.classList.add("show");clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.classList.remove("show"),2600)}
