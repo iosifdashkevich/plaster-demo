@@ -163,5 +163,13 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     });
   }
 
-  return { ready, insertApplication, insertLead, listPartnerLeads, listAdminLeads, reviewLead, listApplications };
-}\n  async function activateInvitation(tokenHash, passwordHash, activatedAt) {\n    return withTransaction(async client => {\n      const result = await activatePartnerInvitation(client, { tokenHash, passwordHash, activatedAt, security });\n      if (result.invalid) return result;\n      return result;\n    });\n  }\n
+  return { ready, insertApplication, insertLead, listPartnerLeads, listAdminLeads, reviewLead, listApplications, reviewApplication, activateInvitation };
+}
+  async function activateInvitation(tokenHash, passwordHash, activatedAt) {
+    return withTransaction(async client => {
+      const result = await activatePartnerInvitation(client, { tokenHash, passwordHash, activatedAt, security });
+      if (result.invalid) return result;
+      return result;
+    });
+  }
+
