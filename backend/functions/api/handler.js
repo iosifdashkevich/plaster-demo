@@ -79,10 +79,26 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (typeof repository.listApplications !== "function") return response(503, { error: "ADMIN_REPOSITORY_NOT_CONFIGURED" }, origin);
         const query = event.queryStringParameters || {};
         const status = cleanString(query.status, 40);
+        const allowedFilters = ["pending_review", "approved", "rejected", "needs_info"];
+        if (status && !allowedFilters.includes(status)) return response(400, { error: "INVALID_STATUS_FILTER" }, origin);
         const limit = Math.min(Math.max(Number.parseInt(query.limit, 10) || 25, 1), 100);
         const offset = Math.max(Number.parseInt(query.offset, 10) || 0, 0);
         const result = await repository.listApplications({ status: status || null, limit, offset });
-        return response(200, { applications: result.items || [], total: result.total ?? null, limit, offset }, origin);
+        // Defense in depth: never expose ciphertext, HMAC lookup keys, or internal DB fields.
+        const applications = (result.items || []).map(item => ({
+          applicationId: item.applicationId,
+          name: item.name,
+          contact: item.contact,
+          city: item.city,
+          role: item.role,
+          company: item.company ?? null,
+          comment: item.comment ?? null,
+          status: item.status,
+          createdAt: item.createdAt,
+          consentAt: item.consentAt,
+          consentVersion: item.consentVersion
+        }));
+        return response(200, { applications, total: result.total ?? null, limit, offset }, origin);
       }
       const applicationReview = /^\/admin\/applications\/([0-9a-f-]{36})$/.exec(path);
       if (applicationReview && method === "PATCH") {
