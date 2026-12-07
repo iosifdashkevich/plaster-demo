@@ -16,7 +16,6 @@ export function validateInvitationActivation({ token, password, confirmPassword 
 
 export function invitationUrl(baseUrl, token) {
   const url = new URL(baseUrl);
-  url.searchParams.set("invite", token);
-  url.hash = "activate";
+  url.hash = "activate?token=" + encodeURIComponent(token);
   return url.toString();
 }
