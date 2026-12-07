@@ -1,37 +1,52 @@
 # PLASTER PARTNERS — Admin panel completion backlog
 
-This is an active unfinished worklist. The current `admin.html` is a public static prototype with fictitious records in browser localStorage. It is not a private CRM and must not receive real personal data.
+Status: updated against the current repository implementation. The static partner/admin pages now call the API contract; they remain disconnected because no API/database is deployed. Do not enter real personal data.
 
-## P0 — Admin flow before production
+## Implemented in code and covered by tests
 
-- [ ] Server-side administrator authentication; no client-side or hardcoded password.
-- [ ] Review queue for partner applications: approve, request clarification, decline, pause/reactivate partner.
-- [ ] Partner profile: partner ID, verified contact, category, agreement version and acceptance.
-- [ ] Lead review queue: accept, reject, mark duplicate, resolve attribution conflict with reason.
-- [ ] Server-side unique lead check and immutable partner attribution after review (admin override audited).
-- [ ] Lead status history persisted server-side, not only in JavaScript memory.
-- [ ] Export-to-PLASTER batch workflow: select approved leads, create batch ID, download XLSX/CSV, record exported lead IDs and timestamp.
-- [ ] Prevent accidental duplicate export; allow explicit re-export with reason.
-- [ ] Lead detail screen with consent record, source/referral token and audit history.
-- [ ] Partner data isolation and admin role checks on every API endpoint.
+- [x] Server-side administrator authentication; no hardcoded browser password.
+- [x] Application review queue: approve, request clarification, decline.
+- [x] Invitation issue/reissue with 72-hour expiry; raw token returned only to authenticated admin.
+- [x] Lead review queue with status filtering and pagination.
+- [x] Server-side lead status transitions, transactional status history and audit events.
+- [x] Partner scope derived from authenticated session; partner can list only own referrals.
+- [x] Server-side duplicate check using keyed contact hash; concurrent duplicate submissions tested against PostgreSQL.
+- [x] Concurrent approval safeguard: one active invitation per contact; integration race test verifies one approval wins.
+- [x] PostgreSQL schema, runtime wiring, persistent auth/session store and DB-backed rate limiter.
+- [x] First-admin bootstrap CLI with one-time transaction lock; not run against production.
+- [x] CI runs API/security tests against PostgreSQL 16 and syntax-checks partner/admin page JavaScript.
+
+## P0 — Complete before real leads or production
+
+- [ ] Select and approve hosting provider, database region, billing limits and operational access.
+- [ ] Deploy PostgreSQL and HTTPS API; apply schema with least-privilege database role.
+- [ ] Configure production secrets through host secret manager; verify TLS, CORS allowlist and health/readiness.
+- [ ] Configure `window.PLASTER_API_BASE` for partner/admin pages and run live end-to-end smoke tests with synthetic records.
+- [ ] Complete Russian personal-data localization and legal review: operator/controller details, consent wording/version, retention, withdrawal/deletion, backup and incident response.
+- [ ] Add SmartCaptcha or equivalent anti-abuse protection to public partner application intake.
+- [ ] Add admin lead detail view with consent record, source/referral token and audit history.
+- [ ] Implement approved-lead export/handoff batch: batch ID, explicit approved-only selection, CSV/XLSX download, persist exported lead IDs/time/actor, prevent accidental duplicate export and require reason for re-export.
+- [ ] Add immutable attribution review and audited admin override for attribution conflicts.
+- [ ] Add partner pause/reactivation and profile/agreement version acceptance.
+- [ ] Verify admin and partner role checks on every route with negative permission tests.
 
 ## P1 — Operations and reconciliation
 
 - [ ] Company feedback fields: contacted, estimate, contract, paid amount/date.
-- [ ] Reward ledger: estimated, accrued, approved, paid; configurable approved rate and basis.
-- [ ] Partner notifications for status changes, without exposing internal notes or other partners.
-- [ ] Admin search/filter by partner, status, date, city, batch, duplicate flag.
-- [ ] Audit log export and backup/restore procedure.
+- [ ] Reward ledger: estimated, accrued, approved, paid; configurable approved rate and basis. Do not hardcode the 3–5% guideline until the owner approves final terms.
+- [ ] Partner notifications for status changes, without internal notes or other partners' data.
+- [ ] Admin search by partner, status, date, city, batch and duplicate flag.
+- [ ] Audit log export and backup/restore drill.
 - [ ] Data retention and deletion/withdrawal workflow.
 
 ## P2 — UX and quality
 
 - [ ] Mobile detail drawer/modal for lead and partner records.
 - [ ] Empty/loading/error states and safe network retry.
-- [ ] Accessible labels, keyboard focus, clear status colors and confirmation before destructive actions.
-- [ ] Test iPhone Safari viewport, add-to-home-screen behavior and CSV/XLSX download.
-- [ ] Automated tests for attribution, duplicates, export, permissions and reward calculation.
+- [ ] Accessible labels, keyboard focus and confirmation before destructive actions.
+- [ ] Test iPhone Safari viewport, add-to-home-screen behavior and export download.
+- [ ] Automated tests for attribution, export, permissions and reward calculation.
 
 ## Release gate
 
-Do not switch the “Test mode” label off or accept real leads until P0 is complete, privacy and consent requirements are reviewed, and production hosting/authentication are verified.
+Do not accept real leads, use real personal data, or remove any test-mode/release warning until P0 is complete, hosting and legal requirements are reviewed, and a live end-to-end workflow is verified. No paid resources or production bootstrap without the owner's explicit approval.
