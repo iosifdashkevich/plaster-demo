@@ -10,7 +10,7 @@ export function createPostgresAuthStores({ pool, security }) {
   const users = {
     async findByEmailHash(identifierHash) {
       const result = await pool.query(
-        `select u.user_id,u.password_hash,u.role,u.partner_id,u.active,u.token_version,
+        `select u.user_id,u.password_hash,u.role,u.partner_id,u.company_id,u.active,u.token_version,
           case when u.role='partner' then p.status else 'active' end as status
          from users u left join partners p on p.partner_id=u.partner_id
          where u.email_hash=$1 limit 1`,
@@ -20,7 +20,7 @@ export function createPostgresAuthStores({ pool, security }) {
       const row = result.rows[0];
       return {
         userId: row.user_id, passwordHash: row.password_hash, role: row.role,
-        partnerId: row.partner_id, active: row.active, tokenVersion: Number(row.token_version),
+        partnerId: row.partner_id, companyId: row.company_id, active: row.active, tokenVersion: Number(row.token_version),
         status: row.status
       };
     },
