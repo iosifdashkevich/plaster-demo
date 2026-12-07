@@ -5,7 +5,7 @@ Status: design specification. No live endpoint is deployed yet.
 ## Public endpoints
 - `GET /health` — service readiness only; no secrets or infrastructure details.
 - `POST /partner-applications` — partner's own application, requires consent version and server-side rate limit.
-- `POST /partner-leads` — authenticated active partner; records a client recommendation only after explicit client consent.
+- `POST /partner-leads` — authenticated active partner; records a client recommendation only after explicit client consent. The repository serializes duplicate checks by keyed phone hash; a match is created directly as `duplicate_check` with `duplicate_of` attribution, otherwise `submitted`. Both cases append an initial `lead_status_events` row and audit entry in the same transaction. The response returns the persisted initial status.
 - `GET /partner/leads` — authenticated active partner, lists only referrals owned by the authenticated partner. The repository query MUST be scoped by `principal.partnerId`; a browser-supplied partner ID is never trusted. Response contains no client direct identifiers or encrypted fields.
 
 ## Administrator endpoints
@@ -26,7 +26,7 @@ Status: design specification. No live endpoint is deployed yet.
 
 ## Referral status flow
 `submitted → duplicate_check → approved → transferred → in_progress → contract → paid → reward_due → reward_paid`
-Lead transitions are enforced server-side and atomically by the repository: submitted → duplicate_check | rejected | needs_info; duplicate_check → approved | duplicate | rejected | needs_info; needs_info → duplicate_check | rejected; approved → transferred; transferred → in_progress; in_progress → contract | closed; contract → paid | closed; paid → reward_due; reward_due → reward_paid. Duplicate, rejected, reward_paid and closed are terminal. Every review/status change records actor, timestamp, prior/new status and note in the append-only audit log. The browser cannot assign itself to a partner or change reward rates. Application workflow: `pending_review → approved | rejected | needs_info`; `needs_info → pending_review | approved | rejected`; `approved` and `rejected` are terminal. The repository must enforce these transitions atomically, not merely rely on handler-side checks.
+A new lead's initial status is recorded as an event with `old_status=null`, its initial status, partner actor and timestamp. Duplicate candidates start in `duplicate_check`; non-duplicates start in `submitted`. Lead transitions are enforced server-side and atomically by the repository: submitted → duplicate_check | rejected | needs_info; duplicate_check → approved | duplicate | rejected | needs_info; needs_info → duplicate_check | rejected; approved → transferred; transferred → in_progress; in_progress → contract | closed; contract → paid | closed; paid → reward_due; reward_due → reward_paid. Duplicate, rejected, reward_paid and closed are terminal. Every review/status change records actor, timestamp, prior/new status and note in the append-only audit log. The browser cannot assign itself to a partner or change reward rates. Application workflow: `pending_review → approved | rejected | needs_info`; `needs_info → pending_review | approved | rejected`; `approved` and `rejected` are terminal. The repository must enforce these transitions atomically, not merely rely on handler-side checks.
 
 ## Security requirements
 - Yandex Cloud Functions Node.js 22; service account with least-privilege access to the YDB database.
