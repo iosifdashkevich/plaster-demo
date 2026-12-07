@@ -159,9 +159,9 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         `insert into audit_log(actor_subject,action,entity_type,entity_id,details)
          values ($1,$2,$3,$4,$5::jsonb)`,
         [reviewerSubject,"application.reviewed","partner_application",applicationId,JSON.stringify({ from: row.status, to: status })]);
-      return { applicationId, previousStatus: row.status, status };
+      return { applicationId, previousStatus: row.status, status, invitation };
     });
   }
 
   return { ready, insertApplication, insertLead, listPartnerLeads, listAdminLeads, reviewLead, listApplications };
-}
+}\n  async function activateInvitation(tokenHash, passwordHash, activatedAt) {\n    return withTransaction(async client => {\n      const result = await activatePartnerInvitation(client, { tokenHash, passwordHash, activatedAt, security });\n      if (result.invalid) return result;\n      return result;\n    });\n  }\n
