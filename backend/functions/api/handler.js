@@ -37,8 +37,8 @@ import { hashPassword } from "./security.js";
 import { validateInvitationActivation, invitationUrl } from "./partner-invitations.js";
 
 /**
- * Dependencies are injected so the function fails closed until the YDB repository
- * and authentication implementation are configured. Never substitute localStorage.
+ * Dependencies are injected so the function fails closed until the PostgreSQL repository
+ * and persistent authentication implementation are configured. Never substitute localStorage.
  */
 export function createHandler({ repository = null, auth = null, limiter = null, security = null } = {}) {
   return async function handler(event = {}) {
