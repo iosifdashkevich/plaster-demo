@@ -19,6 +19,10 @@ create table if not exists users (
   created_at timestamptz not null default now()
 );
 
+alter table users add column if not exists company_id uuid;
+alter table users drop constraint if exists users_role_check;
+alter table users add constraint users_role_check check (role in ('admin','partner','company'));
+
 create table if not exists companies (
   company_id uuid primary key default gen_random_uuid(),
   name_cipher text not null,
@@ -101,6 +105,9 @@ create table if not exists leads (
   reviewed_by text,
   reviewed_at timestamptz
 );
+alter table leads add column if not exists company_id uuid references companies(company_id) on delete restrict;
+alter table leads add column if not exists company_assigned_at timestamptz;
+alter table leads add column if not exists company_responded_at timestamptz;
 create index if not exists leads_partner_date_idx on leads(partner_id, created_at desc);
 create index if not exists leads_status_date_idx on leads(status, created_at desc);
 create index if not exists leads_company_date_idx on leads(company_id, created_at desc) where company_id is not null;
