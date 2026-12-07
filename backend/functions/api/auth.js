@@ -1,0 +1,73 @@
+import { verifyPassword, createOpaqueSessionToken, hashSessionToken } from "./security.js";
+
+const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+
+function bearer(event) {
+  const headers = event?.headers || {};
+  const value = headers.authorization || headers.Authorization || "";
+  const match = /^Bearer\s+([A-Za-z0-9_-]{32,})$/i.exec(String(value));
+  return match?.[1] || null;
+}
+
+/**
+ * Repositories must be backed by YDB. No in-memory session/user fallback exists.
+ * users.findByEmailHash(emailHash), users.getById(id)
+ * sessions.create(record), sessions.getByHash(hash), sessions.revoke(hash)
+ */
+export function createAuthService({ users, sessions, security, now = () => Date.now() }) {
+  if (!users || !sessions || !security?.contactHash) throw new Error("AUTH_DEPENDENCIES_REQUIRED");
+
+  async function login(identifier, password) {
+    const normalized = String(identifier ?? "").trim().toLowerCase();
+    if (!normalized || typeof password !== "string" || password.length > 256) return null;
+    const user = await users.findByEmailHash(security.contactHash(normalized));
+    // Keep invalid-user and invalid-password responses indistinguishable.
+    if (!user || !user.active || !user.passwordHash || !(await verifyPassword(password, user.passwordHash))) return null;
+
+    const token = createOpaqueSessionToken();
+    const tokenHash = hashSessionToken(token);
+    const createdAt = new Date(now()).toISOString();
+    const expiresAt = new Date(now() + SESSION_TTL_MS).toISOString();
+    await sessions.create({
+      sessionHash: tokenHash, userId: user.userId, createdAt, expiresAt,
+      revoked: false, tokenVersion: user.tokenVersion
+    });
+    return { token, expiresAt, user: { userId: user.userId, role: user.role, partnerId: user.partnerId ?? null } };
+  }
+
+  async function authenticate(event) {
+    const token = bearer(event);
+    if (!token) return null;
+    const session = await sessions.getByHash(hashSessionToken(token));
+    if (!session || session.revoked || Date.parse(session.expiresAt) <= now()) return null;
+    const user = await users.getById(session.userId);
+    if (!user || !user.active || user.tokenVersion !== session.tokenVersion) return null;
+    return { userId: user.userId, role: user.role, partnerId: user.partnerId ?? null, status: user.status ?? (user.active ? "active" : "inactive") };
+  }
+
+  async function requireRole(event, allowedRoles) {
+    const principal = await authenticate(event);
+    if (!principal || !allowedRoles.includes(principal.role)) return null;
+    return principal;
+  }
+
+  async function requirePartner(event) {
+    const principal = await requireRole(event, ["partner"]);
+    if (!principal?.partnerId || principal.status !== "active") return null;
+    return principal;
+  }
+
+  async function requireAdmin(event) {
+    return requireRole(event, ["admin"]);
+  }
+
+  async function logout(event) {
+    const token = bearer(event);
+    if (!token) return false;
+    return sessions.revoke(hashSessionToken(token));
+  }
+
+  return { login, authenticate, requireRole, requirePartner, requireAdmin, logout };
+}
+
+export { SESSION_TTL_MS };
