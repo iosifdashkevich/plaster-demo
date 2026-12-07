@@ -51,7 +51,8 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
     }
     if (origin && origin !== ALLOWED_ORIGIN) return response(403, { error: "ORIGIN_NOT_ALLOWED" });
     if (method === "GET" && path === "/health") {
-      return response(repository?.ready === true ? 200 : 503, { status: repository?.ready === true ? "ready" : "not_configured" }, origin);
+      const ready = repository?.ready === true && typeof repository.healthCheck === "function" && await repository.healthCheck();
+      return response(ready ? 200 : 503, { status: ready ? "ready" : "not_ready" }, origin);
     }
     if (!repository?.ready || typeof repository.insertApplication !== "function" || typeof repository.insertLead !== "function" || typeof security?.encrypt !== "function" || typeof security?.contactHash !== "function" || typeof security?.hashOpaque !== "function") {
       return response(503, { error: "SERVICE_NOT_CONFIGURED", message: "Backend storage is not connected. Do not submit real personal data yet." }, origin);
