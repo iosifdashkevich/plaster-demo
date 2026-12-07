@@ -116,6 +116,17 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         }));
         return response(200, { applications, total: result.total ?? null, limit, offset }, origin);
       }
+      const invitationReissue = /^\/admin\/applications\/([0-9a-f-]{36})\/invitation$/.exec(path);
+      if (invitationReissue && method === "POST") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        if (typeof repository.reissueInvitation !== "function") return response(503, { error: "PARTNER_ACTIVATION_NOT_CONFIGURED" }, origin);
+        const invitation = await repository.reissueInvitation(invitationReissue[1], { reviewerSubject: principal.userId, reviewedAt: new Date().toISOString() });
+        if (!invitation) return response(404, { error: "APPLICATION_NOT_FOUND" }, origin);
+        if (invitation.conflict) return response(409, { error: "APPLICATION_NOT_APPROVED", currentStatus: invitation.currentStatus }, origin);
+        const link = invitationUrl("https://iosifdashkevich.github.io/plaster-demo/partner.html", invitation.token);
+        return response(200, { invitation: { partnerName: invitation.partnerName, contact: invitation.contact, expiresAt: invitation.expiresAt, link } }, origin);
+      }
       const applicationReview = /^\/admin\/applications\/([0-9a-f-]{36})$/.exec(path);
       if (applicationReview && method === "PATCH") {
         const principal = await auth?.requireAdmin?.(event);
