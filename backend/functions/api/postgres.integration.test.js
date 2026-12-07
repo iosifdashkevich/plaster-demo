@@ -1,0 +1,78 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import crypto from "node:crypto";
+import pg from "pg";
+import { createPostgresRepository } from "./postgres-repository.js";
+
+const connectionString = process.env.TEST_DATABASE_URL;
+const integration = test("PostgreSQL integration: onboarding, lead dedupe, transitions and partner isolation", { skip: !connectionString }, async t => {
+  const pool = new pg.Pool({ connectionString, max: 4, ssl: process.env.TEST_DATABASE_SSL === "true" ? { rejectUnauthorized: true } : false });
+  t.after(() => pool.end());
+
+  const schema = await readFile(new URL("../../../schema.sql", import.meta.url), "utf8");
+  await pool.query(schema);
+  await pool.query("TRUNCATE api_rate_limits, auth_sessions, partner_invitations, lead_status_events, rewards, audit_log, leads, partners, users, partner_applications RESTART IDENTITY CASCADE");
+
+  const security = {
+    encrypt: value => value == null ? null : "enc:" + Buffer.from(String(value)).toString("base64"),
+    decrypt: value => value == null ? null : Buffer.from(String(value).slice(4), "base64").toString("utf8"),
+    hashOpaque: value => crypto.createHash("sha256").update(value).digest("hex")
+  };
+  const repository = createPostgresRepository({ pool, security });
+  const now = new Date().toISOString();
+  const applicationId = crypto.randomUUID();
+  await repository.insertApplication({
+    applicationId, nameCipher: security.encrypt("Synthetic Partner"), contactCipher: security.encrypt("synthetic@example.test"),
+    contactHash: "synthetic-contact-hash", city: "Екатеринбург", role: "agent", companyCipher: null,
+    commentCipher: null, consentAt: now, consentVersion: "integration-test-v1", status: "pending_review", createdAt: now
+  });
+  const reviewed = await repository.reviewApplication(applicationId, {
+    status: "approved", note: "", reviewerSubject: "integration-admin", reviewedAt: now,
+    allowedPreviousStatuses: ["pending_review"]
+  });
+  assert.equal(reviewed.status, "approved");
+  assert.ok(reviewed.invitation.token);
+
+  const activated = await repository.activateInvitation(security.hashOpaque(reviewed.invitation.token), "test-password-hash", now);
+  assert.ok(activated.partnerId);
+  assert.equal(activated.contact, "synthetic@example.test");
+  const profile = await repository.getPartnerProfile(activated.partnerId);
+  assert.equal(profile.name, "Synthetic Partner");
+  assert.equal(profile.status, "active");
+
+  const leadId = crypto.randomUUID();
+  const leadRecord = {
+    leadId, partnerId: activated.partnerId, clientNameCipher: security.encrypt("Synthetic Client"),
+    clientPhoneCipher: security.encrypt("+70000000001"), phoneHash: "synthetic-client-phone-hash",
+    city: "Екатеринбург", objectType: "apartment", requestedService: "acceptance", budgetAmount: 0,
+    consentAt: now, consentVersion: "integration-test-v1", referralTokenHash: null, status: "submitted", createdAt: now
+  };
+  const first = await repository.insertLead(leadRecord);
+  assert.equal(first.status, "submitted");
+  assert.equal(first.duplicateCandidate, false);
+
+  const approvedLead = await repository.reviewLead(leadId, {
+    status: "approved", note: "Synthetic test review", reviewerSubject: "integration-admin",
+    reviewedAt: now, allowedPreviousStatuses: ["submitted"]
+  });
+  assert.equal(approvedLead.status, "approved");
+
+  const duplicate = await repository.insertLead({ ...leadRecord, leadId: crypto.randomUUID(), createdAt: new Date(Date.now()+1).toISOString() });
+  assert.equal(duplicate.status, "duplicate_check");
+  assert.equal(duplicate.duplicateCandidate, true);
+
+  const ownLeads = await repository.listPartnerLeads(activated.partnerId, { limit: 20, offset: 0 });
+  assert.equal(ownLeads.total, 2);
+  assert.equal(ownLeads.items.some(item => item.leadId === leadId && item.status === "approved"), true);
+  const otherPartnerLeads = await repository.listPartnerLeads(crypto.randomUUID(), { limit: 20, offset: 0 });
+  assert.equal(otherPartnerLeads.total, 0);
+
+  const events = await pool.query("select old_status,new_status from lead_status_events where lead_id=$1 order by created_at,event_id", [leadId]);
+  assert.deepEqual(events.rows.map(row => row.new_status), ["submitted", "approved"]);
+  const audit = await pool.query("select count(*)::int as count from audit_log where entity_id=$1", [leadId]);
+  assert.equal(audit.rows[0].count, 2);
+
+  const reusedInvite = await repository.activateInvitation(security.hashOpaque(reviewed.invitation.token), "another-password-hash", now);
+  assert.deepEqual(reusedInvite, { invalid: true });
+});
