@@ -52,3 +52,4 @@ Yandex Cloud currently publishes monthly free quotas for Cloud Functions, API Ga
 7. Partner then signs in through `POST /auth/login`. The API returns an opaque session token; partner endpoints derive partner scope from the authenticated session, never from browser-supplied partner IDs.
 
 Invitation TTL: 72 hours. Reuse/expiry is rejected. Admin approval and activation are backend capabilities; the static GitHub Pages forms are not connected until the backend API is deployed and configured.
+Admin can reissue a lost/expired link with `POST /admin/applications/{applicationId}/invitation`. Only an approved application is eligible. The transaction revokes all previously unconsumed invitations for that application, creates a new 72-hour invitation, and records the reissue in the audit log. The new raw token is returned only to the authenticated admin.
