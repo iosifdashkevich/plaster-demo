@@ -8,8 +8,8 @@ test("PostgreSQL reference schema stores direct contact identifiers as ciphertex
   for (const column of ["name_cipher", "contact_cipher", "client_name_cipher", "client_phone_cipher", "email_cipher"]) {
     assert.match(schema, new RegExp("\\b" + column + "\\b"));
   }
-  assert.doesNotMatch(schema, /client_phone_normalized\\s+text/i);
-  assert.doesNotMatch(schema, /client_name\\s+text/i);
+  assert.doesNotMatch(schema, /client_phone_normalized\s+text/i);
+  assert.doesNotMatch(schema, /client_name\s+text/i);
 });
 
 test("lead schema covers every server workflow status", () => {
