@@ -8,11 +8,11 @@ Status: design specification. No live endpoint is deployed yet.
 - `POST /partner-leads` — authenticated active partner; records a client recommendation only after explicit client consent.
 
 ## Administrator endpoints
-- `POST /admin/login` — rate-limited login.
+- `POST /admin/login` — rate-limited login (same auth service as `/auth/login`).
 - `POST /admin/logout` — revoke current session.
 - `GET /admin/dashboard` — counters from persisted records.
-- `GET /admin/applications` — list and filter applications.
-- `PATCH /admin/applications/{id}` — review/approve/reject; approval can create partner account.
+- `GET /admin/applications` — list and filter applications; response is an explicit safe-field projection, never raw database rows.
+- `PATCH /admin/applications/{id}` — review/approve/reject; approval can create partner account. Status decisions are allowlisted.
 - `GET /admin/leads` — list, search and filter referrals.
 - `PATCH /admin/leads/{id}` — update status and internal note; append audit event.
 - `POST /admin/leads/{id}/approve` — confirm uniqueness and partner attribution.
@@ -31,7 +31,7 @@ Rejected or duplicate leads are marked separately. Status transitions are valida
 - Yandex Cloud Functions Node.js 22; service account with least-privilege access to the YDB database.
 - YDB Serverless in a Russian region for primary storage of Russian citizens' personal data.
 - Browser access restricted to the exact GitHub Pages origin via CORS.
-- Admin and partner auth with short-lived signed tokens; token stored in session storage and never in a URL.
+- Admin and partner auth use opaque random bearer tokens with server-side hashed session records, expiry and revocation; frontend token storage must be session-scoped and never in a URL.
 - Passwords hashed with scrypt/Argon2id; secrets held in cloud secret storage/environment, never committed to GitHub.
 - AES-256-GCM encryption for direct identifiers; HMAC-SHA-256 keyed phone hashes for duplicate checks.
 - Rate limits, SmartCaptcha on public application form, consent timestamp/version, audit log, backups and deletion/retention policy.
