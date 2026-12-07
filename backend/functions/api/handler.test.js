@@ -43,6 +43,41 @@ test("valid application is stored only through injected repository", async () =>
   assert.equal(saved.name, undefined);
 });
 
+test("partner can list only own leads; client cannot override partner scope", async () => {
+  let scopedPartnerId;
+  let page;
+  const repository = {
+    ready: true, insertApplication: async x => x, insertLead: async x => x,
+    listPartnerLeads: async (partnerId, options) => {
+      scopedPartnerId = partnerId; page = options;
+      return { items: [{ leadId: "lead-1", partnerId: "partner-A", status: "submitted", clientNameCipher: "secret", clientPhoneCipher: "secret", phoneHash: "private" }], total: 1 };
+    }
+  };
+  const auth = { requirePartner: async () => ({ partnerId: "partner-A", status: "active", userId: "user-A" }) };
+  const res = await createHandler({ repository, auth, security: { encrypt: x => x, contactHash: x => x, hashOpaque: x => x } })({
+    httpMethod: "GET", path: "/partner/leads", headers: { origin },
+    queryStringParameters: { partnerId: "partner-B", limit: "500", offset: "-1" }
+  });
+  assert.equal(res.statusCode, 200);
+  assert.equal(scopedPartnerId, "partner-A");
+  assert.deepEqual(page, { limit: 100, offset: 0 });
+  const lead = JSON.parse(res.body).leads[0];
+  assert.equal(lead.leadId, "lead-1");
+  assert.equal("clientNameCipher" in lead, false);
+  assert.equal("clientPhoneCipher" in lead, false);
+  assert.equal("phoneHash" in lead, false);
+});
+
+test("partner lead list rejects inactive partner", async () => {
+  const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x,
+    listPartnerLeads: async () => { throw new Error("must not be called"); } };
+  const res = await createHandler({ repository, auth: { requirePartner: async () => ({ partnerId: "partner-A", status: "suspended" }) },
+    security: { encrypt: x => x, contactHash: x => x, hashOpaque: x => x } })(
+    event("GET", "/partner/leads")
+  );
+  assert.equal(res.statusCode, 401);
+});
+
 test("partner lead requires active authenticated partner", async () => {
   const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x };
   const res = await createHandler({ repository, security: { encrypt: x => x, contactHash: x => x, hashOpaque: x => x }, auth: { requirePartner: async () => null } })(
