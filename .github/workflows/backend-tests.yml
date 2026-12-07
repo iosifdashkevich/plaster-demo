@@ -29,5 +29,5 @@ jobs:
         run: npm test
       - name: Syntax-check partner portal JavaScript
         run: |
-          node --input-type=module -e 'import fs from "node:fs"; const html=fs.readFileSync("partner.html","utf8"); const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]; if(!scripts.length) throw new Error("Partner page script not found"); fs.writeFileSync("/tmp/partner-portal.js",scripts.at(-1)[1]);'
+          node --input-type=module -e 'import fs from "node:fs"; const html=fs.readFileSync("partner.html","utf8"); const start=html.lastIndexOf("<script>")+8; const end=html.indexOf("</script>",start); if(start<8||end<0) throw new Error("Partner page script not found"); fs.writeFileSync("/tmp/partner-portal.js",html.slice(start,end));'
           node --check /tmp/partner-portal.js
