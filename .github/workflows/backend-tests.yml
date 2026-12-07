@@ -5,10 +5,12 @@ on:
     branches: [main]
     paths:
       - "backend/functions/api/**"
+      - "partner.html"
       - ".github/workflows/backend-tests.yml"
   pull_request:
     paths:
       - "backend/functions/api/**"
+      - "partner.html"
       - ".github/workflows/backend-tests.yml"
 
 permissions:
@@ -25,3 +27,7 @@ jobs:
       - name: Run API and security tests
         working-directory: backend/functions/api
         run: npm test
+      - name: Syntax-check partner portal JavaScript
+        run: |
+          node --input-type=module -e 'import fs from "node:fs"; const html=fs.readFileSync("partner.html","utf8"); const scripts=[...html.matchAll(/<script>([\\s\\S]*?)<\\/script>/g)]; if(!scripts.length) throw new Error("Partner page script not found"); fs.writeFileSync("/tmp/partner-portal.js",scripts.at(-1)[1]);'
+          node --check /tmp/partner-portal.js
