@@ -75,3 +75,52 @@ test("login endpoint returns generic invalid credentials", async () => {
   assert.equal(res.statusCode, 401);
   assert.equal(JSON.parse(res.body).error, "INVALID_CREDENTIALS");
 });
+
+test("admin application list requires administrator authorization", async () => {
+  let called = false;
+  const repository = {
+    ready: true, insertApplication: async x => x, insertLead: async x => x,
+    listApplications: async () => { called = true; return { items: [], total: 0 }; }
+  };
+  const res = await createHandler({ repository, auth: { requireAdmin: async () => null }, security: { encrypt: x => x, contactHash: x => x, hashOpaque: x => x } })(
+    event("GET", "/admin/applications")
+  );
+  assert.equal(res.statusCode, 401);
+  assert.equal(called, false);
+});
+
+test("authorized admin can list applications with bounded pagination", async () => {
+  let options;
+  const repository = {
+    ready: true, insertApplication: async x => x, insertLead: async x => x,
+    listApplications: async value => { options = value; return { items: [{ applicationId: "a1" }], total: 1 }; }
+  };
+  const res = await createHandler({ repository, auth: { requireAdmin: async () => ({ userId: "admin-1", role: "admin" }) }, security: { encrypt: x => x, contactHash: x => x, hashOpaque: x => x } })({
+    httpMethod: "GET", path: "/admin/applications", headers: { origin }, queryStringParameters: { status: "pending_review", limit: "500", offset: "-4" }
+  });
+  assert.equal(res.statusCode, 200);
+  assert.equal(options.status, "pending_review");
+  assert.equal(options.limit, 100);
+  assert.equal(options.offset, 0);
+  assert.equal(JSON.parse(res.body).total, 1);
+});
+
+test("admin can review application only with an allowed status", async () => {
+  let review;
+  const repository = {
+    ready: true, insertApplication: async x => x, insertLead: async x => x,
+    reviewApplication: async (id, value) => (review = { applicationId: id, ...value, status: value.status })
+  };
+  const security = { encrypt: x => x, contactHash: x => x, hashOpaque: x => x };
+  const auth = { requireAdmin: async () => ({ userId: "admin-1", role: "admin" }) };
+  const res = await createHandler({ repository, auth, security })(
+    event("PATCH", "/admin/applications/123e4567-e89b-12d3-a456-426614174000", { status: "approved", note: "Reviewed" })
+  );
+  assert.equal(res.statusCode, 200);
+  assert.equal(review.status, "approved");
+  assert.equal(review.reviewerSubject, "admin-1");
+  const invalid = await createHandler({ repository, auth, security })(
+    event("PATCH", "/admin/applications/123e4567-e89b-12d3-a456-426614174000", { status: "paid" })
+  );
+  assert.equal(invalid.statusCode, 400);
+});
