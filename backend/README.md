@@ -6,7 +6,8 @@ This repository contains the API core and static partner/admin interfaces for PL
 
 - `functions/api/handler.js` — API routes, input validation, CORS allowlist, fail-closed storage check, partner/admin authorization and lead/application workflows.
 - `functions/api/application-workflow.js`, `lead-workflow.js` — server-side status transition rules.
-- `functions/api/postgres-repository.js` — PostgreSQL adapter for application intake/review, invitations, lead intake, duplicate detection, partner-scoped reads and admin lead queue.
+- `functions/api/postgres-repository.js` — PostgreSQL adapter for application intake/review, invitations, lead intake, duplicate detection, partner/company scoped reads, admin queue and controlled company assignment.
+- `company.html` — separate company cabinet; company users see only leads assigned to their tenant and can accept or decline with a reason.
 - `functions/api/postgres-auth-store.js` — persistent PostgreSQL user/session store.
 - `functions/api/auth.js` — login, opaque bearer sessions, role guards and logout/revocation.
 - `functions/api/security.js` — AES-256-GCM field encryption, keyed HMAC contact lookup, scrypt password hashes and opaque session token utilities.
@@ -66,6 +67,8 @@ Do not put credentials in Git, chat, logs or shell scripts committed to the repo
 5. Partner activates the account and sets a password.
 6. Partner signs in, sees their referral code and submits referrals with client consent.
 7. Duplicate candidates enter review; admin controls referral status and reward progression.
+8. Admin creates a company account and assigns an approved lead to that company.
+9. Company sees only assigned leads and can accept into work or decline with a reason. Attribution remains with the referring partner and cannot be changed by company users.
 
 The invitation token is placed in the URL fragment, not the query string. Email/SMS delivery is not yet integrated.
 
@@ -89,6 +92,7 @@ Code changes can be made through the connected GitHub integration. Cloud account
 - Main site: https://iosifdashkevich.github.io/plaster-demo/
 - Partner cabinet: https://iosifdashkevich.github.io/plaster-demo/partner.html
 - Admin panel: https://iosifdashkevich.github.io/plaster-demo/admin.html
+- Company cabinet: https://iosifdashkevich.github.io/plaster-demo/company.html
 
 The partner and admin pages remain disconnected until the API is deployed and configured.
 
