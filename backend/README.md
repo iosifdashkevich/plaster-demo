@@ -4,7 +4,8 @@
 
 The repository now contains the first Node.js 22 API handler:
 - `functions/api/handler.js` — request routing, input limits, JSON validation, CORS allowlist, fail-closed storage check, partner authorization contract, application and lead intake.
-- `functions/api/handler.js` also provides administrator-only application queue (`GET /admin/applications`) and review (`PATCH /admin/applications/{uuid}`) routes. Review status filters and review decisions are allowlisted, pagination is bounded, and the response uses a safe-field projection to prevent ciphertext/HMAC/internal database fields from leaking.
+- `functions/api/handler.js` provides administrator-only application queue/review and lead queue/review routes. Filters and decisions are allowlisted, pagination is bounded, and responses use explicit DTO projections. Partner lead listing is scoped exclusively to the authenticated partner ID.
+- `functions/api/application-workflow.js` and `functions/api/lead-workflow.js` define server-side status transitions. The repository must atomically validate actual persisted status and append audit events.
 - `functions/api/handler.test.js` — built-in Node test suite.
 - `functions/api/security.js` — AES-256-GCM field encryption, keyed HMAC contact lookup, scrypt password hashes, opaque session token utilities.
 - `functions/api/security.test.js` — security primitive tests.
@@ -14,7 +15,7 @@ The repository now contains the first Node.js 22 API handler:
 - `functions/api/package.json` — package and test command.
 
 
-Note: `schema.sql` is a provider-neutral PostgreSQL reference schema for local/provider evaluation. It is not the YDB migration and must not be applied to the YDB database. `schema.yql` remains the YDB schema for the paused Yandex deployment.
+Note: `schema.sql` is a provider-neutral PostgreSQL reference schema aligned with the API encryption and lead status model. It is not deployed and must not be applied before choosing/approving a host. It is not the YDB migration. `schema.yql` remains the YDB schema for the paused Yandex deployment.
 
 The handler now encrypts names and contact fields before passing records to persistence; only keyed HMAC values are used for duplicate lookup. Referral tokens are stored as keyed hashes, never raw values. The YDB schema has been aligned with application city, lead referral/service fields, and session token version. It deliberately returns `503 SERVICE_NOT_CONFIGURED` until a persistent YDB repository and security keys are injected. It does not write personal data to memory, browser storage, or a mock database. It is not yet a deployed or operational API.
 
@@ -34,7 +35,7 @@ npm test
 
 1. Implement and connect YDB repository operations and migrations.
 2. Connect `auth.js` to the YDB user/session repositories, add login/logout routes, and provision the first administrator through a secure one-time bootstrap (never commit credentials).
-3. Implement the repository methods used by the admin application queue/review routes, then add partner approval, lead review, audit log and controlled spreadsheet export.
+3. Implement and connect the persistent repository operations for application/lead intake, admin review, duplicate matching, audit events and partner-scoped queries; enforce all status changes in transactions.
 4. Configure server-side rate limiting and anti-bot protection.
 5. Confirm data-controller details, privacy notice/consent wording, retention/deletion policy and Russian personal-data compliance.
 6. Deploy in the owner's Yandex Cloud account and test the live API end-to-end.
