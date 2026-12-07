@@ -75,3 +75,11 @@ The admin approval endpoint now issues a one-time invitation as part of the appr
 `POST /partner-activation` validates the invitation and password, then activates the partner account inside a transaction: user + partner + invitation consumption + audit. Passwords are scrypt hashes. The partner then signs in through `/auth/login`.
 
 The `partner.html` page now contains the activation form and reads the invitation token from the fragment. It requires `window.PLASTER_API_BASE` to be configured; until the API is deployed and configured, activation intentionally shows a disconnected-server message. Email/SMS delivery and production account login UI are not yet connected. The backend login route exists, but the partner page still has a prototype login panel.
+
+## Runtime wiring (new)
+
+`functions/api/runtime.js` now exports a Node.js serverless `handler` and a testable `createRuntime({ pool, env })`. It wires the PostgreSQL repository, persistent user/session stores, password authentication, encryption/HMAC security and a database-backed fixed-window rate limiter. The rate limiter stores only keyed hashes of IP/path values; raw IP addresses are not written to the database.
+
+The runtime requires these secret environment variables: `DATABASE_URL`, `PGSSL_CA` (trusted CA certificate), `PII_ENCRYPTION_KEY` and `PII_LOOKUP_HMAC_KEY`. Missing configuration fails closed. The PostgreSQL schema now includes `api_rate_limits`; apply the schema only after the production host, region, database role and billing are approved.
+
+The admin and partner pages call the API but are not live until `window.PLASTER_API_BASE` is set and a production API is deployed. Do not enter real personal data before data-location, privacy, retention and security requirements are approved. The runtime wiring does not itself provision a database, create the first administrator, or deploy cloud resources.
