@@ -210,5 +210,6 @@ test("admin lead status update uses allowed previous statuses and audit actor", 
   const invalid = await createHandler({ repository, auth: { requireAdmin: async () => ({ userId: "admin-7" }) }, security: { encrypt: x => x, contactHash: x => x, hashOpaque: x => x } })(
     event("PATCH", "/admin/leads/123e4567-e89b-12d3-a456-426614174000", { status: "reward_paid", previousStatus: "submitted" })
   );
-  assert.equal(invalid.statusCode, 400);
+  assert.equal(invalid.statusCode, 409);
+  assert.equal(JSON.parse(invalid.body).error, "INVALID_LEAD_TRANSITION");
 });
