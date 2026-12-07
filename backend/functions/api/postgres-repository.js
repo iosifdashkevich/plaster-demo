@@ -170,6 +170,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if (!allowedPreviousStatuses.includes(row.status)) return { conflict: true, currentStatus: row.status };
       let invitation = null;
       if (status === "approved") {
+        const existingAccount = await client.query("select user_id from users where email_hash=$1 limit 1", [row.contact_hash]);
+        if (existingAccount.rowCount) return { conflict: true, currentStatus: row.status, reason: "CONTACT_ALREADY_REGISTERED" };
         invitation = await issuePartnerInvitation(client, row, { security, reviewerSubject, reviewedAt });
       }
       await client.query(
@@ -189,6 +191,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if (!selected.rowCount) return null;
       const application = selected.rows[0];
       if (application.status !== "approved") return { conflict: true, currentStatus: application.status };
+      const existingAccount = await client.query("select user_id from users where email_hash=$1 limit 1", [application.contact_hash]);
+      if (existingAccount.rowCount) return { conflict: true, currentStatus: application.status, reason: "CONTACT_ALREADY_REGISTERED" };
       await client.query("update partner_invitations set consumed_at=$1 where application_id=$2 and consumed_at is null", [reviewedAt,applicationId]);
       const invitation = await issuePartnerInvitation(client, application, { security, reviewerSubject, reviewedAt });
       await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values ($1,$2,$3,$4,$5::jsonb)", [reviewerSubject,"partner.invitation_reissued","partner_application",applicationId,JSON.stringify({ expiresAt: invitation.expiresAt })]);
