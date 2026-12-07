@@ -129,6 +129,7 @@ test("admin can review application only with an allowed status", async () => {
   assert.equal(res.statusCode, 200);
   assert.equal(review.status, "approved");
   assert.equal(review.reviewerSubject, "admin-1");
+  assert.deepEqual(review.allowedPreviousStatuses, ["pending_review", "needs_info"]);
   const invalid = await createHandler({ repository, auth, security })(
     event("PATCH", "/admin/applications/123e4567-e89b-12d3-a456-426614174000", { status: "paid" })
   );
