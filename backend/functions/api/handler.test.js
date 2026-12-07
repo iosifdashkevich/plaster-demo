@@ -266,3 +266,15 @@ test("partner profile rejects missing or inactive partner", async () => {
   );
   assert.equal(res.statusCode, 401);
 });
+
+test("partner logout revokes bearer session through auth logout route", async () => {
+  const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x };
+  let receivedPath;
+  const auth = { logout: async request => { receivedPath = request.path; return true; } };
+  const res = await createHandler({ repository, auth, security: { encrypt: x => x, contactHash: x => x, hashOpaque: x => x } })(
+    event("POST", "/auth/logout", {}, { authorization: "Bearer " + "x".repeat(40) })
+  );
+  assert.equal(res.statusCode, 200);
+  assert.equal(receivedPath, "/auth/logout");
+  assert.equal(JSON.parse(res.body).status, "logged_out");
+});
