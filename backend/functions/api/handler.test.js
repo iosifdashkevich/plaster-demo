@@ -228,3 +228,15 @@ test("partner activation consumes a valid invitation through repository", async 
   assert.equal(activation.passwordHash.startsWith("scrypt$"), true);
   assert.equal(JSON.parse(res.body).status, "activated");
 });
+
+test("admin can reissue an invitation only through approved application repository", async () => {
+  let appId;
+  const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x,
+    reissueInvitation: async (id, args) => { appId = id; assert.equal(args.reviewerSubject, "admin-1"); return { token: "A".repeat(43), expiresAt: "2026-12-11T00:00:00.000Z", contact: "partner@example.test", partnerName: "Partner" }; } };
+  const res = await createHandler({ repository, auth: { requireAdmin: async () => ({ userId: "admin-1" }) }, security: { encrypt: x => x, contactHash: x => x, hashOpaque: x => x } })(
+    event("POST", "/admin/applications/123e4567-e89b-12d3-a456-426614174000/invitation")
+  );
+  assert.equal(res.statusCode, 200);
+  assert.equal(appId, "123e4567-e89b-12d3-a456-426614174000");
+  assert.match(JSON.parse(res.body).invitation.link, /#activate\\?token=/);
+});
