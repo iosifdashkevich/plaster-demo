@@ -35,6 +35,23 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(reviewed.status, "approved");
   assert.ok(reviewed.invitation.token);
 
+  // A second application with the same contact must not get a parallel live invite.
+  const competingApplicationId = crypto.randomUUID();
+  await repository.insertApplication({
+    applicationId: competingApplicationId, nameCipher: security.encrypt("Synthetic Competing Partner"),
+    contactCipher: security.encrypt("synthetic@example.test"), contactHash: "synthetic-contact-hash",
+    city: "Екатеринбург", role: "agent", companyCipher: null, commentCipher: null,
+    consentAt: now, consentVersion: "integration-test-v1", status: "pending_review", createdAt: now
+  });
+  const competingApproval = await repository.reviewApplication(competingApplicationId, {
+    status: "approved", note: "", reviewerSubject: "integration-admin", reviewedAt: now,
+    allowedPreviousStatuses: ["pending_review"]
+  });
+  assert.equal(competingApproval.conflict, true);
+  assert.equal(competingApproval.reason, "INVITATION_ALREADY_ISSUED");
+  const competingStatus = await pool.query("select status from partner_applications where application_id=$1", [competingApplicationId]);
+  assert.equal(competingStatus.rows[0].status, "pending_review");
+
   const activated = await repository.activateInvitation(security.hashOpaque(reviewed.invitation.token), "test-password-hash", now);
   assert.ok(activated.partnerId);
   assert.equal(activated.contact, "synthetic@example.test");
