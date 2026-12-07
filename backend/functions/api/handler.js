@@ -33,6 +33,8 @@ function requestId(event) {
 import crypto from "node:crypto";
 import { isValidApplicationTransition, applicationAllowedPreviousStatuses } from "./application-workflow.js";
 import { isValidLeadTransition, leadAllowedPreviousStatuses } from "./lead-workflow.js";
+import { hashPassword } from "./security.js";
+import { validateInvitationActivation, invitationUrl } from "./partner-invitations.js";
 
 /**
  * Dependencies are injected so the function fails closed until the YDB repository
