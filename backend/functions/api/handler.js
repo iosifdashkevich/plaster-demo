@@ -73,6 +73,32 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         }
         return response(200, { status: "logged_out" }, origin);
       }
+      if (path === "/admin/applications" && method === "GET") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        if (typeof repository.listApplications !== "function") return response(503, { error: "ADMIN_REPOSITORY_NOT_CONFIGURED" }, origin);
+        const query = event.queryStringParameters || {};
+        const status = cleanString(query.status, 40);
+        const limit = Math.min(Math.max(Number.parseInt(query.limit, 10) || 25, 1), 100);
+        const offset = Math.max(Number.parseInt(query.offset, 10) || 0, 0);
+        const result = await repository.listApplications({ status: status || null, limit, offset });
+        return response(200, { applications: result.items || [], total: result.total ?? null, limit, offset }, origin);
+      }
+      const applicationReview = /^\/admin\/applications\/([0-9a-f-]{36})$/.exec(path);
+      if (applicationReview && method === "PATCH") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        if (typeof repository.reviewApplication !== "function") return response(503, { error: "ADMIN_REPOSITORY_NOT_CONFIGURED" }, origin);
+        const body = readBody(event);
+        const status = cleanString(body.status, 30);
+        const note = cleanString(body.note, 1000);
+        if (!["approved", "rejected", "needs_info"].includes(status)) return response(400, { error: "INVALID_STATUS" }, origin);
+        const result = await repository.reviewApplication(applicationReview[1], {
+          status, note, reviewerSubject: principal.userId, reviewedAt: new Date().toISOString()
+        });
+        if (!result) return response(404, { error: "APPLICATION_NOT_FOUND" }, origin);
+        return response(200, { applicationId: result.applicationId, status: result.status }, origin);
+      }
       if (method === "POST" && path === "/partner-applications") {
         const body = readBody(event);
         const name = cleanString(body.name, 120);
