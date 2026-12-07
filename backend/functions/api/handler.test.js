@@ -30,13 +30,17 @@ test("does not accept real data while storage is disconnected", async () => {
 
 test("valid application is stored only through injected repository", async () => {
   let saved;
-  const repository = { ready: true, insertApplication: async value => (saved = value) };
-  const res = await createHandler({ repository })(
+  const repository = { ready: true, insertApplication: async value => (saved = value), insertLead: async value => value };
+  const security = { encrypt: value => "enc:" + value, contactHash: value => "hmac:" + value };
+  const res = await createHandler({ repository, security })(
     event("POST", "/partner-applications", { name: "Test User", contact: "+79991234567", city: "Moscow", role: "agent", consent: true, consentVersion: "v1" })
   );
   assert.equal(res.statusCode, 201);
   assert.equal(saved.status, "pending_review");
   assert.equal(saved.consentVersion, "v1");
+  assert.equal(saved.nameCipher, "enc:Test User");
+  assert.equal(saved.contactCipher, "enc:+79991234567");
+  assert.equal(saved.name, undefined);
 });
 
 test("partner lead requires active authenticated partner", async () => {
