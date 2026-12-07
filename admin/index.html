@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#17251e">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">\n<link rel="manifest" href="./manifest.json">\n<link rel="icon" href="./icon.svg" type="image/svg+xml">\n<link rel="apple-touch-icon" href="./icon.svg">
 <title>PLASTER PARTNERS — Панель управления</title>
 <style>
 :root{color-scheme:light;--bg:#f4f3ed;--surface:#fffefa;--ink:#1c2922;--muted:#758078;--line:#e1e5dd;--green:#315c40;--mint:#e7eee6;--teal:#39b6c4;--amber:#f5ead3;--red:#f6e5e0;--shadow:0 12px 30px #1a2a2010}
@@ -35,7 +35,7 @@
 <main class="main">
 <section class="tab" id="tab-leads"><div class="panel">
 <div class="panel-head"><h2>Реестр рекомендаций</h2><button class="btn secondary small" id="exportBtn">Экспорт CSV</button></div>
-<div class="tools"><input id="query" placeholder="Поиск по ID, клиенту, партнёру" aria-label="Поиск"><select id="statusFilter" aria-label="Фильтр по статусу"><option value="">Все статусы</option></select></div>
+<div class="tools"><input id="query" placeholder="Поиск по ID, клиенту, партнёру" aria-label="Поиск"><select id="statusFilter" aria-label="Фильтр по статусу"></select></div>
 <div class="table-wrap"><table><thead><tr><th>НОМЕР / ДАТА</th><th>КЛИЕНТ / ОБЪЕКТ</th><th>ПАРТНЁР</th><th>СТАТУС</th><th>БЮДЖЕТ</th></tr></thead><tbody id="leadTable"></tbody></table></div>
 <div class="mobile-list" id="leadCards"></div><div class="empty hidden" id="noLeads">Ничего не найдено.</div>
 </div></section>
