@@ -21,7 +21,8 @@ function integrationStore() {
         return { rowCount: row ? 1 : 0, rows: row ? [{ user_id: row.user_id }] : [] };
       }
       if (sql.startsWith("select invitation_id from partner_invitations")) {
-        const row = [...invitations.values()].find(invite => invite.contact_hash === p[0] && !invite.consumed_at && new Date(invite.expires_at) > new Date(p[1]) && (!sql.includes("application_id<>") || invite.application_id !== p[1]));
+        const expiryParam = sql.includes("application_id<>") ? p[2] : p[1];
+        const row = [...invitations.values()].find(invite => invite.contact_hash === p[0] && !invite.consumed_at && new Date(invite.expires_at) > new Date(expiryParam) && (!sql.includes("application_id<>") || invite.application_id !== p[1]));
         return { rowCount: row ? 1 : 0, rows: row ? [{ invitation_id: row.invitation_id }] : [] };
       }
       if (sql.startsWith("insert into partner_invitations")) {
