@@ -5,9 +5,11 @@
 The repository now contains the first Node.js 22 API handler:
 - `functions/api/handler.js` — request routing, input limits, JSON validation, CORS allowlist, fail-closed storage check, partner authorization contract, application and lead intake.
 - `functions/api/handler.test.js` — built-in Node test suite.
+- `functions/api/security.js` — AES-256-GCM field encryption, keyed HMAC contact lookup, scrypt password hashes, opaque session token utilities.
+- `functions/api/security.test.js` — security primitive tests.
 - `functions/api/package.json` — package and test command.
 
-The handler deliberately returns `503 SERVICE_NOT_CONFIGURED` until a persistent YDB repository is injected. It does not write personal data to memory, browser storage, or a mock database. It is not yet a deployed or operational API.
+The handler now encrypts names and contact fields before passing records to persistence; only keyed HMAC values are used for duplicate lookup. It deliberately returns `503 SERVICE_NOT_CONFIGURED` until a persistent YDB repository and security keys are injected. It does not write personal data to memory, browser storage, or a mock database. It is not yet a deployed or operational API.
 
 Run tests locally from `backend/functions/api`:
 ```sh
@@ -24,7 +26,7 @@ npm test
 ## Release blockers (real data must remain disabled)
 
 1. Implement and connect YDB repository operations and migrations.
-2. Implement secure administrator and partner authentication, session revocation, and server-side role checks.
+2. Implement secure administrator and partner authentication, session revocation, and server-side role checks using the password/session primitives provided.
 3. Add admin application review, partner approval, lead review, audit log and controlled spreadsheet export.
 4. Configure server-side rate limiting and anti-bot protection.
 5. Confirm data-controller details, privacy notice/consent wording, retention/deletion policy and Russian personal-data compliance.
