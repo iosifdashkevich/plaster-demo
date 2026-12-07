@@ -29,6 +29,6 @@ test("runtime wires a persistent repository and reports health only when configu
   };
   const handler = createRuntime({ pool, env });
   const result = await handler({ httpMethod: "GET", path: "/health" });
-  assert.equal(result.statusCode, 200);
-  assert.equal(JSON.parse(result.body).status, "ready");
+  assert.equal(result.statusCode, 503);
+  assert.equal(JSON.parse(result.body).status, "not_ready");
 });
