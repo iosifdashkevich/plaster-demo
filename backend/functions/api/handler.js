@@ -243,7 +243,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           referralTokenHash: body.referralToken ? security.hashOpaque(cleanString(body.referralToken, 180)) : null, status: "submitted",
           createdAt: new Date().toISOString()
         });
-        return response(201, { leadId: result.leadId, status: "submitted" }, origin);
+        return response(201, { leadId: result.leadId, status: result.status || "submitted", duplicateCandidate: Boolean(result.duplicateCandidate) }, origin);
       }
       return response(404, { error: "NOT_FOUND" }, origin);
     } catch (error) {
