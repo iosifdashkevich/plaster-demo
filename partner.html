@@ -18,6 +18,7 @@
 <div class="notice"><strong>Прототип.</strong> Вход, заявки и рекомендации пока не подключены к защищённому серверу. Не вводите реальные персональные данные. Все элементы ниже демонстрируют будущий интерфейс.</div>
 <div class="tabs"><button class="tab active" id="loginTab">Войти</button><button class="tab" id="applyTab">Стать партнёром</button></div>
 <section class="card" id="loginPanel"><h2>Вход в кабинет</h2><p class="form-note">После запуска можно будет входить по номеру телефона или email с одноразовым кодом подтверждения.</p><form class="form" id="loginForm"><div class="field"><label for="loginContact">Телефон или email</label><input id="loginContact" placeholder="Для демонстрации оставь пустым" autocomplete="off"></div><button class="btn" type="submit">Продолжить</button></form><div id="loginMsg" class="message" role="status"></div><button class="btn secondary" id="demoLogin" style="margin-top:10px">Посмотреть демо-кабинет</button></section>
+<section class="card hidden" id="activationPanel"><h2>Активировать партнёрский кабинет</h2><p class="form-note">Ваша заявка одобрена. Создайте пароль, чтобы завершить регистрацию. Ссылка действует 72 часа и используется один раз.</p><form class="form" id="activationForm"><div class="field"><label for="activationPassword">Пароль (от 12 символов)</label><input id="activationPassword" type="password" minlength="12" maxlength="256" autocomplete="new-password" required></div><div class="field"><label for="activationConfirm">Повторите пароль</label><input id="activationConfirm" type="password" minlength="12" maxlength="256" autocomplete="new-password" required></div><button class="btn" type="submit">Активировать кабинет</button></form><div id="activationMsg" class="message" role="status"></div><p class="form-note">Пароль задаёте только вы. Администратор его не видит.</p></section>
 <section class="card hidden" id="applyPanel"><h2>Заявка на партнёрство</h2><p class="form-note">Подключение проходит проверку. После одобрения партнёр получает ID и персональную ссылку.</p><form class="form two" id="applyForm"><div class="field"><label for="demoName">Имя (только демо)</label><input id="demoName" placeholder="Демо-партнёр" autocomplete="off" required maxlength="60"></div><div class="field"><label for="demoRole">Направление</label><select id="demoRole"><option>Приёмка квартир</option><option>Технический надзор</option><option>Агент недвижимости</option><option>Дизайнер / комплектатор</option><option>Другое</option></select></div><div class="field full"><label for="demoCity">Город (только демо)</label><input id="demoCity" placeholder="Демо-город" autocomplete="off" required maxlength="60"></div><div class="field full"><button class="btn" type="submit">Отправить демо-заявку</button></div></form><div id="applyMsg" class="message" role="status"></div><p class="form-note">Реальная регистрация будет включена после подключения сервера, согласия на обработку данных и проверки администратором.</p></section>
 <section class="card hidden" id="dashboard"><div class="row"><h2>Добро пожаловать!</h2><span class="status green">Демо-партнёр</span></div><p class="form-note">Партнёр ID: PT-DEMO-001</p><div class="stats"><div class="stat"><span>Рекомендации</span><strong>4</strong><small>всего в демо</small></div><div class="stat"><span>Передано</span><strong>2</strong><small>в PLASTER</small></div><div class="stat"><span>Ожидает</span><strong>1</strong><small>на проверке</small></div><div class="stat"><span>Вознаграждение</span><strong>—</strong><small>не подтверждено</small></div></div><h2 style="margin-top:22px">Моя ссылка</h2><div class="refbox">https://plaster.su/partners/ref/PT-DEMO-001</div><button class="btn secondary" id="copyRef" style="margin-top:10px">Скопировать демо-ссылку</button><h2 style="margin-top:24px">Мои рекомендации</h2><article class="leaditem"><div class="row"><h3>PP-DEMO-001</h3><span class="status">На проверке</span></div><p>Демо-объект · 05.12.2026</p></article><article class="leaditem"><div class="row"><h3>PP-DEMO-002</h3><span class="status green">Передана в PLASTER</span></div><p>Демо-объект · 02.12.2026</p></article><article class="leaditem"><div class="row"><h3>PP-DEMO-003</h3><span class="status green">Договор</span></div><p>Демо-объект · 28.11.2026</p></article><button class="btn" id="demoLead" style="margin-top:10px">＋ Новая демо-рекомендация</button><div id="leadMsg" class="message" role="status"></div><p class="form-note">В рабочей версии клиент сам оставляет контакт и подтверждает согласие. Сейчас создание реальных лидов отключено.</p></section>
 <div class="foot">PLASTER PARTNERS · Prototype · Test records only<br><a class="link" href="./admin.html">Админ-панель (демо)</a></div>
@@ -40,4 +41,30 @@ catch(err){$("#applyMsg").textContent="Не удалось сохранить д
 });
 $("#copyRef").addEventListener("click",async()=>{const t="https://plaster.su/partners/ref/PT-DEMO-001";try{await navigator.clipboard.writeText(t);$("#leadMsg").textContent="Демо-ссылка скопирована."}catch(e){$("#leadMsg").textContent=t}});
 $("#demoLead").addEventListener("click",()=>$("#leadMsg").textContent="Создание настоящих рекомендаций пока отключено. В рабочей версии клиент заполнит защищённую форму по вашей персональной ссылке.");
+
+// Partner invitation uses a URL fragment, so the token is not sent in the initial page request.
+const activationParams=new URLSearchParams(location.hash.split("?")[1]||"");
+const activationToken=activationParams.get("token");
+if(location.hash.startsWith("#activate")&&activationToken){
+  $("#loginPanel").classList.add("hidden");$("#applyPanel").classList.add("hidden");$("#dashboard").classList.add("hidden");
+  $("#activationPanel").classList.remove("hidden");
+  $("#activationForm").addEventListener("submit",async e=>{
+    e.preventDefault();
+    const password=$("#activationPassword").value,confirmPassword=$("#activationConfirm").value;
+    if(password.length<12){$("#activationMsg").textContent="Пароль должен содержать не менее 12 символов.";return}
+    if(password!==confirmPassword){$("#activationMsg").textContent="Пароли не совпадают.";return}
+    const apiBase=String(window.PLASTER_API_BASE||"").replace(/\/$/,"");
+    if(!apiBase){$("#activationMsg").textContent="Сервер активации ещё не подключён. Не закрывайте письмо-приглашение; активация будет доступна после настройки API.";return}
+    $("#activationMsg").textContent="Активируем кабинет…";
+    try{
+      const response=await fetch(apiBase+"/partner-activation",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token:activationToken,password,confirmPassword})});
+      const result=await response.json();
+      if(!response.ok)throw new Error(result.error||"ACTIVATION_FAILED");
+      $("#activationMsg").textContent="Кабинет создан. Ваш партнёрский код: "+result.referralCode+". Теперь войдите в кабинет.";
+      history.replaceState(null,"",location.pathname+location.search);
+      $("#activationForm").classList.add("hidden");
+      $("#activationPassword").value="";$("#activationConfirm").value="";
+    }catch(error){$("#activationMsg").textContent=error.message==="INVITATION_INVALID_OR_EXPIRED"?"Ссылка недействительна или срок её действия истёк.":"Не удалось активировать кабинет. Попробуйте позже."}
+  });
+}
 </script></body></html>
