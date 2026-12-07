@@ -273,31 +273,60 @@ html{scroll-padding-top:84px}
 <div class="mobile-cta" aria-label="Стать партнёром PLASTER"><span><strong>Партнёрство PLASTER</strong>Ориентир 3–5%</span><a href="#application">Оставить заявку ↗</a></div>
 <footer class="footer"><div class="wrap footer-inner"><div><a class="brand brand-product footer-brand" href="#top" aria-label="PLASTER PARTNERS"><span class="brand-lockup"><svg class="brand-symbol" viewBox="0 0 52 52" aria-hidden="true"><path d="M7 46V7h27c8 0 13 5 13 12s-5 12-13 12H20" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="square" stroke-linejoin="round"/><path d="M20 31v15" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="square"/></svg><span class="brand-wordstack"><span class="brand-name">PLASTER</span><span class="brand-partners">PARTNERS</span></span></span></a><p>Партнёрская программа · Екатеринбург</p></div><div><a href="https://plaster.su/" target="_blank" rel="noopener">Официальный сайт PLASTER ↗</a><p>Коммерческие условия закрепляются в партнёрском соглашении.</p></div></div></footer>
 <script>
-const amount=document.querySelector('#amount');
-const rate=document.querySelector('#rate');
-const rateLabel=document.querySelector('#rateLabel');
-const total=document.querySelector('#total');
-const rub=n=>Math.round(n).toLocaleString('ru-RU')+' ₽';
-function calc(){
-  const amountValue=Math.max(0,Number(amount.value)||0);
-  const rateValue=Number(rate.value);
-  const sum=amountValue*rateValue/100;
-  rateLabel.textContent=rateValue+'%';
-  total.textContent=rub(sum);
-  document.querySelector('#income1').textContent=rub(sum);
-  document.querySelector('#income3').textContent=rub(sum*3);
-  document.querySelector('#income5').textContent=rub(sum*5);
-}
-rate.addEventListener('input',calc);
-rate.addEventListener('change',calc);
-amount.addEventListener('input',calc);
-amount.addEventListener('change',calc);
-calc();
-const calculator=document.querySelector('#calculator');
-const mobileCta=document.querySelector('.mobile-cta');
-if(calculator&&mobileCta&&'IntersectionObserver' in window){
-  const ctaObserver=new IntersectionObserver(entries=>{mobileCta.classList.toggle('is-hidden',entries.some(entry=>entry.isIntersecting));},{threshold:0.12});
-  ctaObserver.observe(calculator);
-}
-document.querySelector('#partnerForm').addEventListener('submit',e=>{e.preventDefault();document.querySelector('#formResult').textContent='Форма пока демонстрационная: заявка не отправлена и не сохранена. Мы подключаем защищённый реестр партнёров. Пожалуйста, не вводите реальные контактные данные до запуска.';document.querySelector('#copyApplication').classList.remove('is-visible')});\n</script>
+(() => {
+  const amountInput = document.getElementById('amount');
+  const rateInput = document.getElementById('rate');
+  const rateOutput = document.getElementById('rateLabel');
+  const totalOutput = document.getElementById('total');
+  const incomeOne = document.getElementById('income1');
+  const incomeThree = document.getElementById('income3');
+  const incomeFive = document.getElementById('income5');
+  const formatRubles = value => Math.round(value).toLocaleString('ru-RU') + ' ₽';
+
+  function updateCalculator(nextRate) {
+    if (!amountInput || !rateInput) return;
+    if (Number.isFinite(Number(nextRate))) rateInput.value = String(nextRate);
+    const amount = Math.max(0, Number(amountInput.value) || 0);
+    const rate = Math.min(5, Math.max(3, Number(rateInput.value) || 3));
+    const reward = amount * rate / 100;
+    if (rateOutput) rateOutput.textContent = rate + '%';
+    if (totalOutput) totalOutput.textContent = formatRubles(reward);
+    if (incomeOne) incomeOne.textContent = formatRubles(reward);
+    if (incomeThree) incomeThree.textContent = formatRubles(reward * 3);
+    if (incomeFive) incomeFive.textContent = formatRubles(reward * 5);
+    rateInput.setAttribute('aria-valuetext', rate + ' процентов');
+  }
+  window.calc = updateCalculator;
+  if (rateInput) {
+    ['input','change','touchend','pointerup','keyup'].forEach(type =>
+      rateInput.addEventListener(type, () => updateCalculator(rateInput.value), {passive:true})
+    );
+  }
+  if (amountInput) {
+    ['input','change','keyup'].forEach(type =>
+      amountInput.addEventListener(type, () => updateCalculator(rateInput.value))
+    );
+  }
+  updateCalculator();
+
+  const calculatorSection = document.getElementById('calculator');
+  const mobileCta = document.querySelector('.mobile-cta');
+  if (calculatorSection && mobileCta && 'IntersectionObserver' in window) {
+    const observer = new IntersectionObserver(entries => {
+      const inCalculator = entries.some(entry => entry.isIntersecting);
+      mobileCta.classList.toggle('is-hidden', inCalculator);
+    }, {threshold: 0, rootMargin: '-8% 0px -8% 0px'});
+    observer.observe(calculatorSection);
+  }
+
+  const partnerForm = document.getElementById('partnerForm');
+  if (partnerForm) partnerForm.addEventListener('submit', event => {
+    event.preventDefault();
+    const message = document.getElementById('formResult');
+    if (message) message.textContent = 'Форма пока демонстрационная: заявка не отправлена и не сохранена. Мы подключаем защищённый реестр партнёров. Пожалуйста, не вводите реальные контактные данные до запуска.';
+    const copyButton = document.getElementById('copyApplication');
+    if (copyButton) copyButton.classList.remove('is-visible');
+  });
+})();
+</script>
 </body></html>
