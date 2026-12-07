@@ -14,7 +14,10 @@ Status: updated against the current repository implementation. The static partne
 - [x] Concurrent approval safeguard: one active invitation per contact; integration race test verifies one approval wins.
 - [x] PostgreSQL schema, runtime wiring, persistent auth/session store and DB-backed rate limiter.
 - [x] First-admin bootstrap CLI with one-time transaction lock; not run against production.
-- [x] CI runs API/security tests against PostgreSQL 16 and syntax-checks partner/admin page JavaScript.
+- [x] Company tenant role, company account creation, admin assignment of approved leads and company-scoped lead reads/actions.
+- [x] Separate company cabinet with accept/decline actions; company rejection requires a reason.
+- [x] PostgreSQL integration test verifies assigned-company visibility, company isolation and forbidden cross-company action.
+- [x] CI runs API/security tests against PostgreSQL 16 and syntax-checks partner/admin/company page JavaScript.
 
 ## P0 — Complete before real leads or production
 
@@ -28,11 +31,13 @@ Status: updated against the current repository implementation. The static partne
 - [ ] Implement approved-lead export/handoff batch: batch ID, explicit approved-only selection, CSV/XLSX download, persist exported lead IDs/time/actor, prevent accidental duplicate export and require reason for re-export.
 - [ ] Add immutable attribution review and audited admin override for attribution conflicts.
 - [ ] Add partner pause/reactivation and profile/agreement version acceptance.
-- [ ] Verify admin and partner role checks on every route with negative permission tests.
+- [ ] Verify admin, partner and company role checks on every route with negative permission tests.
+- [ ] Add company user password reset/rotation and pause/reactivation controls before issuing company accounts broadly.
 
 ## P1 — Operations and reconciliation
 
-- [ ] Company feedback fields: contacted, estimate, contract, paid amount/date.
+- [ ] Company reporting: contacted, estimate, contract amount, actual paid amount/date, with evidence and audit trail.
+- [ ] Company employee subaccounts and company-level role permissions.
 - [ ] Reward ledger: estimated, accrued, approved, paid; configurable approved rate and basis. Do not hardcode the 3–5% guideline until the owner approves final terms.
 - [ ] Partner notifications for status changes, without internal notes or other partners' data.
 - [ ] Admin search by partner, status, date, city, batch and duplicate flag.
