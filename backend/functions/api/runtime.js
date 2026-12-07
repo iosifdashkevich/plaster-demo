@@ -1,0 +1,65 @@
+import crypto from "node:crypto";
+import { Pool } from "pg";
+import { createHandler } from "./handler.js";
+import { createSecurity } from "./security.js";
+import { createPostgresRepository } from "./postgres-repository.js";
+import { createPostgresAuthStores } from "./postgres-auth-store.js";
+import { createAuthService } from "./auth.js";
+
+/**
+ * PostgreSQL-backed fixed-window rate limiter.
+ * Buckets contain only keyed hashes, never raw IP addresses or personal data.
+ * The table is shared across function instances; no in-memory fallback.
+ */
+export function createPostgresRateLimiter({ pool, security, clock = () => new Date() }) {
+  if (!pool?.query || typeof security?.hashOpaque !== "function") throw new Error("RATE_LIMITER_DEPENDENCIES_REQUIRED");
+  return {
+    async allow(ip, path) {
+      const now = clock();
+      const bucketStart = new Date(Math.floor(now.getTime() / 60_000) * 60_000);
+      const key = security.hashOpaque(String(ip) + "|" + String(path));
+      const limit = /login|activation/i.test(path) ? 10 : 60;
+      const result = await pool.query(
+        `insert into api_rate_limits(bucket_key,bucket_start,hits)
+         values ($1,$2,1)
+         on conflict(bucket_key,bucket_start) do update
+         set hits=api_rate_limits.hits+1
+         where api_rate_limits.hits < $3
+         returning hits`,
+        [key, bucketStart.toISOString(), limit]
+      );
+      return result.rowCount === 1;
+    }
+  };
+}
+
+export function createRuntime({ pool, env = process.env } = {}) {
+  if (!pool?.query || !pool?.connect) throw new Error("POSTGRES_POOL_REQUIRED");
+  const security = createSecurity({
+    encryptionKey: env.PII_ENCRYPTION_KEY,
+    hmacKey: env.PII_LOOKUP_HMAC_KEY
+  });
+  const repository = createPostgresRepository({ pool, security });
+  const stores = createPostgresAuthStores({ pool, security });
+  const auth = createAuthService({ ...stores, security });
+  const limiter = createPostgresRateLimiter({ pool, security });
+  return createHandler({ repository, auth, limiter, security });
+}
+
+function createConfiguredHandler() {
+  const env = process.env;
+  const required = ["DATABASE_URL", "PGSSL_CA", "PII_ENCRYPTION_KEY", "PII_LOOKUP_HMAC_KEY"];
+  if (required.some(key => !env[key])) {
+    return createHandler(); // fail-closed /health and API response; no storage fallback
+  }
+  const pool = new Pool({
+    connectionString: env.DATABASE_URL,
+    ssl: { ca: env.PGSSL_CA, rejectUnauthorized: true },
+    max: 5,
+    connectionTimeoutMillis: 5000,
+    idleTimeoutMillis: 30000
+  });
+  return createRuntime({ pool, env });
+}
+
+export const handler = createConfiguredHandler();
