@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS partner_applications (
   name_cipher Utf8 NOT NULL,
   contact_cipher Utf8 NOT NULL,
   contact_hash Utf8 NOT NULL,
+  city Utf8 NOT NULL,
   role Utf8 NOT NULL,
   company_cipher Utf8,
   comment_cipher Utf8,
@@ -55,6 +56,8 @@ CREATE TABLE IF NOT EXISTS leads (
   object_type Utf8,
   consent_at Timestamp NOT NULL,
   consent_version Utf8 NOT NULL,
+  referral_token_hash Utf8,
+  requested_service Utf8,
   budget_amount Uint64 NOT NULL,
   status Utf8 NOT NULL,
   duplicate_of Utf8,
@@ -136,5 +139,6 @@ CREATE TABLE IF NOT EXISTS auth_sessions (
   created_at Timestamp NOT NULL,
   expires_at Timestamp NOT NULL,
   revoked Bool NOT NULL,
+  token_version Uint64 NOT NULL,
   PRIMARY KEY (session_hash)
 );
