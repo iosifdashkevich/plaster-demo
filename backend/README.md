@@ -59,3 +59,11 @@ The partner and admin pages remain prototype interfaces until connected to this 
 - `api-contract.md`: endpoint and security contract.
 - `schema.yql`: initial YDB table schema.
 - `../docs/partner-onboarding-and-lead-flow.md`: approved partner and referral workflow.
+
+## PostgreSQL adapter (implemented, not connected)
+
+- `functions/api/postgres-repository.js` implements a pg-compatible repository for application intake/review, lead intake, duplicate-candidate locking by keyed phone hash, partner-scoped lead reads, admin lead queue and transactional status/audit updates.
+- `functions/api/postgres-repository.test.js` covers persisted-status locking and conflict behavior.
+- The adapter expects a configured PostgreSQL `Pool` and the existing encryption service to be injected. It does not open a connection, read secrets, or deploy a database by itself.
+- Application approval intentionally requires an injected `onboarding` transaction callback. Until secure partner invitation/password setup is implemented, approval fails closed with `PARTNER_ONBOARDING_NOT_CONFIGURED`.
+- PostgreSQL is only a development/reference adapter at this point. It is not a decision to store Russian citizens' personal data outside the Russian Federation. Do not connect real records until hosting/data-location and billing are approved.
