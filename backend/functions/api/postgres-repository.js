@@ -101,26 +101,21 @@ export function createPostgresRepository({ pool, security, onboarding = null, cl
 
   async function reviewLead(leadId, { status, note, reviewerSubject, reviewedAt, allowedPreviousStatuses }) {
     return withTransaction(async client => {
+      const locked = await client.query("select status from leads where lead_id=$1 for update", [leadId]);
+      if (!locked.rowCount) return null;
+      const previousStatus = locked.rows[0].status;
+      if (!allowedPreviousStatuses.includes(previousStatus)) return { conflict: true, currentStatus: previousStatus };
+      const noteCipher = note ? security.encrypt(note) : null;
       const updated = await client.query(
         `update leads set status=$1,internal_note_cipher=$2,reviewed_by=$3,reviewed_at=$4,updated_at=$4
-         where lead_id=$5 and status = any($6::text[])
-         returning lead_id,status`,
-        [status,note ? security.encrypt(note) : null,reviewerSubject,reviewedAt,leadId,allowedPreviousStatuses]
+         where lead_id=$5 and status=$6 returning lead_id,status`,
+        [status,noteCipher,reviewerSubject,reviewedAt,leadId,previousStatus]
       );
-      if (!updated.rowCount) {
-        const current = await client.query("select status from leads where lead_id=$1", [leadId]);
-        if (!current.rowCount) return null;
-        return { conflict: true, currentStatus: current.rows[0].status };
-      }
-      const previousStatus = allowedPreviousStatuses[0];
-      // Re-read old status from the event-safe status predicate before update is not possible
-      // after UPDATE; obtain it via a CTE in production migration. This implementation
-      // records the exact prior status using a locked row in the transaction below.
-      // (The locked-row implementation is used in the next revision.)
+      if (!updated.rowCount) return { conflict: true, currentStatus: previousStatus };
       await client.query(
         `insert into lead_status_events(lead_id,old_status,new_status,actor_subject,note_cipher,created_at)
          values ($1,$2,$3,$4,$5,$6)`,
-        [leadId,previousStatus,status,reviewerSubject,note ? security.encrypt(note) : null,reviewedAt]
+        [leadId,previousStatus,status,reviewerSubject,noteCipher,reviewedAt]
       );
       await client.query(
         `insert into audit_log(actor_subject,action,entity_type,entity_id,details)
