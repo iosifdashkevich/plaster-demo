@@ -9,7 +9,7 @@ The repository now contains the first Node.js 22 API handler:
 - `functions/api/handler.test.js` — built-in Node test suite.
 - `functions/api/security.js` — AES-256-GCM field encryption, keyed HMAC contact lookup, scrypt password hashes, opaque session token utilities.
 - `functions/api/security.test.js` — security primitive tests.
-- `functions/api/auth.js` — password login, opaque bearer sessions, role checks, partner/admin guards, logout/revocation.\n- `functions/api/postgres-auth-store.js` — PostgreSQL-backed user lookup and session persistence/revocation for `createAuthService()`; partner status is read from the partner row on every authentication.
+- `functions/api/auth.js` — password login, opaque bearer sessions, role checks, partner/admin guards, logout/revocation.\n- `functions/api/postgres-auth-store.js` — PostgreSQL-backed user lookup and session persistence/revocation for `createAuthService()`; partner status is read from the partner row on every authentication.\n- `functions/api/postgres-repository.js` also provides `getPartnerProfile(partnerId)`; `GET /partner/profile` returns the authenticated partner's referral code and profile fields without exposing contact ciphertext.
 - `functions/api/auth.test.js` — authentication and session tests.
 - `functions/api/handler.js` exposes `POST /auth/login` (also `/admin/login`) and `POST /admin/logout`.
 - `functions/api/package.json` — package and test command.
