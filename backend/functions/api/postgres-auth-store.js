@@ -20,7 +20,7 @@ export function createPostgresAuthStores({ pool, security }) {
       const row = result.rows[0];
       return {
         userId: row.user_id, passwordHash: row.password_hash, role: row.role,
-        partnerId: row.partner_id, companyId: row.company_id, active: row.active, tokenVersion: Number(row.token_version),
+        partnerId: row.partner_id, ...(row.company_id ? { companyId: row.company_id } : {}), active: row.active, tokenVersion: Number(row.token_version),
         status: row.status
       };
     },
