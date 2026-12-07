@@ -6,7 +6,7 @@ Status: design specification. No live endpoint is deployed yet.
 - `GET /health` — service readiness only; no secrets or infrastructure details.
 - `POST /partner-applications` — partner's own application, requires consent version and server-side rate limit.
 - `POST /partner-leads` — authenticated active partner; records a client recommendation only after explicit client consent. The repository serializes duplicate checks by keyed phone hash; a match is created directly as `duplicate_check` with `duplicate_of` attribution, otherwise `submitted`. Both cases append an initial `lead_status_events` row and audit entry in the same transaction. The response returns the persisted initial status.
-- `GET /partner/leads` — authenticated active partner, lists only referrals owned by the authenticated partner. The repository query MUST be scoped by `principal.partnerId`; a browser-supplied partner ID is never trusted. Response contains no client direct identifiers or encrypted fields.
+- `GET /partner/profile` — authenticated active partner; returns own partner ID, name, city, partner role, account status and referral code. Partner scope is derived from the session, never a request parameter.\n- `GET /partner/leads` — authenticated active partner, lists only referrals owned by the authenticated partner. The repository query MUST be scoped by `principal.partnerId`; a browser-supplied partner ID is never trusted. Response contains no client direct identifiers or encrypted fields.
 
 ## Administrator endpoints
 - `POST /admin/login` — rate-limited login (same auth service as `/auth/login`).
