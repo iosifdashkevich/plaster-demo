@@ -1,0 +1,68 @@
+import { Pool } from "pg";
+import { createSecurity, hashPassword } from "./security.js";
+
+const ADMIN_LOCK_ID = 741923601;
+
+export async function bootstrapAdmin({ pool, security, email, password }) {
+  const normalizedEmail = String(email ?? "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) throw new Error("VALID_ADMIN_EMAIL_REQUIRED");
+  const passwordHash = await hashPassword(password);
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    await client.query("select pg_advisory_xact_lock($1)", [ADMIN_LOCK_ID]);
+    const existing = await client.query("select 1 from users where role='admin' limit 1");
+    if (existing.rowCount) {
+      await client.query("rollback");
+      return { created: false, reason: "ADMIN_ALREADY_EXISTS" };
+    }
+    const emailHash = security.contactHash(normalizedEmail);
+    const emailCipher = security.encrypt(normalizedEmail);
+    const inserted = await client.query(
+      `insert into users(email_hash,email_cipher,password_hash,role,partner_id,active,token_version)
+       values ($1,$2,$3,'admin',null,true,0) returning user_id`,
+      [emailHash, emailCipher, passwordHash]
+    );
+    await client.query(
+      `insert into audit_log(actor_subject,action,entity_type,entity_id,details)
+       values ('bootstrap-cli','admin_bootstrapped','user',$1,'{"method":"one-time-cli"}'::jsonb)`,
+      [inserted.rows[0].user_id]
+    );
+    await client.query("commit");
+    return { created: true };
+  } catch (error) {
+    try { await client.query("rollback"); } catch {}
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function main() {
+  const env = process.env;
+  const required = ["DATABASE_URL", "PGSSL_CA", "PII_ENCRYPTION_KEY", "PII_LOOKUP_HMAC_KEY", "BOOTSTRAP_ADMIN_EMAIL", "BOOTSTRAP_ADMIN_PASSWORD"];
+  if (required.some(key => !env[key])) {
+    throw new Error("Set DATABASE_URL, PGSSL_CA, PII_ENCRYPTION_KEY, PII_LOOKUP_HMAC_KEY, BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD");
+  }
+  const pool = new Pool({
+    connectionString: env.DATABASE_URL,
+    ssl: { ca: env.PGSSL_CA, rejectUnauthorized: true },
+    max: 1,
+    connectionTimeoutMillis: 5000
+  });
+  try {
+    const security = createSecurity({ encryptionKey: env.PII_ENCRYPTION_KEY, hmacKey: env.PII_LOOKUP_HMAC_KEY });
+    const result = await bootstrapAdmin({ pool, security, email: env.BOOTSTRAP_ADMIN_EMAIL, password: env.BOOTSTRAP_ADMIN_PASSWORD });
+    if (result.created) process.stdout.write("Initial admin created. Remove bootstrap credentials from the environment.\n");
+    else process.stdout.write("An admin already exists; no account was changed.\n");
+  } finally {
+    await pool.end();
+  }
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  main().catch(error => {
+    process.stderr.write(`Bootstrap failed: ${error.message}\n`);
+    process.exitCode = 1;
+  });
+}
