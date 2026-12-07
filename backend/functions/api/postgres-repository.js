@@ -231,5 +231,75 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     });
   }
 
-  return { ready, healthCheck, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listAdminLeads, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
+
+  async function createCompany({ companyId, nameCipher, contactCipher, contactHash, passwordHash, createdAt, actorSubject }) {
+    return withTransaction(async client => {
+      await client.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [contactHash]);
+      const exists = await client.query("select user_id from users where email_hash=$1 limit 1", [contactHash]);
+      if (exists.rowCount) return { conflict: true };
+      await client.query("insert into companies(company_id,name_cipher,contact_cipher,contact_hash,status,created_at,updated_at) values ($1,$2,$3,$4,'active',$5,$5)",
+        [companyId,nameCipher,contactCipher,contactHash,createdAt]);
+      await client.query("insert into users(email_hash,email_cipher,password_hash,role,company_id,active,created_at) values ($1,$2,$3,'company',$4,true,$5)",
+        [contactHash,contactCipher,passwordHash,companyId,createdAt]);
+      await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values ($1,'company.created','company',$2,$3::jsonb)",
+        [actorSubject,companyId,JSON.stringify({ createdAt })]);
+      return { companyId };
+    });
+  }
+
+  async function listCompanies({ limit = 100, offset = 0 } = {}) {
+    const result = await pool.query("select company_id,name_cipher,status,created_at from companies order by created_at desc limit $1 offset $2",[limit,offset]);
+    return result.rows.map(row => ({ companyId: row.company_id, name: security.decrypt(row.name_cipher), status: row.status, createdAt: iso(row.created_at) }));
+  }
+
+  async function assignLeadToCompany(leadId, companyId, { actorSubject, assignedAt }) {
+    return withTransaction(async client => {
+      const company = await client.query("select company_id from companies where company_id=$1 and status='active' for share",[companyId]);
+      if (!company.rowCount) return { invalidCompany: true };
+      const lead = await client.query("select status,company_id,partner_id from leads where lead_id=$1 for update",[leadId]);
+      if (!lead.rowCount) return null;
+      const row = lead.rows[0];
+      if (row.status !== "approved" || row.company_id) return { conflict: true, currentStatus: row.status };
+      await client.query("update leads set company_id=$1,company_assigned_at=$2,status='transferred',updated_at=$2 where lead_id=$3",
+        [companyId,assignedAt,leadId]);
+      await client.query("insert into lead_status_events(lead_id,old_status,new_status,actor_subject,created_at) values ($1,'approved','transferred',$2,$3)",
+        [leadId,actorSubject,assignedAt]);
+      await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values ($1,'lead.company_assigned','lead',$2,$3::jsonb)",
+        [actorSubject,leadId,JSON.stringify({ companyId, partnerId: row.partner_id, assignedAt })]);
+      return { leadId, companyId, status: "transferred" };
+    });
+  }
+
+  async function listCompanyLeads(companyId, { status, limit = 25, offset = 0 } = {}) {
+    const where = status ? "and l.status=$2" : "";
+    const args = status ? [companyId,status,limit,offset] : [companyId,limit,offset];
+    const lim = status ? "$3" : "$2", off = status ? "$4" : "$3";
+    const rows = await pool.query(`select l.lead_id,l.client_name_cipher,l.client_phone_cipher,l.city,l.object_type,l.requested_service,l.status,l.created_at,l.updated_at
+      from leads l where l.company_id=$1 ${where} order by l.company_assigned_at desc limit ${lim} offset ${off}`,args);
+    const count = await pool.query(`select count(*)::int as total from leads l where l.company_id=$1 ${where}`,status?[companyId,status]:[companyId]);
+    return { items: rows.rows.map(row => ({ leadId: row.lead_id, clientName: decryptOrNull(row.client_name_cipher),
+      clientPhone: decryptOrNull(row.client_phone_cipher), city: row.city, objectType: row.object_type,
+      requestedService: row.requested_service, status: row.status, createdAt: iso(row.created_at), updatedAt: iso(row.updated_at) })),
+      total: count.rows[0].total };
+  }
+
+  async function updateCompanyLead(leadId, companyId, { status, note, actorSubject, updatedAt }) {
+    return withTransaction(async client => {
+      const lead = await client.query("select status from leads where lead_id=$1 and company_id=$2 for update",[leadId,companyId]);
+      if (!lead.rowCount) return null; // deliberately indistinguishable from an unassigned lead
+      const previousStatus = lead.rows[0].status;
+      const allowed = { in_progress: ["transferred"], rejected: ["transferred"], contract: ["in_progress"], paid: ["contract"] };
+      if (!(allowed[status] || []).includes(previousStatus)) return { conflict: true, currentStatus: previousStatus };
+      const noteCipher = note ? security.encrypt(note) : null;
+      await client.query("update leads set status=$1,internal_note_cipher=coalesce($2,internal_note_cipher),company_responded_at=$3,updated_at=$3 where lead_id=$4 and company_id=$5",
+        [status,noteCipher,updatedAt,leadId,companyId]);
+      await client.query("insert into lead_status_events(lead_id,old_status,new_status,actor_subject,note_cipher,created_at) values ($1,$2,$3,$4,$5,$6)",
+        [leadId,previousStatus,status,actorSubject,noteCipher,updatedAt]);
+      await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values ($1,'company.lead_status_changed','lead',$2,$3::jsonb)",
+        [actorSubject,leadId,JSON.stringify({ companyId, from: previousStatus, to: status })]);
+      return { leadId, previousStatus, status };
+    });
+  }
+
+  return { ready, healthCheck, createCompany, listCompanies, assignLeadToCompany, listCompanyLeads, updateCompanyLead, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listAdminLeads, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }
