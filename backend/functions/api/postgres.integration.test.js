@@ -111,7 +111,35 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     status: "approved", note: "Synthetic test review", reviewerSubject: "integration-admin",
     reviewedAt: new Date(Date.parse(now) + 1000).toISOString(), allowedPreviousStatuses: ["submitted"]
   });
+
   assert.equal(approvedLead.status, "approved");
+
+  // Company tenant: only explicitly assigned leads are visible and actionable.
+  const companyId = crypto.randomUUID();
+  const companyCreated = await repository.createCompany({
+    companyId, nameCipher: security.encrypt("Synthetic Construction Company"),
+    contactCipher: security.encrypt("company@example.test"), contactHash: "synthetic-company-contact",
+    passwordHash: "synthetic-scrypt-hash", createdAt: now, actorSubject: "integration-admin"
+  });
+  assert.equal(companyCreated.companyId, companyId);
+  const assigned = await repository.assignLeadToCompany(leadId, companyId, {
+    actorSubject: "integration-admin", assignedAt: new Date(Date.parse(now) + 2000).toISOString()
+  });
+  assert.equal(assigned.status, "transferred");
+  const companyLeads = await repository.listCompanyLeads(companyId, { limit: 20, offset: 0 });
+  assert.equal(companyLeads.total, 1);
+  assert.equal(companyLeads.items[0].clientPhone, "+70000000001");
+  const isolatedCompanyLeads = await repository.listCompanyLeads(crypto.randomUUID(), { limit: 20, offset: 0 });
+  assert.equal(isolatedCompanyLeads.total, 0);
+  const accepted = await repository.updateCompanyLead(leadId, companyId, {
+    status: "in_progress", note: "", actorSubject: "synthetic-company-user",
+    updatedAt: new Date(Date.parse(now) + 3000).toISOString()
+  });
+  assert.equal(accepted.status, "in_progress");
+  assert.equal(await repository.updateCompanyLead(leadId, crypto.randomUUID(), {
+    status: "rejected", note: "not assigned", actorSubject: "other-company",
+    updatedAt: new Date(Date.parse(now) + 4000).toISOString()
+  }), null);
 
   const duplicate = await repository.insertLead({ ...leadRecord, leadId: crypto.randomUUID(), createdAt: new Date(Date.now()+1).toISOString() });
   assert.equal(duplicate.status, "duplicate_check");
