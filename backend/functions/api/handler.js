@@ -142,7 +142,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         }));
         return response(200, { leads, total: result.total ?? null, limit, offset }, origin);
       }
-      const leadReview = /^\\/admin\\/leads\\/([0-9a-f-]{36})$/.exec(path);
+      const leadReview = /^\/admin\/leads\/([0-9a-f-]{36})$/.exec(path);
       if (leadReview && method === "PATCH") {
         const principal = await auth?.requireAdmin?.(event);
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
@@ -150,7 +150,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const body = readBody(event);
         const status = cleanString(body.status, 30);
         const note = cleanString(body.note, 1000);
-        if (!isValidLeadTransition(body.previousStatus, status)) return response(400, { error: "INVALID_LEAD_TRANSITION" }, origin);
+        if (leadAllowedPreviousStatuses(status).length === 0) return response(400, { error: "INVALID_LEAD_STATUS" }, origin);
         const result = await repository.reviewLead(leadReview[1], {
           status, note, reviewerSubject: principal.userId, reviewedAt: new Date().toISOString(),
           allowedPreviousStatuses: leadAllowedPreviousStatuses(status)
