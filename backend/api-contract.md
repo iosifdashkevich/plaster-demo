@@ -8,6 +8,13 @@ Status: design specification. No live endpoint is deployed yet.
 - `POST /partner-leads` — authenticated active partner; records a client recommendation only after explicit client consent. The repository serializes duplicate checks by keyed phone hash; a match is created directly as `duplicate_check` with `duplicate_of` attribution, otherwise `submitted`. Both cases append an initial `lead_status_events` row and audit entry in the same transaction. The response returns the persisted initial status.
 - `GET /partner/profile` — authenticated active partner; returns own partner ID, name, city, partner role, account status and referral code. Partner scope is derived from the session, never a request parameter.\n- `GET /partner/leads` — authenticated active partner, lists only referrals owned by the authenticated partner. The repository query MUST be scoped by `principal.partnerId`; a browser-supplied partner ID is never trusted. Response contains no client direct identifiers or encrypted fields.
 
+## Company endpoints
+- POST /admin/companies — administrator creates a company tenant and company-role login. Password is hashed server-side; email is encrypted and HMAC-indexed. Deliver the password through a verified channel.
+- GET /admin/companies — administrator-only company list.
+- PATCH /admin/leads/{id}/company — assigns an approved, unassigned lead to an active company. Atomically changes status to transferred and records company assignment, attribution, status event and audit entry.
+- GET /company/leads — company-role session only; returns only leads whose company_id equals the authenticated user's company ID. Client contact is revealed only after assignment.
+- PATCH /company/leads/{id} — company may accept a transferred lead into in_progress, or reject it with a required reason. The query requires both lead ID and authenticated company ID; other-company or unassigned leads return not found.
+
 ## Administrator endpoints
 - `POST /admin/login` — rate-limited login (same auth service as `/auth/login`).
 - `POST /admin/logout` — revoke current session.
@@ -36,7 +43,7 @@ A new lead's initial status is recorded as an event with `old_status=null`, its 
 - Passwords hashed with scrypt/Argon2id; secrets held in cloud secret storage/environment, never committed to GitHub.
 - AES-256-GCM encryption for direct identifiers; HMAC-SHA-256 keyed phone hashes for duplicate checks.
 - Rate limits, SmartCaptcha on public application form, consent timestamp/version, audit log, backups and deletion/retention policy.
-- Never send unapproved leads to PLASTER. Partner users can access only their own referrals.
+- Never send unapproved leads to PLASTER. Partner users can access only their own referrals. Company users can access only leads assigned to their company tenant; company_id is derived from the authenticated user, never from request parameters. Attribution partner_id is immutable through company endpoints.
 
 ## Hosting and cost constraints
 The PostgreSQL schema and runtime are reference implementation only; no database or API is deployed. The earlier Yandex Cloud/YDB approach is paused and `schema.yql` is retained only as historical reference. Select a provider, confirm data region, pricing, billing and overage limits, backups and operational access before provisioning. Do not deploy or connect real personal data until the owner explicitly approves the provider and cost.
@@ -53,3 +60,13 @@ The PostgreSQL schema and runtime are reference implementation only; no database
 
 Invitation TTL: 72 hours. Reuse/expiry is rejected. Admin approval and activation are backend capabilities; the static GitHub Pages forms are not connected until the backend API is deployed and configured.
 Admin can reissue a lost/expired link with `POST /admin/applications/{applicationId}/invitation`. Only an approved application is eligible. The transaction revokes all previously unconsumed invitations for that application, creates a new 72-hour invitation, and records the reissue in the audit log. The new raw token is returned only to the authenticated admin.
+
+## Company handoff and attribution
+1. Admin reviews a lead and approves it.
+2. Admin selects an active company and explicitly transfers the approved lead.
+3. The transaction locks the lead, assigns company_id and timestamp, changes status to transferred, and appends status and audit records. Partner attribution remains the original partner_id.
+4. The assigned company sees the lead's client contact in its separate cabinet and may accept it into work or decline it with a reason.
+5. The company cannot reassign the lead, alter partner attribution, delete the lead, access another company's leads, or set reward rates.
+6. Contract and actual payment reporting, reward calculation, export/handoff reconciliation and company employee subaccounts are not yet implemented. Until then, the company can accept or decline; subsequent deal progression remains administrator-controlled.
+
+The company portal is company.html. It uses the same server API and session-scoped bearer token as the other cabinets; no local demo records are used.
