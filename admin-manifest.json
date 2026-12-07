@@ -1,0 +1,13 @@
+{
+  "name": "PLASTER PARTNERS — Панель управления",
+  "short_name": "PLASTER PARTNERS",
+  "description": "Управление партнёрами и рекомендациями PLASTER",
+  "lang": "ru",
+  "start_url": "./admin.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f3ed",
+  "theme_color": "#17251e",
+  "icons": [{"src":"./admin-icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+}
