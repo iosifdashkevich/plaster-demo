@@ -49,7 +49,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
     if (method === "GET" && path === "/health") {
       return response(repository?.ready === true ? 200 : 503, { status: repository?.ready === true ? "ready" : "not_configured" }, origin);
     }
-    if (!repository?.ready || typeof repository.insertApplication !== "function" || typeof repository.insertLead !== "function" || typeof security?.encrypt !== "function" || typeof security?.contactHash !== "function") {
+    if (!repository?.ready || typeof repository.insertApplication !== "function" || typeof repository.insertLead !== "function" || typeof security?.encrypt !== "function" || typeof security?.contactHash !== "function" || typeof security?.hashOpaque !== "function") {
       return response(503, { error: "SERVICE_NOT_CONFIGURED", message: "Backend storage is not connected. Do not submit real personal data yet." }, origin);
     }
     const ip = cleanString(event.requestContext?.identity?.sourceIp || event.requestContext?.http?.sourceIp, 64) || "unknown";
@@ -106,7 +106,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           requestedService: cleanString(body.requestedService, 160),
           budgetAmount: Number.isSafeInteger(body.budgetAmount) && body.budgetAmount >= 0 ? body.budgetAmount : 0,
           consentAt: new Date().toISOString(), consentVersion: cleanString(body.consentVersion, 40),
-          referralToken: cleanString(body.referralToken, 180), status: "submitted",
+          referralTokenHash: body.referralToken ? security.hashOpaque(cleanString(body.referralToken, 180)) : null, status: "submitted",
           createdAt: new Date().toISOString()
         });
         return response(201, { leadId: result.leadId, status: "submitted" }, origin);
