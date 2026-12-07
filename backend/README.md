@@ -9,9 +9,10 @@ The repository now contains the first Node.js 22 API handler:
 - `functions/api/security.test.js` — security primitive tests.
 - `functions/api/auth.js` — password login, opaque bearer sessions, role checks, partner/admin guards, logout/revocation.
 - `functions/api/auth.test.js` — authentication and session tests.
+- `functions/api/handler.js` exposes `POST /auth/login` (also `/admin/login`) and `POST /admin/logout`.
 - `functions/api/package.json` — package and test command.
 
-The handler now encrypts names and contact fields before passing records to persistence; only keyed HMAC values are used for duplicate lookup. It deliberately returns `503 SERVICE_NOT_CONFIGURED` until a persistent YDB repository and security keys are injected. It does not write personal data to memory, browser storage, or a mock database. It is not yet a deployed or operational API.
+The handler now encrypts names and contact fields before passing records to persistence; only keyed HMAC values are used for duplicate lookup. Referral tokens are stored as keyed hashes, never raw values. The YDB schema has been aligned with application city, lead referral/service fields, and session token version. It deliberately returns `503 SERVICE_NOT_CONFIGURED` until a persistent YDB repository and security keys are injected. It does not write personal data to memory, browser storage, or a mock database. It is not yet a deployed or operational API.
 
 Run tests locally from `backend/functions/api`:
 ```sh
