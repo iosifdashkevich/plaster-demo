@@ -31,7 +31,7 @@ test("does not accept real data while storage is disconnected", async () => {
 test("valid application is stored only through injected repository", async () => {
   let saved;
   const repository = { ready: true, insertApplication: async value => (saved = value), insertLead: async value => value };
-  const security = { encrypt: value => "enc:" + value, contactHash: value => "hmac:" + value };
+  const security = { encrypt: value => "enc:" + value, contactHash: value => "hmac:" + value, hashOpaque: value => "token-hash:" + value };
   const res = await createHandler({ repository, security })(
     event("POST", "/partner-applications", { name: "Test User", contact: "+79991234567", city: "Moscow", role: "agent", consent: true, consentVersion: "v1" })
   );
@@ -45,7 +45,7 @@ test("valid application is stored only through injected repository", async () =>
 
 test("partner lead requires active authenticated partner", async () => {
   const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x };
-  const res = await createHandler({ repository, security: { encrypt: x => x, contactHash: x => x }, auth: { requirePartner: async () => null } })(
+  const res = await createHandler({ repository, security: { encrypt: x => x, contactHash: x => x, hashOpaque: x => x }, auth: { requirePartner: async () => null } })(
     event("POST", "/partner-leads", { clientName: "Client", clientPhone: "+79991234567", consent: true, consentVersion: "v1" })
   );
   assert.equal(res.statusCode, 401);
@@ -58,7 +58,7 @@ test("login endpoint delegates authentication and returns a session", async () =
     attempted = { identifier, password };
     return { token: "opaque-token", expiresAt: "2030-01-01T00:00:00.000Z", user: { role: "admin" } };
   } };
-  const security = { encrypt: x => "enc:" + x, contactHash: x => "hash:" + x };
+  const security = { encrypt: x => "enc:" + x, contactHash: x => "hash:" + x, hashOpaque: x => "opaque:" + x };
   const res = await createHandler({ repository, auth, security })(
     event("POST", "/auth/login", { email: "admin@example.com", password: "A-strong-password" })
   );
@@ -70,7 +70,7 @@ test("login endpoint delegates authentication and returns a session", async () =
 test("login endpoint returns generic invalid credentials", async () => {
   const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x };
   const res = await createHandler({
-    repository, security: { encrypt: x => x, contactHash: x => x }, auth: { login: async () => null }
+    repository, security: { encrypt: x => x, contactHash: x => x, hashOpaque: x => x }, auth: { login: async () => null }
   })(event("POST", "/auth/login", { email: "unknown@example.com", password: "wrong" }));
   assert.equal(res.statusCode, 401);
   assert.equal(JSON.parse(res.body).error, "INVALID_CREDENTIALS");
