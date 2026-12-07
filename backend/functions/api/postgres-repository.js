@@ -148,10 +148,9 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if (!current.rowCount) return null;
       const row = current.rows[0];
       if (!allowedPreviousStatuses.includes(row.status)) return { conflict: true, currentStatus: row.status };
+      let invitation = null;
       if (status === "approved") {
-        if (typeof onboarding !== "function") throw new Error("PARTNER_ONBOARDING_NOT_CONFIGURED");
-        // onboarding must create partner + invitation/password setup within this transaction.
-        await onboarding(client, row, { reviewerSubject, reviewedAt });
+        invitation = await issuePartnerInvitation(client, row, { security, reviewerSubject, reviewedAt });
       }
       await client.query(
         `update partner_applications set status=$1,reviewed_by=$2,reviewed_at=$3,review_note_cipher=$4 where application_id=$5`,
