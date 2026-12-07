@@ -10,7 +10,7 @@ function bearer(event) {
 }
 
 /**
- * Repositories must be backed by YDB. No in-memory session/user fallback exists.
+ * Repositories are backed by the configured persistent PostgreSQL stores. No in-memory session/user fallback exists.
  * users.findByEmailHash(emailHash), users.getById(id)
  * sessions.create(record), sessions.getByHash(hash), sessions.revoke(hash)
  */
