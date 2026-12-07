@@ -1,94 +1,134 @@
--- PLASTER PARTNERS: PostgreSQL schema (provider-neutral base)
--- Apply to a NEW project database only after choosing the hosting provider.
--- This migration does not configure authentication, API endpoints, or backups.
--- Do not hard-code final reward rates before PLASTER confirms partner terms.
+-- PLASTER PARTNERS: PostgreSQL reference schema, aligned with the API's encrypted DTOs.
+-- This is NOT a deployed migration. Apply only after choosing/approving a host and
+-- confirming Russian personal-data localization, billing and backup arrangements.
+-- Direct identifiers are ciphertext; normalized contact matching uses keyed HMAC.
+-- Never store plaintext client/partner phone or email in this schema.
 
 create extension if not exists pgcrypto;
 
+create table if not exists users (
+  user_id uuid primary key default gen_random_uuid(),
+  email_hash text not null unique,
+  email_cipher text not null,
+  password_hash text not null,
+  role text not null check (role in ('admin','partner')),
+  partner_id uuid,
+  active boolean not null default true,
+  token_version bigint not null default 0,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists partner_applications (
+  application_id uuid primary key default gen_random_uuid(),
+  name_cipher text not null,
+  contact_cipher text not null,
+  contact_hash text not null,
+  city text not null,
+  role text not null,
+  company_cipher text,
+  comment_cipher text,
+  consent_at timestamptz not null,
+  consent_version text not null,
+  status text not null default 'pending_review' check (status in ('pending_review','approved','rejected','needs_info')),
+  created_at timestamptz not null default now(),
+  reviewed_by text,
+  reviewed_at timestamptz,
+  review_note_cipher text
+);
+create index if not exists partner_applications_status_date_idx
+  on partner_applications(status, created_at desc);
+create index if not exists partner_applications_contact_hash_idx
+  on partner_applications(contact_hash);
+
 create table if not exists partners (
-  id uuid primary key default gen_random_uuid(),
-  auth_subject text unique not null,
-  full_name text not null,
-  phone_normalized text not null,
-  email text,
-  city text not null default 'Екатеринбург',
-  partner_type text not null check (partner_type in
-    ('acceptance_inspector','technical_supervision','real_estate_agent','designer','supplier','other')),
-  status text not null default 'pending' check (status in ('pending','approved','blocked')),
+  partner_id uuid primary key default gen_random_uuid(),
+  user_id uuid unique references users(user_id) on delete restrict,
+  name_cipher text not null,
+  contact_cipher text not null,
+  contact_hash text not null,
+  city text not null,
+  role text not null,
+  company_cipher text,
+  status text not null default 'pending' check (status in ('pending','active','blocked')),
   referral_code text not null unique,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+alter table users drop constraint if exists users_partner_id_fkey;
+alter table users add constraint users_partner_id_fkey
+  foreign key (partner_id) references partners(partner_id) on delete restrict;
 
-create table if not exists referrals (
-  id uuid primary key default gen_random_uuid(),
-  partner_id uuid not null references partners(id) on delete restrict,
-  client_name text not null,
-  client_phone_normalized text not null,
-  client_email text,
-  project_city text not null default 'Екатеринбург',
-  project_type text not null default 'repair',
-  property_or_project text,
-  brief text,
-  consent_confirmed boolean not null default false,
-  consent_recorded_at timestamptz,
-  consent_text_version text,
-  status text not null default 'new' check (status in
-    ('new','checking','duplicate','approved','rejected','transferred','completed')),
-  duplicate_of uuid references referrals(id) on delete restrict,
-  admin_note text,
-  submitted_at timestamptz not null default now(),
+create table if not exists leads (
+  lead_id uuid primary key default gen_random_uuid(),
+  partner_id uuid not null references partners(partner_id) on delete restrict,
+  client_name_cipher text not null,
+  client_phone_cipher text not null,
+  phone_hash text not null,
+  city text,
+  object_type text,
+  requested_service text,
+  budget_amount numeric(14,2) not null default 0 check (budget_amount >= 0),
+  consent_at timestamptz not null,
+  consent_version text not null,
+  referral_token_hash text,
+  status text not null default 'submitted' check (status in
+    ('submitted','duplicate_check','approved','duplicate','rejected','needs_info',
+     'transferred','in_progress','contract','paid','reward_due','reward_paid','closed')),
+  duplicate_of uuid references leads(lead_id) on delete restrict,
+  contract_amount numeric(14,2) not null default 0 check (contract_amount >= 0),
+  paid_amount numeric(14,2) not null default 0 check (paid_amount >= 0),
+  internal_note_cipher text,
+  created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  approved_at timestamptz,
-  transferred_at timestamptz,
-  check (not consent_confirmed or consent_recorded_at is not null)
+  reviewed_by text,
+  reviewed_at timestamptz
 );
+create index if not exists leads_partner_date_idx on leads(partner_id, created_at desc);
+create index if not exists leads_status_date_idx on leads(status, created_at desc);
+create index if not exists leads_phone_hash_idx on leads(phone_hash);
+create index if not exists leads_duplicate_of_idx on leads(duplicate_of);
 
-create index if not exists referrals_partner_date_idx
-  on referrals(partner_id, submitted_at desc);
-create index if not exists referrals_status_date_idx
-  on referrals(status, submitted_at desc);
-create index if not exists referrals_phone_idx
-  on referrals(client_phone_normalized);
+create table if not exists auth_sessions (
+  session_hash text primary key,
+  user_id uuid not null references users(user_id) on delete cascade,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  revoked_at timestamptz,
+  token_version bigint not null
+);
+create index if not exists auth_sessions_user_idx on auth_sessions(user_id, expires_at);
 
-create table if not exists referral_status_events (
-  id uuid primary key default gen_random_uuid(),
-  referral_id uuid not null references referrals(id) on delete restrict,
+create table if not exists lead_status_events (
+  event_id uuid primary key default gen_random_uuid(),
+  lead_id uuid not null references leads(lead_id) on delete restrict,
   old_status text,
   new_status text not null,
   actor_subject text not null,
-  note text,
+  note_cipher text,
   created_at timestamptz not null default now()
 );
-
-create index if not exists referral_events_idx
-  on referral_status_events(referral_id, created_at);
+create index if not exists lead_events_idx on lead_status_events(lead_id, created_at);
 
 create table if not exists rewards (
-  id uuid primary key default gen_random_uuid(),
-  referral_id uuid not null unique references referrals(id) on delete restrict,
-  partner_id uuid not null references partners(id) on delete restrict,
-  status text not null default 'pending' check (status in
-    ('pending','confirmed','payable','paid','cancelled')),
-  calculation_base numeric(14,2),
-  rate_percent numeric(5,2),
-  amount numeric(14,2),
+  reward_id uuid primary key default gen_random_uuid(),
+  lead_id uuid not null unique references leads(lead_id) on delete restrict,
+  partner_id uuid not null references partners(partner_id) on delete restrict,
+  status text not null default 'pending' check (status in ('pending','confirmed','payable','paid','cancelled')),
+  calculation_base numeric(14,2) check (calculation_base is null or calculation_base >= 0),
+  rate_percent numeric(5,2) check (rate_percent is null or rate_percent >= 0),
+  amount numeric(14,2) check (amount is null or amount >= 0),
   currency char(3) not null default 'RUB',
   terms_version text,
   confirmed_by text,
   confirmed_at timestamptz,
   paid_at timestamptz,
   created_at timestamptz not null default now(),
-  check (calculation_base is null or calculation_base >= 0),
-  check (rate_percent is null or rate_percent >= 0),
-  check (amount is null or amount >= 0)
+  updated_at timestamptz not null default now()
 );
-
-create index if not exists rewards_partner_status_idx
-  on rewards(partner_id, status, created_at desc);
+create index if not exists rewards_partner_status_idx on rewards(partner_id, status, created_at desc);
 
 create table if not exists audit_log (
-  id uuid primary key default gen_random_uuid(),
+  audit_id uuid primary key default gen_random_uuid(),
   actor_subject text not null,
   action text not null,
   entity_type text not null,
@@ -96,14 +136,12 @@ create table if not exists audit_log (
   details jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
 );
-
 create index if not exists audit_log_date_idx on audit_log(created_at desc);
 
--- Production security checklist:
--- * Enable row-level security or equivalent server-side authorization.
--- * Partners can read only their own profile, referrals and rewards.
--- * Partners cannot set admin statuses or approve/pay rewards.
--- * All writes and duplicate checks run server-side in transactions.
--- * Store only normalized phone for matching; restrict raw contact details.
--- * Keep audit events append-only and restrict export to authorized staff.
--- * Use TLS, backups, retention/deletion rules, and provider-specific access controls.
+-- Required repository transaction boundaries:
+-- * application approval creates partner + user + audit event atomically.
+-- * lead insert checks phone_hash and creates duplicate attribution atomically.
+-- * lead status update uses UPDATE ... WHERE status = ANY(allowedPreviousStatuses)
+--   and inserts lead_status_events + audit_log in the same transaction.
+-- * partner queries always constrain partner_id from authenticated principal.
+-- * restrict direct table access; append-only audit/event tables for app role.
