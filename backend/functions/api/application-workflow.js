@@ -16,3 +16,9 @@ export function isValidApplicationTransition(previousStatus, nextStatus) {
 export function applicationTransitionTargets(status) {
   return [...(transitions[status] || [])];
 }
+
+export function applicationAllowedPreviousStatuses(nextStatus) {
+  return Object.entries(transitions)
+    .filter(([, targets]) => targets.has(nextStatus))
+    .map(([status]) => status);
+}
