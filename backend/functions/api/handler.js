@@ -83,7 +83,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (!result) return response(401, { error: "INVALID_CREDENTIALS" }, origin);
         return response(200, result, origin);
       }
-      if (method === "POST" && path === "/admin/logout") {
+      if (method === "POST" && (path === "/auth/logout" || path === "/admin/logout")) {
         if (typeof auth?.logout !== "function" || !(await auth.logout(event))) {
           return response(401, { error: "SESSION_INVALID" }, origin);
         }
