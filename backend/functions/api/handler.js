@@ -31,6 +31,7 @@ function requestId(event) {
   return cleanString(event?.headers?.["x-request-id"] || event?.headers?.["X-Request-Id"], 80) || crypto.randomUUID();
 }
 import crypto from "node:crypto";
+import { isValidApplicationTransition } from "./application-workflow.js";
 
 /**
  * Dependencies are injected so the function fails closed until the YDB repository
@@ -113,6 +114,10 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           status, note, reviewerSubject: principal.userId, reviewedAt: new Date().toISOString()
         });
         if (!result) return response(404, { error: "APPLICATION_NOT_FOUND" }, origin);
+        if (result.conflict) return response(409, { error: "APPLICATION_STATUS_CONFLICT", currentStatus: result.currentStatus ?? null }, origin);
+        if (!isValidApplicationTransition(result.previousStatus, result.status)) {
+          return response(409, { error: "INVALID_APPLICATION_TRANSITION", currentStatus: result.previousStatus ?? null }, origin);
+        }
         return response(200, { applicationId: result.applicationId, status: result.status }, origin);
       }
       if (method === "POST" && path === "/partner-applications") {
