@@ -10,7 +10,7 @@ const event = (method, path, body = {}, headers = {}) => ({
 test("health reports unconfigured until persistence is connected", async () => {
   const res = await createHandler()({ httpMethod: "GET", path: "/health", headers: { origin } });
   assert.equal(res.statusCode, 503);
-  assert.equal(JSON.parse(res.body).status, "not_configured");
+  assert.equal(JSON.parse(res.body).status, "not_ready");
 });
 
 test("rejects foreign browser origins", async () => {
