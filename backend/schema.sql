@@ -158,3 +158,12 @@ create table if not exists partner_invitations (
   created_at timestamptz not null default now()
 );
 create index if not exists partner_invitations_expiry_idx on partner_invitations(expires_at) where consumed_at is null;
+
+-- Shared fixed-window API rate limits. bucket_key is an HMAC, not a raw IP.
+create table if not exists api_rate_limits (
+  bucket_key text not null,
+  bucket_start timestamptz not null,
+  hits integer not null check (hits > 0),
+  primary key (bucket_key, bucket_start)
+);
+create index if not exists api_rate_limits_retention_idx on api_rate_limits(bucket_start);
