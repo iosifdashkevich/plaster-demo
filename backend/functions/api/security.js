@@ -37,7 +37,11 @@ export function createSecurity({ encryptionKey, hmacKey }) {
     return crypto.createHmac("sha256", lookupKey).update(normalized).digest("hex");
   }
 
-  return { encrypt, decrypt, contactHash };
+  function hashOpaque(value) {
+    return crypto.createHmac("sha256", lookupKey).update(String(value)).digest("hex");
+  }
+
+  return { encrypt, decrypt, contactHash, hashOpaque };
 }
 
 export async function hashPassword(password) {
