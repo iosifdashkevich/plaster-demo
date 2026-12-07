@@ -133,7 +133,8 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (!isValidApplicationTransition(result.previousStatus, result.status)) {
           return response(409, { error: "INVALID_APPLICATION_TRANSITION", currentStatus: result.previousStatus ?? null }, origin);
         }
-        return response(200, { applicationId: result.applicationId, status: result.status }, origin);
+        const invitationLink = result.invitation ? invitationUrl("https://iosifdashkevich.github.io/plaster-demo/partner.html", result.invitation.token) : null;
+        return response(200, { applicationId: result.applicationId, status: result.status, invitation: result.invitation ? { partnerName: result.invitation.partnerName, contact: result.invitation.contact, expiresAt: result.invitation.expiresAt, link: invitationLink } : null }, origin);
       }
       if (path === "/admin/leads" && method === "GET") {
         const principal = await auth?.requireAdmin?.(event);
