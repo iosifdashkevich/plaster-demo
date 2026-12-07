@@ -16,6 +16,10 @@ function integrationStore() {
       if (sql.startsWith("select * from partner_applications")) {
         const row = apps.get(p[0]); return { rowCount: row ? 1 : 0, rows: row ? [{ ...row }] : [] };
       }
+      if (sql.startsWith("select user_id from users")) {
+        const row = [...users.values()].find(user => user.email_hash === p[0]);
+        return { rowCount: row ? 1 : 0, rows: row ? [{ user_id: row.user_id }] : [] };
+      }
       if (sql.startsWith("insert into partner_invitations")) {
         invitations.set(p[1], { invitation_id: ++invitationId, application_id: p[0], token_hash: p[1], contact_hash: p[2], expires_at: p[3], consumed_at: null,
           created_by: p[4], created_at: p[5] }); return { rowCount: 1, rows: [] };
