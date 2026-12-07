@@ -174,7 +174,8 @@ html{scroll-padding-top:84px}
   .topbar{width:100%;max-width:100%;overflow:clip}
   .nav{width:calc(100% - 26px);min-width:0;gap:10px;justify-content:space-between}
   .nav .navlinks{display:none}
-  .nav .nav-account{display:none}
+  .nav .nav-account{display:inline-flex;align-items:center;justify-content:center;width:38px;max-width:38px;flex:0 0 38px;padding:10px 0;font-size:0!important}
+  .nav .nav-account:after{content:"↗";font-size:15px;line-height:1}
   .nav .brand{flex:0 1 auto;min-width:0}
   .nav .brand-lockup{min-width:0}
   .nav .brand-name{font-size:clamp(19px,5.4vw,25px)}
@@ -192,7 +193,9 @@ html{scroll-padding-top:84px}
   .nav .brand-name{font-size:19px}
   .nav .brand-partners{font-size:8px;letter-spacing:.25em}
   .nav>.btn:not(.nav-account){padding:10px 12px;font-size:11px}
-  .mobile-cta{padding:6px 7px 6px 10px;gap:7px;min-height:50px}
+  .nav .nav-account{width:34px;max-width:34px;flex-basis:34px}
+  .mobile-cta{padding:6px 7px 6px 10px;gap:7px;min-height:50px;transition:transform .2s,opacity .2s}
+  .mobile-cta.is-hidden{transform:translateY(130%);opacity:0;pointer-events:none}
   .mobile-cta span{font-size:9px}
   .mobile-cta strong{font-size:11px}
   .mobile-cta a{min-height:35px;padding:0 10px;font-size:10px}
@@ -204,7 +207,7 @@ html{scroll-padding-top:84px}
 <header class="topbar"><div class="wrap nav">
 <a class="brand brand-product" href="#top" aria-label="PLASTER PARTNERS"><span class="brand-lockup"><svg class="brand-symbol" viewBox="0 0 52 52" aria-hidden="true"><path d="M7 46V7h27c8 0 13 5 13 12s-5 12-13 12H20" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="square" stroke-linejoin="round"/><path d="M20 31v15" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="square"/></svg><span class="brand-wordstack"><span class="brand-name">PLASTER</span><span class="brand-partners">PARTNERS</span></span></span></a>
 <nav class="navlinks" aria-label="Основная навигация"><a href="#partners">Кому подходит</a><a href="#reward">Вознаграждение</a><a href="#process">Как работает</a><a href="#conditions">Условия</a></nav>
-<a class="btn small" href="#application">Стать партнёром <span aria-hidden="true">↗</span></a><a class="btn small outline nav-account" href="./partner.html">Кабинет партнёра</a>
+<a class="btn small" href="#application">Стать партнёром <span aria-hidden="true">↗</span></a><a class="btn small outline nav-account" href="./partner.html" aria-label="Кабинет партнёра" title="Кабинет партнёра">Кабинет партнёра</a>
 </div></header>
 <main class="wrap">
 <section class="hero"><div class="hero-shell">
@@ -290,5 +293,11 @@ rate.addEventListener('change',calc);
 amount.addEventListener('input',calc);
 amount.addEventListener('change',calc);
 calc();
+const calculator=document.querySelector('#calculator');
+const mobileCta=document.querySelector('.mobile-cta');
+if(calculator&&mobileCta&&'IntersectionObserver' in window){
+  const ctaObserver=new IntersectionObserver(entries=>{mobileCta.classList.toggle('is-hidden',entries.some(entry=>entry.isIntersecting));},{threshold:0.12});
+  ctaObserver.observe(calculator);
+}
 document.querySelector('#partnerForm').addEventListener('submit',e=>{e.preventDefault();document.querySelector('#formResult').textContent='Форма пока демонстрационная: заявка не отправлена и не сохранена. Мы подключаем защищённый реестр партнёров. Пожалуйста, не вводите реальные контактные данные до запуска.';document.querySelector('#copyApplication').classList.remove('is-visible')});\n</script>
 </body></html>
