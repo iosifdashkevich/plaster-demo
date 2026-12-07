@@ -49,6 +49,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
          order by created_at asc limit 1`, [record.phoneHash]
       );
       const duplicateOf = prior.rows[0]?.lead_id ?? null;
+      const initialStatus = duplicateOf ? "duplicate_check" : record.status;
       const inserted = await client.query(
         `insert into leads
          (lead_id,partner_id,client_name_cipher,client_phone_cipher,phone_hash,city,object_type,requested_service,budget_amount,
@@ -57,12 +58,17 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
          returning lead_id,status`,
         [record.leadId,record.partnerId,record.clientNameCipher,record.clientPhoneCipher,record.phoneHash,
          record.city,record.objectType,record.requestedService,record.budgetAmount,record.consentAt,
-         record.consentVersion,record.referralTokenHash,record.status,duplicateOf,record.createdAt]
+         record.consentVersion,record.referralTokenHash,initialStatus,duplicateOf,record.createdAt]
+      );
+      await client.query(
+        `insert into lead_status_events(lead_id,old_status,new_status,actor_subject,note_cipher,created_at)
+         values ($1,null,$2,$3,null,$4)`,
+        [record.leadId,initialStatus,record.partnerId,record.createdAt]
       );
       await client.query(
         `insert into audit_log(actor_subject,action,entity_type,entity_id,details)
          values ($1,$2,$3,$4,$5::jsonb)`,
-        [record.partnerId,"lead.submitted","lead",record.leadId,JSON.stringify({ duplicateCandidate: Boolean(duplicateOf), source: "partner_portal" })]
+        [record.partnerId,"lead.submitted","lead",record.leadId,JSON.stringify({ duplicateCandidate: Boolean(duplicateOf), initialStatus, source: "partner_portal" })]
       );
       return { leadId: inserted.rows[0].lead_id, status: inserted.rows[0].status, duplicateCandidate: Boolean(duplicateOf) };
     });
