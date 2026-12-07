@@ -40,3 +40,15 @@ Lead transitions are enforced server-side and atomically by the repository: subm
 
 ## Free-tier constraints
 Yandex Cloud currently publishes monthly free quotas for Cloud Functions, API Gateway and YDB. Quotas are not a hard spending cap: usage beyond the free allowance can be billed. A billing account is required to create cloud resources. Do not deploy or connect real data until the owner confirms the billing/overage risk and cloud account setup.
+
+## Admin approval and partner activation
+
+1. Admin reviews a partner application through `PATCH /admin/applications/{applicationId}` with `status=approved`.
+2. In the same PostgreSQL transaction, the repository locks the application, issues a 32-byte random invitation token, persists only its keyed hash with a 72-hour expiry, marks the application approved, and records the audit event.
+3. The API returns the invitation URL only to the authenticated admin. The raw token is not stored; the URL keeps it in the browser fragment (`#activate?token=...`) so it is not sent in the initial HTTP request or ordinary web-server access logs.
+4. Admin copies and sends the invitation to the applicant using a verified channel. Automated email/SMS delivery is not configured yet.
+5. Applicant opens `partner.html` from the invitation, chooses a password (minimum 12 characters), and submits `POST /partner-activation`.
+6. The repository locks the invitation row, checks it is unconsumed and unexpired, creates the user and active partner record, consumes the invitation and writes audit data in one transaction. Password is stored as a scrypt hash; invitation token is stored as HMAC only.
+7. Partner then signs in through `POST /auth/login`. The API returns an opaque session token; partner endpoints derive partner scope from the authenticated session, never from browser-supplied partner IDs.
+
+Invitation TTL: 72 hours. Reuse/expiry is rejected. Admin approval and activation are backend capabilities; the static GitHub Pages forms are not connected until the backend API is deployed and configured.
