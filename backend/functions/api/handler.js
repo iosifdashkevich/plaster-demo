@@ -56,6 +56,23 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
     if (limiter && !(await limiter.allow(ip, path))) return response(429, { error: "RATE_LIMITED" }, origin);
 
     try {
+      if (method === "POST" && (path === "/auth/login" || path === "/admin/login")) {
+        const body = readBody(event);
+        const identifier = cleanString(body.email || body.identifier, 180);
+        const password = typeof body.password === "string" ? body.password : "";
+        if (!identifier || !password || password.length > 256 || typeof auth?.login !== "function") {
+          return response(400, { error: "VALIDATION_FAILED" }, origin);
+        }
+        const result = await auth.login(identifier, password);
+        if (!result) return response(401, { error: "INVALID_CREDENTIALS" }, origin);
+        return response(200, result, origin);
+      }
+      if (method === "POST" && path === "/admin/logout") {
+        if (typeof auth?.logout !== "function" || !(await auth.logout(event))) {
+          return response(401, { error: "SESSION_INVALID" }, origin);
+        }
+        return response(200, { status: "logged_out" }, origin);
+      }
       if (method === "POST" && path === "/partner-applications") {
         const body = readBody(event);
         const name = cleanString(body.name, 120);
