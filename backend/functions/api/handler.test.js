@@ -119,7 +119,7 @@ test("admin can review application only with an allowed status", async () => {
   let review;
   const repository = {
     ready: true, insertApplication: async x => x, insertLead: async x => x,
-    reviewApplication: async (id, value) => (review = { applicationId: id, ...value, status: value.status })
+    reviewApplication: async (id, value) => (review = { applicationId: id, previousStatus: "pending_review", ...value, status: value.status })
   };
   const security = { encrypt: x => x, contactHash: x => x, hashOpaque: x => x };
   const auth = { requireAdmin: async () => ({ userId: "admin-1", role: "admin" }) };
@@ -133,4 +133,11 @@ test("admin can review application only with an allowed status", async () => {
     event("PATCH", "/admin/applications/123e4567-e89b-12d3-a456-426614174000", { status: "paid" })
   );
   assert.equal(invalid.statusCode, 400);
+  const staleReview = await createHandler({
+    repository: { ready: true, insertApplication: async x => x, insertLead: async x => x,
+      reviewApplication: async (id, value) => ({ applicationId: id, previousStatus: "approved", status: value.status }) },
+    auth, security
+  })(event("PATCH", "/admin/applications/123e4567-e89b-12d3-a456-426614174000", { status: "rejected" }));
+  assert.equal(staleReview.statusCode, 409);
+  assert.equal(JSON.parse(staleReview.body).error, "INVALID_APPLICATION_TRANSITION");
 });
