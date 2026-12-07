@@ -29,8 +29,8 @@ Status: design specification. No live endpoint is deployed yet.
 A new lead's initial status is recorded as an event with `old_status=null`, its initial status, partner actor and timestamp. Duplicate candidates start in `duplicate_check`; non-duplicates start in `submitted`. Lead transitions are enforced server-side and atomically by the repository: submitted → duplicate_check | rejected | needs_info; duplicate_check → approved | duplicate | rejected | needs_info; needs_info → duplicate_check | rejected; approved → transferred; transferred → in_progress; in_progress → contract | closed; contract → paid | closed; paid → reward_due; reward_due → reward_paid. Duplicate, rejected, reward_paid and closed are terminal. Every review/status change records actor, timestamp, prior/new status and note in the append-only audit log. The browser cannot assign itself to a partner or change reward rates. Application workflow: `pending_review → approved | rejected | needs_info`; `needs_info → pending_review | approved | rejected`; `approved` and `rejected` are terminal. The repository must enforce these transitions atomically, not merely rely on handler-side checks.
 
 ## Security requirements
-- Yandex Cloud Functions Node.js 22; service account with least-privilege access to the YDB database.
-- YDB Serverless in a Russian region for primary storage of Russian citizens' personal data.
+- Node.js 22 serverless HTTP runtime with a least-privilege PostgreSQL database role.
+- PostgreSQL primary storage must be hosted in a region that meets applicable Russian personal-data localization requirements before processing Russian citizens' real personal data.
 - Browser access restricted to the exact GitHub Pages origin via CORS.
 - Admin and partner auth use opaque random bearer tokens with server-side hashed session records, expiry and revocation; frontend token storage must be session-scoped and never in a URL.
 - Passwords hashed with scrypt/Argon2id; secrets held in cloud secret storage/environment, never committed to GitHub.
@@ -38,8 +38,8 @@ A new lead's initial status is recorded as an event with `old_status=null`, its 
 - Rate limits, SmartCaptcha on public application form, consent timestamp/version, audit log, backups and deletion/retention policy.
 - Never send unapproved leads to PLASTER. Partner users can access only their own referrals.
 
-## Free-tier constraints
-Yandex Cloud currently publishes monthly free quotas for Cloud Functions, API Gateway and YDB. Quotas are not a hard spending cap: usage beyond the free allowance can be billed. A billing account is required to create cloud resources. Do not deploy or connect real data until the owner confirms the billing/overage risk and cloud account setup.
+## Hosting and cost constraints
+The PostgreSQL schema and runtime are reference implementation only; no database or API is deployed. The earlier Yandex Cloud/YDB approach is paused and `schema.yql` is retained only as historical reference. Select a provider, confirm data region, pricing, billing and overage limits, backups and operational access before provisioning. Do not deploy or connect real personal data until the owner explicitly approves the provider and cost.
 
 ## Admin approval and partner activation
 
