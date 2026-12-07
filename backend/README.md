@@ -61,7 +61,7 @@ Do not put credentials in Git, chat, logs or shell scripts committed to the repo
 
 1. Applicant submits partner application with privacy consent.
 2. Admin reviews the application.
-3. Approval creates a partner invitation, valid for 72 hours; only its keyed hash is stored.
+3. Approval creates a partner invitation, valid for 72 hours; only its keyed hash is stored. Approvals for the same contact are serialized in PostgreSQL, and a second active invitation for that contact is refused until the first is used or expires.
 4. Admin delivers the invitation URL privately.
 5. Partner activates the account and sets a password.
 6. Partner signs in, sees their referral code and submits referrals with client consent.
