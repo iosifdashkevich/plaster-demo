@@ -203,6 +203,18 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         });
         return response(201, { applicationId: result.applicationId, status: "pending_review" }, origin);
       }
+      if (method === "GET" && path === "/partner/profile") {
+        const principal = await auth?.requirePartner?.(event);
+        if (!principal?.partnerId || principal.status !== "active") return response(401, { error: "PARTNER_AUTH_REQUIRED" }, origin);
+        if (typeof repository.getPartnerProfile !== "function") return response(503, { error: "PARTNER_REPOSITORY_NOT_CONFIGURED" }, origin);
+        const profile = await repository.getPartnerProfile(principal.partnerId);
+        if (!profile || profile.status !== "active") return response(403, { error: "PARTNER_INACTIVE" }, origin);
+        return response(200, { profile: {
+          partnerId: profile.partnerId, name: profile.name, city: profile.city,
+          role: profile.role, status: profile.status, referralCode: profile.referralCode,
+          createdAt: profile.createdAt
+        } }, origin);
+      }
       if (method === "GET" && path === "/partner/leads") {
         const principal = await auth?.requirePartner?.(event);
         if (!principal?.partnerId || principal.status !== "active") return response(401, { error: "PARTNER_AUTH_REQUIRED" }, origin);
