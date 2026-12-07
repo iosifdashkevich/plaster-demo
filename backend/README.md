@@ -26,7 +26,7 @@ npm install
 npm test
 ```
 
-The GitHub Actions backend workflow currently runs the API/security suite and syntax-checks the inline JavaScript in `partner.html` and `admin.html`.
+The GitHub Actions backend workflow runs the API/security suite against a PostgreSQL 16 service, including a real-database integration test for onboarding, duplicate referral detection, status transitions and partner isolation. It also syntax-checks the inline JavaScript in `partner.html` and `admin.html`. The concurrent duplicate-submission test verifies that PostgreSQL advisory locking allows only one non-duplicate referral for the same keyed contact.
 
 ## Runtime configuration
 
