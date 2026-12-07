@@ -163,11 +163,23 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     });
   }
 
+  async function reissueInvitation(applicationId, { reviewerSubject, reviewedAt }) {
+    return withTransaction(async client => {
+      const selected = await client.query("select * from partner_applications where application_id=$1 for update", [applicationId]);
+      if (!selected.rowCount) return null;
+      const application = selected.rows[0];
+      if (application.status !== "approved") return { conflict: true, currentStatus: application.status };
+      await client.query("update partner_invitations set consumed_at=$1 where application_id=$2 and consumed_at is null", [reviewedAt,applicationId]);
+      const invitation = await issuePartnerInvitation(client, application, { security, reviewerSubject, reviewedAt });
+      await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values ($1,$2,$3,$4,$5::jsonb)", [reviewerSubject,"partner.invitation_reissued","partner_application",applicationId,JSON.stringify({ expiresAt: invitation.expiresAt })]);
+      return invitation;
+    });
+  }
   async function activateInvitation(tokenHash, passwordHash, activatedAt) {
     return withTransaction(async client => {
       return activatePartnerInvitation(client, { tokenHash, passwordHash, activatedAt, security });
     });
   }
 
-  return { ready, insertApplication, insertLead, listPartnerLeads, listAdminLeads, reviewLead, listApplications, reviewApplication, activateInvitation };
+  return { ready, insertApplication, insertLead, listPartnerLeads, listAdminLeads, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }
