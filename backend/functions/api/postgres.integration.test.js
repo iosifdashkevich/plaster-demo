@@ -10,7 +10,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const pool = new pg.Pool({ connectionString, max: 4, ssl: process.env.TEST_DATABASE_SSL === "true" ? { rejectUnauthorized: true } : false });
   t.after(() => pool.end());
 
-  const schema = await readFile(new URL("../../../schema.sql", import.meta.url), "utf8");
+  const schema = await readFile(new URL("../../schema.sql", import.meta.url), "utf8");
   await pool.query(schema);
   await pool.query("TRUNCATE api_rate_limits, auth_sessions, partner_invitations, lead_status_events, rewards, audit_log, leads, partners, users, partner_applications RESTART IDENTITY CASCADE");
 
