@@ -4,6 +4,7 @@
 
 The repository now contains the first Node.js 22 API handler:
 - `functions/api/handler.js` — request routing, input limits, JSON validation, CORS allowlist, fail-closed storage check, partner authorization contract, application and lead intake.
+- `functions/api/handler.js` also provides administrator-only application queue (`GET /admin/applications`) and review (`PATCH /admin/applications/{uuid}`) routes. Review status is allowlisted; pagination is bounded.
 - `functions/api/handler.test.js` — built-in Node test suite.
 - `functions/api/security.js` — AES-256-GCM field encryption, keyed HMAC contact lookup, scrypt password hashes, opaque session token utilities.
 - `functions/api/security.test.js` — security primitive tests.
@@ -30,7 +31,7 @@ npm test
 
 1. Implement and connect YDB repository operations and migrations.
 2. Connect `auth.js` to the YDB user/session repositories, add login/logout routes, and provision the first administrator through a secure one-time bootstrap (never commit credentials).
-3. Add admin application review, partner approval, lead review, audit log and controlled spreadsheet export.
+3. Implement the repository methods used by the admin application queue/review routes, then add partner approval, lead review, audit log and controlled spreadsheet export.
 4. Configure server-side rate limiting and anti-bot protection.
 5. Confirm data-controller details, privacy notice/consent wording, retention/deletion policy and Russian personal-data compliance.
 6. Deploy in the owner's Yandex Cloud account and test the live API end-to-end.
