@@ -67,3 +67,11 @@ The partner and admin pages remain prototype interfaces until connected to this 
 - The adapter expects a configured PostgreSQL `Pool` and the existing encryption service to be injected. It does not open a connection, read secrets, or deploy a database by itself.
 - Application approval intentionally requires an injected `onboarding` transaction callback. Until secure partner invitation/password setup is implemented, approval fails closed with `PARTNER_ONBOARDING_NOT_CONFIGURED`.
 - PostgreSQL is only a development/reference adapter at this point. It is not a decision to store Russian citizens' personal data outside the Russian Federation. Do not connect real records until hosting/data-location and billing are approved.
+
+## Partner activation after admin approval
+
+The admin approval endpoint now issues a one-time invitation as part of the approval transaction. It expires after 72 hours; only its keyed hash is stored. The approval response returns the invite URL to the authenticated admin once, for manual delivery to the applicant. The token is placed in the URL fragment, not the query string.
+
+`POST /partner-activation` validates the invitation and password, then activates the partner account inside a transaction: user + partner + invitation consumption + audit. Passwords are scrypt hashes. The partner then signs in through `/auth/login`.
+
+The `partner.html` page now contains the activation form and reads the invitation token from the fragment. It requires `window.PLASTER_API_BASE` to be configured; until the API is deployed and configured, activation intentionally shows a disconnected-server message. Email/SMS delivery and production account login UI are not yet connected.
