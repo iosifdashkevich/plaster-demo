@@ -104,3 +104,17 @@ test("insertLead records submitted as initial event when no duplicate exists", a
   const event = pool.calls.find(call => call.sql.startsWith("insert into lead_status_events"));
   assert.equal(event.params[1], "submitted");
 });
+
+test("getPartnerProfile returns the partner referral code without contact fields", async () => {
+  const pool = fakePool(sql => {
+    assert.match(sql, /from partners where partner_id=\$1/);
+    return { rowCount: 1, rows: [{ partner_id: "partner-1", name_cipher: "encrypted-name", city: "Yekaterinburg",
+      role: "agent", status: "active", referral_code: "PL-REF123", created_at: new Date("2026-12-08T00:00:00Z") }] };
+  });
+  const repository = createPostgresRepository({ pool, security });
+  const profile = await repository.getPartnerProfile("partner-1");
+  assert.equal(pool.calls[0].params[0], "partner-1");
+  assert.deepEqual(profile, { partnerId: "partner-1", name: "plain:encrypted-name", city: "Yekaterinburg",
+    role: "agent", status: "active", referralCode: "PL-REF123", createdAt: "2026-12-08T00:00:00.000Z" });
+  assert.equal("contact" in profile, false);
+});
