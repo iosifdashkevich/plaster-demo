@@ -32,7 +32,8 @@ export function createSecurity({ encryptionKey, hmacKey }) {
   }
 
   function contactHash(value) {
-    const normalized = String(value).replace(/[^\d+@.a-z]/gi, "").toLowerCase();
+    const raw = String(value).trim().toLowerCase();
+    const normalized = raw.includes("@") ? "email:" + raw : "phone:" + raw.replace(/\D/g, "");
     return crypto.createHmac("sha256", lookupKey).update(normalized).digest("hex");
   }
 
