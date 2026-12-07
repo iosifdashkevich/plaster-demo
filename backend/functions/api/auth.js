@@ -32,7 +32,7 @@ export function createAuthService({ users, sessions, security, now = () => Date.
       sessionHash: tokenHash, userId: user.userId, createdAt, expiresAt,
       revoked: false, tokenVersion: user.tokenVersion
     });
-    return { token, expiresAt, user: { userId: user.userId, role: user.role, partnerId: user.partnerId ?? null } };
+    return { token, expiresAt, user: { userId: user.userId, role: user.role, partnerId: user.partnerId ?? null, companyId: user.companyId ?? null } };
   }
 
   async function authenticate(event) {
@@ -42,7 +42,7 @@ export function createAuthService({ users, sessions, security, now = () => Date.
     if (!session || session.revoked || Date.parse(session.expiresAt) <= now()) return null;
     const user = await users.getById(session.userId);
     if (!user || !user.active || user.tokenVersion !== session.tokenVersion) return null;
-    return { userId: user.userId, role: user.role, partnerId: user.partnerId ?? null, status: user.status ?? (user.active ? "active" : "inactive") };
+    return { userId: user.userId, role: user.role, partnerId: user.partnerId ?? null, companyId: user.companyId ?? null, status: user.status ?? (user.active ? "active" : "inactive") };
   }
 
   async function requireRole(event, allowedRoles) {
