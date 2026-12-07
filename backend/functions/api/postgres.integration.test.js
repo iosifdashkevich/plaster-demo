@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import crypto from "node:crypto";
 import pg from "pg";
 import { createPostgresRepository } from "./postgres-repository.js";
+import { createPostgresAuthStores } from "./postgres-auth-store.js";
 
 const connectionString = process.env.TEST_DATABASE_URL;
 const integration = test("PostgreSQL integration: onboarding, lead dedupe, transitions and partner isolation", { skip: !connectionString }, async t => {
@@ -17,7 +18,8 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const security = {
     encrypt: value => value == null ? null : "enc:" + Buffer.from(String(value)).toString("base64"),
     decrypt: value => value == null ? null : Buffer.from(String(value).slice(4), "base64").toString("utf8"),
-    hashOpaque: value => crypto.createHash("sha256").update(value).digest("hex")
+    hashOpaque: value => crypto.createHash("sha256").update(value).digest("hex"),
+    contactHash: value => "test-contact-hash:" + value
   };
   const repository = createPostgresRepository({ pool, security });
   assert.equal(await repository.healthCheck(), true);
@@ -122,6 +124,11 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     passwordHash: "synthetic-scrypt-hash", createdAt: now, actorSubject: "integration-admin"
   });
   assert.equal(companyCreated.companyId, companyId);
+  const authStores = createPostgresAuthStores({ pool, security });
+  const companyUser = await authStores.users.getById((await pool.query("select user_id from users where company_id=$1",[companyId])).rows[0].user_id);
+  assert.equal(companyUser.role, "company");
+  assert.equal(companyUser.companyId, companyId);
+  assert.equal(companyUser.status, "active");
   const assigned = await repository.assignLeadToCompany(leadId, companyId, {
     actorSubject: "integration-admin", assignedAt: new Date(Date.parse(now) + 2000).toISOString()
   });
