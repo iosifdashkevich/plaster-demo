@@ -26,6 +26,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Install API dependencies
+        working-directory: backend/functions/api
+        run: npm install --no-audit --no-fund
       - name: Run API and security tests
         working-directory: backend/functions/api
         run: npm test
