@@ -50,3 +50,28 @@ test("partner lead requires active authenticated partner", async () => {
   );
   assert.equal(res.statusCode, 401);
 });
+
+test("login endpoint delegates authentication and returns a session", async () => {
+  const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x };
+  let attempted;
+  const auth = { login: async (identifier, password) => {
+    attempted = { identifier, password };
+    return { token: "opaque-token", expiresAt: "2030-01-01T00:00:00.000Z", user: { role: "admin" } };
+  } };
+  const security = { encrypt: x => "enc:" + x, contactHash: x => "hash:" + x };
+  const res = await createHandler({ repository, auth, security })(
+    event("POST", "/auth/login", { email: "admin@example.com", password: "A-strong-password" })
+  );
+  assert.equal(res.statusCode, 200);
+  assert.equal(JSON.parse(res.body).token, "opaque-token");
+  assert.equal(attempted.identifier, "admin@example.com");
+});
+
+test("login endpoint returns generic invalid credentials", async () => {
+  const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x };
+  const res = await createHandler({
+    repository, security: { encrypt: x => x, contactHash: x => x }, auth: { login: async () => null }
+  })(event("POST", "/auth/login", { email: "unknown@example.com", password: "wrong" }));
+  assert.equal(res.statusCode, 401);
+  assert.equal(JSON.parse(res.body).error, "INVALID_CREDENTIALS");
+});
