@@ -9,7 +9,7 @@ The repository now contains the first Node.js 22 API handler:
 - `functions/api/handler.test.js` — built-in Node test suite.
 - `functions/api/security.js` — AES-256-GCM field encryption, keyed HMAC contact lookup, scrypt password hashes, opaque session token utilities.
 - `functions/api/security.test.js` — security primitive tests.
-- `functions/api/auth.js` — password login, opaque bearer sessions, role checks, partner/admin guards, logout/revocation.
+- `functions/api/auth.js` — password login, opaque bearer sessions, role checks, partner/admin guards, logout/revocation.\n- `functions/api/postgres-auth-store.js` — PostgreSQL-backed user lookup and session persistence/revocation for `createAuthService()`; partner status is read from the partner row on every authentication.
 - `functions/api/auth.test.js` — authentication and session tests.
 - `functions/api/handler.js` exposes `POST /auth/login` (also `/admin/login`) and `POST /admin/logout`.
 - `functions/api/package.json` — package and test command.
@@ -34,7 +34,7 @@ npm test
 ## Release blockers (real data must remain disabled)
 
 1. Implement and connect YDB repository operations and migrations.
-2. Connect `auth.js` to the YDB user/session repositories, add login/logout routes, and provision the first administrator through a secure one-time bootstrap (never commit credentials).
+2. For the selected production provider, connect `auth.js` to its persistent user/session stores and provision the first administrator through a secure one-time bootstrap (never commit credentials). The PostgreSQL user/session store is implemented as a reference adapter but not wired into a deployed service.
 3. Implement and connect the persistent repository operations for application/lead intake, admin review, duplicate matching, audit events and partner-scoped queries; enforce all status changes in transactions.
 4. Configure server-side rate limiting and anti-bot protection.
 5. Confirm data-controller details, privacy notice/consent wording, retention/deletion policy and Russian personal-data compliance.
@@ -65,7 +65,7 @@ The partner and admin pages remain prototype interfaces until connected to this 
 - `functions/api/postgres-repository.js` implements a pg-compatible repository for application intake/review, lead intake, duplicate-candidate locking by keyed phone hash, partner-scoped lead reads, admin lead queue and transactional status/audit updates.
 - `functions/api/postgres-repository.test.js` covers persisted-status locking and conflict behavior.
 - The adapter expects a configured PostgreSQL `Pool` and the existing encryption service to be injected. It does not open a connection, read secrets, or deploy a database by itself.
-- Application approval intentionally requires an injected `onboarding` transaction callback. Until secure partner invitation/password setup is implemented, approval fails closed with `PARTNER_ONBOARDING_NOT_CONFIGURED`.
+- `postgres-auth-store.js` provides user/session store methods compatible with `createAuthService()`; its tests cover user status, blocked partners, hash-only session records and revocation. These stores are not yet wired into a deployed handler.
 - PostgreSQL is only a development/reference adapter at this point. It is not a decision to store Russian citizens' personal data outside the Russian Federation. Do not connect real records until hosting/data-location and billing are approved.
 
 ## Partner activation after admin approval
@@ -74,4 +74,4 @@ The admin approval endpoint now issues a one-time invitation as part of the appr
 
 `POST /partner-activation` validates the invitation and password, then activates the partner account inside a transaction: user + partner + invitation consumption + audit. Passwords are scrypt hashes. The partner then signs in through `/auth/login`.
 
-The `partner.html` page now contains the activation form and reads the invitation token from the fragment. It requires `window.PLASTER_API_BASE` to be configured; until the API is deployed and configured, activation intentionally shows a disconnected-server message. Email/SMS delivery and production account login UI are not yet connected.
+The `partner.html` page now contains the activation form and reads the invitation token from the fragment. It requires `window.PLASTER_API_BASE` to be configured; until the API is deployed and configured, activation intentionally shows a disconnected-server message. Email/SMS delivery and production account login UI are not yet connected. The backend login route exists, but the partner page still has a prototype login panel.
