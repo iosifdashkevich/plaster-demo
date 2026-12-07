@@ -90,6 +90,29 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         }
         return response(200, { status: "logged_out" }, origin);
       }
+
+      if (path === "/admin/companies" && method === "GET") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        const companies = await repository.listCompanies({ limit: 100, offset: 0 });
+        return response(200, { companies }, origin);
+      }
+      if (path === "/admin/companies" && method === "POST") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        const body = readBody(event);
+        const name = cleanString(body.name, 160);
+        const email = cleanString(body.email, 180).toLowerCase();
+        const password = typeof body.password === "string" ? body.password : "";
+        if (name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 12 || password.length > 256)
+          return response(400, { error: "VALIDATION_FAILED" }, origin);
+        const companyId = crypto.randomUUID();
+        const result = await repository.createCompany({ companyId, nameCipher: security.encrypt(name),
+          contactCipher: security.encrypt(email), contactHash: security.contactHash(email),
+          passwordHash: await hashPassword(password), createdAt: new Date().toISOString(), actorSubject: principal.userId });
+        if (result.conflict) return response(409, { error: "ACCOUNT_EMAIL_ALREADY_EXISTS" }, origin);
+        return response(201, { companyId: result.companyId, status: "active" }, origin);
+      }
       if (path === "/admin/applications" && method === "GET") {
         const principal = await auth?.requireAdmin?.(event);
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
@@ -169,6 +192,21 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         }));
         return response(200, { leads, total: result.total ?? null, limit, offset }, origin);
       }
+
+      const companyAssignment = /^\/admin\/leads\/([0-9a-f-]{36})\/company$/.exec(path);
+      if (companyAssignment && method === "PATCH") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        const body = readBody(event);
+        const companyId = cleanString(body.companyId, 36);
+        if (!/^[0-9a-f-]{36}$/i.test(companyId)) return response(400, { error: "INVALID_COMPANY_ID" }, origin);
+        const result = await repository.assignLeadToCompany(companyAssignment[1], companyId,
+          { actorSubject: principal.userId, assignedAt: new Date().toISOString() });
+        if (!result) return response(404, { error: "LEAD_NOT_FOUND" }, origin);
+        if (result.invalidCompany) return response(404, { error: "ACTIVE_COMPANY_NOT_FOUND" }, origin);
+        if (result.conflict) return response(409, { error: "LEAD_NOT_ASSIGNABLE", currentStatus: result.currentStatus }, origin);
+        return response(200, result, origin);
+      }
       const leadReview = /^\/admin\/leads\/([0-9a-f-]{36})$/.exec(path);
       if (leadReview && method === "PATCH") {
         const principal = await auth?.requireAdmin?.(event);
@@ -185,6 +223,34 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (!result) return response(404, { error: "LEAD_NOT_FOUND" }, origin);
         if (result.conflict) return response(409, { error: "LEAD_STATUS_CONFLICT", currentStatus: result.currentStatus ?? null }, origin);
         if (!isValidLeadTransition(result.previousStatus, result.status)) return response(409, { error: "INVALID_LEAD_TRANSITION", currentStatus: result.previousStatus ?? null }, origin);
+        return response(200, { leadId: result.leadId, status: result.status }, origin);
+      }
+
+      if (method === "GET" && path === "/company/leads") {
+        const principal = await auth?.requireRole?.(event, ["company"]);
+        if (!principal?.companyId || principal.status !== "active") return response(401, { error: "COMPANY_AUTH_REQUIRED" }, origin);
+        const query = event.queryStringParameters || {};
+        const status = cleanString(query.status, 40);
+        const allowed = ["transferred", "in_progress", "contract", "paid", "rejected"];
+        if (status && !allowed.includes(status)) return response(400, { error: "INVALID_STATUS_FILTER" }, origin);
+        const limit = Math.min(Math.max(Number.parseInt(query.limit, 10) || 25, 1), 100);
+        const offset = Math.max(Number.parseInt(query.offset, 10) || 0, 0);
+        const result = await repository.listCompanyLeads(principal.companyId, { status: status || null, limit, offset });
+        return response(200, { leads: result.items, total: result.total, limit, offset }, origin);
+      }
+      const companyLead = /^\/company\/leads\/([0-9a-f-]{36})$/.exec(path);
+      if (companyLead && method === "PATCH") {
+        const principal = await auth?.requireRole?.(event, ["company"]);
+        if (!principal?.companyId || principal.status !== "active") return response(401, { error: "COMPANY_AUTH_REQUIRED" }, origin);
+        const body = readBody(event);
+        const status = cleanString(body.status, 30);
+        const note = cleanString(body.note, 1000);
+        if (!["in_progress", "rejected"].includes(status) || (status === "rejected" && note.length < 3))
+          return response(400, { error: "INVALID_COMPANY_DECISION" }, origin);
+        const result = await repository.updateCompanyLead(companyLead[1], principal.companyId,
+          { status, note, actorSubject: principal.userId, updatedAt: new Date().toISOString() });
+        if (!result) return response(404, { error: "ASSIGNED_LEAD_NOT_FOUND" }, origin);
+        if (result.conflict) return response(409, { error: "LEAD_STATUS_CONFLICT", currentStatus: result.currentStatus }, origin);
         return response(200, { leadId: result.leadId, status: result.status }, origin);
       }
       if (method === "POST" && path === "/partner-applications") {
