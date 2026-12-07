@@ -5,6 +5,7 @@
 The repository now contains the first Node.js 22 API handler:
 - `functions/api/handler.js` — request routing, input limits, JSON validation, CORS allowlist, fail-closed storage check, partner authorization contract, application and lead intake.
 - `functions/api/handler.js` also provides administrator-only application queue (`GET /admin/applications`) and review (`PATCH /admin/applications/{uuid}`) routes. Review status is allowlisted; pagination is bounded.
+- `functions/api/handler.js` also provides administrator-only application queue (`GET /admin/applications`) and review (`PATCH /admin/applications/{uuid}`) routes. Review status is allowlisted; pagination is bounded.
 - `functions/api/handler.test.js` — built-in Node test suite.
 - `functions/api/security.js` — AES-256-GCM field encryption, keyed HMAC contact lookup, scrypt password hashes, opaque session token utilities.
 - `functions/api/security.test.js` — security primitive tests.
@@ -12,6 +13,9 @@ The repository now contains the first Node.js 22 API handler:
 - `functions/api/auth.test.js` — authentication and session tests.
 - `functions/api/handler.js` exposes `POST /auth/login` (also `/admin/login`) and `POST /admin/logout`.
 - `functions/api/package.json` — package and test command.
+
+
+Note: `schema.sql` is a provider-neutral PostgreSQL reference schema for local/provider evaluation. It is not the YDB migration and must not be applied to the YDB database. `schema.yql` remains the YDB schema for the paused Yandex deployment.
 
 The handler now encrypts names and contact fields before passing records to persistence; only keyed HMAC values are used for duplicate lookup. Referral tokens are stored as keyed hashes, never raw values. The YDB schema has been aligned with application city, lead referral/service fields, and session token version. It deliberately returns `503 SERVICE_NOT_CONFIGURED` until a persistent YDB repository and security keys are injected. It does not write personal data to memory, browser storage, or a mock database. It is not yet a deployed or operational API.
 
