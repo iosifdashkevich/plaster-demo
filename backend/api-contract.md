@@ -6,6 +6,7 @@ Status: design specification. No live endpoint is deployed yet.
 - `GET /health` — service readiness only; no secrets or infrastructure details.
 - `POST /partner-applications` — partner's own application, requires consent version and server-side rate limit.
 - `POST /partner-leads` — authenticated active partner; records a client recommendation only after explicit client consent.
+- `GET /partner/leads` — authenticated active partner, lists only referrals owned by the authenticated partner. The repository query MUST be scoped by `principal.partnerId`; a browser-supplied partner ID is never trusted. Response contains no client direct identifiers or encrypted fields.
 
 ## Administrator endpoints
 - `POST /admin/login` — rate-limited login (same auth service as `/auth/login`).
