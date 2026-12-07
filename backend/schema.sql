@@ -145,3 +145,16 @@ create index if not exists audit_log_date_idx on audit_log(created_at desc);
 --   and inserts lead_status_events + audit_log in the same transaction.
 -- * partner queries always constrain partner_id from authenticated principal.
 -- * restrict direct table access; append-only audit/event tables for app role.
+
+-- Admin-approved partner account activation: only the token hash is stored.
+create table if not exists partner_invitations (
+  invitation_id uuid primary key default gen_random_uuid(),
+  application_id uuid not null references partner_applications(application_id) on delete restrict,
+  token_hash text not null unique,
+  contact_hash text not null,
+  expires_at timestamptz not null,
+  consumed_at timestamptz,
+  created_by text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists partner_invitations_expiry_idx on partner_invitations(expires_at) where consumed_at is null;
