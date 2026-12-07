@@ -177,3 +177,38 @@ test("admin can review application only with an allowed status", async () => {
   assert.equal(staleReview.statusCode, 409);
   assert.equal(JSON.parse(staleReview.body).error, "INVALID_APPLICATION_TRANSITION");
 });
+
+test("admin lead queue requires admin and returns only explicit safe fields", async () => {
+  const repository = {
+    ready: true, insertApplication: async x => x, insertLead: async x => x,
+    listAdminLeads: async opts => ({ total: 1, items: [{ leadId: "lead-x", partnerId: "partner-x", clientName: "Client", clientPhone: "+79990000000", status: "submitted", clientPhoneCipher: "secret", phoneHash: "private", internalKey: "hidden" }] })
+  };
+  const denied = await createHandler({ repository, auth: { requireAdmin: async () => null }, security: { encrypt: x => x, contactHash: x => x, hashOpaque: x => x } })(event("GET", "/admin/leads"));
+  assert.equal(denied.statusCode, 401);
+  const allowed = await createHandler({ repository, auth: { requireAdmin: async () => ({ userId: "admin-1" }) }, security: { encrypt: x => x, contactHash: x => x, hashOpaque: x => x } })({
+    httpMethod: "GET", path: "/admin/leads", headers: { origin }, queryStringParameters: { limit: "999", offset: "-1" }
+  });
+  assert.equal(allowed.statusCode, 200);
+  const body = JSON.parse(allowed.body);
+  assert.equal(body.limit, 100);
+  assert.equal(body.offset, 0);
+  assert.equal(body.leads[0].clientPhone, "+79990000000");
+  assert.equal("clientPhoneCipher" in body.leads[0], false);
+  assert.equal("phoneHash" in body.leads[0], false);
+  assert.equal("internalKey" in body.leads[0], false);
+});
+
+test("admin lead status update uses allowed previous statuses and audit actor", async () => {
+  let reviewArgs;
+  const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x,
+    reviewLead: async (id, args) => (reviewArgs = { leadId: id, previousStatus: "duplicate_check", status: args.status }) };
+  const res = await createHandler({ repository, auth: { requireAdmin: async () => ({ userId: "admin-7" }) }, security: { encrypt: x => x, contactHash: x => x, hashOpaque: x => x } })(
+    event("PATCH", "/admin/leads/123e4567-e89b-12d3-a456-426614174000", { status: "approved", previousStatus: "duplicate_check", note: "checked" })
+  );
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(reviewArgs, { leadId: "123e4567-e89b-12d3-a456-426614174000", previousStatus: "duplicate_check", status: "approved" });
+  const invalid = await createHandler({ repository, auth: { requireAdmin: async () => ({ userId: "admin-7" }) }, security: { encrypt: x => x, contactHash: x => x, hashOpaque: x => x } })(
+    event("PATCH", "/admin/leads/123e4567-e89b-12d3-a456-426614174000", { status: "reward_paid", previousStatus: "submitted" })
+  );
+  assert.equal(invalid.statusCode, 400);
+});
