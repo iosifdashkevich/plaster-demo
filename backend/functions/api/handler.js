@@ -137,6 +137,27 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         });
         return response(201, { applicationId: result.applicationId, status: "pending_review" }, origin);
       }
+      if (method === "GET" && path === "/partner/leads") {
+        const principal = await auth?.requirePartner?.(event);
+        if (!principal?.partnerId || principal.status !== "active") return response(401, { error: "PARTNER_AUTH_REQUIRED" }, origin);
+        if (typeof repository.listPartnerLeads !== "function") return response(503, { error: "PARTNER_REPOSITORY_NOT_CONFIGURED" }, origin);
+        const query = event.queryStringParameters || {};
+        const limit = Math.min(Math.max(Number.parseInt(query.limit, 10) || 25, 1), 100);
+        const offset = Math.max(Number.parseInt(query.offset, 10) || 0, 0);
+        // partnerId comes only from the authenticated principal, never from browser query/body.
+        const result = await repository.listPartnerLeads(principal.partnerId, { limit, offset });
+        const leads = (result.items || []).map(item => ({
+          leadId: item.leadId,
+          city: item.city ?? null,
+          objectType: item.objectType ?? null,
+          requestedService: item.requestedService ?? null,
+          budgetAmount: item.budgetAmount ?? 0,
+          status: item.status,
+          createdAt: item.createdAt,
+          updatedAt: item.updatedAt
+        }));
+        return response(200, { leads, total: result.total ?? null, limit, offset }, origin);
+      }
       if (method === "POST" && path === "/partner-leads") {
         const principal = await auth?.requirePartner?.(event);
         if (!principal?.partnerId || principal.status !== "active") return response(401, { error: "PARTNER_AUTH_REQUIRED" }, origin);
