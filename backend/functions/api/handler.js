@@ -60,6 +60,18 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
     if (limiter && !(await limiter.allow(ip, path))) return response(429, { error: "RATE_LIMITED" }, origin);
 
     try {
+      if (method === "POST" && path === "/partner-activation") {
+        const body = readBody(event);
+        const token = cleanString(body.token, 100);
+        const password = typeof body.password === "string" ? body.password : "";
+        const confirmPassword = typeof body.confirmPassword === "string" ? body.confirmPassword : "";
+        const validation = validateInvitationActivation({ token, password, confirmPassword });
+        if (validation) return response(400, { error: validation }, origin);
+        if (typeof repository.activateInvitation !== "function") return response(503, { error: "PARTNER_ACTIVATION_NOT_CONFIGURED" }, origin);
+        const result = await repository.activateInvitation(security.hashOpaque(token), await hashPassword(password), new Date().toISOString());
+        if (result.invalid) return response(400, { error: "INVITATION_INVALID_OR_EXPIRED" }, origin);
+        return response(201, { status: "activated", login: result.contact, referralCode: result.referralCode }, origin);
+      }
       if (method === "POST" && (path === "/auth/login" || path === "/admin/login")) {
         const body = readBody(event);
         const identifier = cleanString(body.email || body.identifier, 180);
