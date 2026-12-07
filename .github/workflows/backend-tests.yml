@@ -6,11 +6,13 @@ on:
     paths:
       - "backend/functions/api/**"
       - "partner.html"
+      - "admin.html"
       - ".github/workflows/backend-tests.yml"
   pull_request:
     paths:
       - "backend/functions/api/**"
       - "partner.html"
+      - "admin.html"
       - ".github/workflows/backend-tests.yml"
 
 permissions:
@@ -27,7 +29,8 @@ jobs:
       - name: Run API and security tests
         working-directory: backend/functions/api
         run: npm test
-      - name: Syntax-check partner portal JavaScript
+      - name: Syntax-check partner and admin portal JavaScript
         run: |
-          node --input-type=module -e 'import fs from "node:fs"; const html=fs.readFileSync("partner.html","utf8"); const start=html.lastIndexOf("<script>")+8; const end=html.indexOf("</script>",start); if(start<8||end<0) throw new Error("Partner page script not found"); fs.writeFileSync("/tmp/partner-portal.js",html.slice(start,end));'
-          node --check /tmp/partner-portal.js
+          node --input-type=module -e 'import fs from "node:fs"; for (const file of ["partner.html","admin.html"]) { const html=fs.readFileSync(file,"utf8"); const start=html.lastIndexOf("<script>")+8; const end=html.indexOf("</script>",start); if(start<8||end<0) throw new Error(file+" script not found"); fs.writeFileSync("/tmp/"+file.replace(".html",".js"),html.slice(start,end)); }'
+          node --check /tmp/partner.js
+          node --check /tmp/admin.js
