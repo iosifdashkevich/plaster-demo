@@ -31,7 +31,7 @@ function requestId(event) {
   return cleanString(event?.headers?.["x-request-id"] || event?.headers?.["X-Request-Id"], 80) || crypto.randomUUID();
 }
 import crypto from "node:crypto";
-import { isValidApplicationTransition } from "./application-workflow.js";
+import { isValidApplicationTransition, applicationAllowedPreviousStatuses } from "./application-workflow.js";
 
 /**
  * Dependencies are injected so the function fails closed until the YDB repository
@@ -111,7 +111,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const note = cleanString(body.note, 1000);
         if (!["approved", "rejected", "needs_info"].includes(status)) return response(400, { error: "INVALID_STATUS" }, origin);
         const result = await repository.reviewApplication(applicationReview[1], {
-          status, note, reviewerSubject: principal.userId, reviewedAt: new Date().toISOString()
+          status, note, reviewerSubject: principal.userId, reviewedAt: new Date().toISOString(), allowedPreviousStatuses: applicationAllowedPreviousStatuses(status)
         });
         if (!result) return response(404, { error: "APPLICATION_NOT_FOUND" }, origin);
         if (result.conflict) return response(409, { error: "APPLICATION_STATUS_CONFLICT", currentStatus: result.currentStatus ?? null }, origin);
