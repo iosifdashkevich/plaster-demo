@@ -1,23 +1,51 @@
 # PLASTER PARTNERS backend
 
-The intended zero-upfront-cost MVP is a serverless stack in Yandex Cloud:
-- GitHub Pages: public site and responsive admin/partner interface.
-- API Gateway: HTTPS API.
-- Cloud Functions Node.js 22: authentication, validation, duplicate checks, audit logging.
+## Current implementation status
+
+The repository now contains the first Node.js 22 API handler:
+- `functions/api/handler.js` — request routing, input limits, JSON validation, CORS allowlist, fail-closed storage check, partner authorization contract, application and lead intake.
+- `functions/api/handler.test.js` — built-in Node test suite.
+- `functions/api/package.json` — package and test command.
+
+The handler deliberately returns `503 SERVICE_NOT_CONFIGURED` until a persistent YDB repository is injected. It does not write personal data to memory, browser storage, or a mock database. It is not yet a deployed or operational API.
+
+Run tests locally from `backend/functions/api`:
+```sh
+npm test
+```
+
+## Target architecture
+
+- GitHub Pages: public site and responsive partner/admin interface.
+- Yandex Cloud API Gateway: HTTPS API.
+- Yandex Cloud Functions Node.js 22: API and access control.
 - YDB Serverless in a Russian region: primary records and personal data.
 
-The published Yandex Cloud free tier currently includes, per billing account and month, 100,000 API Gateway requests, 1,000,000 Cloud Functions invocations plus 10 GB×hour execution, and 1,000,000 YDB request units plus 1 GB of storage (with two automatic backup copies for the latest two days). These are allowances, not a hard spending cap: over-quota usage is billable. A billing account in ACTIVE or TRIAL_ACTIVE status is required before provisioning. No resources have been created and no real data is being accepted.
+## Release blockers (real data must remain disabled)
+
+1. Implement and connect YDB repository operations and migrations.
+2. Implement secure administrator and partner authentication, session revocation, and server-side role checks.
+3. Add admin application review, partner approval, lead review, audit log and controlled spreadsheet export.
+4. Configure server-side rate limiting and anti-bot protection.
+5. Confirm data-controller details, privacy notice/consent wording, retention/deletion policy and Russian personal-data compliance.
+6. Deploy in the owner's Yandex Cloud account and test the live API end-to-end.
+
+No cloud resources have been created by this work. Yandex Cloud free quotas are not a hard spending cap; over-quota usage may be billed. Do not provision resources until the owner confirms the account and billing risk.
 
 ## iPhone-only workflow
-All GitHub code changes can be made through the connected GitHub integration. Cloud account creation and the first authorization/billing confirmation cannot be performed from this chat without the owner's authenticated cloud session. The Yandex Cloud Console is accessible from iPhone Safari; once the owner creates the cloud and database, identifiers can be used to configure deployment. Never send passwords, private keys or service-account JSON in chat.
 
-## Current frontend
-Open the demo admin panel at:
-https://iosifdashkevich.github.io/plaster-demo/admin.html
+Code changes can be made through the connected GitHub integration. Cloud account creation, authorization and billing confirmation require the owner's authenticated cloud session. Never send passwords, private keys or service-account JSON in chat.
 
-It is intentionally demo-only and uses browser localStorage. It is not connected to this schema. Keep real personal data out until API, authentication, permissions, backup and Russian-region storage are deployed and tested.
+## Existing pages — keep URLs unchanged
 
-## Files
-- `schema.yql`: initial YDB table schema.
+- Landing: https://iosifdashkevich.github.io/plaster-demo/
+- Partner cabinet: https://iosifdashkevich.github.io/plaster-demo/partner.html
+- Admin panel: https://iosifdashkevich.github.io/plaster-demo/admin.html
+
+The partner and admin pages remain prototype interfaces until connected to this backend. They are public static pages; do not enter real partner/client personal data there.
+
+## Existing backend specifications
+
 - `api-contract.md`: endpoint and security contract.
-- `../admin.html`: mobile-first demo UI.
+- `schema.yql`: initial YDB table schema.
+- `../docs/partner-onboarding-and-lead-flow.md`: approved partner and referral workflow.
