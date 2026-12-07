@@ -1,0 +1,106 @@
+const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" };
+const MAX_BODY_BYTES = 16_384;
+const ALLOWED_ORIGIN = "https://iosifdashkevich.github.io";
+
+function response(statusCode, body, origin) {
+  const headers = { ...JSON_HEADERS };
+  if (origin === ALLOWED_ORIGIN) {
+    headers["access-control-allow-origin"] = origin;
+    headers["vary"] = "Origin";
+  }
+  return { statusCode, headers, body: JSON.stringify(body) };
+}
+function readBody(event) {
+  let raw = event?.body ?? "";
+  if (event?.isBase64Encoded && typeof raw === "string") raw = Buffer.from(raw, "base64").toString("utf8");
+  if (typeof raw !== "string" || Buffer.byteLength(raw, "utf8") > MAX_BODY_BYTES) throw new Error("BODY_TOO_LARGE");
+  try { return JSON.parse(raw || "{}"); } catch { throw new Error("INVALID_JSON"); }
+}
+function cleanString(value, max) {
+  if (typeof value !== "string") return "";
+  return value.trim().replace(/[\u0000-\u001f\u007f]/g, "").slice(0, max);
+}
+function validPhone(value) {
+  const digits = String(value ?? "").replace(/\D/g, "");
+  return digits.length >= 10 && digits.length <= 15;
+}
+function validConsent(body) {
+  return body.consent === true && cleanString(body.consentVersion, 40).length > 0;
+}
+function requestId(event) {
+  return cleanString(event?.headers?.["x-request-id"] || event?.headers?.["X-Request-Id"], 80) || crypto.randomUUID();
+}
+import crypto from "node:crypto";
+
+/**
+ * Dependencies are injected so the function fails closed until the YDB repository
+ * and authentication implementation are configured. Never substitute localStorage.
+ */
+export function createHandler({ repository = null, auth = null, limiter = null } = {}) {
+  return async function handler(event = {}) {
+    const method = String(event.httpMethod || event.requestContext?.http?.method || "GET").toUpperCase();
+    const path = String(event.path || event.rawPath || event.requestContext?.http?.path || "/").replace(/\/+$/, "") || "/";
+    const origin = event.headers?.origin || event.headers?.Origin || "";
+    if (method === "OPTIONS") {
+      if (origin !== ALLOWED_ORIGIN) return response(403, { error: "ORIGIN_NOT_ALLOWED" });
+      return { statusCode: 204, headers: { ...JSON_HEADERS, "access-control-allow-origin": origin, "access-control-allow-methods": "GET,POST,PATCH,OPTIONS", "access-control-allow-headers": "content-type,authorization", "access-control-max-age": "600", vary: "Origin" }, body: "" };
+    }
+    if (origin && origin !== ALLOWED_ORIGIN) return response(403, { error: "ORIGIN_NOT_ALLOWED" });
+    if (method === "GET" && path === "/health") {
+      return response(repository?.ready === true ? 200 : 503, { status: repository?.ready === true ? "ready" : "not_configured" }, origin);
+    }
+    if (!repository?.ready || typeof repository.insertApplication !== "function" || typeof repository.insertLead !== "function") {
+      return response(503, { error: "SERVICE_NOT_CONFIGURED", message: "Backend storage is not connected. Do not submit real personal data yet." }, origin);
+    }
+    const ip = cleanString(event.requestContext?.identity?.sourceIp || event.requestContext?.http?.sourceIp, 64) || "unknown";
+    if (limiter && !(await limiter.allow(ip, path))) return response(429, { error: "RATE_LIMITED" }, origin);
+
+    try {
+      if (method === "POST" && path === "/partner-applications") {
+        const body = readBody(event);
+        const name = cleanString(body.name, 120);
+        const contact = cleanString(body.contact, 120);
+        const city = cleanString(body.city, 100);
+        const role = cleanString(body.role, 60);
+        if (name.length < 2 || !validPhone(contact) || city.length < 2 || role.length < 2 || !validConsent(body)) {
+          return response(400, { error: "VALIDATION_FAILED", fields: ["name", "contact", "city", "role", "consent"] }, origin);
+        }
+        const result = await repository.insertApplication({
+          applicationId: crypto.randomUUID(), name, contact, city, role,
+          company: cleanString(body.company, 120), comment: cleanString(body.comment, 500),
+          consentAt: new Date().toISOString(), consentVersion: cleanString(body.consentVersion, 40),
+          status: "pending_review", createdAt: new Date().toISOString()
+        });
+        return response(201, { applicationId: result.applicationId, status: "pending_review" }, origin);
+      }
+      if (method === "POST" && path === "/partner-leads") {
+        const principal = await auth?.requirePartner?.(event);
+        if (!principal?.partnerId || principal.status !== "active") return response(401, { error: "PARTNER_AUTH_REQUIRED" }, origin);
+        const body = readBody(event);
+        const name = cleanString(body.clientName, 120);
+        const phone = cleanString(body.clientPhone, 40);
+        if (name.length < 2 || !validPhone(phone) || !validConsent(body)) {
+          return response(400, { error: "VALIDATION_FAILED", fields: ["clientName", "clientPhone", "consent"] }, origin);
+        }
+        const result = await repository.insertLead({
+          leadId: crypto.randomUUID(), partnerId: principal.partnerId,
+          clientName: name, clientPhone: phone,
+          city: cleanString(body.city, 100), objectType: cleanString(body.objectType, 80),
+          requestedService: cleanString(body.requestedService, 160),
+          budgetAmount: Number.isSafeInteger(body.budgetAmount) && body.budgetAmount >= 0 ? body.budgetAmount : 0,
+          consentAt: new Date().toISOString(), consentVersion: cleanString(body.consentVersion, 40),
+          referralToken: cleanString(body.referralToken, 180), status: "submitted",
+          createdAt: new Date().toISOString()
+        });
+        return response(201, { leadId: result.leadId, status: "submitted" }, origin);
+      }
+      return response(404, { error: "NOT_FOUND" }, origin);
+    } catch (error) {
+      if (error?.message === "BODY_TOO_LARGE") return response(413, { error: "BODY_TOO_LARGE" }, origin);
+      if (error?.message === "INVALID_JSON") return response(400, { error: "INVALID_JSON" }, origin);
+      // Log only a request ID and error class; never log contact details or body.
+      console.error(JSON.stringify({ requestId: requestId(event), error: String(error?.name || "Error") }));
+      return response(500, { error: "INTERNAL_ERROR" }, origin);
+    }
+  };
+}
