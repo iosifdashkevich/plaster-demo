@@ -1,11 +1,12 @@
 import crypto from "node:crypto";
+import { issuePartnerInvitation, activatePartnerInvitation } from "./partner-onboarding.js";
 
 /**
  * PostgreSQL repository adapter.
  * Pass a pg-compatible Pool and the configured field encryption service.
  * This module does not create connections or read environment secrets itself.
  */
-export function createPostgresRepository({ pool, security, onboarding = null, clock = () => new Date() }) {
+export function createPostgresRepository({ pool, security, clock = () => new Date() }) {
   if (!pool?.connect || !security?.decrypt || !security?.encrypt) throw new Error("REPOSITORY_DEPENDENCIES_REQUIRED");
   const ready = true;
 
