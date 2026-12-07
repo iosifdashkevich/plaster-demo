@@ -36,7 +36,7 @@ import crypto from "node:crypto";
  * Dependencies are injected so the function fails closed until the YDB repository
  * and authentication implementation are configured. Never substitute localStorage.
  */
-export function createHandler({ repository = null, auth = null, limiter = null } = {}) {
+export function createHandler({ repository = null, auth = null, limiter = null, security = null } = {}) {
   return async function handler(event = {}) {
     const method = String(event.httpMethod || event.requestContext?.http?.method || "GET").toUpperCase();
     const path = String(event.path || event.rawPath || event.requestContext?.http?.path || "/").replace(/\/+$/, "") || "/";
@@ -49,7 +49,7 @@ export function createHandler({ repository = null, auth = null, limiter = null }
     if (method === "GET" && path === "/health") {
       return response(repository?.ready === true ? 200 : 503, { status: repository?.ready === true ? "ready" : "not_configured" }, origin);
     }
-    if (!repository?.ready || typeof repository.insertApplication !== "function" || typeof repository.insertLead !== "function") {
+    if (!repository?.ready || typeof repository.insertApplication !== "function" || typeof repository.insertLead !== "function" || typeof security?.encrypt !== "function" || typeof security?.contactHash !== "function") {
       return response(503, { error: "SERVICE_NOT_CONFIGURED", message: "Backend storage is not connected. Do not submit real personal data yet." }, origin);
     }
     const ip = cleanString(event.requestContext?.identity?.sourceIp || event.requestContext?.http?.sourceIp, 64) || "unknown";
@@ -66,8 +66,8 @@ export function createHandler({ repository = null, auth = null, limiter = null }
           return response(400, { error: "VALIDATION_FAILED", fields: ["name", "contact", "city", "role", "consent"] }, origin);
         }
         const result = await repository.insertApplication({
-          applicationId: crypto.randomUUID(), name, contact, city, role,
-          company: cleanString(body.company, 120), comment: cleanString(body.comment, 500),
+          applicationId: crypto.randomUUID(), nameCipher: security.encrypt(name), contactCipher: security.encrypt(contact), contactHash: security.contactHash(contact), city, role,
+          companyCipher: body.company ? security.encrypt(cleanString(body.company, 120)) : null, commentCipher: body.comment ? security.encrypt(cleanString(body.comment, 500)) : null,
           consentAt: new Date().toISOString(), consentVersion: cleanString(body.consentVersion, 40),
           status: "pending_review", createdAt: new Date().toISOString()
         });
@@ -84,7 +84,7 @@ export function createHandler({ repository = null, auth = null, limiter = null }
         }
         const result = await repository.insertLead({
           leadId: crypto.randomUUID(), partnerId: principal.partnerId,
-          clientName: name, clientPhone: phone,
+          clientNameCipher: security.encrypt(name), clientPhoneCipher: security.encrypt(phone), phoneHash: security.contactHash(phone),
           city: cleanString(body.city, 100), objectType: cleanString(body.objectType, 80),
           requestedService: cleanString(body.requestedService, 160),
           budgetAmount: Number.isSafeInteger(body.budgetAmount) && body.budgetAmount >= 0 ? body.budgetAmount : 0,
