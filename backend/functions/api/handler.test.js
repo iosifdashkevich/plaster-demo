@@ -238,5 +238,5 @@ test("admin can reissue an invitation only through approved application reposito
   );
   assert.equal(res.statusCode, 200);
   assert.equal(appId, "123e4567-e89b-12d3-a456-426614174000");
-  assert.match(JSON.parse(res.body).invitation.link, /#activate\\?token=/);
+  assert.equal(JSON.parse(res.body).invitation.link.includes("#activate?token="), true);
 });
