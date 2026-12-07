@@ -1,0 +1,41 @@
+# PLASTER PARTNERS API contract
+
+Status: design specification. No live endpoint is deployed yet.
+
+## Public endpoints
+- `GET /health` — service readiness only; no secrets or infrastructure details.
+- `POST /partner-applications` — partner's own application, requires consent version and server-side rate limit.
+- `POST /partner-leads` — authenticated active partner; records a client recommendation only after explicit client consent.
+
+## Administrator endpoints
+- `POST /admin/login` — rate-limited login.
+- `POST /admin/logout` — revoke current session.
+- `GET /admin/dashboard` — counters from persisted records.
+- `GET /admin/applications` — list and filter applications.
+- `PATCH /admin/applications/{id}` — review/approve/reject; approval can create partner account.
+- `GET /admin/leads` — list, search and filter referrals.
+- `PATCH /admin/leads/{id}` — update status and internal note; append audit event.
+- `POST /admin/leads/{id}/approve` — confirm uniqueness and partner attribution.
+- `POST /admin/leads/{id}/transfer` — export/handoff only after approval; log actor/time.
+- `GET /admin/partners` and `PATCH /admin/partners/{id}` — partner status and profile.
+- `GET /admin/contracts`, `POST /admin/contracts` — record agreement amount/status.
+- `POST /admin/payments` — record actual paid amount; do not mark as paid automatically.
+- `GET /admin/rewards`, `PATCH /admin/rewards/{id}` — accrual and payout tracking.
+- `GET /admin/audit` — read-only append-only event history.
+
+## Referral status flow
+`submitted → duplicate_check → approved → transferred → in_progress → contract → paid → reward_due → reward_paid`
+Rejected or duplicate leads are marked separately. Status transitions are validated server-side; the browser cannot assign itself to a partner or change reward rates.
+
+## Security requirements
+- Yandex Cloud Functions Node.js 22; service account with least-privilege access to the YDB database.
+- YDB Serverless in a Russian region for primary storage of Russian citizens' personal data.
+- Browser access restricted to the exact GitHub Pages origin via CORS.
+- Admin and partner auth with short-lived signed tokens; token stored in session storage and never in a URL.
+- Passwords hashed with scrypt/Argon2id; secrets held in cloud secret storage/environment, never committed to GitHub.
+- AES-256-GCM encryption for direct identifiers; HMAC-SHA-256 keyed phone hashes for duplicate checks.
+- Rate limits, SmartCaptcha on public application form, consent timestamp/version, audit log, backups and deletion/retention policy.
+- Never send unapproved leads to PLASTER. Partner users can access only their own referrals.
+
+## Free-tier constraints
+Yandex Cloud currently publishes monthly free quotas for Cloud Functions, API Gateway and YDB. Quotas are not a hard spending cap: usage beyond the free allowance can be billed. A billing account is required to create cloud resources. Do not deploy or connect real data until the owner confirms the billing/overage risk and cloud account setup.
