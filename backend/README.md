@@ -15,7 +15,7 @@ This repository contains the API core and static partner/admin interfaces for PL
 - `schema.sql` — PostgreSQL reference schema. It is not deployed.
 - `schema.yql` — earlier YDB schema for the paused Yandex Cloud approach.
 
-The API encrypts direct identifiers before persistence and uses keyed HMAC values for duplicate lookup. Session tokens are opaque and only their hashes are stored. Partner access is scoped to the authenticated partner ID. Admin review and lead status changes use transactional repository operations and audit/status events.
+The API encrypts direct identifiers before persistence and uses keyed HMAC values for duplicate lookup. Session tokens are opaque and only their hashes are stored. Partner access is scoped to the authenticated partner ID. Admin review and lead status changes use transactional repository operations and audit/status events. The `/health` endpoint now checks database connectivity and the presence of required core tables instead of reporting ready merely because environment variables exist.
 
 ## Test
 
