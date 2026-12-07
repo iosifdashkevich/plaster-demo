@@ -32,6 +32,7 @@ function requestId(event) {
 }
 import crypto from "node:crypto";
 import { isValidApplicationTransition, applicationAllowedPreviousStatuses } from "./application-workflow.js";
+import { isValidLeadTransition, leadAllowedPreviousStatuses } from "./lead-workflow.js";
 
 /**
  * Dependencies are injected so the function fails closed until the YDB repository
@@ -119,6 +120,45 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           return response(409, { error: "INVALID_APPLICATION_TRANSITION", currentStatus: result.previousStatus ?? null }, origin);
         }
         return response(200, { applicationId: result.applicationId, status: result.status }, origin);
+      }
+      if (path === "/admin/leads" && method === "GET") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        if (typeof repository.listAdminLeads !== "function") return response(503, { error: "ADMIN_LEAD_REPOSITORY_NOT_CONFIGURED" }, origin);
+        const query = event.queryStringParameters || {};
+        const status = cleanString(query.status, 40);
+        const allowedFilters = ["submitted", "duplicate_check", "approved", "duplicate", "rejected", "needs_info", "transferred", "in_progress", "contract", "paid", "reward_due", "reward_paid", "closed"];
+        if (status && !allowedFilters.includes(status)) return response(400, { error: "INVALID_LEAD_STATUS_FILTER" }, origin);
+        const limit = Math.min(Math.max(Number.parseInt(query.limit, 10) || 25, 1), 100);
+        const offset = Math.max(Number.parseInt(query.offset, 10) || 0, 0);
+        const result = await repository.listAdminLeads({ status: status || null, limit, offset });
+        const leads = (result.items || []).map(item => ({
+          leadId: item.leadId, partnerId: item.partnerId, partnerName: item.partnerName ?? null,
+          clientName: item.clientName ?? null, clientPhone: item.clientPhone ?? null,
+          city: item.city ?? null, objectType: item.objectType ?? null,
+          requestedService: item.requestedService ?? null, budgetAmount: item.budgetAmount ?? 0,
+          status: item.status, internalNote: item.internalNote ?? null,
+          createdAt: item.createdAt, updatedAt: item.updatedAt
+        }));
+        return response(200, { leads, total: result.total ?? null, limit, offset }, origin);
+      }
+      const leadReview = /^\\/admin\\/leads\\/([0-9a-f-]{36})$/.exec(path);
+      if (leadReview && method === "PATCH") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        if (typeof repository.reviewLead !== "function") return response(503, { error: "ADMIN_LEAD_REPOSITORY_NOT_CONFIGURED" }, origin);
+        const body = readBody(event);
+        const status = cleanString(body.status, 30);
+        const note = cleanString(body.note, 1000);
+        if (!isValidLeadTransition(body.previousStatus, status)) return response(400, { error: "INVALID_LEAD_TRANSITION" }, origin);
+        const result = await repository.reviewLead(leadReview[1], {
+          status, note, reviewerSubject: principal.userId, reviewedAt: new Date().toISOString(),
+          allowedPreviousStatuses: leadAllowedPreviousStatuses(status)
+        });
+        if (!result) return response(404, { error: "LEAD_NOT_FOUND" }, origin);
+        if (result.conflict) return response(409, { error: "LEAD_STATUS_CONFLICT", currentStatus: result.currentStatus ?? null }, origin);
+        if (!isValidLeadTransition(result.previousStatus, result.status)) return response(409, { error: "INVALID_LEAD_TRANSITION", currentStatus: result.previousStatus ?? null }, origin);
+        return response(200, { leadId: result.leadId, status: result.status }, origin);
       }
       if (method === "POST" && path === "/partner-applications") {
         const body = readBody(event);
