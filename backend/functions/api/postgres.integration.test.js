@@ -52,6 +52,26 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const competingStatus = await pool.query("select status from partner_applications where application_id=$1", [competingApplicationId]);
   assert.equal(competingStatus.rows[0].status, "pending_review");
 
+  // Race two independent admin approvals for a new contact: only one invitation may be active.
+  const raceContactHash = "synthetic-race-contact-hash";
+  const raceApplicationIds = [crypto.randomUUID(), crypto.randomUUID()];
+  for (const raceId of raceApplicationIds) {
+    await repository.insertApplication({
+      applicationId: raceId, nameCipher: security.encrypt("Synthetic Race Applicant"),
+      contactCipher: security.encrypt("race@example.test"), contactHash: raceContactHash,
+      city: "Екатеринбург", role: "agent", companyCipher: null, commentCipher: null,
+      consentAt: now, consentVersion: "integration-test-v1", status: "pending_review", createdAt: now
+    });
+  }
+  const raceResults = await Promise.all(raceApplicationIds.map(raceId => repository.reviewApplication(raceId, {
+    status: "approved", note: "", reviewerSubject: "integration-admin", reviewedAt: now,
+    allowedPreviousStatuses: ["pending_review"]
+  })));
+  assert.equal(raceResults.filter(result => result.status === "approved").length, 1);
+  assert.equal(raceResults.filter(result => result.reason === "INVITATION_ALREADY_ISSUED").length, 1);
+  const raceInvites = await pool.query("select count(*)::int as count from partner_invitations where contact_hash=$1 and consumed_at is null", [raceContactHash]);
+  assert.equal(raceInvites.rows[0].count, 1);
+
   const activated = await repository.activateInvitation(security.hashOpaque(reviewed.invitation.token), "test-password-hash", now);
   assert.ok(activated.partnerId);
   assert.equal(activated.contact, "synthetic@example.test");
