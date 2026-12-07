@@ -3,7 +3,7 @@ const transitions = Object.freeze({
   duplicate_check: new Set(["approved", "duplicate", "rejected", "needs_info"]),
   needs_info: new Set(["duplicate_check", "rejected"]),
   approved: new Set(["transferred"]),
-  transferred: new Set(["in_progress"]),
+  transferred: new Set(["in_progress", "rejected"]),
   in_progress: new Set(["contract", "closed"]),
   contract: new Set(["paid", "closed"]),
   paid: new Set(["reward_due"]),
