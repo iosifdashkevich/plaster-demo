@@ -9,6 +9,19 @@ import { issuePartnerInvitation, activatePartnerInvitation } from "./partner-onb
 export function createPostgresRepository({ pool, security, clock = () => new Date() }) {
   if (!pool?.connect || !security?.decrypt || !security?.encrypt) throw new Error("REPOSITORY_DEPENDENCIES_REQUIRED");
   const ready = true;
+  async function healthCheck() {
+    try {
+      const result = await pool.query(`select
+        to_regclass('public.partner_applications') as applications,
+        to_regclass('public.leads') as leads,
+        to_regclass('public.users') as users,
+        to_regclass('public.auth_sessions') as sessions`);
+      const row = result.rows[0];
+      return Boolean(row?.applications && row?.leads && row?.users && row?.sessions);
+    } catch {
+      return false;
+    }
+  }
 
   const decryptOrNull = value => value == null ? null : security.decrypt(value);
   const iso = value => value instanceof Date ? value.toISOString() : value;
@@ -205,5 +218,5 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     });
   }
 
-  return { ready, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listAdminLeads, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
+  return { ready, healthCheck, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listAdminLeads, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }
