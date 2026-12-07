@@ -4,8 +4,7 @@
 
 The repository now contains the first Node.js 22 API handler:
 - `functions/api/handler.js` — request routing, input limits, JSON validation, CORS allowlist, fail-closed storage check, partner authorization contract, application and lead intake.
-- `functions/api/handler.js` also provides administrator-only application queue (`GET /admin/applications`) and review (`PATCH /admin/applications/{uuid}`) routes. Review status is allowlisted; pagination is bounded.
-- `functions/api/handler.js` also provides administrator-only application queue (`GET /admin/applications`) and review (`PATCH /admin/applications/{uuid}`) routes. Review status is allowlisted; pagination is bounded.
+- `functions/api/handler.js` also provides administrator-only application queue (`GET /admin/applications`) and review (`PATCH /admin/applications/{uuid}`) routes. Review status filters and review decisions are allowlisted, pagination is bounded, and the response uses a safe-field projection to prevent ciphertext/HMAC/internal database fields from leaking.
 - `functions/api/handler.test.js` — built-in Node test suite.
 - `functions/api/security.js` — AES-256-GCM field encryption, keyed HMAC contact lookup, scrypt password hashes, opaque session token utilities.
 - `functions/api/security.test.js` — security primitive tests.
