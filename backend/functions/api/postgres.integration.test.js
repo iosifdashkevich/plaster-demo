@@ -68,6 +68,21 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const otherPartnerLeads = await repository.listPartnerLeads(crypto.randomUUID(), { limit: 20, offset: 0 });
   assert.equal(otherPartnerLeads.total, 0);
 
+  // Simultaneous submissions for one contact must serialize at the advisory lock.
+  const concurrentHash = "synthetic-concurrent-phone-hash";
+  const concurrentRecords = [1, 2].map(index => ({
+    ...leadRecord,
+    leadId: crypto.randomUUID(),
+    clientNameCipher: security.encrypt("Synthetic Concurrent Client " + index),
+    clientPhoneCipher: security.encrypt("+70000000002"),
+    phoneHash: concurrentHash,
+    createdAt: new Date(Date.now() + index * 10).toISOString()
+  }));
+  const concurrentResults = await Promise.all(concurrentRecords.map(record => repository.insertLead(record)));
+  assert.equal(concurrentResults.filter(result => result.status === "submitted").length, 1);
+  assert.equal(concurrentResults.filter(result => result.status === "duplicate_check").length, 1);
+  assert.equal(concurrentResults.filter(result => result.duplicateCandidate).length, 1);
+
   const events = await pool.query("select old_status,new_status from lead_status_events where lead_id=$1 order by created_at,event_id", [leadId]);
   assert.deepEqual(events.rows.map(row => row.new_status), ["submitted", "approved"]);
   const audit = await pool.query("select count(*)::int as count from audit_log where entity_id=$1", [leadId]);
