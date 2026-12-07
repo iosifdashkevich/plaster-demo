@@ -45,7 +45,7 @@ test("valid application is stored only through injected repository", async () =>
 
 test("partner lead requires active authenticated partner", async () => {
   const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x };
-  const res = await createHandler({ repository, auth: { requirePartner: async () => null } })(
+  const res = await createHandler({ repository, security: { encrypt: x => x, contactHash: x => x }, auth: { requirePartner: async () => null } })(
     event("POST", "/partner-leads", { clientName: "Client", clientPhone: "+79991234567", consent: true, consentVersion: "v1" })
   );
   assert.equal(res.statusCode, 401);
