@@ -93,7 +93,7 @@ test("authorized admin can list applications with bounded pagination", async () 
   let options;
   const repository = {
     ready: true, insertApplication: async x => x, insertLead: async x => x,
-    listApplications: async value => { options = value; return { items: [{ applicationId: "a1" }], total: 1 }; }
+    listApplications: async value => { options = value; return { items: [{ applicationId: "a1", name: "Partner", contact: "+79990000000", city: "Екатеринбург", role: "agent", status: "pending_review", nameCipher: "secret-cipher", contactHash: "private-hmac", internalDbKey: "must-not-leak" }], total: 1 }; }
   };
   const res = await createHandler({ repository, auth: { requireAdmin: async () => ({ userId: "admin-1", role: "admin" }) }, security: { encrypt: x => x, contactHash: x => x, hashOpaque: x => x } })({
     httpMethod: "GET", path: "/admin/applications", headers: { origin }, queryStringParameters: { status: "pending_review", limit: "500", offset: "-4" }
@@ -102,7 +102,17 @@ test("authorized admin can list applications with bounded pagination", async () 
   assert.equal(options.status, "pending_review");
   assert.equal(options.limit, 100);
   assert.equal(options.offset, 0);
-  assert.equal(JSON.parse(res.body).total, 1);
+  const body = JSON.parse(res.body);
+  assert.equal(body.total, 1);
+  assert.equal(body.applications[0].name, "Partner");
+  assert.equal(body.applications[0].contact, "+79990000000");
+  assert.equal("nameCipher" in body.applications[0], false);
+  assert.equal("contactHash" in body.applications[0], false);
+  assert.equal("internalDbKey" in body.applications[0], false);
+  const invalidFilter = await createHandler({ repository, auth: { requireAdmin: async () => ({ userId: "admin-1" }) }, security: { encrypt: x => x, contactHash: x => x, hashOpaque: x => x } })({
+    httpMethod: "GET", path: "/admin/applications", headers: { origin }, queryStringParameters: { status: "sql-injection-or-unknown" }
+  });
+  assert.equal(invalidFilter.statusCode, 400);
 });
 
 test("admin can review application only with an allowed status", async () => {
