@@ -213,3 +213,18 @@ test("admin lead status update uses allowed previous statuses and audit actor", 
   assert.equal(invalid.statusCode, 409);
   assert.equal(JSON.parse(invalid.body).error, "INVALID_LEAD_TRANSITION");
 });
+
+test("partner activation consumes a valid invitation through repository", async () => {
+  let activation;
+  const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x,
+    activateInvitation: async (hash, passwordHash, activatedAt) => (activation = { hash, passwordHash, activatedAt, invalid: false, contact: "+79990000000", referralCode: "PL-TEST" }) };
+  const security = { encrypt: x => x, contactHash: x => x, hashOpaque: x => "hashed:" + x };
+  const token = "A".repeat(43);
+  const res = await createHandler({ repository, security })(
+    event("POST", "/partner-activation", { token, password: "a-very-long-password", confirmPassword: "a-very-long-password" })
+  );
+  assert.equal(res.statusCode, 201);
+  assert.equal(activation.hash, "hashed:" + token);
+  assert.match(activation.passwordHash, /^scrypt\\$/);
+  assert.equal(JSON.parse(res.body).status, "activated");
+});
