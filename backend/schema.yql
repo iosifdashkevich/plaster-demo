@@ -1,0 +1,140 @@
+-- PLASTER PARTNERS production schema (Yandex Managed Service for YDB, Serverless).
+-- Apply only after creating the database in a Russian region and configuring access.
+-- Personal data fields ending in _cipher must be AES-256-GCM encrypted by the API before insert.
+-- phone_hash/contact_hash are HMAC-SHA-256 hashes with a server-side secret, not plain SHA hashes.
+
+CREATE TABLE IF NOT EXISTS partner_applications (
+  application_id Utf8 NOT NULL,
+  created_at Timestamp NOT NULL,
+  name_cipher Utf8 NOT NULL,
+  contact_cipher Utf8 NOT NULL,
+  contact_hash Utf8 NOT NULL,
+  role Utf8 NOT NULL,
+  company_cipher Utf8,
+  comment_cipher Utf8,
+  consent_at Timestamp NOT NULL,
+  consent_version Utf8 NOT NULL,
+  status Utf8 NOT NULL,
+  PRIMARY KEY (application_id)
+);
+
+CREATE TABLE IF NOT EXISTS users (
+  user_id Utf8 NOT NULL,
+  email_hash Utf8 NOT NULL,
+  email_cipher Utf8 NOT NULL,
+  password_hash Utf8 NOT NULL,
+  role Utf8 NOT NULL,
+  partner_id Utf8,
+  active Bool NOT NULL,
+  token_version Uint64 NOT NULL,
+  created_at Timestamp NOT NULL,
+  PRIMARY KEY (user_id)
+);
+
+CREATE TABLE IF NOT EXISTS partners (
+  partner_id Utf8 NOT NULL,
+  user_id Utf8,
+  name_cipher Utf8 NOT NULL,
+  contact_cipher Utf8 NOT NULL,
+  contact_hash Utf8 NOT NULL,
+  role Utf8 NOT NULL,
+  company_cipher Utf8,
+  status Utf8 NOT NULL,
+  created_at Timestamp NOT NULL,
+  updated_at Timestamp NOT NULL,
+  PRIMARY KEY (partner_id)
+);
+
+CREATE TABLE IF NOT EXISTS leads (
+  lead_id Utf8 NOT NULL,
+  partner_id Utf8 NOT NULL,
+  client_name_cipher Utf8 NOT NULL,
+  client_phone_cipher Utf8 NOT NULL,
+  phone_hash Utf8 NOT NULL,
+  city Utf8,
+  object_type Utf8,
+  consent_at Timestamp NOT NULL,
+  consent_version Utf8 NOT NULL,
+  budget_amount Uint64 NOT NULL,
+  status Utf8 NOT NULL,
+  duplicate_of Utf8,
+  contract_amount Uint64 NOT NULL,
+  paid_amount Uint64 NOT NULL,
+  reward_rate Double NOT NULL,
+  note_cipher Utf8,
+  created_at Timestamp NOT NULL,
+  updated_at Timestamp NOT NULL,
+  PRIMARY KEY (lead_id),
+  INDEX idx_leads_partner GLOBAL SYNC ON (partner_id),
+  INDEX idx_leads_status GLOBAL SYNC ON (status)
+);
+
+-- A primary-key index prevents two active lead records from being registered
+-- with the same normalized client phone hash. Admin resolves duplicate cases.
+CREATE TABLE IF NOT EXISTS lead_phone_index (
+  phone_hash Utf8 NOT NULL,
+  lead_id Utf8 NOT NULL,
+  registered_at Timestamp NOT NULL,
+  state Utf8 NOT NULL,
+  PRIMARY KEY (phone_hash)
+);
+
+CREATE TABLE IF NOT EXISTS contracts (
+  contract_id Utf8 NOT NULL,
+  lead_id Utf8 NOT NULL,
+  contract_number_cipher Utf8,
+  amount Uint64 NOT NULL,
+  status Utf8 NOT NULL,
+  created_at Timestamp NOT NULL,
+  updated_at Timestamp NOT NULL,
+  PRIMARY KEY (contract_id),
+  INDEX idx_contracts_lead GLOBAL SYNC ON (lead_id)
+);
+
+CREATE TABLE IF NOT EXISTS payments (
+  payment_id Utf8 NOT NULL,
+  contract_id Utf8 NOT NULL,
+  amount Uint64 NOT NULL,
+  paid_at Timestamp NOT NULL,
+  source_note_cipher Utf8,
+  created_at Timestamp NOT NULL,
+  PRIMARY KEY (payment_id),
+  INDEX idx_payments_contract GLOBAL SYNC ON (contract_id)
+);
+
+CREATE TABLE IF NOT EXISTS rewards (
+  reward_id Utf8 NOT NULL,
+  lead_id Utf8 NOT NULL,
+  partner_id Utf8 NOT NULL,
+  base_amount Uint64 NOT NULL,
+  rate Double NOT NULL,
+  accrued_amount Uint64 NOT NULL,
+  paid_amount Uint64 NOT NULL,
+  status Utf8 NOT NULL,
+  created_at Timestamp NOT NULL,
+  updated_at Timestamp NOT NULL,
+  PRIMARY KEY (reward_id),
+  INDEX idx_rewards_partner GLOBAL SYNC ON (partner_id),
+  INDEX idx_rewards_lead GLOBAL SYNC ON (lead_id)
+);
+
+-- Append-only from application logic: no update/delete endpoint.
+CREATE TABLE IF NOT EXISTS audit_log (
+  occurred_at Timestamp NOT NULL,
+  event_id Utf8 NOT NULL,
+  actor_user_id Utf8 NOT NULL,
+  action Utf8 NOT NULL,
+  entity_type Utf8 NOT NULL,
+  entity_id Utf8 NOT NULL,
+  details Utf8 NOT NULL,
+  PRIMARY KEY (occurred_at, event_id)
+);
+
+CREATE TABLE IF NOT EXISTS auth_sessions (
+  session_hash Utf8 NOT NULL,
+  user_id Utf8 NOT NULL,
+  created_at Timestamp NOT NULL,
+  expires_at Timestamp NOT NULL,
+  revoked Bool NOT NULL,
+  PRIMARY KEY (session_hash)
+);
