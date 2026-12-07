@@ -240,3 +240,29 @@ test("admin can reissue an invitation only through approved application reposito
   assert.equal(appId, "123e4567-e89b-12d3-a456-426614174000");
   assert.equal(JSON.parse(res.body).invitation.link.includes("#activate?token="), true);
 });
+
+test("partner profile endpoint uses authenticated partner ID and returns referral code", async () => {
+  let requested;
+  const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x,
+    getPartnerProfile: async id => { requested = id; return { partnerId: id, name: "Partner Name", city: "Yekaterinburg", role: "agent", status: "active", referralCode: "PL-ABCD1234", createdAt: "2026-12-08T00:00:00Z", contactCipher: "private" }; } };
+  const auth = { requirePartner: async () => ({ partnerId: "partner-own", status: "active", userId: "user-own" }) };
+  const res = await createHandler({ repository, auth, security: { encrypt: x => x, contactHash: x => x, hashOpaque: x => x } })(
+    { httpMethod: "GET", path: "/partner/profile", headers: { origin }, queryStringParameters: { partnerId: "partner-other" } }
+  );
+  assert.equal(res.statusCode, 200);
+  assert.equal(requested, "partner-own");
+  const profile = JSON.parse(res.body).profile;
+  assert.equal(profile.referralCode, "PL-ABCD1234");
+  assert.equal(profile.name, "Partner Name");
+  assert.equal("contactCipher" in profile, false);
+});
+
+test("partner profile rejects missing or inactive partner", async () => {
+  const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x,
+    getPartnerProfile: async () => { throw new Error("must not query inactive partner"); } };
+  const res = await createHandler({ repository, auth: { requirePartner: async () => null },
+    security: { encrypt: x => x, contactHash: x => x, hashOpaque: x => x } })(
+    event("GET", "/partner/profile")
+  );
+  assert.equal(res.statusCode, 401);
+});
