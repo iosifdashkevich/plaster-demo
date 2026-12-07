@@ -59,3 +59,48 @@ test("reviewLead returns conflict when persisted status is not allowed", async (
   assert.deepEqual(result, { conflict: true, currentStatus: "approved" });
   assert.equal(pool.calls.some(call => call.sql.startsWith("update leads")), false);
 });
+
+test("insertLead marks a duplicate candidate for review and records initial status event", async () => {
+  const pool = fakePool(sql => {
+    if (sql.startsWith("BEGIN") || sql.startsWith("COMMIT") || sql.startsWith("ROLLBACK") || sql.startsWith("select pg_advisory_xact_lock")) return { rowCount: 0, rows: [] };
+    if (sql.startsWith("select lead_id from leads")) return { rowCount: 1, rows: [{ lead_id: "prior-lead" }] };
+    if (sql.startsWith("insert into leads")) return { rowCount: 1, rows: [{ lead_id: "new-lead", status: "duplicate_check" }] };
+    return { rowCount: 1, rows: [] };
+  });
+  const repository = createPostgresRepository({ pool, security });
+  const result = await repository.insertLead({
+    leadId: "new-lead", partnerId: "partner-1", clientNameCipher: "enc:name", clientPhoneCipher: "enc:phone",
+    phoneHash: "keyed-hash", city: "Moscow", objectType: "apartment", requestedService: "acceptance",
+    budgetAmount: 0, consentAt: "2026-12-08T00:00:00.000Z", consentVersion: "v1",
+    referralTokenHash: null, status: "submitted", createdAt: "2026-12-08T00:00:00.000Z"
+  });
+  assert.equal(result.status, "duplicate_check");
+  assert.equal(result.duplicateCandidate, true);
+  const leadInsert = pool.calls.find(call => call.sql.startsWith("insert into leads"));
+  assert.equal(leadInsert.params[12], "duplicate_check");
+  assert.equal(leadInsert.params[13], "prior-lead");
+  const event = pool.calls.find(call => call.sql.startsWith("insert into lead_status_events"));
+  assert.equal(event.params[1], "duplicate_check");
+  assert.equal(event.params[2], "partner-1");
+  assert.ok(pool.calls.some(call => call.sql === "COMMIT"));
+});
+
+test("insertLead records submitted as initial event when no duplicate exists", async () => {
+  const pool = fakePool(sql => {
+    if (sql.startsWith("BEGIN") || sql.startsWith("COMMIT") || sql.startsWith("ROLLBACK") || sql.startsWith("select pg_advisory_xact_lock")) return { rowCount: 0, rows: [] };
+    if (sql.startsWith("select lead_id from leads")) return { rowCount: 0, rows: [] };
+    if (sql.startsWith("insert into leads")) return { rowCount: 1, rows: [{ lead_id: "new-lead", status: "submitted" }] };
+    return { rowCount: 1, rows: [] };
+  });
+  const repository = createPostgresRepository({ pool, security });
+  const result = await repository.insertLead({
+    leadId: "new-lead", partnerId: "partner-1", clientNameCipher: "enc:name", clientPhoneCipher: "enc:phone",
+    phoneHash: "keyed-hash", city: "Moscow", objectType: "apartment", requestedService: "acceptance",
+    budgetAmount: 0, consentAt: "2026-12-08T00:00:00.000Z", consentVersion: "v1",
+    referralTokenHash: null, status: "submitted", createdAt: "2026-12-08T00:00:00.000Z"
+  });
+  assert.equal(result.status, "submitted");
+  assert.equal(result.duplicateCandidate, false);
+  const event = pool.calls.find(call => call.sql.startsWith("insert into lead_status_events"));
+  assert.equal(event.params[1], "submitted");
+});
