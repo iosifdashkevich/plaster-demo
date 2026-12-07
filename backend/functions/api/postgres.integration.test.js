@@ -20,6 +20,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     hashOpaque: value => crypto.createHash("sha256").update(value).digest("hex")
   };
   const repository = createPostgresRepository({ pool, security });
+  assert.equal(await repository.healthCheck(), true);
   const now = new Date().toISOString();
   const applicationId = crypto.randomUUID();
   await repository.insertApplication({
