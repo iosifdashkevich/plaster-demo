@@ -41,6 +41,23 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(profile.name, "Synthetic Partner");
   assert.equal(profile.status, "active");
 
+  // Reapplying with the same login contact must not issue an unusable second invite.
+  const duplicateApplicationId = crypto.randomUUID();
+  await repository.insertApplication({
+    applicationId: duplicateApplicationId, nameCipher: security.encrypt("Synthetic Partner Duplicate"),
+    contactCipher: security.encrypt("synthetic@example.test"), contactHash: "synthetic-contact-hash",
+    city: "Екатеринбург", role: "agent", companyCipher: null, commentCipher: null,
+    consentAt: now, consentVersion: "integration-test-v1", status: "pending_review", createdAt: now
+  });
+  const duplicateApproval = await repository.reviewApplication(duplicateApplicationId, {
+    status: "approved", note: "", reviewerSubject: "integration-admin", reviewedAt: now,
+    allowedPreviousStatuses: ["pending_review"]
+  });
+  assert.equal(duplicateApproval.conflict, true);
+  assert.equal(duplicateApproval.reason, "CONTACT_ALREADY_REGISTERED");
+  const duplicateApplicationStatus = await pool.query("select status from partner_applications where application_id=$1", [duplicateApplicationId]);
+  assert.equal(duplicateApplicationStatus.rows[0].status, "pending_review");
+
   const leadId = crypto.randomUUID();
   const leadRecord = {
     leadId, partnerId: activated.partnerId, clientNameCipher: security.encrypt("Synthetic Client"),
