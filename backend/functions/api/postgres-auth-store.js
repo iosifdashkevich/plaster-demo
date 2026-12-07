@@ -27,8 +27,8 @@ export function createPostgresAuthStores({ pool, security }) {
     async getById(userId) {
       const result = await pool.query(
         `select u.user_id,u.password_hash,u.role,u.partner_id,u.company_id,u.active,u.token_version,
-          case when u.role='partner' then p.status else 'active' end as status
-         from users u left join partners p on p.partner_id=u.partner_id
+          case when u.role='partner' then p.status when u.role='company' then co.status else 'active' end as status
+         from users u left join partners p on p.partner_id=u.partner_id left join companies co on co.company_id=u.company_id
          where u.user_id=$1 limit 1`,
         [userId]
       );
