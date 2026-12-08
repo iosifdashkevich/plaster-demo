@@ -290,7 +290,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (!principal?.companyId || principal.status !== "active") return response(401, { error: "COMPANY_AUTH_REQUIRED" }, origin);
         const query = event.queryStringParameters || {};
         const status = cleanString(query.status, 40);
-        const allowed = ["transferred", "in_progress", "contract", "paid", "rejected"];
+        const allowed = ["transferred", "in_progress", "contract", "paid", "rejected", "closed"];
         if (status && !allowed.includes(status)) return response(400, { error: "INVALID_STATUS_FILTER" }, origin);
         const limit = Math.min(Math.max(Number.parseInt(query.limit, 10) || 25, 1), 100);
         const offset = Math.max(Number.parseInt(query.offset, 10) || 0, 0);
@@ -333,7 +333,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const body = readBody(event);
         const status = cleanString(body.status, 30);
         const note = cleanString(body.note, 1000);
-        if (!["in_progress", "rejected"].includes(status) || (status === "rejected" && note.length < 3))
+        if (!["in_progress", "contract", "closed", "rejected"].includes(status) || (["rejected", "closed"].includes(status) && note.length < 3))
           return response(400, { error: "INVALID_COMPANY_DECISION" }, origin);
         const result = await repository.updateCompanyLead(companyLead[1], principal.companyId,
           { status, note, actorSubject: principal.userId, updatedAt: new Date().toISOString() });
