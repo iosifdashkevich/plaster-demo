@@ -156,6 +156,11 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     updatedAt: new Date(Date.parse(now) + 3000).toISOString()
   });
   assert.equal(accepted.status, "in_progress");
+  const contractStatus=await repository.updateCompanyLead(leadId,companyId,{
+    status:"contract",note:"Synthetic main contract signed",actorSubject:"synthetic-company-user",
+    updatedAt:new Date(Date.parse(now)+3500).toISOString()
+  });
+  assert.equal(contractStatus.status,"contract");
   assert.equal(await repository.updateCompanyLead(leadId, crypto.randomUUID(), {
     status: "rejected", note: "not assigned", actorSubject: "other-company",
     updatedAt: new Date(Date.parse(now) + 4000).toISOString()
@@ -264,9 +269,9 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(concurrentResults.filter(result => result.duplicateCandidate).length, 1);
 
   const events = await pool.query("select old_status,new_status from lead_status_events where lead_id=$1 order by created_at,event_id", [leadId]);
-  assert.deepEqual(events.rows.map(row => row.new_status), ["submitted", "approved", "transferred", "in_progress"]);
+  assert.deepEqual(events.rows.map(row => row.new_status), ["submitted", "approved", "transferred", "in_progress", "contract"]);
   const audit = await pool.query("select count(*)::int as count from audit_log where entity_id=$1", [leadId]);
-  assert.equal(audit.rows[0].count, 4);
+  assert.equal(audit.rows[0].count, 5);
 
   const reusedInvite = await repository.activateInvitation(security.hashOpaque(reviewed.invitation.token), "another-password-hash", now);
   assert.deepEqual(reusedInvite, { invalid: true });
