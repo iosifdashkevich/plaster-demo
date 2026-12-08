@@ -193,6 +193,10 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     referenceCipher:security.encrypt("synthetic-bank-reference-001"),referenceHash:security.hashOpaque("synthetic-bank-reference-001"),
     actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+9000).toISOString()});
   assert.equal(duplicatePayment.reason,"PAYMENT_REFERENCE_ALREADY_REGISTERED");
+  const overReported=await repository.registerVerifiedPayment({reportId:dealReport.reportId,amount:1,paymentDate:"2026-12-08",
+    referenceCipher:security.encrypt("synthetic-bank-reference-overreported"),referenceHash:security.hashOpaque("synthetic-bank-reference-overreported"),
+    actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+9500).toISOString()});
+  assert.equal(overReported.reason,"VERIFIED_AMOUNT_EXCEEDS_REPORTED_PAYMENT");
   const paymentList=await repository.listAdminVerifiedPayments({limit:20,offset:0});
   assert.ok(paymentList.items.some(x=>x.paymentId===verified.paymentId&&x.reference==="synthetic-bank-reference-001"));
   const canonicalPaid=await pool.query("select paid_amount from leads where lead_id=$1",[leadId]);
