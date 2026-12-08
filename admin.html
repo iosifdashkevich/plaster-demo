@@ -165,7 +165,8 @@ async function loadCommission(){
     partnerPaid=Number(paid.partner_first?.amount||0)+Number(paid.partner_second?.amount||0),
     adminAccrued=Number(t.accruedAmounts?.admin||0),partnerAccrued=Number(t.accruedAmounts?.partner||0),
     poolAmount=Number(t.estimateAmount||0)*Number(t.totalPoolPercent||0)/100,
-    adminBaseAmount=Math.round(Number(t.estimateAmount||0)*Number(t.adminPercent||0))/100,\n    adminResidual=Math.max(0,Number(t.adminAmount||0)-adminBaseAmount),
+    adminBaseAmount=Math.round(Number(t.estimateAmount||0)*Number(t.adminPercent||0))/100,
+    adminResidual=Math.max(0,Number(t.adminAmount||0)-adminBaseAmount),
     name=t.companyName||"Компания не указана";
    totals.adminAccrued+=adminAccrued;totals.adminPaid+=adminPaid;
    totals.partnerAccrued+=partnerAccrued;totals.partnerPaid+=partnerPaid;
