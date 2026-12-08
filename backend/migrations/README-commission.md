@@ -14,8 +14,8 @@ The commission feature is additive and uses the existing API and PostgreSQL data
 
 - The total pool is 5–10% of the estimate agreed for each deal.
 - Admin and partner rates must sum exactly to the pool. Both amounts are calculated from the estimate and rounded to kopecks.
-- Admin commission is one payment, eligible after the contract is marked signed and the construction company has received the required customer advance.
-- Partner commission is split into two halves. First half has the same signed-contract/advance trigger; second half requires object acceptance and verified customer payments at least equal to the contract amount.
+- Admin commission is one payment, eligible after the contract is marked signed and the construction company has received the any positive, administrator-verified customer advance (the advance amount does not affect commission eligibility).
+- Partner commission is split into two halves. First half has the same signed-contract + any positive verified customer advance trigger; second half requires object acceptance and verified customer payments at least equal to the contract amount.
 - The admin records a commission transfer only after it has actually been sent, using its bank reference/date. Customer payments to the construction company and commission transfers are separate records.
 - Partner API returns only the partner's own rate, total, installments, paid and remaining amounts. Admin rate and admin amount are not included.
 - Financial terms are locked after the first commission payment, while contract/acceptance milestone dates remain editable.
