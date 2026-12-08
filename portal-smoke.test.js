@@ -26,4 +26,5 @@ test("partner portal hides the stale API setup notice when the shared API origin
   const html = fs.readFileSync(new URL("./partner.html", import.meta.url), "utf8");
   assert.ok(html.includes('if(API_BASE) $("#configNotice").classList.add("hidden");'));
   assert.ok(html.includes('else $("#configNotice").classList.remove("hidden");'));
+  assert.ok(html.indexOf("const $=s=>document.querySelector(s);") < html.indexOf('if(API_BASE) $("#configNotice").classList.add("hidden");'), "query helper must be initialized before it is used");
 });
