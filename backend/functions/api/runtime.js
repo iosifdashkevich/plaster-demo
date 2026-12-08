@@ -43,7 +43,7 @@ export function createRuntime({ pool, env = process.env } = {}) {
   const stores = createPostgresAuthStores({ pool, security });
   const auth = createAuthService({ ...stores, security });
   const limiter = createPostgresRateLimiter({ pool, security });
-  return createHandler({ repository, auth, limiter, security });
+  return createHandler({ repository, auth, limiter, security, bootstrapSecret: env.ADMIN_BOOTSTRAP_TOKEN || "" });
 }
 
 function createConfiguredHandler() {
