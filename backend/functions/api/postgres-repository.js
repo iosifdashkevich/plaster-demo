@@ -495,6 +495,9 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if(r.review_status!=="confirmed")return {conflict:true,reason:"REPORT_NOT_CONFIRMED"};
       const reportedAmount=Number(r.payment_amount||0);
       if(reportedAmount<=0)return {conflict:true,reason:"NO_REPORTED_PAYMENT"};
+      const duplicateReference=await client.query(
+        "select 1 from verified_payments where company_id=$1 and reference_hash=$2 limit 1",[r.company_id,referenceHash]);
+      if(duplicateReference.rowCount)return {conflict:true,reason:"PAYMENT_REFERENCE_ALREADY_REGISTERED"};
       // A company report is a claim for a bounded amount. Multiple verified
       // installments may be entered against it, but their sum must not exceed
       // the immutable reported amount. The report row lock serializes this check.
