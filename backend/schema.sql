@@ -55,6 +55,9 @@ alter table companies add constraint companies_representative_verification_check
 create unique index if not exists companies_inn_unique_idx on companies(inn) where inn is not null;
 create index if not exists companies_representative_verification_idx on companies(representative_verification_status,created_at desc);
 
+alter table companies add column if not exists company_phone_cipher text;
+alter table leads add column if not exists client_email_cipher text;
+
 create table if not exists partner_applications (
   application_id uuid primary key default gen_random_uuid(),
   name_cipher text not null,
