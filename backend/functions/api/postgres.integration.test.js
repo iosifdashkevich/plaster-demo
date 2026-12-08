@@ -198,7 +198,8 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const canonicalPaid=await pool.query("select paid_amount from leads where lead_id=$1",[leadId]);
   assert.equal(Number(canonicalPaid.rows[0].paid_amount),50000);
   await assert.rejects(pool.query("update verified_payments set amount=1 where payment_id=$1",[verified.paymentId]),/VERIFIED_PAYMENT_IMMUTABLE/);
-\n  const duplicate = await repository.insertLead({ ...leadRecord, leadId: crypto.randomUUID(), createdAt: new Date(Date.now()+1).toISOString() });
+
+  const duplicate = await repository.insertLead({ ...leadRecord, leadId: crypto.randomUUID(), createdAt: new Date(Date.now()+1).toISOString() });
   assert.equal(duplicate.status, "duplicate_check");
   assert.equal(duplicate.duplicateCandidate, true);
 
