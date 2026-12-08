@@ -189,7 +189,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const amount=Number(body.amount);
         const paymentDate=cleanString(body.paymentDate,10);
         const reference=cleanString(body.reference,100).trim();
-        const dateMatch=/^\\d{4}-\\d{2}-\\d{2}$/.test(paymentDate);
+        const dateMatch=/^\d{4}-\d{2}-\d{2}$/.test(paymentDate);
         const dateValid=dateMatch&&!Number.isNaN(Date.parse(paymentDate))&&new Date(paymentDate+"T00:00:00Z").toISOString().slice(0,10)===paymentDate;
         if(!/^[0-9a-f-]{36}$/i.test(reportId)||!Number.isFinite(amount)||amount<=0||Math.round(amount*100)!==amount*100||!dateValid||reference.length<3)
           return response(400,{error:"INVALID_VERIFIED_PAYMENT"},origin);
