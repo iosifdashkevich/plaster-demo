@@ -278,3 +278,51 @@ test("partner logout revokes bearer session through auth logout route", async ()
   assert.equal(receivedPath, "/auth/logout");
   assert.equal(JSON.parse(res.body).status, "logged_out");
 });
+
+
+test("company deal report is scoped to authenticated tenant and submitted for reconciliation", async () => {
+  let captured;
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    insertCompanyDealReport:async (leadId,companyId,report,meta)=>(captured={leadId,companyId,report,meta},{reportId:"report-1",reviewStatus:"pending_review"})};
+  const security={encrypt:x=>"encrypted:"+x,contactHash:x=>x,hashOpaque:x=>x};
+  const auth={requireRole:async()=>({companyId:"company-authenticated",userId:"company-user",status:"active"})};
+  const leadId="123e4567-e89b-12d3-a456-426614174000";
+  const res=await createHandler({repository,auth,security})(
+    event("POST","/company/leads/"+leadId+"/report",{contractAmount:120000,paymentAmount:20000,paymentDate:"2026-12-08",note:"First installment"})
+  );
+  assert.equal(res.statusCode,201);
+  assert.equal(captured.companyId,"company-authenticated");
+  assert.equal(captured.report.contractAmount,120000);
+  assert.equal(captured.report.paymentAmount,20000);
+  assert.equal(captured.report.noteCipher,"encrypted:First installment");
+  assert.equal(captured.meta.actorSubject,"company-user");
+  assert.equal(JSON.parse(res.body).reviewStatus,"pending_review");
+});
+
+test("company deal report requires payment date for reported payment", async () => {
+  let called=false;
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    insertCompanyDealReport:async()=>{called=true}};
+  const auth={requireRole:async()=>({companyId:"company-1",userId:"user-1",status:"active"})};
+  const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
+  const res=await createHandler({repository,auth,security})(
+    event("POST","/company/leads/123e4567-e89b-12d3-a456-426614174000/report",{paymentAmount:5000})
+  );
+  assert.equal(res.statusCode,400);
+  assert.equal(called,false);
+});
+
+test("administrator report queue requires admin and returns bounded filter", async () => {
+  let query;
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    listAdminCompanyDealReports:async value=>(query=value,{items:[{reportId:"r1",note:"synthetic"}],total:1})};
+  const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
+  const auth={requireAdmin:async()=>({userId:"admin-1"})};
+  const res=await createHandler({repository,auth,security})({
+    httpMethod:"GET",path:"/admin/company-reports",headers:{origin},
+    queryStringParameters:{status:"pending_review",limit:"500",offset:"-2"}
+  });
+  assert.equal(res.statusCode,200);
+  assert.deepEqual(query,{limit:100,offset:0,reviewStatus:"pending_review"});
+  assert.equal(JSON.parse(res.body).reports[0].reportId,"r1");
+});
