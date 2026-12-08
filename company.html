@@ -29,7 +29,7 @@ form{display:grid;gap:14px;max-width:460px}label{font-weight:650;font-size:14px}
 const API=String(window.PLASTER_API_BASE||"").replace(/\/$/,"");
 const $=id=>document.getElementById(id);
 let token=sessionStorage.getItem("plaster_company_token")||"";
-const labels={transferred:"Ожидает решения",in_progress:"В работе",contract:"Договор",paid:"Оплата отмечена",rejected:"Отклонена"};
+const labels={transferred:"Ожидает решения",in_progress:"В работе",contract:"Договор заключён",paid:"Оплата подтверждена",rejected:"Отклонена",closed:"Закрыта без сделки"};
 function status(message,area="appStatus"){ $(area).textContent=message||""; }
 function request(path,options={}){return fetch(API+path,{...options,headers:{"content-type":"application/json",...(token?{authorization:"Bearer "+token}:{}),...(options.headers||{})}}).then(async r=>{let data={};try{data=await r.json()}catch{}if(!r.ok)throw new Error(data.error||"REQUEST_FAILED");return data})}
 function showApp(){ $("loginPanel").classList.toggle("hidden",!!token);$("appPanel").classList.toggle("hidden",!token); }
@@ -44,7 +44,16 @@ function card(lead){
   const actions=el("div","actions"),accept=el("button","","Принять в работу"),decline=el("button","secondary","Отклонить");
   accept.addEventListener("click",()=>changeLead(lead.leadId,"in_progress",""));decline.addEventListener("click",()=>{const reason=prompt("Укажите причину отклонения заявки");if(reason&&reason.trim().length>=3)changeLead(lead.leadId,"rejected",reason.trim());});
   actions.append(accept,decline);article.append(actions);
- } else if(["in_progress","contract","paid","reward_due"].includes(lead.status)){
+ } else if(lead.status==="in_progress"){
+  const actions=el("div","actions"),contract=el("button","","Договор заключён"),close=el("button","secondary","Закрыть без сделки");
+  contract.addEventListener("click",()=>changeLead(lead.leadId,"contract",""));
+  close.addEventListener("click",()=>{const reason=prompt("Укажите причину закрытия без сделки");if(reason&&reason.trim().length>=3)changeLead(lead.leadId,"closed",reason.trim());});
+  actions.append(contract,close);article.append(actions,createDealReportForm(lead.leadId));
+ } else if(lead.status==="contract"){
+  const actions=el("div","actions"),close=el("button","secondary","Закрыть без сделки");
+  close.addEventListener("click",()=>{const reason=prompt("Укажите причину закрытия без сделки");if(reason&&reason.trim().length>=3)changeLead(lead.leadId,"closed",reason.trim());});
+  actions.append(close);article.append(actions,createDealReportForm(lead.leadId));
+ } else if(["paid","reward_due"].includes(lead.status)){
   article.append(createDealReportForm(lead.leadId));
  }
  return article;
