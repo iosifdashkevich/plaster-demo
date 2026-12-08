@@ -364,24 +364,92 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     });
   }
 
-  async function createCompany({ companyId, nameCipher, contactCipher, contactHash, passwordHash, createdAt, actorSubject }) {
+  async function createCompany({ companyId, nameCipher, contactCipher, contactHash, passwordHash, createdAt, actorSubject, companyProfile = null }) {
     return withTransaction(async client => {
       await client.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [contactHash]);
       const exists = await client.query("select user_id from users where email_hash=$1 limit 1", [contactHash]);
       if (exists.rowCount) return { conflict: true };
-      await client.query("insert into companies(company_id,name_cipher,contact_cipher,contact_hash,status,created_at,updated_at) values ($1,$2,$3,$4,'active',$5,$5)",
-        [companyId,nameCipher,contactCipher,contactHash,createdAt]);
+      if (companyProfile?.inn) {
+        await client.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", ["company-inn:"+companyProfile.inn]);
+        const innExists = await client.query("select company_id from companies where inn=$1 limit 1", [companyProfile.inn]);
+        if (innExists.rowCount) return { innConflict: true };
+        await client.query(`insert into companies(company_id,name_cipher,contact_cipher,contact_hash,status,created_at,updated_at,
+          inn,ogrn,kpp,full_name_cipher,legal_address_cipher,registry_status,registration_date,okved,registry_checked_at,registry_source,
+          representative_name_cipher,representative_position_cipher,representative_verification_status)
+          values ($1,$2,$3,$4,'active',$5,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'pending')`,
+          [companyId,nameCipher,contactCipher,contactHash,createdAt,companyProfile.inn,companyProfile.ogrn,companyProfile.kpp,
+            companyProfile.fullNameCipher,companyProfile.legalAddressCipher,companyProfile.registryStatus,companyProfile.registrationDate,
+            companyProfile.okved,companyProfile.registryCheckedAt,companyProfile.registrySource,companyProfile.representativeNameCipher,
+            companyProfile.representativePositionCipher]);
+      } else {
+        await client.query("insert into companies(company_id,name_cipher,contact_cipher,contact_hash,status,created_at,updated_at) values ($1,$2,$3,$4,'active',$5,$5)",
+          [companyId,nameCipher,contactCipher,contactHash,createdAt]);
+      }
       await client.query("insert into users(email_hash,email_cipher,password_hash,role,company_id,active,created_at) values ($1,$2,$3,'company',$4,true,$5)",
         [contactHash,contactCipher,passwordHash,companyId,createdAt]);
       await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values ($1,'company.created','company',$2,$3::jsonb)",
-        [actorSubject,companyId,JSON.stringify({ createdAt })]);
+        [actorSubject,companyId,JSON.stringify({ createdAt, inn: companyProfile?.inn || null, representativeVerificationStatus: companyProfile ? "pending" : "unverified" })]);
       return { companyId };
     });
   }
 
   async function listCompanies({ limit = 100, offset = 0 } = {}) {
-    const result = await pool.query("select company_id,name_cipher,status,created_at from companies order by created_at desc limit $1 offset $2",[limit,offset]);
-    return result.rows.map(row => ({ companyId: row.company_id, name: security.decrypt(row.name_cipher), status: row.status, createdAt: iso(row.created_at) }));
+    let result;
+    try {
+      result = await pool.query(`select company_id,name_cipher,status,created_at,inn,ogrn,kpp,full_name_cipher,legal_address_cipher,
+        registry_status,registration_date,okved,registry_checked_at,registry_source,representative_name_cipher,
+        representative_position_cipher,representative_verification_status,representative_verified_at
+        from companies order by created_at desc limit $1 offset $2`,[limit,offset]);
+      return result.rows.map(row => ({
+        companyId: row.company_id, name: security.decrypt(row.name_cipher), status: row.status, createdAt: iso(row.created_at),
+        inn: row.inn || null, ogrn: row.ogrn || null, kpp: row.kpp || null,
+        legalName: row.full_name_cipher ? security.decrypt(row.full_name_cipher) : null,
+        legalAddress: row.legal_address_cipher ? security.decrypt(row.legal_address_cipher) : null,
+        registryStatus: row.registry_status || null, registrationDate: row.registration_date || null, okved: row.okved || null,
+        registryCheckedAt: iso(row.registry_checked_at), registrySource: row.registry_source || null,
+        representativeName: row.representative_name_cipher ? security.decrypt(row.representative_name_cipher) : null,
+        representativePosition: row.representative_position_cipher ? security.decrypt(row.representative_position_cipher) : null,
+        representativeVerificationStatus: row.representative_verification_status || "unverified",
+        representativeVerifiedAt: iso(row.representative_verified_at)
+      }));
+    } catch (error) {
+      if (error?.code !== "42703") throw error;
+      result = await pool.query("select company_id,name_cipher,status,created_at from companies order by created_at desc limit $1 offset $2",[limit,offset]);
+      return result.rows.map(row => ({ companyId: row.company_id, name: security.decrypt(row.name_cipher), status: row.status, createdAt: iso(row.created_at), representativeVerificationStatus: "unverified" }));
+    }
+  }
+
+  async function updateCompanyRepresentativeVerification({ companyId, status, noteCipher, actorSubject, verifiedAt }) {
+    return withTransaction(async client => {
+      const current = await client.query("select company_id from companies where company_id=$1 for update",[companyId]);
+      if (!current.rowCount) return null;
+      await client.query(`update companies set representative_verification_status=$1,
+        representative_verified_at=$2,representative_verified_by=$3,representative_note_cipher=$4,updated_at=$2
+        where company_id=$5`,[status,status==="verified"?verifiedAt:null,status==="verified"?actorSubject:null,noteCipher,companyId]);
+      await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values ($1,$2,'company',$3,$4::jsonb)",
+        [actorSubject,"company.representative."+status,companyId,JSON.stringify({status,verifiedAt:status==="verified"?verifiedAt:null})]);
+      return {companyId,status,verifiedAt:status==="verified"?verifiedAt:null};
+    });
+  }
+
+  async function getCompanyProfile(companyId) {
+    const result = await pool.query(`select company_id,name_cipher,status,inn,ogrn,kpp,full_name_cipher,legal_address_cipher,
+      registry_status,registration_date,okved,registry_checked_at,registry_source,representative_name_cipher,
+      representative_position_cipher,representative_verification_status,representative_verified_at
+      from companies where company_id=$1`,[companyId]);
+    const row=result.rows[0];
+    if(!row)return null;
+    return {
+      companyId:row.company_id,name:security.decrypt(row.name_cipher),status:row.status,inn:row.inn||null,ogrn:row.ogrn||null,kpp:row.kpp||null,
+      legalName:row.full_name_cipher?security.decrypt(row.full_name_cipher):null,
+      legalAddress:row.legal_address_cipher?security.decrypt(row.legal_address_cipher):null,
+      registryStatus:row.registry_status||null,registrationDate:row.registration_date||null,okved:row.okved||null,
+      registryCheckedAt:iso(row.registry_checked_at),registrySource:row.registry_source||null,
+      representativeName:row.representative_name_cipher?security.decrypt(row.representative_name_cipher):null,
+      representativePosition:row.representative_position_cipher?security.decrypt(row.representative_position_cipher):null,
+      representativeVerificationStatus:row.representative_verification_status||"unverified",
+      representativeVerifiedAt:iso(row.representative_verified_at)
+    };
   }
 
   async function assignLeadToCompany(leadId, companyId, { actorSubject, assignedAt }) {
@@ -663,5 +731,5 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     });
   }
 
-  return { ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, assignLeadToCompany, listCompanyLeads, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
+  return { ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, updateCompanyRepresentativeVerification, getCompanyProfile, assignLeadToCompany, listCompanyLeads, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }
