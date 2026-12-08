@@ -199,6 +199,8 @@ async function loadCommission(){
     field("Партнёр · начислено / выплачено / остаток",money(partnerAccrued)+" / "+money(partnerPaid)+" / "+money(Math.max(0,partnerAccrued-partnerPaid))),
     field("Потенциальная комиссия по условиям",money(t.adminAmount)+" администратору · "+money(t.partnerAmount)+" партнёру"),
     field("Подтверждённые поступления клиента",money(t.customerPaid)),
+    field("Реестр поступлений клиента",(t.customerPayments||[]).length? (t.customerPayments||[]).map(p=>money(p.amount)+" · "+p.paymentDate+" · "+(p.reference||"референс не указан")+" · отчёт "+String(p.reportId||"").slice(0,8)).join("\\n"):"Подтверждённых записей нет"),
+    field("Реестр фактических комиссионных выплат",(t.payments||[]).length? (t.payments||[]).map(p=>p.kind+" · "+money(p.amount)+" · "+p.paymentDate+" · "+(p.reference||"референс не указан")).join("\\n"):"Комиссия ещё не выплачивалась"),
     field("Дата подписания договора",t.contractSignedAt||"Не отмечена"),field("Дата приёмки объекта",t.objectAcceptedAt||"Не отмечена"));
    const kinds=[["admin_single","Выплата администратору",t.adminAmount],["partner_first","Партнёр · первый транш",Math.round(t.partnerAmount*50)/100],["partner_second","Партнёр · второй транш",t.partnerAmount-Math.round(t.partnerAmount*50)/100]];
    kinds.forEach(([kind,label,amount])=>{
