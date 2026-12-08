@@ -170,8 +170,9 @@ async function loadCommission(){
    totals.adminAccrued+=adminAccrued;totals.adminPaid+=adminPaid;
    totals.partnerAccrued+=partnerAccrued;totals.partnerPaid+=partnerPaid;
    totals.poolAccrued+=poolAmount;totals.unallocated+=Math.max(0,poolAmount-allocated);
-   if(!companiesByName.has(name))companiesByName.set(name,{name,adminAccrued:0,adminPaid:0,partnerAccrued:0,partnerPaid:0,leads:0});
-   const g=companiesByName.get(name);g.adminAccrued+=adminAccrued;g.adminPaid+=adminPaid;
+   const companyKey=t.companyId||name;
+   if(!companiesByName.has(companyKey))companiesByName.set(companyKey,{name,adminAccrued:0,adminPaid:0,partnerAccrued:0,partnerPaid:0,leads:0});
+   const g=companiesByName.get(companyKey);g.adminAccrued+=adminAccrued;g.adminPaid+=adminPaid;
    g.partnerAccrued+=partnerAccrued;g.partnerPaid+=partnerPaid;g.leads++;
   });
   const metric=(title,accrued,paid)=>{const card=el("article","card");card.append(el("h3","",title),field("Начислено",money(accrued)),field("Выплачено",money(paid)),field("Остаток",money(Math.max(0,accrued-paid))));summary.append(card)};
