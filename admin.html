@@ -130,16 +130,22 @@ function chooseDate(title,description,{min="",max="",value="",optional=false}={}
  render();
 })}
 async function setupCommission(leadId){
+ const activeCompanies=companies.filter(c=>c.status==="active");if(!activeCompanies.length){notice("Сначала добавьте активную строительную компанию.",true);return}
+ const companyChoices=activeCompanies.map((c,i)=>(i+1)+". "+c.name).join("\\n");
+ const companyChoice=prompt("Выберите строительную компанию по номеру — условия будут закреплены за ней:\\n"+companyChoices,"1");if(companyChoice===null)return;
+ const companyIndex=Number(companyChoice)-1;if(!Number.isInteger(companyIndex)||!activeCompanies[companyIndex]){notice("Неверный номер строительной компании.",true);return}
+ const companyId=activeCompanies[companyIndex].companyId;
  const estimate=prompt("Согласованная смета (₽):","");if(estimate===null)return;
- const total=prompt("Общий комиссионный пул, 5–10%:","8");if(total===null)return;
- const adminRate=prompt("Ваша доля из общего пула (%):","5");if(adminRate===null)return;
+ const total=prompt("Общий комиссионный пул, 5–8%:","6");if(total===null)return;
+ const adminRate=prompt("Ваша доля, 3–5%:","4");if(adminRate===null)return;
+ const partnerRate=prompt("Доля партнёра, 1–2%:","2");if(partnerRate===null)return;
  const today=localDateISO();
  const signed=await chooseDate("Дата подписания договора","Укажите дату подписания: сегодня или будущая дата. Прошедшие даты запрещены.",{min:today,optional:true});if(signed===null)return;
  const accepted=await chooseDate("Дата приёмки объекта","Укажите дату приёмки: сегодня или будущая дата. Прошедшие даты запрещены.",{min:today,optional:true});if(accepted===null)return;
- const pool=Number(total),mine=Number(adminRate),partner=pool-mine;
+ const pool=Number(total),mine=Number(adminRate),partner=Number(partnerRate);
  const toISO=v=>v?v+"T12:00:00.000Z":"";
- if(!Number.isFinite(Number(estimate))||Number(estimate)<=0||pool<5||pool>10||mine<0||mine>pool){notice("Проверьте смету, общий пул 5–10% и вашу долю.",true);return}
- try{await api("/admin/leads/"+leadId+"/commission",{method:"PUT",body:JSON.stringify({estimateAmount:Number(estimate),totalPoolPercent:pool,adminPercent:mine,partnerPercent:partner,customerAdvanceRequired:0,contractSignedAt:toISO(signed),objectAcceptedAt:toISO(accepted)})});toast("Комиссионные условия сохранены");await loadCommission()}catch(e){notice("Не удалось сохранить условия: "+e.message,true)}
+ if(!Number.isFinite(Number(estimate))||Number(estimate)<=0||pool<5||pool>8||mine<3||mine>5||partner<1||partner>2||mine+partner>pool){notice("Проверьте смету: пул 5–8%, ваша доля 3–5%, партнёра 1–2%, сумма долей не выше пула.",true);return}
+ try{await api("/admin/leads/"+leadId+"/commission",{method:"PUT",body:JSON.stringify({estimateAmount:Number(estimate),totalPoolPercent:pool,adminPercent:mine,partnerPercent:partner,companyId,customerAdvanceRequired:0,contractSignedAt:toISO(signed),objectAcceptedAt:toISO(accepted)})});toast("Комиссионные условия сохранены");await loadCommission()}catch(e){notice("Не удалось сохранить условия: "+e.message,true)}
 }
 async function recordCommission(kind,leadId,amount){
  const today=localDateISO(),date=await chooseDate("Дата фактической выплаты","Укажите дату выплаты: сегодня или будущая дата. Прошедшие даты запрещены. Подтверждайте только согласованную выплату.",{min:today,value:today});if(date===null)return;
