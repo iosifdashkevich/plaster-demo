@@ -113,16 +113,20 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     })), total: count.rows[0].total };
   }
 
-  async function listAdminLeads({ status, limit, offset }) {
-    const where = status ? "where l.status=$1" : "";
-    const args = status ? [status,limit,offset] : [limit,offset];
-    const pageLimit = status ? "$2" : "$1", pageOffset = status ? "$3" : "$2";
+  async function listAdminLeads({ status, q, limit, offset }) {
+    const clauses = [];
+    const args = [];
+    if (status) { args.push(status); clauses.push(`l.status=${args.length}`); }
+    if (q) { args.push(`%${q}%`); const p="$"+args.length; clauses.push(`(l.city ilike ${p} or l.object_type ilike ${p} or l.requested_service ilike ${p})`); }
+    const where = clauses.length ? "where "+clauses.join(" and ") : "";
+    const countArgs = [...args];
+    args.push(limit,offset);
+    const pageLimit="$"+(args.length-1), pageOffset="$"+args.length;
     const items = await pool.query(
       `select l.lead_id,l.partner_id,p.name_cipher as partner_name_cipher,l.client_name_cipher,l.client_phone_cipher,
        l.city,l.object_type,l.requested_service,l.budget_amount,l.status,l.consent_at,l.consent_version,l.internal_note_cipher,l.created_at,l.updated_at
        from leads l left join partners p on p.partner_id=l.partner_id ${where}
        order by l.created_at desc limit ${pageLimit} offset ${pageOffset}`, args);
-    const countArgs = status ? [status] : [];
     const count = await pool.query(`select count(*)::int as total from leads l ${where}`, countArgs);
     return { items: items.rows.map(row => ({
       leadId: row.lead_id, partnerId: row.partner_id, partnerName: decryptOrNull(row.partner_name_cipher),
