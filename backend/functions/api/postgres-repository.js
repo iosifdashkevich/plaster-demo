@@ -651,7 +651,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   async function registerVerifiedPayment({ reportId, amount, paymentDate, referenceCipher, referenceHash, actorSubject, createdAt }) {
     return withTransaction(async client => {
       const report=await client.query(
-        "select report_id,lead_id,company_id,partner_id,payment_amount,review_status from company_deal_reports where report_id=$1 for update",[reportId]);
+        "select report_id,lead_id,company_id,partner_id,payment_amount,contract_amount,review_status from company_deal_reports where report_id=$1 for update",[reportId]);
       if(!report.rowCount)return null;
       const r=report.rows[0];
       if(r.review_status!=="confirmed")return {conflict:true,reason:"REPORT_NOT_CONFIRMED"};
@@ -670,6 +670,14 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         return {conflict:true,reason:"VERIFIED_AMOUNT_EXCEEDS_REPORTED_PAYMENT"};
       const lead=await client.query("select status,contract_amount,paid_amount from leads where lead_id=$1 and company_id=$2 for update",[r.lead_id,r.company_id]);
       if(!lead.rowCount)return null;
+      const approvedContract=Number(lead.rows[0].contract_amount||0);
+      if(approvedContract<=0||Number(r.contract_amount||0)!==approvedContract)
+        return {conflict:true,reason:"REPORT_CONTRACT_AMOUNT_MISMATCH"};
+      const priorLeadPayments=await client.query(
+        "select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where lead_id=$1",[r.lead_id]);
+      const leadPaid=Number(priorLeadPayments.rows[0].total||0);
+      if(Math.round((leadPaid+Number(amount))*100)>Math.round(approvedContract*100))
+        return {conflict:true,reason:"VERIFIED_AMOUNT_EXCEEDS_APPROVED_CONTRACT"};
       const inserted=await client.query(
         `insert into verified_payments(report_id,lead_id,company_id,partner_id,amount,payment_date,reference_cipher,reference_hash,created_by,created_at)
          values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
