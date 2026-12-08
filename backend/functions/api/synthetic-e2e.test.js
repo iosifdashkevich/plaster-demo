@@ -53,8 +53,8 @@ function integrationStore() {
         return { rowCount:prior?1:0, rows:prior?[{lead_id:prior.lead_id}]:[] };
       }
       if (sql.startsWith("insert into leads")) {
-        const row={lead_id:p[0],partner_id:p[1],client_name_cipher:p[2],client_phone_cipher:p[3],phone_hash:p[4],city:p[5],object_type:p[6],requested_service:p[7],budget_amount:p[8],consent_at:p[9],consent_version:p[10],referral_token_hash:p[11],status:p[12],duplicate_of:p[13],created_at:p[14],updated_at:p[14]};
-        leads.set(p[0],row); return {rowCount:1,rows:[{lead_id:p[0],status:p[12]}]};
+        const row={lead_id:p[0],partner_id:p[1],client_name_cipher:p[2],client_phone_cipher:p[3],client_email_cipher:p[4],phone_hash:p[5],city:p[6],object_type:p[7],requested_service:p[8],budget_amount:p[9],consent_at:p[10],consent_version:p[11],referral_token_hash:p[12],status:p[13],duplicate_of:p[14],created_at:p[15],updated_at:p[15]};
+        leads.set(p[0],row); return {rowCount:1,rows:[{lead_id:p[0],status:p[13]}]};
       }
       if (sql.startsWith("insert into lead_status_events")) { events.push({ lead_id:p[0],old_status:p[1],new_status:p[2],actor_subject:p[3] }); return {rowCount:1,rows:[]}; }
       if (sql.startsWith("select count(distinct payment_kind)::int as count from commission_payments")) return {rowCount:1,rows:[{count:0}]};
