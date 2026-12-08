@@ -41,7 +41,7 @@ import { validateInvitationActivation, invitationUrl } from "./partner-invitatio
  * Dependencies are injected so the function fails closed until the PostgreSQL repository
  * and persistent authentication implementation are configured. Never substitute localStorage.
  */
-export function createHandler({ repository = null, auth = null, limiter = null, security = null } = {}) {
+export function createHandler({ repository = null, auth = null, limiter = null, security = null, bootstrapSecret = "" } = {}) {
   return async function handler(event = {}) {
     const method = String(event.httpMethod || event.requestContext?.http?.method || "GET").toUpperCase();
     const path = String(event.path || event.rawPath || event.requestContext?.http?.path || "/").replace(/\/+$/, "") || "/";
@@ -62,6 +62,32 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
     if (limiter && !(await limiter.allow(ip, path))) return response(429, { error: "RATE_LIMITED" }, origin);
 
     try {
+      if (method === "POST" && path === "/admin/bootstrap") {
+        if (typeof bootstrapSecret !== "string" || bootstrapSecret.length < 32)
+          return response(503, { error: "ADMIN_BOOTSTRAP_NOT_CONFIGURED" }, origin);
+        const body = readBody(event);
+        const supplied = typeof body.bootstrapToken === "string" ? body.bootstrapToken : "";
+        if (supplied.length < 32 || supplied.length > 256)
+          return response(401, { error: "BOOTSTRAP_TOKEN_INVALID" }, origin);
+        const expectedHash = Buffer.from(security.hashOpaque(bootstrapSecret), "hex");
+        const suppliedHash = Buffer.from(security.hashOpaque(supplied), "hex");
+        if (expectedHash.length !== suppliedHash.length || !crypto.timingSafeEqual(expectedHash, suppliedHash))
+          return response(401, { error: "BOOTSTRAP_TOKEN_INVALID" }, origin);
+        const email = cleanString(body.email, 180).toLowerCase();
+        const password = typeof body.password === "string" ? body.password : "";
+        const confirmPassword = typeof body.confirmPassword === "string" ? body.confirmPassword : "";
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 12 || password.length > 256 || password !== confirmPassword)
+          return response(400, { error: "VALIDATION_FAILED" }, origin);
+        if (typeof repository.bootstrapAdmin !== "function")
+          return response(503, { error: "ADMIN_BOOTSTRAP_NOT_CONFIGURED" }, origin);
+        const result = await repository.bootstrapAdmin({
+          emailHash: security.contactHash(email), emailCipher: security.encrypt(email),
+          passwordHash: await hashPassword(password), createdAt: new Date().toISOString()
+        });
+        if (result.alreadyExists) return response(409, { error: "ADMIN_ALREADY_EXISTS" }, origin);
+        if (result.emailConflict) return response(409, { error: "ACCOUNT_EMAIL_ALREADY_EXISTS" }, origin);
+        return response(201, { status: "admin_created", message: "Administrator created. You can now sign in." }, origin);
+      }
       if (method === "POST" && path === "/partner-activation") {
         const body = readBody(event);
         const token = cleanString(body.token, 100);
