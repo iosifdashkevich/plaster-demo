@@ -184,7 +184,7 @@ async function loadCompanies(){try{
   if(!archived){
    actions.append(actionButton(co.inn?"Обновить профиль":"Добавить ИНН и профиль","secondary",()=>{ $("companyTarget").value=co.companyId;companyRegistry=null;$("companyInn").value="";$("companyRegistryCard").classList.add("hidden");syncCompanyTarget();$("companyInn").focus();$("companyForm").scrollIntoView({behavior:"smooth",block:"start"})}));
    if(co.inn&&co.representativeVerificationStatus!=="verified"){actions.append(actionButton(co.representativeVerificationStatus==="rejected"?"Повторно проверить представителя":"Подтвердить представителя","",()=>verifyCompanyRepresentative(co.companyId,"verified")));if(co.representativeVerificationStatus!=="rejected")actions.append(actionButton("Отклонить","secondary",()=>verifyCompanyRepresentative(co.companyId,"rejected")))}
-   actions.append(actionButton("Удалить компанию","danger",()=>archiveCompany(co.companyId,co.name)));
+   actions.append(actionButton("В архив","danger",()=>archiveCompany(co.companyId,co.name)));
   }else{
    actions.append(actionButton("Восстановить компанию","secondary",()=>restoreCompany(co.companyId,co.name)));
   }
@@ -217,7 +217,7 @@ function partnerCard(p){
  card.append(head,field("Компания / ИП",p.company||"Физическое лицо"),field("Город",p.city),field("Направление",p.role),
  field("Реферальный код",p.referralCode),field("Клиенты",p.leadCount),field("Активные рекомендации",p.activeLeadCount),field("Контакт",p.contact),field("В партнёрской программе с",p.createdAt));
  if(archived)card.append(el("p","muted","Доступ к кабинету отключён. История рекомендаций и комиссий сохранена."),actionButton("Восстановить партнёра","secondary",()=>restorePartner(p.partnerId,p.name)));
- else card.append(actionButton("Открыть клиентов","secondary",()=>openPartner(p.partnerId,p.name,p.company)),actionButton("Удалить партнёра","danger",()=>archivePartner(p.partnerId,p.name)));
+ else card.append(actionButton("Открыть клиентов","secondary",()=>openPartner(p.partnerId,p.name,p.company)),actionButton("В архив","danger",()=>archivePartner(p.partnerId,p.name)));
  return card;
 }
 async function loadPartners(){
