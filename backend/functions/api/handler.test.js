@@ -452,3 +452,44 @@ test("partner overview rejects missing or inactive partner sessions", async () =
   assert.equal(response.statusCode, 401);
   assert.equal(called, false);
 });
+
+
+test("commission contract and acceptance dates reject backdating but allow today and future", async () => {
+  const today = new Date().toISOString().slice(0,10);
+  const shift = (value, days) => { const d = new Date(value+"T12:00:00Z"); d.setUTCDate(d.getUTCDate()+days); return d.toISOString().slice(0,10)+"T12:00:00.000Z"; };
+  let saved = 0;
+  const repository = { ready:true, insertApplication:async x=>x, insertLead:async x=>x,
+    saveCommissionTerms:async (id,terms)=>(saved++,{leadId:id,...terms}) };
+  const auth={requireAdmin:async()=>({userId:"admin-date-check"})};
+  const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
+  const handler=createHandler({repository,auth,security});
+  const leadId="123e4567-e89b-12d3-a456-426614174000";
+  const terms={estimateAmount:100000,totalPoolPercent:8,adminPercent:5,partnerPercent:3,customerAdvanceRequired:0,
+    contractSignedAt:shift(today,0),objectAcceptedAt:shift(today,2)};
+  const ok=await handler(event("PUT","/admin/leads/"+leadId+"/commission",terms));
+  assert.equal(ok.statusCode,200);
+  assert.equal(saved,1);
+  const past=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,contractSignedAt:shift(today,-1)}));
+  assert.equal(past.statusCode,400);
+  assert.equal(saved,1);
+});
+
+test("commission payment dates reject backdating and allow today or later", async () => {
+  const today=new Date().toISOString().slice(0,10);
+  const shift=(value,days)=>{const d=new Date(value+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10)};
+  let recorded=0;
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    recordCommissionPayment:async input=>(recorded++,{paymentId:"payment-test",...input})};
+  const auth={requireAdmin:async()=>({userId:"admin-payment-date"})};
+  const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
+  const handler=createHandler({repository,auth,security});
+  const body={leadId:"123e4567-e89b-12d3-a456-426614174000",paymentKind:"admin_single",amount:1000,reference:"test-transfer-001"};
+  const past=await handler(event("POST","/admin/commission-payments",{...body,paymentDate:shift(today,-1)}));
+  assert.equal(past.statusCode,400);
+  assert.equal(recorded,0);
+  const todayResult=await handler(event("POST","/admin/commission-payments",{...body,paymentDate:today}));
+  assert.equal(todayResult.statusCode,201);
+  const futureResult=await handler(event("POST","/admin/commission-payments",{...body,paymentDate:shift(today,1)}));
+  assert.equal(futureResult.statusCode,201);
+  assert.equal(recorded,2);
+});
