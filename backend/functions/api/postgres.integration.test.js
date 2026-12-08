@@ -168,7 +168,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
 
   const dealReport = await repository.insertCompanyDealReport(leadId,companyId,{
     contactedAt:new Date(Date.parse(now)+5000).toISOString(),estimateAmount:250000,
-    contractAmount:220000,paymentAmount:50000,paymentDate:"2026-12-08",
+    contractAmount:100000,paymentAmount:50000,paymentDate:"2026-12-08",
     noteCipher:security.encrypt("Synthetic payment reported; not yet reconciled")
   },{actorSubject:"synthetic-company-user",createdAt:new Date(Date.parse(now)+6000).toISOString()});
   assert.equal(dealReport.reviewStatus,"pending_review");
