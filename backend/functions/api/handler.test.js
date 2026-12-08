@@ -198,6 +198,21 @@ test("admin lead queue requires admin and returns only explicit safe fields", as
   assert.equal("internalKey" in body.leads[0], false);
 });
 
+test("admin lead search passes bounded non-sensitive query to repository", async () => {
+  let received;
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    listAdminLeads:async options=>(received=options,{items:[],total:0})};
+  const auth={requireAdmin:async()=>({userId:"admin-search"})};
+  const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
+  const handler=createHandler({repository,auth,security});
+  const result=await handler({...event("GET","/admin/leads"),queryStringParameters:{status:"in_progress",q:"Москва",limit:"40",offset:"20"}});
+  assert.equal(result.statusCode,200);
+  assert.deepEqual(received,{status:"in_progress",q:"Москва",limit:40,offset:20});
+  const tooShort=await handler({...event("GET","/admin/leads"),queryStringParameters:{q:"a"}});
+  assert.equal(tooShort.statusCode,400);
+  assert.equal(JSON.parse(tooShort.body).error,"LEAD_SEARCH_TOO_SHORT");
+});
+
 test("admin lead status update uses allowed previous statuses and audit actor", async () => {
   let reviewArgs;
   const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x,
