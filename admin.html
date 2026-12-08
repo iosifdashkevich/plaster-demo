@@ -156,6 +156,10 @@ function partnerLeadFinance(l,t){
   field("Дата подписания договора",t.contractSignedAt||"Не отмечена"),
   field("Дата приёмки объекта",t.objectAcceptedAt||"Не отмечена"));
  else deal.append(el("p","muted","Комиссионные условия для этой рекомендации пока не настроены. Подтверждённые поступления и доли комиссии появятся после настройки."));
+ const customerLedger=section("Подтверждённые поступления от клиента");
+ if(l.customerPayments?.length){
+  l.customerPayments.forEach(p=>{const line=el("div","partner-finance-payment");line.append(el("strong","",money(p.amount)+" · "+(p.paymentDate||"дата не указана")),el("p","muted","Платёж подтверждён администратором · "+(p.reference||"без номера")),el("p","muted","Подтвердил: "+(p.confirmedBy||"администратор")));customerLedger.append(line)});
+ }else customerLedger.append(el("p","muted","Подтверждённых поступлений пока нет."));
  if(t){
   const pool=section("Распределение комиссии · только администратор");
   pool.append(field("Общий комиссионный пул",t.totalPoolPercent+"% · "+money(t.adminAmount+t.partnerAmount)),
