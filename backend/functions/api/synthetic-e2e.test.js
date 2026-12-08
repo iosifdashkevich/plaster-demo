@@ -57,6 +57,7 @@ function integrationStore() {
         leads.set(p[0],row); return {rowCount:1,rows:[{lead_id:p[0],status:p[12]}]};
       }
       if (sql.startsWith("insert into lead_status_events")) { events.push({ lead_id:p[0],old_status:p[1],new_status:p[2],actor_subject:p[3] }); return {rowCount:1,rows:[]}; }
+      if (sql.startsWith("select count(distinct payment_kind)::int as count from commission_payments")) return {rowCount:1,rows:[{count:0}]};
       if (sql.startsWith("select status from leads")) { const row=leads.get(p[0]); return {rowCount:row?1:0,rows:row?[{status:row.status}]:[]}; }
       if (sql.startsWith("update leads set status")) {
         const row=leads.get(p[4]); if(!row || row.status!==p[5]) return {rowCount:0,rows:[]};
@@ -109,7 +110,7 @@ test("synthetic end-to-end: partner application -> approval/invite -> activation
   const duplicate=await repo.insertLead({leadId:duplicateId,partnerId:activation.partnerId,clientNameCipher:security.encrypt("Synthetic Client 2"),clientPhoneCipher:security.encrypt("+79990000002"),phoneHash:security.contactHash("+79990000002"),city:"Екатеринбург",objectType:"apartment",requestedService:"acceptance",budgetAmount:0,consentAt:"2026-12-08T00:03:00.000Z",consentVersion:"test-v1",referralTokenHash:null,status:"submitted",createdAt:"2026-12-08T00:03:00.000Z"});
   assert.equal(duplicate.status,"duplicate_check");
   assert.equal(duplicate.duplicateCandidate,true);
-  const sequence=["duplicate_check","approved","transferred","in_progress","contract","paid","reward_due","reward_paid"];
+  const sequence=["duplicate_check","approved","transferred","in_progress","contract","paid","reward_due"];
   let previous="submitted";
   for(const status of sequence){
     const changed=await repo.reviewLead(leadId,{status,note:"synthetic progression",reviewerSubject:"admin-test",reviewedAt:"2026-12-08T00:04:00.000Z",allowedPreviousStatuses:leadAllowedPreviousStatuses(status)});
@@ -117,7 +118,9 @@ test("synthetic end-to-end: partner application -> approval/invite -> activation
     assert.equal(changed.status,status);
     previous=status;
   }
-  assert.equal(store.leads.get(leadId).status,"reward_paid");
+  const blockedRewardPaid=await repo.reviewLead(leadId,{status:"reward_paid",note:"synthetic attempt without commission ledger",reviewerSubject:"admin-test",reviewedAt:"2026-12-08T00:05:00.000Z",allowedPreviousStatuses:leadAllowedPreviousStatuses("reward_paid")});
+  assert.equal(blockedRewardPaid.reason,"COMMISSION_LEDGER_NOT_COMPLETE");
+  assert.equal(store.leads.get(leadId).status,"reward_due");
   assert.ok(store.events.length>=10);
   assert.ok(store.audits.length>=10);
   const reused=await repo.activateInvitation(security.hashOpaque(invitation.token),await hashPassword(password),"2026-12-08T00:05:00.000Z");
