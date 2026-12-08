@@ -197,9 +197,15 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         }
         if (name.length < 2) return response(400, { error: "VALIDATION_FAILED" }, origin);
         const companyId = crypto.randomUUID();
-        const result = await repository.createCompany({ companyId, nameCipher: security.encrypt(name),
+        let result;
+        try {
+          result = await repository.createCompany({ companyId, nameCipher: security.encrypt(name),
           contactCipher: security.encrypt(email), contactHash: security.contactHash(email),
-          passwordHash: await hashPassword(password), createdAt: new Date().toISOString(), actorSubject: principal.userId, companyProfile });
+            passwordHash: await hashPassword(password), createdAt: new Date().toISOString(), actorSubject: principal.userId, companyProfile });
+        } catch (error) {
+          if (companyProfile && error?.code === "42703") return response(503, { error: "COMPANY_PROFILE_MIGRATION_REQUIRED" }, origin);
+          throw error;
+        }
         if (result.conflict) return response(409, { error: "ACCOUNT_EMAIL_ALREADY_EXISTS" }, origin);
         if (result.innConflict) return response(409, { error: "COMPANY_INN_ALREADY_REGISTERED" }, origin);
         return response(201, { companyId: result.companyId, status: "active",
@@ -419,6 +425,18 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         return response(200, { leadId: result.leadId, status: result.status }, origin);
       }
 
+      if (method === "GET" && path === "/company/profile") {
+        const principal = await auth?.requireRole?.(event, ["company"]);
+        if (!principal?.companyId || principal.status !== "active") return response(401, { error: "COMPANY_AUTH_REQUIRED" }, origin);
+        try {
+          const profile = await repository.getCompanyProfile(principal.companyId);
+          if (!profile) return response(404, { error: "COMPANY_NOT_FOUND" }, origin);
+          return response(200, { profile }, origin);
+        } catch (error) {
+          if (error?.code === "42703") return response(503, { error: "COMPANY_PROFILE_MIGRATION_REQUIRED" }, origin);
+          throw error;
+        }
+      }
       if (method === "GET" && path === "/company/leads") {
         const principal = await auth?.requireRole?.(event, ["company"]);
         if (!principal?.companyId || principal.status !== "active") return response(401, { error: "COMPANY_AUTH_REQUIRED" }, origin);
