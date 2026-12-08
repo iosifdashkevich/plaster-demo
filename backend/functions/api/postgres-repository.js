@@ -509,6 +509,26 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     };
   }
 
+  async function saveLeadContractClearance(leadId, contracts) {
+    return withTransaction(async client => {
+      const lead = await client.query("select status,company_id from leads where lead_id=$1 for update",[leadId]);
+      if (!lead.rowCount) return null;
+      if (lead.rows[0].status !== "approved" || lead.rows[0].company_id) return { conflict: true };
+      await client.query(
+        `insert into lead_contract_clearances
+         (lead_id,platform_contract_number,platform_contract_date,partner_contract_number,partner_contract_date,recorded_by,recorded_at)
+         values($1,$2,$3,$4,$5,$6,$7)
+         on conflict(lead_id) do update set platform_contract_number=excluded.platform_contract_number,
+         platform_contract_date=excluded.platform_contract_date,partner_contract_number=excluded.partner_contract_number,
+         partner_contract_date=excluded.partner_contract_date,recorded_by=excluded.recorded_by,recorded_at=excluded.recorded_at`,
+        [leadId,contracts.platformContractNumber,contracts.platformContractDate,contracts.partnerContractNumber,
+         contracts.partnerContractDate,contracts.actorSubject,contracts.recordedAt]);
+      await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values($1,'lead.contracts_recorded','lead',$2,$3::jsonb)",
+        [contracts.actorSubject,leadId,JSON.stringify({platformContractNumber:contracts.platformContractNumber,platformContractDate:contracts.platformContractDate,partnerContractNumber:contracts.partnerContractNumber,partnerContractDate:contracts.partnerContractDate})]);
+      return {leadId,contractsRecorded:true,recordedAt:contracts.recordedAt};
+    });
+  }
+
   async function assignLeadToCompany(leadId, companyId, { actorSubject, assignedAt }) {
     return withTransaction(async client => {
       const company = await client.query("select company_id,inn,representative_verification_status from companies where company_id=$1 and status='active' for share",[companyId]);
@@ -519,6 +539,10 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const row = lead.rows[0];
       if (row.consent_version !== "partner-referral-consent-v2") return { consentInvalid: true, currentStatus: row.status };
       if (row.status !== "approved" || row.company_id) return { conflict: true, currentStatus: row.status };
+      const contracts = await client.query("select 1 from lead_contract_clearances where lead_id=$1 and platform_contract_number<>'' and partner_contract_number<>'' and platform_contract_date is not null and partner_contract_date is not null",[leadId]);
+      if (!contracts.rowCount) return { contractsMissing: true, currentStatus: row.status };
+      const terms = await client.query("select 1 from deal_commission_terms where lead_id=$1 and company_id=$2",[leadId,companyId]);
+      if (!terms.rowCount) return { commissionTermsMissing: true, currentStatus: row.status };
       await client.query("update leads set company_id=$1,company_assigned_at=$2,status='transferred',updated_at=$2 where lead_id=$3",
         [companyId,assignedAt,leadId]);
       await client.query("insert into lead_status_events(lead_id,old_status,new_status,actor_subject,created_at) values ($1,'approved','transferred',$2,$3)",
@@ -807,5 +831,5 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     });
   }
 
-  return { ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
+  return { ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }
