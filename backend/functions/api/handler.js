@@ -77,7 +77,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const email = cleanString(body.email, 180).toLowerCase();
         const password = typeof body.password === "string" ? body.password : "";
         const confirmPassword = typeof body.confirmPassword === "string" ? body.confirmPassword : "";
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 12 || password.length > 256 || password !== confirmPassword)
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 12 || password.length > 256)
           return response(400, { error: "VALIDATION_FAILED" }, origin);
         if (typeof repository.bootstrapAdmin !== "function")
           return response(503, { error: "ADMIN_BOOTSTRAP_NOT_CONFIGURED" }, origin);
@@ -133,7 +133,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           return response(error?.statusCode || 502, { error: code }, origin);
         }
       }
-      const representativeVerification = /^\\/admin\\/companies\\/([0-9a-f-]{36})\\/representative-verification$/.exec(path);
+      const representativeVerification = /^\/admin\/companies\/([0-9a-f-]{36})\/representative-verification$/.exec(path);
       if (representativeVerification && method === "PATCH") {
         const principal = await auth?.requireAdmin?.(event);
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
@@ -167,7 +167,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const inn = normalizeInn(cleanString(body.inn, 12));
         const email = cleanString(body.email, 180).toLowerCase();
         const password = typeof body.password === "string" ? body.password : "";
-        if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || password.length < 12 || password.length > 256)
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 12 || password.length > 256)
           return response(400, { error: "VALIDATION_FAILED" }, origin);
         let name = cleanString(body.name, 160);
         let companyProfile = null;
