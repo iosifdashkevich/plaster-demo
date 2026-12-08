@@ -64,7 +64,7 @@ function plasterConfirm(message,{title="Подтвердите действие"
 const API=String(window.PLASTER_API_BASE||"").replace(/\/$/,"");
 const $=id=>document.getElementById(id);
 let token=sessionStorage.getItem("plaster_company_token")||"";
-const labels={transferred:"Ожидает решения",in_progress:"В работе",contract:"Договор заключён",paid:"Оплата подтверждена",rejected:"Отклонена",closed:"Закрыта без сделки"};
+const labels={transferred:"Ожидает решения",in_progress:"В работе",contract:"Договор заключён",paid:"Объект закрыт — работы завершены, расчёт подтверждён",rejected:"Отклонена",closed:"Закрыта без сделки"};
 function status(message,area="appStatus"){ $(area).textContent=message||""; }
 function request(path,options={}){return fetch(API+path,{...options,headers:{"content-type":"application/json",...(token?{authorization:"Bearer "+token}:{}),...(options.headers||{})}}).then(async r=>{let data={};try{data=await r.json()}catch{}if(!r.ok)throw new Error(data.error||"REQUEST_FAILED");return data})}
 function showApp(){ $("loginPanel").classList.toggle("hidden",!!token);$("appPanel").classList.toggle("hidden",!token); }
