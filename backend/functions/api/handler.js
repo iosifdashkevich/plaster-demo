@@ -252,7 +252,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const result = await repository.listCompanyLeads(principal.companyId, { status: status || null, limit, offset });
         return response(200, { leads: result.items, total: result.total, limit, offset }, origin);
       }
-      const companyReport = /^\\/company\\/leads\\/([0-9a-f-]{36})\\/report$/.exec(path);
+      const companyReport = new RegExp("^/company/leads/([0-9a-f-]{36})/report$").exec(path);
       if (companyReport && method === "POST") {
         const principal = await auth?.requireRole?.(event, ["company"]);
         if (!principal?.companyId || principal.status !== "active") return response(401,{error:"COMPANY_AUTH_REQUIRED"},origin);
@@ -265,6 +265,8 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const estimateAmount=parseAmount(body.estimateAmount), contractAmount=parseAmount(body.contractAmount), paymentAmount=parseAmount(body.paymentAmount);
         const contactedAt=body.contactedAt ? new Date(body.contactedAt) : null;
         const paymentDate=body.paymentDate ? cleanString(body.paymentDate,10) : null;
+        const parsedPaymentDate=paymentDate?new Date(paymentDate+"T00:00:00Z"):null;
+        const paymentDateValid=!paymentDate||(paymentDate.length===10&&parsedPaymentDate&&!Number.isNaN(parsedPaymentDate.getTime())&&parsedPaymentDate.toISOString().slice(0,10)===paymentDate);
         const note=cleanString(body.note,1000);
         if ([estimateAmount,contractAmount,paymentAmount].some(Number.isNaN) ||
             (body.contactedAt && (!contactedAt||Number.isNaN(contactedAt.getTime()))) ||
