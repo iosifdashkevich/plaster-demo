@@ -149,6 +149,27 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     updatedAt: new Date(Date.parse(now) + 4000).toISOString()
   }), null);
 
+  const dealReport = await repository.insertCompanyDealReport(leadId,companyId,{
+    contactedAt:new Date(Date.parse(now)+5000).toISOString(),estimateAmount:250000,
+    contractAmount:220000,paymentAmount:50000,paymentDate:"2026-12-08",
+    noteCipher:security.encrypt("Synthetic payment reported; not yet reconciled")
+  },{actorSubject:"synthetic-company-user",createdAt:new Date(Date.parse(now)+6000).toISOString()});
+  assert.equal(dealReport.reviewStatus,"pending_review");
+  assert.ok(dealReport.reportId);
+  assert.equal(await repository.insertCompanyDealReport(leadId,crypto.randomUUID(),{
+    contactedAt:null,estimateAmount:100,contractAmount:null,paymentAmount:null,paymentDate:null,noteCipher:null
+  },{actorSubject:"other-company",createdAt:now}),null);
+  const adminReports=await repository.listAdminCompanyDealReports({limit:20,offset:0,reviewStatus:"pending_review"});
+  const submittedReport=adminReports.items.find(item=>item.reportId===dealReport.reportId);
+  assert.ok(submittedReport);
+  assert.equal(submittedReport.partnerId,activated.partnerId);
+  assert.equal(submittedReport.contractAmount,220000);
+  assert.equal(submittedReport.paymentAmount,50000);
+  assert.equal(submittedReport.note,"Synthetic payment reported; not yet reconciled");
+  const leadAmounts=await pool.query("select contract_amount,paid_amount from leads where lead_id=$1",[leadId]);
+  assert.equal(Number(leadAmounts.rows[0].contract_amount),0);
+  assert.equal(Number(leadAmounts.rows[0].paid_amount),0);
+
   const duplicate = await repository.insertLead({ ...leadRecord, leadId: crypto.randomUUID(), createdAt: new Date(Date.now()+1).toISOString() });
   assert.equal(duplicate.status, "duplicate_check");
   assert.equal(duplicate.duplicateCandidate, true);
