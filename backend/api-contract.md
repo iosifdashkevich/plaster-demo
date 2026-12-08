@@ -29,7 +29,10 @@ Status: design specification. No live endpoint is deployed yet.
 - `PATCH /admin/leads/{id}` — administrator-only status review and internal note; repository MUST atomically verify current status against `allowedPreviousStatuses`, record reviewer/time, and append an immutable audit event in the same transaction.
 - `POST /admin/leads/{id}/approve` — confirm uniqueness and partner attribution.
 - `POST /admin/leads/{id}/transfer` — export/handoff only after approval; log actor/time.
-- `GET /admin/partners` and `PATCH /admin/partners/{id}` — partner status and profile.
+- `GET /admin/partners?status=active|archived` — administrator partner directory, with archived records included only when requested.
+- `DELETE /admin/partners/{id}` — archive partner account, disable login and revoke existing sessions; preserve leads, contracts, estimates and commission history.
+- `PATCH /admin/partners/{id}/status` with `{ status: "active" }` — restore an archived partner, re-enable account login and revoke old sessions by incrementing token version.
+- `PATCH /admin/partners/{id}` — partner status and profile.
 - `GET /admin/contracts`, `POST /admin/contracts` — record agreement amount/status.
 - `POST /admin/payments` — record actual paid amount; do not mark as paid automatically.
 - `GET /admin/rewards`, `PATCH /admin/rewards/{id}` — accrual and payout tracking.
