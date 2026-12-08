@@ -326,3 +326,24 @@ test("administrator report queue requires admin and returns bounded filter", asy
   assert.deepEqual(query,{limit:100,offset:0,reviewStatus:"pending_review"});
   assert.equal(JSON.parse(res.body).reports[0].reportId,"r1");
 });
+
+test("admin can review a company report; dispute requires a reason", async () => {
+  let captured;
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    reviewCompanyDealReport:async (id,input)=>(captured={id,input},{reportId:id,status:input.status,reviewedAt:input.reviewedAt})};
+  const auth={requireAdmin:async()=>({userId:"admin-reviewer"})};
+  const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
+  const reportId="123e4567-e89b-12d3-a456-426614174000";
+  const missingReason=await createHandler({repository,auth,security})(
+    event("PATCH","/admin/company-reports/"+reportId,{status:"disputed"})
+  );
+  assert.equal(missingReason.statusCode,400);
+  assert.equal(JSON.parse(missingReason.body).error,"DISPUTE_REASON_REQUIRED");
+  const res=await createHandler({repository,auth,security})(
+    event("PATCH","/admin/company-reports/"+reportId,{status:"disputed",note:"Сумма не подтверждена"})
+  );
+  assert.equal(res.statusCode,200);
+  assert.equal(captured.id,reportId);
+  assert.equal(captured.input.reviewerSubject,"admin-reviewer");
+  assert.equal(captured.input.status,"disputed");
+});
