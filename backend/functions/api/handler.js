@@ -36,12 +36,13 @@ import { isValidApplicationTransition, applicationAllowedPreviousStatuses } from
 import { isValidLeadTransition, leadAllowedPreviousStatuses } from "./lead-workflow.js";
 import { hashPassword } from "./security.js";
 import { validateInvitationActivation, invitationUrl } from "./partner-invitations.js";
+import { isValidInn, normalizeInn, lookupEgrulByInn } from "./egrul.js";
 
 /**
  * Dependencies are injected so the function fails closed until the PostgreSQL repository
  * and persistent authentication implementation are configured. Never substitute localStorage.
  */
-export function createHandler({ repository = null, auth = null, limiter = null, security = null, bootstrapSecret = "" } = {}) {
+export function createHandler({ repository = null, auth = null, limiter = null, security = null, bootstrapSecret = "", lookupCompanyByInn = inn => lookupEgrulByInn(inn) } = {}) {
   return async function handler(event = {}) {
     const method = String(event.httpMethod || event.requestContext?.http?.method || "GET").toUpperCase();
     const path = String(event.path || event.rawPath || event.requestContext?.http?.path || "/").replace(/\/+$/, "") || "/";
@@ -118,6 +119,41 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         return response(200, { status: "logged_out" }, origin);
       }
 
+      if (path === "/admin/company-lookup" && method === "GET") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        const inn = normalizeInn(cleanString(event.queryStringParameters?.inn, 12));
+        if (!isValidInn(inn)) return response(400, { error: "INVALID_INN" }, origin);
+        try {
+          const company = await lookupCompanyByInn(inn);
+          return response(200, { company }, origin);
+        } catch (error) {
+          const allowed = new Set(["INVALID_INN","EGRUL_PROVIDER_NOT_CONFIGURED","EGRUL_PROVIDER_UNAVAILABLE","EGRUL_PROVIDER_ERROR","EGRUL_RESPONSE_TOO_LARGE","EGRUL_INVALID_RESPONSE","EGRUL_COMPANY_NOT_FOUND"]);
+          const code = allowed.has(error?.message) ? error.message : "EGRUL_LOOKUP_FAILED";
+          return response(error?.statusCode || 502, { error: code }, origin);
+        }
+      }
+      const representativeVerification = /^\\/admin\\/companies\\/([0-9a-f-]{36})\\/representative-verification$/.exec(path);
+      if (representativeVerification && method === "PATCH") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        const body = readBody(event);
+        const status = cleanString(body.status, 20);
+        const note = cleanString(body.note, 1000);
+        if (!["verified","rejected"].includes(status) || note.length < 3)
+          return response(400, { error: "VERIFICATION_DECISION_AND_NOTE_REQUIRED" }, origin);
+        try {
+          const result = await repository.updateCompanyRepresentativeVerification({
+            companyId: representativeVerification[1], status, noteCipher: security.encrypt(note),
+            actorSubject: principal.userId, verifiedAt: new Date().toISOString()
+          });
+          if (!result) return response(404, { error: "COMPANY_NOT_FOUND" }, origin);
+          return response(200, result, origin);
+        } catch (error) {
+          if (error?.code === "42703") return response(503, { error: "COMPANY_PROFILE_MIGRATION_REQUIRED" }, origin);
+          throw error;
+        }
+      }
       if (path === "/admin/companies" && method === "GET") {
         const principal = await auth?.requireAdmin?.(event);
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
@@ -128,17 +164,46 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const principal = await auth?.requireAdmin?.(event);
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
         const body = readBody(event);
-        const name = cleanString(body.name, 160);
+        const inn = normalizeInn(cleanString(body.inn, 12));
         const email = cleanString(body.email, 180).toLowerCase();
         const password = typeof body.password === "string" ? body.password : "";
-        if (name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 12 || password.length > 256)
+        if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || password.length < 12 || password.length > 256)
           return response(400, { error: "VALIDATION_FAILED" }, origin);
+        let name = cleanString(body.name, 160);
+        let companyProfile = null;
+        if (inn) {
+          if (!isValidInn(inn)) return response(400, { error: "INVALID_INN" }, origin);
+          const representativeName = cleanString(body.representativeName, 160);
+          const representativePosition = cleanString(body.representativePosition, 120);
+          if (representativeName.length < 2) return response(400, { error: "REPRESENTATIVE_NAME_REQUIRED" }, origin);
+          let registry;
+          try { registry = await lookupCompanyByInn(inn); }
+          catch (error) {
+            const allowed = new Set(["EGRUL_PROVIDER_NOT_CONFIGURED","EGRUL_PROVIDER_UNAVAILABLE","EGRUL_PROVIDER_ERROR","EGRUL_INVALID_RESPONSE","EGRUL_COMPANY_NOT_FOUND"]);
+            const code = allowed.has(error?.message) ? error.message : "EGRUL_LOOKUP_FAILED";
+            return response(error?.statusCode || 502, { error: code }, origin);
+          }
+          if (registry.inn !== inn) return response(502, { error: "EGRUL_INN_MISMATCH" }, origin);
+          name = registry.shortName || registry.fullName;
+          companyProfile = {
+            inn: registry.inn, ogrn: registry.ogrn, kpp: registry.kpp,
+            fullNameCipher: registry.fullName ? security.encrypt(registry.fullName) : null,
+            legalAddressCipher: registry.legalAddress ? security.encrypt(registry.legalAddress) : null,
+            registryStatus: registry.registryStatus, registrationDate: registry.registrationDate,
+            okved: registry.okved, registryCheckedAt: registry.registryCheckedAt, registrySource: registry.registrySource,
+            representativeNameCipher: security.encrypt(representativeName),
+            representativePositionCipher: representativePosition ? security.encrypt(representativePosition) : null
+          };
+        }
+        if (name.length < 2) return response(400, { error: "VALIDATION_FAILED" }, origin);
         const companyId = crypto.randomUUID();
         const result = await repository.createCompany({ companyId, nameCipher: security.encrypt(name),
           contactCipher: security.encrypt(email), contactHash: security.contactHash(email),
-          passwordHash: await hashPassword(password), createdAt: new Date().toISOString(), actorSubject: principal.userId });
+          passwordHash: await hashPassword(password), createdAt: new Date().toISOString(), actorSubject: principal.userId, companyProfile });
         if (result.conflict) return response(409, { error: "ACCOUNT_EMAIL_ALREADY_EXISTS" }, origin);
-        return response(201, { companyId: result.companyId, status: "active" }, origin);
+        if (result.innConflict) return response(409, { error: "COMPANY_INN_ALREADY_REGISTERED" }, origin);
+        return response(201, { companyId: result.companyId, status: "active",
+          inn: companyProfile?.inn || null, representativeVerificationStatus: companyProfile ? "pending" : "unverified" }, origin);
       }
       if (path === "/admin/applications" && method === "GET") {
         const principal = await auth?.requireAdmin?.(event);
