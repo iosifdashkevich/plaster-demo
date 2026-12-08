@@ -78,3 +78,16 @@ test("company deal report accepts today or future payment dates and refreshes af
   assert.ok(html.includes('await Promise.all([loadLeads(),loadCompanyReports()]);status("Отчёт отправлен и ожидает проверки администратора.")'), "after submitting a report the company must see refreshed lead and report history");
   assert.ok(html.includes("Даты договора, приёмки и оплаты указываются только сегодняшние или будущие"), "company UI must explain the no-backdating rule");
 });
+
+
+test("partner dashboard distinguishes paid deals from partner payouts and summarizes payout ledger",()=>{
+  const html=fs.readFileSync(new URL("./partner.html",import.meta.url),"utf8");
+  assert.ok(html.includes('<span>Оплаченные сделки</span>'),"lead count must not be confused with commission transfers");
+  assert.ok(html.includes('id="partnerPayoutSummary"'),"partner must see a payout summary");
+  assert.ok(html.includes('["Уже выплачено",totalPaid]'),"summary must show actual paid partner installments");
+  assert.ok(html.includes('["Ожидает выплаты",readyToPay]'),"summary must separate installments eligible for payment");
+  assert.ok(html.includes('["Остаток комиссии",totalRemaining]'),"summary must show the remaining partner commission");
+  assert.ok(html.includes('c.installments.filter(i=>i.status==="payable")'),"eligible amount must come only from payable partner installments");
+  assert.ok(html.includes("Остаток, ожидающий выполнения условий:"),"summary must distinguish conditional remainder");
+  assert.ok(!html.includes("Комиссия администратора: "+'"+'),"partner portal must not disclose admin commission");
+});
