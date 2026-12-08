@@ -189,6 +189,7 @@ test("confirming a company report does not replace the approved contract amount"
 
 test("profiled company cannot receive a lead before representative verification", async () => {
   const pool=fakePool(sql=>{
+    if(["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return {rowCount:0,rows:[]};
     if(sql.startsWith("select company_id,inn,representative_verification_status from companies"))
       return {rowCount:1,rows:[{company_id:"company-1",inn:"7707083893",representative_verification_status:"pending"}]};
     throw new Error("unexpected query: "+sql);
@@ -196,5 +197,6 @@ test("profiled company cannot receive a lead before representative verification"
   const repository=createPostgresRepository({pool,security});
   const result=await repository.assignLeadToCompany("lead-1","company-1",{actorSubject:"admin-1",assignedAt:"2026-12-08T00:00:00.000Z"});
   assert.deepEqual(result,{representativeUnverified:true});
-  assert.equal(pool.calls.length,1);
+  assert.equal(pool.calls.filter(call=>call.sql.startsWith("select company_id,inn,representative_verification_status from companies")).length,1);
+  assert.equal(pool.calls.some(call=>call.sql.startsWith("select status,company_id,partner_id,consent_version,consent_at from leads")),false);
 });
