@@ -15,6 +15,7 @@ This repository contains the API core and static partner/admin interfaces for PL
 - `functions/api/runtime.js` — Node.js serverless runtime wiring, PostgreSQL connection and database-backed rate limiter.
 - `functions/api/bootstrap-admin.js` — one-time CLI bootstrap for the first admin; credentials are supplied through environment variables and are never committed.
 - `schema.sql` — PostgreSQL reference schema. It is not deployed.
+- `migrations/20261208_partner_archive_status.sql` — required for an existing database before using partner archive/restore; adds the distinct `archived` status without changing existing partner rows.
 - `schema.yql` — earlier YDB schema for the paused Yandex Cloud approach.
 
 The API encrypts direct identifiers before persistence and uses keyed HMAC values for duplicate lookup. Session tokens are opaque and only their hashes are stored. Partner access is scoped to the authenticated partner ID. Admin review and lead status changes use transactional repository operations and audit/status events. The `/health` endpoint now checks database connectivity and the presence of required core tables instead of reporting ready merely because environment variables exist.
