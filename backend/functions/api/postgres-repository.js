@@ -113,6 +113,26 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     })), total: count.rows[0].total };
   }
 
+  async function getAdminOverview() {
+    const [applications, leads, companies, reports, payments] = await Promise.all([
+      pool.query("select status,count(*)::int as count from partner_applications group by status"),
+      pool.query("select status,count(*)::int as count from leads group by status"),
+      pool.query("select status,count(*)::int as count from companies group by status"),
+      pool.query("select review_status,count(*)::int as count from company_deal_reports group by review_status"),
+      pool.query("select count(*)::int as count,coalesce(sum(amount),0)::numeric(14,2) as total from verified_payments")
+    ]);
+    const tally = (rows,key="status") => Object.fromEntries(rows.map(row=>[row[key],row.count]));
+    const app=tally(applications.rows),lead=tally(leads.rows),company=tally(companies.rows),report=tally(reports.rows,"review_status"),payment=payments.rows[0];
+    return {
+      applications:{total:Object.values(app).reduce((a,b)=>a+b,0),pending:app.pending_review||0,approved:app.approved||0},
+      leads:{total:Object.values(lead).reduce((a,b)=>a+b,0),review:(lead.submitted||0)+(lead.duplicate_check||0),approved:lead.approved||0,
+        transferred:lead.transferred||0,active:(lead.in_progress||0)+(lead.contract||0),paid:(lead.paid||0)+(lead.reward_due||0)+(lead.reward_paid||0),closed:lead.closed||0},
+      companies:{total:Object.values(company).reduce((a,b)=>a+b,0),active:company.active||0},
+      reports:{pending:report.pending_review||0,confirmed:report.confirmed||0,disputed:report.disputed||0},
+      verifiedPayments:{count:payment.count||0,amount:Number(payment.total||0)}
+    };
+  }
+
   async function listAdminLeads({ status, q, limit, offset }) {
     const clauses = [];
     const args = [];
@@ -424,5 +444,5 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     })),total:count.rows[0].total};
   }
 
-  return { ready, healthCheck, createCompany, listCompanies, assignLeadToCompany, listCompanyLeads, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listAdminLeads, listAdminLeadEvents, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
+  return { ready, healthCheck, createCompany, listCompanies, assignLeadToCompany, listCompanyLeads, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listAdminLeads, listAdminLeadEvents, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }
