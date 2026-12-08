@@ -201,6 +201,17 @@ html{scroll-padding-top:84px}
   .mobile-cta a{min-height:35px;padding:0 10px;font-size:10px}
   body{padding-bottom:calc(82px + env(safe-area-inset-bottom))}
 }
+
+ .footer{padding:32px 0 20px;margin-top:28px;background:#17251e;color:#f4f2eb}
+ .footer-inner{align-items:center;gap:24px}
+ .footer-brand-block{min-width:0}
+ .footer-brand{display:inline-flex;margin:0 0 8px;padding:0!important;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+ .footer-brand img{display:block;width:245px;height:auto;max-width:100%}
+ .footer .footer-brand-block>p,.footer .footer-legal>p{font-size:13px;color:#c2cec4;margin:8px 0 0}
+ .footer-legal{max-width:390px;text-align:right}
+ .footer .footer-legal a{display:inline-block;margin-top:9px;color:#d4e4d3;font-size:12px;text-underline-offset:4px}
+ .footer-bottom{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:24px;padding-top:16px;border-top:1px solid rgba(220,230,220,.16);font-size:11px;letter-spacing:.02em;color:#9eafa2}
+ @media(max-width:600px){.footer{padding:28px 0 18px}.footer-inner{align-items:flex-start;flex-direction:column;gap:18px}.footer-legal{text-align:left;max-width:none}.footer-brand img{width:230px}.footer-bottom{align-items:flex-start;flex-direction:column;gap:6px;margin-top:20px}}
 </style>
 </head>
 <body>
@@ -271,7 +282,7 @@ html{scroll-padding-top:84px}
 </div><label class="consent"><input id="consent" name="consent" type="checkbox"><span>Понимаю, что форма пока демонстрационная: данные не отправляются и не сохраняются. После запуска реестра появится отдельное согласие на обработку данных. <a href="https://plaster.su/privacy" target="_blank" rel="noopener">Политика обработки персональных данных ↗</a></span></label></form><p class="form-note">Демонстрационная форма: до подключения защищённого реестра данные не отправляются и не сохраняются. Не вводите реальные контакты.</p><div id="formResult" class="form-result" role="status" aria-live="polite"></div><button id="copyApplication" class="btn outline small copy-application" type="button">Скопировать текст заявки</button></div></section>
 </main>
 <div class="mobile-cta" aria-label="Стать партнёром OBEKTIKA"><span><strong>Партнёрство OBEKTIKA</strong>Ставка партнёра 1–3%</span><a href="#application">Оставить заявку ↗</a></div>
-<footer class="footer"><div class="wrap footer-inner"><div><a class="brand brand-product footer-brand" href="#top" aria-label="OBEKTIKA"><img src="./assets/obektika-logo.svg" alt="OBEKTIKA"></a><p>Партнёрская программа · Екатеринбург</p></div><div><a href="https://plaster.su/" target="_blank" rel="noopener">Официальный сайт строительной компании ↗</a><p>Коммерческие условия закрепляются в партнёрском соглашении.</p></div></div></footer>
+<footer class="footer"><div class="wrap"><div class="footer-inner"><div class="footer-brand-block"><a class="brand brand-product footer-brand" href="#top" aria-label="OBEKTIKA — на главную"><img src="./assets/obektika-logo-footer.svg" alt="OBEKTIKA"></a><p>Партнёрская платформа · Екатеринбург</p></div><div class="footer-legal"><p>Коммерческие условия закрепляются в партнёрском соглашении.</p><a href="https://plaster.su/privacy" target="_blank" rel="noopener">Политика обработки персональных данных ↗</a></div></div><div class="footer-bottom"><span>© 2026 OBEKTIKA. Все права защищены.</span><span>Партнёрская программа</span></div></div></footer>
 <script>
 (() => {
   const amountInput=document.getElementById('amount');
