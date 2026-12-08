@@ -660,6 +660,24 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       createdBy:r.created_by,createdAt:iso(r.created_at)})),total:count.rows[0].total};
   }
 
+  async function listCompanyDealReports(companyId, { limit=25, offset=0 }={}) {
+    const rows=await pool.query(
+      `select r.report_id,r.lead_id,r.contacted_at,r.estimate_amount,r.contract_amount,r.payment_amount,r.payment_date,
+       r.note_cipher,r.review_status,r.reviewed_at,r.review_note_cipher,r.created_at,l.city,l.object_type
+       from company_deal_reports r join leads l on l.lead_id=r.lead_id
+       where r.company_id=$1 order by r.created_at desc limit $2 offset $3`,
+      [companyId,limit,offset]);
+    const count=await pool.query("select count(*)::int as total from company_deal_reports where company_id=$1",[companyId]);
+    return {items:rows.rows.map(row=>({
+      reportId:row.report_id,leadId:row.lead_id,city:row.city,objectType:row.object_type,
+      contactedAt:iso(row.contacted_at),estimateAmount:row.estimate_amount==null?null:Number(row.estimate_amount),
+      contractAmount:row.contract_amount==null?null:Number(row.contract_amount),
+      paymentAmount:row.payment_amount==null?null:Number(row.payment_amount),paymentDate:row.payment_date,
+      note:decryptOrNull(row.note_cipher),reviewStatus:row.review_status,reviewedAt:iso(row.reviewed_at),
+      reviewNote:decryptOrNull(row.review_note_cipher),createdAt:iso(row.created_at)
+    })),total:count.rows[0].total};
+  }
+
   async function listAdminCompanyDealReports({ limit=25, offset=0, reviewStatus=null }={}) {
     const where=reviewStatus ? "where r.review_status=$1" : "";
     const args=reviewStatus ? [reviewStatus,limit,offset] : [limit,offset];
@@ -787,5 +805,5 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     });
   }
 
-  return { ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, assignLeadToCompany, listCompanyLeads, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
+  return { ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }
