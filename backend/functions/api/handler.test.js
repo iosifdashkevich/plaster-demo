@@ -475,10 +475,13 @@ test("commission contract and acceptance dates reject backdating but allow today
   const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
   const handler=createHandler({repository,auth,security});
   const leadId="123e4567-e89b-12d3-a456-426614174000";
-  const terms={estimateAmount:100000,totalPoolPercent:6,adminPercent:4,partnerPercent:2,companyId:"123e4567-e89b-12d3-a456-426614174001",customerAdvanceRequired:0,
+  const terms={estimateAmount:100000,totalPoolPercent:8,adminPercent:3,partnerPercent:3,companyId:"123e4567-e89b-12d3-a456-426614174001",customerAdvanceRequired:0,
     contractSignedAt:shift(today,0),objectAcceptedAt:shift(today,2)};
   const ok=await handler(event("PUT","/admin/leads/"+leadId+"/commission",terms));
   assert.equal(ok.statusCode,200);
+  assert.equal(saved,1);
+  const aboveRange=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,partnerPercent:3.01}));
+  assert.equal(aboveRange.statusCode,400);
   assert.equal(saved,1);
   const past=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,contractSignedAt:shift(today,-1)}));
   assert.equal(past.statusCode,400);
