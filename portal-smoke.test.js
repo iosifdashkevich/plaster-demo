@@ -28,3 +28,11 @@ test("partner portal hides the stale API setup notice when the shared API origin
   assert.ok(html.includes('else $("#configNotice").classList.remove("hidden");'));
   assert.ok(html.indexOf("const $=s=>document.querySelector(s);") < html.indexOf('if(API_BASE) $("#configNotice").classList.add("hidden");'), "query helper must be initialized before it is used");
 });
+
+
+test("admin panel has no first-admin setup UI or bootstrap client flow", () => {
+  const html = fs.readFileSync(new URL("./admin.html", import.meta.url), "utf8");
+  for (const forbidden of ["showBootstrapBtn", "bootstrapPanel", "bootstrapForm", "bootstrapSubmit", "/admin/bootstrap", "Первичная настройка"]) {
+    assert.ok(!html.includes(forbidden), "permanent admin panel must not expose: " + forbidden);
+  }
+});
