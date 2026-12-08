@@ -88,10 +88,37 @@ function card(lead){
   const actions=el("div","actions"),close=el("button","secondary","Закрыть без сделки");
   close.addEventListener("click",()=>{const reason=prompt("Укажите причину закрытия без сделки");if(reason&&reason.trim().length>=3)changeLead(lead.leadId,"closed",reason.trim());});
   actions.append(close);article.append(actions,createDealReportForm(lead.leadId));
+  article.append(createClosureForm(lead));
  } else if(["paid","reward_due"].includes(lead.status)){
   article.append(createDealReportForm(lead.leadId));
  }
  return article;
+}
+function createClosureForm(lead){
+ const form=el("form","report-form"),heading=el("h4","","Закрытие объекта");
+ form.append(heading);
+ const rule=el("p","report-status","Отметьте оба условия только после фактического завершения работ и получения всей оставшейся оплаты по основному договору. Дополнительные работы не меняют комиссионную базу.");
+ form.append(rule);
+ const checks=[];
+ [["workCompleted","Работы на объекте завершены"],["finalPaymentReceived","Остаток оплаты по основному договору поступил полностью"]].forEach(([name,label])=>{
+  const wrap=el("label","report-field"),input=document.createElement("input"),text=el("span","",label);
+  input.type="checkbox";input.name=name;input.required=true;wrap.append(input,text);form.append(wrap);checks.push(input);
+ });
+ const submit=el("button","","Подтвердить завершение и полный расчёт"),message=el("p","report-status");
+ submit.type="submit";form.append(submit,message);
+ form.addEventListener("submit",async event=>{
+  event.preventDefault();
+  if(!checks.every(input=>input.checked)){message.textContent="Для закрытия необходимо подтвердить оба условия.";return;}
+  const confirmedAt=new Date().toLocaleString("ru-RU");
+  const note="Подтверждение строительной компании: работы на объекте завершены; остаток оплаты по основному договору получен полностью. Дата и время фиксации: "+confirmedAt+".";
+  const accepted=await plasterConfirm("Будет зафиксирован статус «Оплата подтверждена». Убедитесь, что работы действительно завершены и остаток оплаты поступил.",{title:"Закрыть объект",confirmText:"Подтвердить",destructive:false});
+  if(!accepted)return;
+  submit.disabled=true;message.textContent="Фиксируем закрытие…";
+  try{await request("/company/leads/"+lead.leadId,{method:"PATCH",body:JSON.stringify({status:"paid",note})});status("Компания подтвердила завершение работ и полный расчёт. Администратор проверит комиссию и выплату.");await loadLeads();}
+  catch(error){message.textContent="Не удалось закрыть объект: "+error.message;}
+  finally{submit.disabled=false;}
+ });
+ return form;
 }
 function createDealReportForm(leadId){
  const form=el("form","report-form"),heading=el("h4","","Отчёт по сделке");
