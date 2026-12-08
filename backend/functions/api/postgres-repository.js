@@ -414,12 +414,12 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   async function listCompanies({ limit = 100, offset = 0 } = {}) {
     let result;
     try {
-      result = await pool.query(`select company_id,name_cipher,status,created_at,company_phone_cipher,inn,ogrn,kpp,full_name_cipher,legal_address_cipher,
+      result = await pool.query(`select company_id,name_cipher,contact_cipher,status,created_at,company_phone_cipher,inn,ogrn,kpp,full_name_cipher,legal_address_cipher,
         registry_status,registration_date,okved,registry_checked_at,registry_source,representative_name_cipher,
         representative_position_cipher,representative_verification_status,representative_verified_at
         from companies order by created_at desc limit $1 offset $2`,[limit,offset]);
       return result.rows.map(row => ({
-        companyId: row.company_id, name: security.decrypt(row.name_cipher), phone: decryptOrNull(row.company_phone_cipher), status: row.status, createdAt: iso(row.created_at),
+        companyId: row.company_id, name: security.decrypt(row.name_cipher), contact: decryptOrNull(row.contact_cipher), phone: decryptOrNull(row.company_phone_cipher), status: row.status, createdAt: iso(row.created_at),
         inn: row.inn || null, ogrn: row.ogrn || null, kpp: row.kpp || null,
         legalName: row.full_name_cipher ? security.decrypt(row.full_name_cipher) : null,
         legalAddress: row.legal_address_cipher ? security.decrypt(row.legal_address_cipher) : null,
@@ -466,7 +466,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         representative_verification_status='pending',representative_verified_at=null,
         representative_verified_by=null,representative_note_cipher=null,updated_at=$13
         where company_id=$14`,
-        [companyProfile.inn,companyProfile.ogrn,companyProfile.kpp,companyProfile.fullNameCipher,companyProfile.legalAddressCipher,
+        if (companyProfile.companyPhoneCipher) await client.query("update companies set company_phone_cipher=$1 where company_id=$2",[companyProfile.companyPhoneCipher,companyId]);
+      [companyProfile.inn,companyProfile.ogrn,companyProfile.kpp,companyProfile.fullNameCipher,companyProfile.legalAddressCipher,
           companyProfile.registryStatus,companyProfile.registrationDate,companyProfile.okved,companyProfile.registryCheckedAt,
           companyProfile.registrySource,companyProfile.representativeNameCipher,companyProfile.representativePositionCipher,updatedAt,companyId]);
       await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values ($1,'company.profile.updated','company',$2,$3::jsonb)",
@@ -489,14 +490,14 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   }
 
   async function getCompanyProfile(companyId) {
-    const result = await pool.query(`select company_id,name_cipher,status,company_phone_cipher,inn,ogrn,kpp,full_name_cipher,legal_address_cipher,
+    const result = await pool.query(`select company_id,name_cipher,contact_cipher,status,company_phone_cipher,inn,ogrn,kpp,full_name_cipher,legal_address_cipher,
       registry_status,registration_date,okved,registry_checked_at,registry_source,representative_name_cipher,
       representative_position_cipher,representative_verification_status,representative_verified_at
       from companies where company_id=$1`,[companyId]);
     const row=result.rows[0];
     if(!row)return null;
     return {
-      companyId:row.company_id,name:security.decrypt(row.name_cipher),phone:decryptOrNull(row.company_phone_cipher),status:row.status,inn:row.inn||null,ogrn:row.ogrn||null,kpp:row.kpp||null,
+      companyId:row.company_id,name:security.decrypt(row.name_cipher),contact:decryptOrNull(row.contact_cipher),phone:decryptOrNull(row.company_phone_cipher),status:row.status,inn:row.inn||null,ogrn:row.ogrn||null,kpp:row.kpp||null,
       legalName:row.full_name_cipher?security.decrypt(row.full_name_cipher):null,
       legalAddress:row.legal_address_cipher?security.decrypt(row.legal_address_cipher):null,
       registryStatus:row.registry_status||null,registrationDate:row.registration_date||null,okved:row.okved||null,
