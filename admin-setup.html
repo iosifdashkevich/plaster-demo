@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#17251e"><title>PLASTER PARTNERS — Первичная настройка администратора</title>
+<style>
+:root{color-scheme:light;--bg:#f4f3ed;--surface:#fffefa;--ink:#1c2922;--muted:#758078;--line:#e1e5dd;--green:#315c40;--mint:#e7eee6;--amber:#f5ead3;--red:#f6e5e0}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}.app{max-width:620px;margin:auto;padding:24px 16px}.brand{font-weight:900;letter-spacing:-.04em;font-size:19px;margin-bottom:24px}.brand small{display:block;color:var(--muted);font-size:10px;letter-spacing:.15em}.panel{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:22px}.panel h1{font-size:clamp(28px,6vw,38px);letter-spacing:-.04em;line-height:1.1;margin:0 0 14px}.muted{color:var(--muted);font-size:13px}.alert{padding:13px 15px;border-radius:12px;background:var(--amber);color:#745727;font-size:13px;margin:14px 0}.error{background:var(--red);color:#8b4e43}.success{background:var(--mint);color:#315c40}.field{display:grid;gap:7px;margin:15px 0}.field label{font-size:13px;font-weight:800;color:var(--muted)}input{width:100%;border:1px solid var(--line);border-radius:12px;padding:14px;background:white;color:var(--ink);font:inherit}.btn{border:0;border-radius:12px;background:var(--green);color:white;font:inherit;font-weight:800;padding:14px 18px;width:100%;margin-top:8px}.btn:disabled{opacity:.55}.link{color:var(--green);font-weight:800}.foot{margin:22px 0;text-align:center;color:var(--muted);font-size:12px}
+</style><script src="./api-config.js"></script></head><body><main class="app">
+<div class="brand">PLASTER <small>PARTNERS · ADMIN SETUP</small></div>
+<section class="panel"><h1>Создание первого администратора</h1>
+<p class="muted">Одноразовая настройка защищённого доступа к админ-панели. Эта форма работает только пока в базе ещё нет администратора и на сервере установлен секрет первичной настройки.</p>
+<div class="alert">Сначала добавь в EthioDeploy переменную окружения <b>ADMIN_BOOTSTRAP_TOKEN</b> с режимом Runtime only и Sensitive. Используй длинный случайный токен и не отправляй его никому. После создания администратора удали эту переменную и сделай redeploy.</div>
+<div id="message" class="alert hidden" role="status"></div>
+<form id="setupForm">
+<div class="field"><label for="bootstrapToken">Секрет первичной настройки</label><input id="bootstrapToken" type="password" autocomplete="off" minlength="32" maxlength="256" required></div>
+<div class="field"><label for="email">Email администратора</label><input id="email" type="email" autocomplete="username" maxlength="180" required></div>
+<div class="field"><label for="password">Новый пароль (не менее 12 символов)</label><input id="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required></div>
+<div class="field"><label for="confirmPassword">Повтор пароля</label><input id="confirmPassword" type="password" autocomplete="new-password" minlength="12" maxlength="256" required></div>
+<button class="btn" id="submitBtn" type="submit">Создать администратора</button>
+</form>
+<p class="muted">Пароль вводится только на этой странице и не передаётся в ChatGPT. После успешного создания войди в админ-панель обычным способом.</p>
+<p><a class="link" href="./admin.html">Перейти ко входу администратора</a></p>
+</section><div class="foot">PLASTER PARTNERS · Защищённая первичная настройка</div></main>
+<script>
+(()=>{"use strict";
+const api=String(window.PLASTER_API_BASE||"").replace(/\/$/,"");
+const form=document.getElementById("setupForm"),msg=document.getElementById("message"),btn=document.getElementById("submitBtn");
+function show(text,error=false){msg.textContent=text;msg.className="alert "+(error?"error":"success");}
+form.addEventListener("submit",async event=>{
+event.preventDefault();if(!api){show("API не настроен. Обнови страницу после публикации конфигурации.",true);return}
+const token=document.getElementById("bootstrapToken").value;
+const email=document.getElementById("email").value.trim().toLowerCase();
+const password=document.getElementById("password").value;
+const confirmPassword=document.getElementById("confirmPassword").value;
+if(password!==confirmPassword){show("Пароли не совпадают.",true);return}
+btn.disabled=true;btn.textContent="Создаём…";
+try{
+const res=await fetch(api+"/admin/bootstrap",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({bootstrapToken:token,email,password,confirmPassword})});
+let data={};try{data=await res.json()}catch{}
+if(!res.ok){
+const messages={ADMIN_BOOTSTRAP_NOT_CONFIGURED:"На сервере ещё не установлен ADMIN_BOOTSTRAP_TOKEN.",BOOTSTRAP_TOKEN_INVALID:"Секрет первичной настройки неверен.",ADMIN_ALREADY_EXISTS:"Администратор уже создан. Перейди ко входу.",ACCOUNT_EMAIL_ALREADY_EXISTS:"Этот email уже используется другой учётной записью.",VALIDATION_FAILED:"Проверь email и пароль (не менее 12 символов)."};
+throw new Error(messages[data.error]||"Не удалось создать администратора. Код: "+(data.error||res.status))
+}
+form.reset();show("Первый администратор создан. Теперь перейди на страницу входа и используй свой email и пароль.");
+}catch(error){show(error.message||"Ошибка соединения с сервером.",true)}
+finally{btn.disabled=false;btn.textContent="Создать администратора"}
+});
+})();
+</script></body></html>
