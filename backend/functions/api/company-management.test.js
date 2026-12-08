@@ -4,16 +4,16 @@ import { createHandler } from "./handler.js";
 
 const origin = "https://iosifdashkevich.github.io";
 const companyId = "09356e0d-a778-49e4-8678-5c987941f1a3";
-const event = (method, path, body = {}) => ({
+const security = { encrypt: value => value, contactHash: value => value, hashOpaque: value => value };\nconst event = (method, path, body = {}) => ({
   httpMethod: method, path, headers: { origin }, body: JSON.stringify(body)
 });
 
 test("admin can archive a company through DELETE without physical deletion", async () => {
   const calls = [];
-  const repository = { ready: true, setCompanyStatus: async value => {
+  const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x, setCompanyStatus: async value => {
     calls.push(value); return { companyId: value.companyId, status: value.status };
   }};
-  const handler = createHandler({ repository, auth: { requireAdmin: async () => ({ userId: "admin-1" }) } });
+  const handler = createHandler({ repository, security, auth: { requireAdmin: async () => ({ userId: "admin-1" }) } });
   const response = await handler(event("DELETE", "/admin/companies/" + companyId));
   assert.equal(response.statusCode, 200);
   assert.deepEqual(JSON.parse(response.body), { companyId, status: "paused", archived: true });
