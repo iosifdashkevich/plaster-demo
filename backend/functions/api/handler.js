@@ -251,6 +251,16 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         return response(200, { leads, total: result.total ?? null, limit, offset }, origin);
       }
 
+      const leadEventsRoute = /^\/admin\/leads\/([0-9a-f-]{36})\/events$/.exec(path);
+      if (leadEventsRoute && method === "GET") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        if (typeof repository.listAdminLeadEvents !== "function") return response(503, { error: "LEAD_EVENT_REPOSITORY_NOT_CONFIGURED" }, origin);
+        const leadId = leadEventsRoute[1];
+        const events = await repository.listAdminLeadEvents(leadId, { limit: 100 });
+        return response(200, { leadId, events }, origin);
+      }
+
       const companyAssignment = /^\/admin\/leads\/([0-9a-f-]{36})\/company$/.exec(path);
       if (companyAssignment && method === "PATCH") {
         const principal = await auth?.requireAdmin?.(event);
