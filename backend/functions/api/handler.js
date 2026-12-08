@@ -654,23 +654,28 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const body = readBody(event);
         const estimate = Number(body.estimateAmount), poolRate = Number(body.totalPoolPercent);
         const adminRate = Number(body.adminPercent), partnerRate = Number(body.partnerPercent);
+        const companyId = cleanString(body.companyId, 36);
         const advance = Number(body.customerAdvanceRequired);
         const signedAt = cleanString(body.contractSignedAt, 40);
         const acceptedAt = cleanString(body.objectAcceptedAt, 40);
-        const today = new Date().toISOString().slice(0,10);
+        const dateParts = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Yekaterinburg", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+        const dateValues = Object.fromEntries(dateParts.map(part => [part.type, part.value]));
+        const today = `${dateValues.year}-${dateValues.month}-${dateValues.day}`;
         // No backdating: deal dates must be today or later.
         const validDate = value => !value || (/^\d{4}-\d{2}-\d{2}T12:00:00\.000Z$/.test(value) &&
           !Number.isNaN(Date.parse(value)) && new Date(value).toISOString() === value && value.slice(0,10) >= today);
         if (!Number.isFinite(estimate) || estimate <= 0 || Math.round(estimate*100)!==estimate*100 ||
-            !Number.isFinite(poolRate) || poolRate < 5 || poolRate > 10 ||
-            !Number.isFinite(adminRate) || adminRate < 0 || !Number.isFinite(partnerRate) || partnerRate < 0 ||
-            Math.round((adminRate+partnerRate)*100)!==Math.round(poolRate*100) ||
+            !Number.isFinite(poolRate) || poolRate < 5 || poolRate > 8 ||
+            !Number.isFinite(adminRate) || adminRate < 3 || adminRate > 5 ||
+            !Number.isFinite(partnerRate) || partnerRate < 1 || partnerRate > 2 ||
+            !/^[0-9a-f-]{36}$/i.test(companyId) ||
+            Math.round((adminRate+partnerRate)*100)>Math.round(poolRate*100) ||
             !Number.isFinite(advance) || advance < 0 || advance > estimate || Math.round(advance*100)!==advance*100 ||
             !validDate(signedAt) || !validDate(acceptedAt))
           return response(400, { error: "INVALID_COMMISSION_TERMS" }, origin);
         const result = await repository.saveCommissionTerms(commissionTermsRoute[1], {
           estimateAmount: estimate, totalPoolPercent: poolRate, adminPercent: adminRate,
-          partnerPercent: partnerRate, customerAdvanceRequired: advance,
+          partnerPercent: partnerRate, companyId, customerAdvanceRequired: advance,
           contractSignedAt: signedAt || null, objectAcceptedAt: acceptedAt || null,
           actorSubject: principal.userId, confirmedAt: new Date().toISOString()
         });
