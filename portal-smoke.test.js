@@ -89,5 +89,5 @@ test("partner dashboard distinguishes paid deals from partner payouts and summar
   assert.ok(html.includes('["Остаток комиссии",totalRemaining]'),"summary must show the remaining partner commission");
   assert.ok(html.includes('c.installments.filter(i=>i.status==="payable")'),"eligible amount must come only from payable partner installments");
   assert.ok(html.includes("Остаток, ожидающий выполнения условий:"),"summary must distinguish conditional remainder");
-  assert.ok(!html.includes("Комиссия администратора: "+'"+'),"partner portal must not disclose admin commission");
+  assert.ok(html.includes("Комиссия администратора и его доход не отображаются."),"partner portal must explicitly hide administrator earnings");
 });
