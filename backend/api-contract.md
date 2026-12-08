@@ -76,3 +76,7 @@ The company portal is company.html. It uses the same server API and session-scop
 
 ## Company deal reporting
 Company reports are stored in company_deal_reports with review_status=pending_review. The company may submit contact timestamp, estimated budget, contract amount, reported payment amount/date and a note. Payment amount requires a payment date. Amounts are claims submitted by the company and must not automatically update leads.paid_amount, change the lead to paid, or create a partner reward. The admin report queue displays these submissions for later verification and reconciliation.
+
+
+## Administrator review of company reports
+An administrator may review a submitted company report with `PATCH /admin/company-reports/{reportId}` and status `confirmed` or `disputed`. A dispute requires a reason (at least 3 characters). Review is allowed only from `pending_review`; repeat review attempts return a conflict. The original submitted report facts remain immutable. Review metadata and an audit event record the reviewer and timestamp. Confirming a report means the submitted information was reviewed; it does not verify bank receipt, update canonical lead payment totals, or accrue partner rewards.
