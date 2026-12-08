@@ -131,7 +131,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       awaitingReview: (statuses.submitted || 0) + (statuses.duplicate_check || 0) + (statuses.needs_info || 0),
       approved: statuses.approved || 0,
       inProgress: (statuses.transferred || 0) + (statuses.in_progress || 0) + (statuses.contract || 0),
-      paid: (statuses.paid || 0) + (statuses.reward_due || 0) + (statuses.reward_paid || 0),
+      paid: statuses.paid || 0,
       closed: (statuses.closed || 0) + (statuses.rejected || 0) + (statuses.duplicate || 0)
     };
   }
@@ -149,7 +149,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return {
       applications:{total:Object.values(app).reduce((a,b)=>a+b,0),pending:app.pending_review||0,approved:app.approved||0},
       leads:{total:Object.values(lead).reduce((a,b)=>a+b,0),review:(lead.submitted||0)+(lead.duplicate_check||0),approved:lead.approved||0,
-        transferred:lead.transferred||0,active:(lead.in_progress||0)+(lead.contract||0),paid:(lead.paid||0)+(lead.reward_due||0)+(lead.reward_paid||0),closed:lead.closed||0},
+        transferred:lead.transferred||0,active:(lead.in_progress||0)+(lead.contract||0),paid:lead.paid||0,closed:lead.closed||0},
       companies:{total:Object.values(company).reduce((a,b)=>a+b,0),active:company.active||0},
       reports:{pending:report.pending_review||0,confirmed:report.confirmed||0,disputed:report.disputed||0},
       verifiedPayments:{count:payment.count||0,amount:Number(payment.total||0)}
@@ -409,7 +409,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   async function reviewCompanyDealReport(reportId, { status, note, reviewerSubject, reviewedAt }) {
     return withTransaction(async client => {
       const locked = await client.query(
-        "select review_status from company_deal_reports where report_id=$1 for update",
+        "select review_status,lead_id,contract_amount from company_deal_reports where report_id=$1 for update",
         [reportId]
       );
       if (!locked.rowCount) return null;
@@ -421,10 +421,14 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         [status,reviewerSubject,reviewedAt,noteCipher,reportId]
       );
       if (!updated.rowCount) return { conflict: true, currentStatus: previousStatus };
+      if(status==="confirmed" && Number(locked.rows[0].contract_amount||0)>0) {
+        await client.query("update leads set contract_amount=$1,updated_at=$2 where lead_id=$3",
+          [Number(locked.rows[0].contract_amount),reviewedAt,locked.rows[0].lead_id]);
+      }
       await client.query(
         "insert into audit_log(actor_subject,action,entity_type,entity_id,details) values ($1,$2,'company_deal_report',$3,$4::jsonb)",
         [reviewerSubject,status==="confirmed"?"company.deal_report_confirmed":"company.deal_report_disputed",reportId,
-          JSON.stringify({from:previousStatus,to:status,noteCipher,reviewedAt})]
+          JSON.stringify({from:previousStatus,to:status,noteCipher,reviewedAt,contractAmountApplied:status==="confirmed"?Number(locked.rows[0].contract_amount||0):0})]
       );
       return { reportId: updated.rows[0].report_id, previousStatus, status: updated.rows[0].review_status, reviewedAt };
     });
