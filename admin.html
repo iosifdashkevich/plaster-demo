@@ -208,7 +208,7 @@ async function loadOverview(){const root=$("overview");root.replaceChildren(el("
 async function loadApplications(reset=true){if(reset)appOffset=0;if(reset)$("applications").replaceChildren(el("p","muted","Загружаем…"));try{const q=new URLSearchParams({limit:"50",offset:String(appOffset)});if($("applicationFilter").value)q.set("status",$("applicationFilter").value);const data=await api("/admin/applications?"+q);const items=data.applications||[];if(reset)$("applications").replaceChildren();items.forEach(a=>$("applications").append(appCard(a)));appTotal=data.total;$("applicationPager").textContent="Загружено "+(appOffset+items.length)+(appTotal===null?"":" из "+appTotal);$("moreApplications").classList.toggle("hidden",items.length<50||(appTotal!==null&&appOffset+items.length>=appTotal));if(!items.length&&reset)$("applications").append(el("p","muted","Заявок нет."));}catch(e){$("applications").replaceChildren(el("p","muted","Не удалось загрузить очередь: "+e.message));}}
 let partnerArchiveMode=false;
 function partnerCard(p){
- const archived=p.status==="blocked",card=el("article","card"),head=el("div","head");
+ const archived=p.status==="archived",card=el("article","card"),head=el("div","head");
  head.append(el("h3","",p.name||"Партнёр"),el("span","status "+(archived?"rejected":"approved"),archived?"В архиве":"Активен"));
  card.append(head,field("Компания / ИП",p.company||"Физическое лицо"),field("Город",p.city),field("Направление",p.role),
  field("Реферальный код",p.referralCode),field("Клиенты",p.leadCount),field("Активные рекомендации",p.activeLeadCount),field("Контакт",p.contact),field("В партнёрской программе с",p.createdAt));
@@ -219,7 +219,7 @@ function partnerCard(p){
 async function loadPartners(){
  const root=$("partners"),detail=$("partnerDetail");$("partnerListView").classList.remove("hidden");detail.classList.add("hidden");detail.replaceChildren();$("partnersTab").querySelector("h2").textContent=partnerArchiveMode?"Архив партнёров":"Действующие партнёры";$("partnerArchiveToggle").textContent=partnerArchiveMode?"Показать действующих":"Показать архив";$("reloadPartners").classList.remove("hidden");root.replaceChildren(el("p","muted","Загружаем партнёров…"));
  try{
-  const data=await api("/admin/partners?status="+(partnerArchiveMode?"blocked":"active")+"&limit=100&offset=0"),items=data.partners||[];
+  const data=await api("/admin/partners?status="+(partnerArchiveMode?"archived":"active")+"&limit=100&offset=0"),items=data.partners||[];
   const q=$("partnerSearch").value.trim().toLocaleLowerCase("ru-RU");
   const filtered=items.filter(p=>[p.name,p.company,p.city,p.role,p.referralCode].some(v=>String(v||"").toLocaleLowerCase("ru-RU").includes(q)));
   root.replaceChildren();filtered.forEach(p=>root.append(partnerCard(p)));
