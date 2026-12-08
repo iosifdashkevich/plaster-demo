@@ -54,7 +54,7 @@ test("admin login does not expose API origin or redundant success banner", () =>
 
 for (const portal of [
   {file:"admin.html",logoutId:"logoutBtn",title:"Выйти из административной панели?"},
-  {file:"partner.html",logoutId:"logout",title:"Выйти из кабинета PLASTER PARTNERS?"},
+  {file:"partner.html",logoutId:"logout",title:"Выйти из кабинета OBEKTIKA?"},
   {file:"company.html",logoutId:"logoutButton",title:"Выйти из кабинета компании?"}
 ]) {
   test(portal.file+" uses custom iOS-style destructive logout confirmation",()=>{
