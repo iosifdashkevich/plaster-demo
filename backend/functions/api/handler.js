@@ -154,6 +154,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         // Defense in depth: never expose ciphertext, HMAC lookup keys, or internal DB fields.
         const applications = (result.items || []).map(item => ({
           applicationId: item.applicationId,
+          dataUnavailable: Boolean(item.dataUnavailable),
           name: item.name,
           contact: item.contact,
           city: item.city,
