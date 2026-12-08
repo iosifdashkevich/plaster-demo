@@ -135,6 +135,33 @@ create table if not exists lead_status_events (
 );
 create index if not exists lead_events_idx on lead_status_events(lead_id, created_at);
 
+create table if not exists verified_payments (
+  payment_id uuid primary key default gen_random_uuid(),
+  report_id uuid not null references company_deal_reports(report_id) on delete restrict,
+  lead_id uuid not null references leads(lead_id) on delete restrict,
+  company_id uuid not null references companies(company_id) on delete restrict,
+  partner_id uuid not null references partners(partner_id) on delete restrict,
+  amount numeric(14,2) not null check (amount > 0),
+  payment_date date not null,
+  reference_cipher text not null,
+  reference_hash text not null,
+  created_by text not null,
+  created_at timestamptz not null default now(),
+  unique(company_id,reference_hash)
+);
+create index if not exists verified_payments_lead_date_idx on verified_payments(lead_id,payment_date desc);
+create index if not exists verified_payments_report_idx on verified_payments(report_id,created_at desc);
+create or replace function prevent_verified_payment_mutation() returns trigger
+language plpgsql as $
+begin
+  if tg_op='DELETE' then raise exception 'VERIFIED_PAYMENT_DELETE_FORBIDDEN'; end if;
+  raise exception 'VERIFIED_PAYMENT_IMMUTABLE';
+end;
+$;
+drop trigger if exists verified_payment_immutable on verified_payments;
+create trigger verified_payment_immutable before update or delete on verified_payments
+for each row execute function prevent_verified_payment_mutation();
+
 create table if not exists rewards (
   reward_id uuid primary key default gen_random_uuid(),
   lead_id uuid not null unique references leads(lead_id) on delete restrict,
