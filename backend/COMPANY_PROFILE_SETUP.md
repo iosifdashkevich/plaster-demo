@@ -14,11 +14,11 @@ Do not run `backend/schema.sql` against the live database; it is the full refere
 
 ## Registry lookup provider
 
-The API server uses API-ФНС (`https://api-fns.ru/api/egr`) to retrieve data sourced from ЕГРЮЛ. Set the secret environment variable on the backend service:
+The API server uses Checko API v2 (`https://api.checko.ru/v2/company`) to retrieve data sourced from ЕГРЮЛ. Set the secret environment variable on the backend service:
 
-`EGRUL_API_KEY`
+`CHECKO_API_KEY`
 
-Keep this key on the server only. Never put it in `admin.html`, `company.html`, `api-config.js`, or any public Pages file. The provider has a limited free/demo allowance and paid plans; do not purchase a plan without approval.
+Keep this key on the server only. Never put it in `admin.html`, `company.html`, `api-config.js`, or any public Pages file. Checko documents 100 requests per day free on its API page; actual limits and balances depend on your account and current tariff.
 
 The lookup endpoint is admin-authenticated:
 `GET /admin/company-lookup?inn=7707083893`
