@@ -172,6 +172,18 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const invitationLink = result.invitation ? invitationUrl("https://iosifdashkevich.github.io/plaster-demo/partner.html", result.invitation.token) : null;
         return response(200, { applicationId: result.applicationId, status: result.status, invitation: result.invitation ? { partnerName: result.invitation.partnerName, contact: result.invitation.contact, expiresAt: result.invitation.expiresAt, link: invitationLink } : null }, origin);
       }
+      if (path === "/admin/company-reports" && method === "GET") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        const query = event.queryStringParameters || {};
+        const reviewStatus = cleanString(query.status, 30);
+        if (reviewStatus && !["pending_review","confirmed","disputed"].includes(reviewStatus))
+          return response(400, { error: "INVALID_REPORT_STATUS" }, origin);
+        const limit = Math.min(Math.max(Number.parseInt(query.limit,10)||25,1),100);
+        const offset = Math.max(Number.parseInt(query.offset,10)||0,0);
+        const result = await repository.listAdminCompanyDealReports({limit,offset,reviewStatus:reviewStatus||null});
+        return response(200,{reports:result.items,total:result.total,limit,offset},origin);
+      }
       if (path === "/admin/leads" && method === "GET") {
         const principal = await auth?.requireAdmin?.(event);
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
@@ -239,6 +251,33 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const offset = Math.max(Number.parseInt(query.offset, 10) || 0, 0);
         const result = await repository.listCompanyLeads(principal.companyId, { status: status || null, limit, offset });
         return response(200, { leads: result.items, total: result.total, limit, offset }, origin);
+      }
+      const companyReport = /^\\/company\\/leads\\/([0-9a-f-]{36})\\/report$/.exec(path);
+      if (companyReport && method === "POST") {
+        const principal = await auth?.requireRole?.(event, ["company"]);
+        if (!principal?.companyId || principal.status !== "active") return response(401,{error:"COMPANY_AUTH_REQUIRED"},origin);
+        const body = readBody(event);
+        const parseAmount = value => {
+          if (value === undefined || value === null || value === "") return null;
+          const n=Number(value);
+          return Number.isFinite(n) && n>=0 && n<=999999999999 ? n : NaN;
+        };
+        const estimateAmount=parseAmount(body.estimateAmount), contractAmount=parseAmount(body.contractAmount), paymentAmount=parseAmount(body.paymentAmount);
+        const contactedAt=body.contactedAt ? new Date(body.contactedAt) : null;
+        const paymentDate=body.paymentDate ? cleanString(body.paymentDate,10) : null;
+        const note=cleanString(body.note,1000);
+        if ([estimateAmount,contractAmount,paymentAmount].some(Number.isNaN) ||
+            (body.contactedAt && (!contactedAt||Number.isNaN(contactedAt.getTime()))) ||
+            (paymentDate && (!/^\\d{4}-\\d{2}-\\d{2}$/.test(paymentDate)||Number.isNaN(new Date(paymentDate+"T00:00:00Z").getTime()))) ||
+            (estimateAmount===null&&contractAmount===null&&paymentAmount===null&&!contactedAt&&!note) ||
+            (paymentAmount!==null&&!paymentDate)) return response(400,{error:"INVALID_DEAL_REPORT"},origin);
+        const result=await repository.insertCompanyDealReport(companyReport[1],principal.companyId,{
+          contactedAt:contactedAt?contactedAt.toISOString():null,estimateAmount,contractAmount,paymentAmount,paymentDate,
+          noteCipher:note?security.encrypt(note):null
+        },{actorSubject:principal.userId,createdAt:new Date().toISOString()});
+        if(!result)return response(404,{error:"ASSIGNED_LEAD_NOT_FOUND"},origin);
+        if(result.conflict)return response(409,{error:"LEAD_STATUS_CONFLICT",currentStatus:result.currentStatus},origin);
+        return response(201,result,origin);
       }
       const companyLead = /^\/company\/leads\/([0-9a-f-]{36})$/.exec(path);
       if (companyLead && method === "PATCH") {
