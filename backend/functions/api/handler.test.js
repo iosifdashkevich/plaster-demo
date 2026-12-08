@@ -493,3 +493,61 @@ test("commission payment dates reject backdating and allow today or later", asyn
   assert.equal(futureResult.statusCode,201);
   assert.equal(recorded,2);
 });
+
+
+test("admin EGRUL lookup validates INN and requires an administrator", async () => {
+  let lookups=0;
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x};
+  const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
+  const lookupCompanyByInn=async inn=>(lookups++,{inn,shortName:"ООО ТЕСТ",fullName:"Полное ООО",registryStatus:"Действующее"});
+  const denied=await createHandler({repository,auth:{requireAdmin:async()=>null},security,lookupCompanyByInn})({
+    httpMethod:"GET",path:"/admin/company-lookup",headers:{origin},queryStringParameters:{inn:"7707083893"}
+  });
+  assert.equal(denied.statusCode,401);
+  assert.equal(lookups,0);
+  const invalid=await createHandler({repository,auth:{requireAdmin:async()=>({userId:"admin"})},security,lookupCompanyByInn})({
+    httpMethod:"GET",path:"/admin/company-lookup",headers:{origin},queryStringParameters:{inn:"123"}
+  });
+  assert.equal(invalid.statusCode,400);
+  const allowed=await createHandler({repository,auth:{requireAdmin:async()=>({userId:"admin"})},security,lookupCompanyByInn})({
+    httpMethod:"GET",path:"/admin/company-lookup",headers:{origin},queryStringParameters:{inn:"7707083893"}
+  });
+  assert.equal(allowed.statusCode,200);
+  assert.equal(JSON.parse(allowed.body).company.shortName,"ООО ТЕСТ");
+  assert.equal(lookups,1);
+});
+
+test("company creation stores a fresh registry profile and pending representative verification", async () => {
+  let created;
+  const registry={inn:"7707083893",ogrn:"1027700132195",kpp:"770701001",fullName:"Полное ООО",
+    shortName:"ООО ТЕСТ",legalAddress:"Москва",registryStatus:"Действующее",registrationDate:"1991-12-03",
+    okved:"64.19",registrySource:"API-ФНС · данные ЕГРЮЛ",registryCheckedAt:"2026-12-08T00:00:00.000Z"};
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    createCompany:async input=>(created=input,{companyId:input.companyId})};
+  const security={encrypt:x=>"encrypted:"+x,contactHash:x=>"hash:"+x,hashOpaque:x=>"opaque:"+x};
+  const response=await createHandler({repository,auth:{requireAdmin:async()=>({userId:"admin-1"})},security,
+    lookupCompanyByInn:async inn=>({...registry,inn})})(
+    event("POST","/admin/companies",{inn:"7707083893",email:"company@example.com",password:"long-company-password",
+      representativeName:"Иван Иванов",representativePosition:"Директор"})
+  );
+  assert.equal(response.statusCode,201);
+  assert.equal(created.companyProfile.inn,"7707083893");
+  assert.equal(created.companyProfile.fullNameCipher,"encrypted:Полное ООО");
+  assert.equal(created.companyProfile.representativeNameCipher,"encrypted:Иван Иванов");
+  assert.equal(JSON.parse(response.body).representativeVerificationStatus,"pending");
+});
+
+test("admin representative verification requires an explicit decision and audit note", async () => {
+  let input;
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    updateCompanyRepresentativeVerification:async value=>(input=value,{companyId:value.companyId,status:value.status})};
+  const security={encrypt:x=>"encrypted:"+x,contactHash:x=>x,hashOpaque:x=>x};
+  const companyId="123e4567-e89b-12d3-a456-426614174000";
+  const handler=createHandler({repository,auth:{requireAdmin:async()=>({userId:"admin-1"})},security});
+  const bad=await handler(event("PATCH","/admin/companies/"+companyId+"/representative-verification",{status:"verified",note:""}));
+  assert.equal(bad.statusCode,400);
+  const good=await handler(event("PATCH","/admin/companies/"+companyId+"/representative-verification",{status:"verified",note:"Проверен документ директора"}));
+  assert.equal(good.statusCode,200);
+  assert.equal(input.actorSubject,"admin-1");
+  assert.equal(input.noteCipher,"encrypted:Проверен документ директора");
+});
