@@ -6,14 +6,16 @@ Status: design specification. No live endpoint is deployed yet.
 - `GET /health` — service readiness only; no secrets or infrastructure details.
 - `POST /partner-applications` — partner's own application, requires the current client-consent version partner-referral-consent-v2 and server-side rate limit. Earlier consent versions cannot be handed to a construction company.
 - `POST /partner-leads` — authenticated active partner; records a client recommendation only after explicit client consent. The repository serializes duplicate checks by keyed phone hash; a match is created directly as `duplicate_check` with `duplicate_of` attribution, otherwise `submitted`. Both cases append an initial `lead_status_events` row and audit entry in the same transaction. The response returns the persisted initial status.
-- `GET /partner/profile` — authenticated active partner; returns own partner ID, name, city, partner role, account status and referral code. Partner scope is derived from the session, never a request parameter.\n- `GET /partner/leads` — authenticated active partner, lists only referrals owned by the authenticated partner. The repository query MUST be scoped by `principal.partnerId`; a browser-supplied partner ID is never trusted. Response contains no client direct identifiers or encrypted fields.
+- `GET /partner/profile` — authenticated active partner; returns own partner ID, name, city, partner role, account status and referral code. Partner scope is derived from the session, never a request parameter.
+- `GET /partner/leads` — authenticated active partner, lists only referrals owned by the authenticated partner. The repository query MUST be scoped by `principal.partnerId`; a browser-supplied partner ID is never trusted. Response contains no client direct identifiers or encrypted fields.
 
 ## Company endpoints
 - POST /admin/companies — administrator creates a company tenant and company-role login. Password is hashed server-side; email is encrypted and HMAC-indexed. Deliver the password through a verified channel.
 - GET /admin/companies — administrator-only company list.
 - PATCH /admin/leads/{id}/company — assigns an approved, unassigned lead to an active company. Atomically changes status to transferred and records company assignment, attribution, status event and audit entry.
 - GET /company/leads — company-role session only; returns only leads whose company_id equals the authenticated user's company ID. Client contact is revealed only after assignment. Company lead DTO includes the recorded consent version and timestamp. Company deal reports are append-only and preserve company, lead and partner IDs from the server-side assignment.
-- PATCH /company/leads/{id} — company may accept a transferred lead into in_progress, or reject it with a required reason. The query requires both lead ID and authenticated company ID; other-company or unassigned leads return not found.\n- POST /company/leads/{id}/report — company appends an immutable report for contact date, estimate, contract amount, actual payment amount/date and note. Lead and partner attribution are derived from the assigned lead, never the request. Reported payment is not treated as verified or paid in the platform.
+- PATCH /company/leads/{id} — company may accept a transferred lead into in_progress, or reject it with a required reason. The query requires both lead ID and authenticated company ID; other-company or unassigned leads return not found.
+- POST /company/leads/{id}/report — company appends an immutable report for contact date, estimate, contract amount, actual payment amount/date and note. Lead and partner attribution are derived from the assigned lead, never the request. Reported payment is not treated as verified or paid in the platform.
 
 ## Administrator endpoints
 - `POST /admin/login` — rate-limited login (same auth service as `/auth/login`).
@@ -70,4 +72,7 @@ Admin can reissue a lost/expired link with `POST /admin/applications/{applicatio
 6. Contract and actual payment reporting, reward calculation, export/handoff reconciliation and company employee subaccounts are not yet implemented. Until then, the company can accept or decline; subsequent deal progression remains administrator-controlled.
 
 The company portal is company.html. It uses the same server API and session-scoped bearer token as the other cabinets; no local demo records are used.
-\n\n## Company deal reporting\nCompany reports are stored in company_deal_reports with review_status=pending_review. The company may submit contact timestamp, estimated budget, contract amount, reported payment amount/date and a note. Payment amount requires a payment date. Amounts are claims submitted by the company and must not automatically update leads.paid_amount, change the lead to paid, or create a partner reward. The admin report queue displays these submissions for later verification and reconciliation.\n
+
+
+## Company deal reporting
+Company reports are stored in company_deal_reports with review_status=pending_review. The company may submit contact timestamp, estimated budget, contract amount, reported payment amount/date and a note. Payment amount requires a payment date. Amounts are claims submitted by the company and must not automatically update leads.paid_amount, change the lead to paid, or create a partner reward. The admin report queue displays these submissions for later verification and reconciliation.
