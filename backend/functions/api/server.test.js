@@ -51,3 +51,23 @@ test("HTTP adapter returns a safe 500 when the API handler throws", async () => 
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+
+test("HTTP adapter returns 413 for bodies above the configured limit", async () => {
+  const server = createHttpServer(async () => {
+    throw new Error("Oversized body must not reach the API handler");
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const address = server.address();
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/test`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "x".repeat(20_000)
+    });
+    assert.equal(response.status, 413);
+    assert.deepEqual(await response.json(), { error: "BODY_TOO_LARGE" });
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
