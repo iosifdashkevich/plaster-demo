@@ -7,9 +7,9 @@ const repository = await readFile(new URL("./postgres-repository.js", import.met
 const adminPage = await readFile(new URL("../../../admin.html", import.meta.url), "utf8");
 
 test("commission terms enforce total pool split and money calculations", () => {
-  assert.match(migration, /total_pool_percent between 5 and 10/i);
-  assert.match(migration, /round\(admin_percent \+ partner_percent,2\)=round\(total_pool_percent,2\)/i);
-  assert.match(migration, /round\(admin_amount\+partner_amount,2\)=round\(estimate_amount\*total_pool_percent\/100,2\)/i);
+  assert.match(migration, /total_pool_percent between 5 and 8/i);
+  assert.match(migration, /round\(admin_percent \+ partner_percent,2\)<=round\(total_pool_percent,2\)/i);
+  assert.match(migration, /round\(admin_amount\+partner_amount,2\)=round\(estimate_amount\*\(admin_percent\+partner_percent\)\/100,2\)/i);
 });
 
 test("commission payout ledger separates admin and two partner installments", () => {
