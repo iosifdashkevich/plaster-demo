@@ -302,5 +302,53 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     });
   }
 
-  return { ready, healthCheck, createCompany, listCompanies, assignLeadToCompany, listCompanyLeads, updateCompanyLead, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listAdminLeads, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
+  async function insertCompanyDealReport(leadId, companyId, report, { actorSubject, createdAt }) {
+    return withTransaction(async client => {
+      const locked = await client.query(
+        "select partner_id,status from leads where lead_id=$1 and company_id=$2 for update",
+        [leadId,companyId]
+      );
+      if (!locked.rowCount) return null;
+      if (!["in_progress","contract","paid","reward_due"].includes(locked.rows[0].status))
+        return { conflict: true, currentStatus: locked.rows[0].status };
+      const inserted = await client.query(
+        `insert into company_deal_reports
+         (lead_id,company_id,partner_id,contacted_at,estimate_amount,contract_amount,payment_amount,payment_date,note_cipher,created_at)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+         returning report_id,review_status,created_at`,
+        [leadId,companyId,locked.rows[0].partner_id,report.contactedAt,report.estimateAmount,
+         report.contractAmount,report.paymentAmount,report.paymentDate,report.noteCipher,createdAt]
+      );
+      const row=inserted.rows[0];
+      await client.query(
+        "insert into audit_log(actor_subject,action,entity_type,entity_id,details) values ($1,'company.deal_report_submitted','company_deal_report',$2,$3::jsonb)",
+        [actorSubject,row.report_id,JSON.stringify({leadId,companyId,partnerId:locked.rows[0].partner_id,reviewStatus:"pending_review"})]
+      );
+      return { reportId: row.report_id, reviewStatus: row.review_status, createdAt: iso(row.created_at) };
+    });
+  }
+
+  async function listAdminCompanyDealReports({ limit=25, offset=0, reviewStatus=null }={}) {
+    const where=reviewStatus ? "where r.review_status=$1" : "";
+    const args=reviewStatus ? [reviewStatus,limit,offset] : [limit,offset];
+    const lim=reviewStatus ? "$2" : "$1", off=reviewStatus ? "$3" : "$2";
+    const rows=await pool.query(
+      `select r.report_id,r.lead_id,r.company_id,r.partner_id,r.contacted_at,r.estimate_amount,
+       r.contract_amount,r.payment_amount,r.payment_date,r.note_cipher,r.review_status,r.created_at,
+       c.name_cipher as company_name_cipher,l.city,l.object_type
+       from company_deal_reports r join companies c on c.company_id=r.company_id
+       join leads l on l.lead_id=r.lead_id ${where}
+       order by r.created_at desc limit ${lim} offset ${off}`,args);
+    const count=await pool.query(`select count(*)::int as total from company_deal_reports r ${where}`,reviewStatus?[reviewStatus]:[]);
+    return {items:rows.rows.map(row=>({
+      reportId:row.report_id,leadId:row.lead_id,companyId:row.company_id,partnerId:row.partner_id,
+      companyName:decryptOrNull(row.company_name_cipher),city:row.city,objectType:row.object_type,
+      contactedAt:iso(row.contacted_at),estimateAmount:row.estimate_amount==null?null:Number(row.estimate_amount),
+      contractAmount:row.contract_amount==null?null:Number(row.contract_amount),
+      paymentAmount:row.payment_amount==null?null:Number(row.payment_amount),paymentDate:row.payment_date,
+      note:decryptOrNull(row.note_cipher),reviewStatus:row.review_status,createdAt:iso(row.created_at)
+    })),total:count.rows[0].total};
+  }
+
+  return { ready, healthCheck, createCompany, listCompanies, assignLeadToCompany, listCompanyLeads, updateCompanyLead, insertCompanyDealReport, listAdminCompanyDealReports, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listAdminLeads, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }
