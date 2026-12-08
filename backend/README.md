@@ -7,7 +7,8 @@ This repository contains the API core and static partner/admin interfaces for PL
 - `functions/api/handler.js` — API routes, input validation, CORS allowlist, fail-closed storage check, partner/admin authorization and lead/application workflows.
 - `functions/api/application-workflow.js`, `lead-workflow.js` — server-side status transition rules.
 - `functions/api/postgres-repository.js` — PostgreSQL adapter for application intake/review, invitations, lead intake, duplicate detection, partner/company scoped reads, admin queue and controlled company assignment.
-- `company.html` — separate company cabinet; company users see only leads assigned to their tenant and can accept or decline with a reason.
+- `company.html` — separate company cabinet; company users see only assigned leads, can accept/decline and submit append-only deal reports for contact, estimate, contract and payment claims.
+- Admin panel includes a company-report queue. Reported payment amounts are pending verification and do not automatically update paid totals or rewards.
 - `functions/api/postgres-auth-store.js` — persistent PostgreSQL user/session store.
 - `functions/api/auth.js` — login, opaque bearer sessions, role guards and logout/revocation.
 - `functions/api/security.js` — AES-256-GCM field encryption, keyed HMAC contact lookup, scrypt password hashes and opaque session token utilities.
@@ -68,7 +69,7 @@ Do not put credentials in Git, chat, logs or shell scripts committed to the repo
 6. Partner signs in, sees their referral code and submits referrals with client consent.
 7. Duplicate candidates enter review; admin controls referral status and reward progression.
 8. Admin creates a company account and assigns an approved lead to that company.
-9. Company sees only assigned leads and can accept into work or decline with a reason. Attribution remains with the referring partner and cannot be changed by company users.
+9. Company sees only assigned leads and can accept into work or decline with a reason. It can submit a report about contact, estimate, contract and actual payment claim. Attribution remains with the referring partner and cannot be changed by company users.
 
 The invitation token is placed in the URL fragment, not the query string. Email/SMS delivery is not yet integrated.
 
