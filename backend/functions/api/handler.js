@@ -398,10 +398,34 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
         if (typeof repository.listAdminPartners !== "function") return response(503, { error: "ADMIN_PARTNER_DIRECTORY_NOT_CONFIGURED" }, origin);
         const query = event.queryStringParameters || {};
+        const status = cleanString(query.status || "active", 20);
+        if (!["active","blocked"].includes(status)) return response(400, { error: "INVALID_PARTNER_STATUS_FILTER" }, origin);
         const limit = Math.min(Math.max(Number.parseInt(query.limit, 10) || 100, 1), 100);
         const offset = Math.max(Number.parseInt(query.offset, 10) || 0, 0);
-        const result = await repository.listAdminPartners({ limit, offset });
-        return response(200, { partners: result.items, total: result.total, limit, offset }, origin);
+        const result = await repository.listAdminPartners({ limit, offset, status });
+        return response(200, { partners: result.items, total: result.total, limit, offset, status }, origin);
+      }
+      const partnerArchiveRoute = /^\\/admin\\/partners\\/([0-9a-f-]{36})$/.exec(path);
+      if (partnerArchiveRoute && method === "DELETE") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        if (typeof repository.setPartnerStatus !== "function") return response(503, { error: "PARTNER_STATUS_NOT_CONFIGURED" }, origin);
+        const result = await repository.setPartnerStatus({ partnerId: partnerArchiveRoute[1], status: "blocked",
+          actorSubject: principal.userId, updatedAt: new Date().toISOString() });
+        if (!result) return response(404, { error: "PARTNER_NOT_FOUND" }, origin);
+        return response(200, { partnerId: result.partnerId, status: result.status, archived: true }, origin);
+      }
+      const partnerStatusRoute = /^\\/admin\\/partners\\/([0-9a-f-]{36})\\/status$/.exec(path);
+      if (partnerStatusRoute && method === "PATCH") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        if (typeof repository.setPartnerStatus !== "function") return response(503, { error: "PARTNER_STATUS_NOT_CONFIGURED" }, origin);
+        const status = cleanString(readBody(event).status, 20);
+        if (status !== "active") return response(400, { error: "INVALID_PARTNER_STATUS" }, origin);
+        const result = await repository.setPartnerStatus({ partnerId: partnerStatusRoute[1], status,
+          actorSubject: principal.userId, updatedAt: new Date().toISOString() });
+        if (!result) return response(404, { error: "PARTNER_NOT_FOUND" }, origin);
+        return response(200, { partnerId: result.partnerId, status: result.status, restored: true }, origin);
       }
       const partnerLeadsRoute = /^\/admin\/partners\/([0-9a-f-]{36})\/leads$/.exec(path);
       if (partnerLeadsRoute && method === "GET") {
