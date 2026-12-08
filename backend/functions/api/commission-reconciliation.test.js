@@ -48,3 +48,22 @@ test("company report history shows only verified payments attached to that repor
   assert.equal(report.verifiedPaymentCount,1);
   assert.equal(report.verifiedPayments[0].reference,"PAY-REF");
 });
+
+test("admin report review shows verified payments for each report, not reported claims", async () => {
+  const repo = repositoryWithQueries([
+    { rows: [{report_id:"report-2",lead_id:"lead-2",company_id:"company-2",partner_id:"partner-2",contacted_at:null,
+      estimate_amount:"900000",contract_amount:"900000",payment_amount:"300000",payment_date:"2026-12-09",
+      note_cipher:null,review_status:"confirmed",reviewed_by:"admin",reviewed_at:"2026-12-09T12:00:00.000Z",
+      review_note_cipher:null,created_at:"2026-12-09T10:00:00.000Z",company_name_cipher:"enc:Builder",
+      city:"Екатеринбург",object_type:"Квартира"}] },
+    { rows: [{total:1}] },
+    { rows: [{payment_id:"verified-2",report_id:"report-2",amount:"250000",payment_date:"2026-12-09",
+      reference_cipher:"enc:ADMIN-VERIFY-REF",created_by:"admin",created_at:"2026-12-09T12:30:00.000Z"}] }
+  ]);
+  const result = await repo.listAdminCompanyDealReports({limit:25,offset:0});
+  const report = result.items[0];
+  assert.equal(report.paymentAmount,300000);
+  assert.equal(report.verifiedPaymentAmount,250000);
+  assert.equal(report.verifiedPaymentCount,1);
+  assert.equal(report.verifiedPayments[0].reference,"ADMIN-VERIFY-REF");
+});
