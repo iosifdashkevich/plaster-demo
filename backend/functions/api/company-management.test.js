@@ -25,8 +25,8 @@ test("admin can archive a company through DELETE without physical deletion", asy
 
 test("company archive requires administrator authentication", async () => {
   let called = false;
-  const repository = { ready: true, setCompanyStatus: async () => { called = true; } };
-  const handler = createHandler({ repository, auth: { requireAdmin: async () => null } });
+  const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x, setCompanyStatus: async () => { called = true; } };
+  const handler = createHandler({ repository, security, auth: { requireAdmin: async () => null } });
   const response = await handler(event("DELETE", "/admin/companies/" + companyId));
   assert.equal(response.statusCode, 401);
   assert.equal(called, false);
@@ -34,10 +34,10 @@ test("company archive requires administrator authentication", async () => {
 
 test("admin can restore an archived company", async () => {
   let saved;
-  const repository = { ready: true, setCompanyStatus: async value => {
+  const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x, setCompanyStatus: async value => {
     saved = value; return { companyId: value.companyId, status: value.status };
   }};
-  const handler = createHandler({ repository, auth: { requireAdmin: async () => ({ userId: "admin-1" }) } });
+  const handler = createHandler({ repository, security, auth: { requireAdmin: async () => ({ userId: "admin-1" }) } });
   const response = await handler(event("PATCH", "/admin/companies/" + companyId + "/status", { status: "active" }));
   assert.equal(response.statusCode, 200);
   assert.deepEqual(JSON.parse(response.body), { companyId, status: "active", restored: true });
@@ -45,8 +45,8 @@ test("admin can restore an archived company", async () => {
 });
 
 test("company restore rejects unsupported status", async () => {
-  const repository = { ready: true, setCompanyStatus: async () => { throw new Error("must not be called"); } };
-  const handler = createHandler({ repository, auth: { requireAdmin: async () => ({ userId: "admin-1" }) } });
+  const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x, setCompanyStatus: async () => { throw new Error("must not be called"); } };
+  const handler = createHandler({ repository, security, auth: { requireAdmin: async () => ({ userId: "admin-1" }) } });
   const response = await handler(event("PATCH", "/admin/companies/" + companyId + "/status", { status: "deleted" }));
   assert.equal(response.statusCode, 400);
   assert.equal(JSON.parse(response.body).error, "INVALID_COMPANY_STATUS");
