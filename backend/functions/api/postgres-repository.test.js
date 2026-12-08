@@ -93,8 +93,8 @@ test("insertLead marks a duplicate candidate for review and records initial stat
   assert.equal(result.status, "duplicate_check");
   assert.equal(result.duplicateCandidate, true);
   const leadInsert = pool.calls.find(call => call.sql.startsWith("insert into leads"));
-  assert.equal(leadInsert.params[12], "duplicate_check");
-  assert.equal(leadInsert.params[13], "prior-lead");
+  assert.equal(leadInsert.params[13], "duplicate_check");
+  assert.equal(leadInsert.params[14], "prior-lead");
   const event = pool.calls.find(call => call.sql.startsWith("insert into lead_status_events"));
   assert.equal(event.params[1], "duplicate_check");
   assert.equal(event.params[2], "partner-1");
