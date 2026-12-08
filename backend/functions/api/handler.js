@@ -133,6 +133,43 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           return response(error?.statusCode || 502, { error: code }, origin);
         }
       }
+      const companyProfileRoute = /^\\/admin\\/companies\\/([0-9a-f-]{36})\\/profile$/.exec(path);
+      if (companyProfileRoute && method === "PATCH") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        const body = readBody(event);
+        const inn = normalizeInn(cleanString(body.inn, 12));
+        const representativeName = cleanString(body.representativeName, 160);
+        const representativePosition = cleanString(body.representativePosition, 120);
+        if (!isValidInn(inn)) return response(400, { error: "INVALID_INN" }, origin);
+        if (representativeName.length < 2) return response(400, { error: "REPRESENTATIVE_NAME_REQUIRED" }, origin);
+        let registry;
+        try { registry = await lookupCompanyByInn(inn); }
+        catch (error) {
+          const allowed = new Set(["EGRUL_PROVIDER_NOT_CONFIGURED","EGRUL_PROVIDER_UNAVAILABLE","EGRUL_PROVIDER_ERROR","EGRUL_INVALID_RESPONSE","EGRUL_COMPANY_NOT_FOUND"]);
+          const code = allowed.has(error?.message) ? error.message : "EGRUL_LOOKUP_FAILED";
+          return response(error?.statusCode || 502, { error: code }, origin);
+        }
+        if (registry.inn !== inn) return response(502, { error: "EGRUL_INN_MISMATCH" }, origin);
+        try {
+          const result = await repository.updateCompanyProfile({ companyId: companyProfileRoute[1], actorSubject: principal.userId,
+            updatedAt: new Date().toISOString(), companyProfile: {
+              inn: registry.inn, ogrn: registry.ogrn, kpp: registry.kpp,
+              fullNameCipher: registry.fullName ? security.encrypt(registry.fullName) : null,
+              legalAddressCipher: registry.legalAddress ? security.encrypt(registry.legalAddress) : null,
+              registryStatus: registry.registryStatus, registrationDate: registry.registrationDate,
+              okved: registry.okved, registryCheckedAt: registry.registryCheckedAt, registrySource: registry.registrySource,
+              representativeNameCipher: security.encrypt(representativeName),
+              representativePositionCipher: representativePosition ? security.encrypt(representativePosition) : null
+            }});
+          if (!result) return response(404, { error: "COMPANY_NOT_FOUND" }, origin);
+          if (result.innConflict) return response(409, { error: "COMPANY_INN_ALREADY_REGISTERED" }, origin);
+          return response(200, { companyId: result.companyId, inn, representativeVerificationStatus: "pending" }, origin);
+        } catch (error) {
+          if (error?.code === "42703") return response(503, { error: "COMPANY_PROFILE_MIGRATION_REQUIRED" }, origin);
+          throw error;
+        }
+      }
       const representativeVerification = /^\/admin\/companies\/([0-9a-f-]{36})\/representative-verification$/.exec(path);
       if (representativeVerification && method === "PATCH") {
         const principal = await auth?.requireAdmin?.(event);
