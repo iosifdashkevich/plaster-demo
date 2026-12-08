@@ -703,13 +703,18 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
        where r.company_id=$1 order by r.created_at desc limit $2 offset $3`,
       [companyId,limit,offset]);
     const count=await pool.query("select count(*)::int as total from company_deal_reports where company_id=$1",[companyId]);
+    const reportIds=rows.rows.map(row=>row.report_id);
+    const payments=reportIds.length?await pool.query("select payment_id,report_id,amount,payment_date,reference_cipher,created_by,created_at from verified_payments where report_id=any($1::uuid[]) order by payment_date,created_at",[reportIds]):{rows:[]};
+    const paymentsByReport={};for(const p of payments.rows){(paymentsByReport[p.report_id] ||= []).push({paymentId:p.payment_id,amount:Number(p.amount),paymentDate:p.payment_date,reference:decryptOrNull(p.reference_cipher),recordedBy:p.created_by,recordedAt:iso(p.created_at)});}
     return {items:rows.rows.map(row=>({
       reportId:row.report_id,leadId:row.lead_id,city:row.city,objectType:row.object_type,
       contactedAt:iso(row.contacted_at),estimateAmount:row.estimate_amount==null?null:Number(row.estimate_amount),
       contractAmount:row.contract_amount==null?null:Number(row.contract_amount),
       paymentAmount:row.payment_amount==null?null:Number(row.payment_amount),paymentDate:row.payment_date,
       note:decryptOrNull(row.note_cipher),reviewStatus:row.review_status,reviewedAt:iso(row.reviewed_at),
-      reviewNote:decryptOrNull(row.review_note_cipher),createdAt:iso(row.created_at)
+      reviewNote:decryptOrNull(row.review_note_cipher),createdAt:iso(row.created_at),
+      verifiedPaymentAmount:(paymentsByReport[row.report_id]||[]).reduce((sum,p)=>sum+p.amount,0),
+      verifiedPaymentCount:(paymentsByReport[row.report_id]||[]).length,verifiedPayments:paymentsByReport[row.report_id]||[]
     })),total:count.rows[0].total};
   }
 
@@ -813,7 +818,10 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       left join (select lead_id,sum(amount) total from verified_payments group by lead_id) v on v.lead_id=t.lead_id
       order by t.updated_at desc`);
     const pays=await pool.query("select lead_id,payment_kind,amount,payment_date,reference_cipher,recorded_by,recorded_at from commission_payments order by recorded_at");
-    const byLead={};for(const p of pays.rows){(byLead[p.lead_id] ||= []).push({kind:p.payment_kind,amount:Number(p.amount),paymentDate:p.payment_date,reference:decryptOrNull(p.reference_cipher),recordedBy:p.recorded_by,recordedAt:iso(p.recorded_at)});}
+    const customerPays=await pool.query("select payment_id,report_id,lead_id,company_id,amount,payment_date,reference_cipher,created_by,created_at from verified_payments order by payment_date,created_at");
+    const byLead={},customerByLead={};
+    for(const p of pays.rows){(byLead[p.lead_id] ||= []).push({kind:p.payment_kind,amount:Number(p.amount),paymentDate:p.payment_date,reference:decryptOrNull(p.reference_cipher),recordedBy:p.recorded_by,recordedAt:iso(p.recorded_at)});}
+    for(const p of customerPays.rows){(customerByLead[p.lead_id] ||= []).push({paymentId:p.payment_id,reportId:p.report_id,companyId:p.company_id,amount:Number(p.amount),paymentDate:p.payment_date,reference:decryptOrNull(p.reference_cipher),recordedBy:p.created_by,recordedAt:iso(p.created_at)});}
     return {items:rows.rows.map(t=>({leadId:t.lead_id,partnerId:t.partner_id,partnerName:decryptOrNull(t.partner_name_cipher),companyId:t.company_id,companyName:t.company_name||"Компания не указана",city:t.city,objectType:t.object_type,
       leadStatus:t.lead_status,estimateAmount:Number(t.estimate_amount),totalPoolPercent:Number(t.total_pool_percent),adminPercent:Number(t.admin_percent),
       partnerPercent:Number(t.partner_percent),adminAmount:Number(t.admin_amount),partnerAmount:Number(t.partner_amount),
@@ -827,7 +835,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
           +(t.lead_status==="paid"&&Boolean(t.object_accepted_at)&&Number(t.contract_amount)>0&&Number(t.customer_paid)>=Number(t.contract_amount)
             ?Number(t.partner_amount)-Math.round(Number(t.partner_amount)*50)/100:0)},
       expectedAmounts:{admin:Number(t.admin_amount),partner:Number(t.partner_amount)},
-      payments:byLead[t.lead_id]||[]}))};
+      customerPayments:customerByLead[t.lead_id]||[],payments:byLead[t.lead_id]||[]}))};
   }
 
   async function getPartnerCommission(partnerId) {
