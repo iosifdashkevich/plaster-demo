@@ -570,6 +570,6 @@ test("admin can attach an INN registry profile to an existing company without re
   assert.equal(updated.companyId,companyId);
   assert.equal(updated.companyProfile.inn,"7707083893");
   assert.equal(updated.companyProfile.legalAddressCipher,"encrypted:Москва");
-  assert.equal(updated.companyProfile.representativeVerificationStatus,undefined);
+  assert.equal(updated.companyProfile.representativeNameCipher,"encrypted:Иван Иванов");
   assert.equal(created,false);
 });
