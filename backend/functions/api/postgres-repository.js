@@ -282,6 +282,22 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   }
 
 
+  async function bootstrapAdmin({ emailHash, emailCipher, passwordHash, createdAt }) {
+    return withTransaction(async client => {
+      // Serialize all first-admin attempts. Only one transaction can pass this gate.
+      await client.query("select pg_advisory_xact_lock(hashtextextended('plaster:first-admin-bootstrap', 0))");
+      const admins = await client.query("select user_id from users where role='admin' limit 1");
+      if (admins.rowCount) return { alreadyExists: true };
+      const existing = await client.query("select user_id from users where email_hash=$1 limit 1", [emailHash]);
+      if (existing.rowCount) return { emailConflict: true };
+      await client.query(
+        "insert into users(email_hash,email_cipher,password_hash,role,active,created_at) values ($1,$2,$3,'admin',true,$4)",
+        [emailHash,emailCipher,passwordHash,createdAt]
+      );
+      return { created: true };
+    });
+  }
+
   async function createCompany({ companyId, nameCipher, contactCipher, contactHash, passwordHash, createdAt, actorSubject }) {
     return withTransaction(async client => {
       await client.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [contactHash]);
