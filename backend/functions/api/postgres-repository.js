@@ -193,7 +193,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   async function listAdminPartnerLeads(partnerId, { limit = 100, offset = 0 } = {}) {
     const partner = await pool.query("select partner_id,name_cipher,company_cipher from partners where partner_id=$1 and status='active'", [partnerId]);
     if (!partner.rowCount) return null;
-    const rows = await pool.query(`select l.lead_id,l.client_name_cipher,l.client_phone_cipher,l.city,l.object_type,l.requested_service,
+    const rows = await pool.query(`select l.lead_id,l.client_name_cipher,l.client_phone_cipher,l.client_email_cipher,l.city,l.object_type,l.requested_service,
       l.budget_amount,l.status,l.created_at,l.updated_at,l.contract_amount,l.paid_amount
       from leads l where l.partner_id=$1 order by l.created_at desc limit $2 offset $3`, [partnerId,limit,offset]);
     const count = await pool.query("select count(*)::int as total from leads where partner_id=$1", [partnerId]);
@@ -234,7 +234,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     const count = await pool.query(`select count(*)::int as total from leads l ${where}`, countArgs);
     return { items: items.rows.map(row => ({
       leadId: row.lead_id, partnerId: row.partner_id, partnerName: decryptOrNull(row.partner_name_cipher),
-      clientName: decryptOrNull(row.client_name_cipher), clientPhone: decryptOrNull(row.client_phone_cipher),
+      clientName: decryptOrNull(row.client_name_cipher), clientPhone: decryptOrNull(row.client_phone_cipher), clientEmail: decryptOrNull(row.client_email_cipher),
       city: row.city, objectType: row.object_type, requestedService: row.requested_service,
       budgetAmount: Number(row.budget_amount), status: row.status, consentAt: iso(row.consent_at), consentVersion: row.consent_version, internalNote: decryptOrNull(row.internal_note_cipher),
       createdAt: iso(row.created_at), updatedAt: iso(row.updated_at)
