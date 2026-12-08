@@ -24,6 +24,11 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   }
 
   const decryptOrNull = value => value == null ? null : security.decrypt(value);
+  const decryptForDisplay = value => {
+    if (value == null) return { value: null, unavailable: false };
+    try { return { value: security.decrypt(value), unavailable: false }; }
+    catch { return { value: null, unavailable: true }; }
+  };
   const iso = value => value instanceof Date ? value.toISOString() : value;
 
   async function withTransaction(fn) {
@@ -218,11 +223,18 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       `select application_id,name_cipher,contact_cipher,city,role,company_cipher,comment_cipher,status,created_at,consent_at,consent_version
        from partner_applications ${where} order by created_at desc limit ${lim} offset ${off}`, args);
     const count = await pool.query(`select count(*)::int as total from partner_applications ${where}`, status ? [status] : []);
-    return { items: rows.rows.map(row => ({
-      applicationId: row.application_id, name: security.decrypt(row.name_cipher), contact: security.decrypt(row.contact_cipher),
-      city: row.city, role: row.role, company: decryptOrNull(row.company_cipher), comment: decryptOrNull(row.comment_cipher),
-      status: row.status, createdAt: iso(row.created_at), consentAt: iso(row.consent_at), consentVersion: row.consent_version
-    })), total: count.rows[0].total };
+    return { items: rows.rows.map(row => {
+      const name = decryptForDisplay(row.name_cipher);
+      const contact = decryptForDisplay(row.contact_cipher);
+      const company = decryptForDisplay(row.company_cipher);
+      const comment = decryptForDisplay(row.comment_cipher);
+      return {
+        applicationId: row.application_id, name: name.value, contact: contact.value,
+        city: row.city, role: row.role, company: company.value, comment: comment.value,
+        dataUnavailable: name.unavailable || contact.unavailable || company.unavailable || comment.unavailable,
+        status: row.status, createdAt: iso(row.created_at), consentAt: iso(row.consent_at), consentVersion: row.consent_version
+      };
+    }), total: count.rows[0].total };
   }
 
   async function reviewApplication(applicationId, { status, note, reviewerSubject, reviewedAt, allowedPreviousStatuses }) {
