@@ -186,11 +186,11 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(await repository.reviewCompanyDealReport(dealReport.reportId,{status:"disputed",note:"second review",reviewerSubject:"integration-admin",reviewedAt:now}).then(x=>x.conflict),true);
 
   const verified=await repository.registerVerifiedPayment({reportId:dealReport.reportId,amount:50000,paymentDate:"2026-12-08",
-    referenceCipher:security.encrypt("synthetic-bank-reference-001"),referenceHash:security.contactHash("synthetic-bank-reference-001"),
+    referenceCipher:security.encrypt("synthetic-bank-reference-001"),referenceHash:security.hashOpaque("synthetic-bank-reference-001"),
     actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+8000).toISOString()});
   assert.equal(verified.amount,50000);assert.equal(verified.totalPaid,50000);
   const duplicatePayment=await repository.registerVerifiedPayment({reportId:dealReport.reportId,amount:50000,paymentDate:"2026-12-08",
-    referenceCipher:security.encrypt("synthetic-bank-reference-001"),referenceHash:security.contactHash("synthetic-bank-reference-001"),
+    referenceCipher:security.encrypt("synthetic-bank-reference-001"),referenceHash:security.hashOpaque("synthetic-bank-reference-001"),
     actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+9000).toISOString()});
   assert.equal(duplicatePayment.reason,"PAYMENT_REFERENCE_ALREADY_REGISTERED");
   const paymentList=await repository.listAdminVerifiedPayments({limit:20,offset:0});
