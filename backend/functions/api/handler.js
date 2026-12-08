@@ -326,7 +326,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           allowedPreviousStatuses: leadAllowedPreviousStatuses(status)
         });
         if (!result) return response(404, { error: "LEAD_NOT_FOUND" }, origin);
-        if (result.conflict) return response(409, { error: "LEAD_STATUS_CONFLICT", currentStatus: result.currentStatus ?? null }, origin);
+        if (result.conflict) return response(409, { error: "LEAD_STATUS_CONFLICT", currentStatus: result.currentStatus ?? null, reason: result.reason ?? null }, origin);
         if (!isValidLeadTransition(result.previousStatus, result.status)) return response(409, { error: "INVALID_LEAD_TRANSITION", currentStatus: result.previousStatus ?? null }, origin);
         return response(200, { leadId: result.leadId, status: result.status }, origin);
       }
