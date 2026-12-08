@@ -6,8 +6,18 @@ const VERSION = "v1";
 
 function decodeKey(value, name) {
   if (!value) throw new Error(`Missing secret: ${name}`);
+
+  // Accept either a 32-byte key encoded as base64 or as 64 hexadecimal characters.
+  // Hex is a common secret format in deployment dashboards and must not be
+  // accidentally decoded as base64 (which produces the wrong byte length).
+  if (/^[0-9a-fA-F]{64}$/.test(value)) {
+    return Buffer.from(value, "hex");
+  }
+
   const key = Buffer.from(value, "base64");
-  if (key.length !== 32) throw new Error(`${name} must be 32 bytes encoded as base64`);
+  if (key.length !== 32) {
+    throw new Error(`${name} must be 32 bytes encoded as base64 or 64 hexadecimal characters`);
+  }
   return key;
 }
 
