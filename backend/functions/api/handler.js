@@ -270,7 +270,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const note=cleanString(body.note,1000);
         if ([estimateAmount,contractAmount,paymentAmount].some(Number.isNaN) ||
             (body.contactedAt && (!contactedAt||Number.isNaN(contactedAt.getTime()))) ||
-            (paymentDate && (!/^\\d{4}-\\d{2}-\\d{2}$/.test(paymentDate)||Number.isNaN(new Date(paymentDate+"T00:00:00Z").getTime()))) ||
+            (!paymentDateValid) ||
             (estimateAmount===null&&contractAmount===null&&paymentAmount===null&&!contactedAt&&!note) ||
             (paymentAmount!==null&&!paymentDate)) return response(400,{error:"INVALID_DEAL_REPORT"},origin);
         const result=await repository.insertCompanyDealReport(companyReport[1],principal.companyId,{
