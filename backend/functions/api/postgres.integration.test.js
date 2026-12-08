@@ -185,13 +185,21 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(Number(reviewRow.rows[0].payment_amount),50000);
   assert.equal(await repository.reviewCompanyDealReport(dealReport.reportId,{status:"disputed",note:"second review",reviewerSubject:"integration-admin",reviewedAt:now}).then(x=>x.conflict),true);
 
+  const overReportedPayment=await repository.registerVerifiedPayment({reportId:dealReport.reportId,amount:50001,paymentDate:"2026-12-08",
+    referenceCipher:security.encrypt("synthetic-overreported-reference"),referenceHash:security.hashOpaque("synthetic-overreported-reference"),
+    actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+8000).toISOString()});
+  assert.equal(overReportedPayment.reason,"VERIFIED_AMOUNT_EXCEEDS_REPORTED_PAYMENT");
   const verified=await repository.registerVerifiedPayment({reportId:dealReport.reportId,amount:50000,paymentDate:"2026-12-08",
     referenceCipher:security.encrypt("synthetic-bank-reference-001"),referenceHash:security.hashOpaque("synthetic-bank-reference-001"),
-    actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+8000).toISOString()});
+    actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+9000).toISOString()});
   assert.equal(verified.amount,50000);assert.equal(verified.totalPaid,50000);
+  const overCumulativePayment=await repository.registerVerifiedPayment({reportId:dealReport.reportId,amount:1,paymentDate:"2026-12-08",
+    referenceCipher:security.encrypt("synthetic-extra-reference"),referenceHash:security.hashOpaque("synthetic-extra-reference"),
+    actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+10000).toISOString()});
+  assert.equal(overCumulativePayment.reason,"VERIFIED_AMOUNT_EXCEEDS_REPORTED_PAYMENT");
   const duplicatePayment=await repository.registerVerifiedPayment({reportId:dealReport.reportId,amount:50000,paymentDate:"2026-12-08",
     referenceCipher:security.encrypt("synthetic-bank-reference-001"),referenceHash:security.hashOpaque("synthetic-bank-reference-001"),
-    actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+9000).toISOString()});
+    actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+11000).toISOString()});
   assert.equal(duplicatePayment.reason,"PAYMENT_REFERENCE_ALREADY_REGISTERED");
   const overReported=await repository.registerVerifiedPayment({reportId:dealReport.reportId,amount:1,paymentDate:"2026-12-08",
     referenceCipher:security.encrypt("synthetic-bank-reference-overreported"),referenceHash:security.hashOpaque("synthetic-bank-reference-overreported"),
