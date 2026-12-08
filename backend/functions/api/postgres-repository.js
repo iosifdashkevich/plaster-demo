@@ -677,7 +677,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       await client.query("update leads set paid_amount=$1,updated_at=$2 where lead_id=$3",
         [total,createdAt,r.lead_id]);
       await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values($1,'payment.verified_registered','verified_payment',$2,$3::jsonb)",
-        [actorSubject,inserted.rows[0].payment_id,JSON.stringify({reportId:r.report_id,leadId:r.lead_id,companyId:r.company_id,partnerId:r.partner_id,amount:Number(amount),paymentDate,totalPaid:total,statusChanged:fullyPaid})]);
+        [actorSubject,inserted.rows[0].payment_id,JSON.stringify({reportId:r.report_id,leadId:r.lead_id,companyId:r.company_id,partnerId:r.partner_id,amount:Number(amount),paymentDate,totalPaid:total,fullPaymentVerified:contract>0&&total>=contract})]);
       return {paymentId:inserted.rows[0].payment_id,leadId:r.lead_id,amount:Number(amount),paymentDate,totalPaid:total,leadStatus:lead.rows[0].status,fullPaymentVerified:contract>0&&total>=contract};
     });
   }
