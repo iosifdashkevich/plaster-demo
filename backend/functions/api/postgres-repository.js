@@ -156,21 +156,38 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     };
   }
 
-  async function listAdminPartners({ limit = 100, offset = 0 } = {}) {
+  async function listAdminPartners({ limit = 100, offset = 0, status = "active" } = {}) {
+    if (!["active","blocked"].includes(status)) throw new Error("INVALID_PARTNER_STATUS_FILTER");
     const rows = await pool.query(`select p.partner_id,p.name_cipher,p.contact_cipher,p.city,p.role,p.company_cipher,p.status,p.referral_code,p.created_at,
       count(l.lead_id)::int as lead_count,
       count(l.lead_id) filter (where l.status not in ('rejected','duplicate','closed'))::int as active_lead_count
       from partners p left join leads l on l.partner_id=p.partner_id
-      where p.status='active'
+      where p.status=$3
       group by p.partner_id
-      order by p.created_at desc limit $1 offset $2`, [limit, offset]);
-    const total = await pool.query("select count(*)::int as total from partners where status='active'");
+      order by p.created_at desc limit $1 offset $2`, [limit, offset, status]);
+    const total = await pool.query("select count(*)::int as total from partners where status=$1",[status]);
     return { items: rows.rows.map(row => ({
       partnerId: row.partner_id, name: decryptOrNull(row.name_cipher), contact: decryptOrNull(row.contact_cipher),
       company: decryptForDisplay(row.company_cipher).value, city: row.city, role: row.role, status: row.status,
       referralCode: row.referral_code, leadCount: row.lead_count, activeLeadCount: row.active_lead_count,
       createdAt: iso(row.created_at)
     })), total: total.rows[0].total };
+  }
+
+  async function setPartnerStatus({ partnerId, status, actorSubject, updatedAt }) {
+    if (!["active","blocked"].includes(status)) throw new Error("INVALID_PARTNER_STATUS");
+    return withTransaction(async client => {
+      const current = await client.query("select partner_id,status from partners where partner_id=$1 for update",[partnerId]);
+      if (!current.rowCount) return null;
+      const previousStatus = current.rows[0].status;
+      if (previousStatus === status) return { partnerId, status, unchanged: true };
+      await client.query("update partners set status=$1,updated_at=$2 where partner_id=$3",[status,updatedAt,partnerId]);
+      // Disable the partner account and revoke existing sessions while archived; restore it on reactivation.
+      await client.query("update users set active=$1,token_version=token_version+1 where partner_id=$2 and role='partner'",[status==="active",partnerId]);
+      await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values ($1,$2,'partner',$3,$4::jsonb)",
+        [actorSubject,status==="blocked"?"partner.archived":"partner.restored",partnerId,JSON.stringify({previousStatus,status,updatedAt})]);
+      return { partnerId, status, previousStatus };
+    });
   }
 
   async function listAdminPartnerLeads(partnerId, { limit = 100, offset = 0 } = {}) {
@@ -770,5 +787,5 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     });
   }
 
-  return { ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, assignLeadToCompany, listCompanyLeads, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
+  return { ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, assignLeadToCompany, listCompanyLeads, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }
