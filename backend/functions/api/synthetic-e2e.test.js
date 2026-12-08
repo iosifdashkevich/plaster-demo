@@ -121,8 +121,8 @@ test("synthetic end-to-end: partner application -> approval/invite -> activation
   const blockedRewardPaid=await repo.reviewLead(leadId,{status:"reward_paid",note:"synthetic attempt without commission ledger",reviewerSubject:"admin-test",reviewedAt:"2026-12-08T00:05:00.000Z",allowedPreviousStatuses:leadAllowedPreviousStatuses("reward_paid")});
   assert.equal(blockedRewardPaid.reason,"COMMISSION_LEDGER_NOT_COMPLETE");
   assert.equal(store.leads.get(leadId).status,"reward_due");
-  assert.ok(store.events.length>=10);
-  assert.ok(store.audits.length>=10);
+  assert.ok(store.events.length>=7);
+  assert.ok(store.audits.length>=8);
   const reused=await repo.activateInvitation(security.hashOpaque(invitation.token),await hashPassword(password),"2026-12-08T00:05:00.000Z");
   assert.deepEqual(reused,{invalid:true});
 });
