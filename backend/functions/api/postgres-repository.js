@@ -227,7 +227,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     args.push(limit,offset);
     const pageLimit="$"+(args.length-1), pageOffset="$"+args.length;
     const items = await pool.query(
-      `select l.lead_id,l.partner_id,p.name_cipher as partner_name_cipher,l.client_name_cipher,l.client_phone_cipher,
+      `select l.lead_id,l.partner_id,p.name_cipher as partner_name_cipher,l.client_name_cipher,l.client_phone_cipher,l.client_email_cipher,
        l.city,l.object_type,l.requested_service,l.budget_amount,l.status,l.consent_at,l.consent_version,l.internal_note_cipher,l.created_at,l.updated_at
        from leads l left join partners p on p.partner_id=l.partner_id ${where}
        order by l.created_at desc limit ${pageLimit} offset ${pageOffset}`, args);
