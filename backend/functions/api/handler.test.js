@@ -455,7 +455,9 @@ test("partner overview rejects missing or inactive partner sessions", async () =
 
 
 test("commission contract and acceptance dates reject backdating but allow today and future", async () => {
-  const today = new Date().toISOString().slice(0,10);
+  const parts = new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Yekaterinburg",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map(part=>[part.type,part.value]));
+  const today = `${values.year}-${values.month}-${values.day}`;
   const shift = (value, days) => { const d = new Date(value+"T12:00:00Z"); d.setUTCDate(d.getUTCDate()+days); return d.toISOString().slice(0,10)+"T12:00:00.000Z"; };
   let saved = 0;
   const repository = { ready:true, insertApplication:async x=>x, insertLead:async x=>x,
@@ -464,7 +466,7 @@ test("commission contract and acceptance dates reject backdating but allow today
   const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
   const handler=createHandler({repository,auth,security});
   const leadId="123e4567-e89b-12d3-a456-426614174000";
-  const terms={estimateAmount:100000,totalPoolPercent:8,adminPercent:5,partnerPercent:3,customerAdvanceRequired:0,
+  const terms={estimateAmount:100000,totalPoolPercent:6,adminPercent:4,partnerPercent:2,companyId:"123e4567-e89b-12d3-a456-426614174001",customerAdvanceRequired:0,
     contractSignedAt:shift(today,0),objectAcceptedAt:shift(today,2)};
   const ok=await handler(event("PUT","/admin/leads/"+leadId+"/commission",terms));
   assert.equal(ok.statusCode,200);
