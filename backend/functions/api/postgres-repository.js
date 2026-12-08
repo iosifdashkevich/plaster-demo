@@ -352,6 +352,44 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     });
   }
 
+  async function registerVerifiedPayment({ reportId, amount, paymentDate, referenceCipher, referenceHash, actorSubject, createdAt }) {
+    return withTransaction(async client => {
+      const report=await client.query(
+        "select report_id,lead_id,company_id,partner_id,payment_amount,review_status from company_deal_reports where report_id=$1 for update",[reportId]);
+      if(!report.rowCount)return null;
+      const r=report.rows[0];
+      if(r.review_status!=="confirmed")return {conflict:true,reason:"REPORT_NOT_CONFIRMED"};
+      if(Number(r.payment_amount||0)<=0)return {conflict:true,reason:"NO_REPORTED_PAYMENT"};
+      const lead=await client.query("select status,contract_amount,paid_amount from leads where lead_id=$1 and company_id=$2 for update",[r.lead_id,r.company_id]);
+      if(!lead.rowCount)return null;
+      const inserted=await client.query(
+        `insert into verified_payments(report_id,lead_id,company_id,partner_id,amount,payment_date,reference_cipher,reference_hash,created_by,created_at)
+         values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+         on conflict(company_id,reference_hash) do nothing returning payment_id`,
+        [r.report_id,r.lead_id,r.company_id,r.partner_id,amount,paymentDate,referenceCipher,referenceHash,actorSubject,createdAt]);
+      if(!inserted.rowCount)return {conflict:true,reason:"PAYMENT_REFERENCE_ALREADY_REGISTERED"};
+      const total=Number(lead.rows[0].paid_amount||0)+Number(amount);
+      const contract=Number(lead.rows[0].contract_amount||0);
+      const fullyPaid=contract>0&&total>=contract&&lead.rows[0].status==="contract";
+      await client.query("update leads set paid_amount=$1,status=case when $2 then 'paid' else status end,updated_at=$3 where lead_id=$4",
+        [total,fullyPaid,createdAt,r.lead_id]);
+      if(fullyPaid)await client.query("insert into lead_status_events(lead_id,old_status,new_status,actor_subject,note_cipher,created_at) values($1,'contract','paid',$2,null,$3)",
+        [r.lead_id,actorSubject,createdAt]);
+      await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values($1,'payment.verified_registered','verified_payment',$2,$3::jsonb)",
+        [actorSubject,inserted.rows[0].payment_id,JSON.stringify({reportId:r.report_id,leadId:r.lead_id,companyId:r.company_id,partnerId:r.partner_id,amount:Number(amount),paymentDate,totalPaid:total,statusChanged:fullyPaid})]);
+      return {paymentId:inserted.rows[0].payment_id,leadId:r.lead_id,amount:Number(amount),paymentDate,totalPaid:total,leadStatus:fullyPaid?"paid":lead.rows[0].status};
+    });
+  }
+
+  async function listAdminVerifiedPayments({limit=25,offset=0}={}) {
+    const rows=await pool.query(`select payment_id,report_id,lead_id,company_id,partner_id,amount,payment_date,reference_cipher,created_by,created_at
+      from verified_payments order by created_at desc limit $1 offset $2`,[limit,offset]);
+    const count=await pool.query("select count(*)::int as total from verified_payments");
+    return {items:rows.rows.map(r=>({paymentId:r.payment_id,reportId:r.report_id,leadId:r.lead_id,companyId:r.company_id,
+      partnerId:r.partner_id,amount:Number(r.amount),paymentDate:r.payment_date,reference:decryptOrNull(r.reference_cipher),
+      createdBy:r.created_by,createdAt:iso(r.created_at)})),total:count.rows[0].total};
+  }
+
   async function listAdminCompanyDealReports({ limit=25, offset=0, reviewStatus=null }={}) {
     const where=reviewStatus ? "where r.review_status=$1" : "";
     const args=reviewStatus ? [reviewStatus,limit,offset] : [limit,offset];
@@ -374,5 +412,5 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     })),total:count.rows[0].total};
   }
 
-  return { ready, healthCheck, createCompany, listCompanies, assignLeadToCompany, listCompanyLeads, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, listAdminCompanyDealReports, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listAdminLeads, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
+  return { ready, healthCheck, createCompany, listCompanies, assignLeadToCompany, listCompanyLeads, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listAdminLeads, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }
