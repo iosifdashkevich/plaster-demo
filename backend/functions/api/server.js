@@ -27,8 +27,10 @@ export function createHttpServer(handler = apiHandler) {
       for await (const chunk of req) {
         bodyBytes += chunk.length;
         if (bodyBytes > MAX_BODY_BYTES) {
+          // Keep the response connection alive; drain the request instead of
+          // destroying the socket before the 413 response reaches the client.
           sendJson(res, 413, { error: "BODY_TOO_LARGE" });
-          req.destroy();
+          req.resume();
           return;
         }
         chunks.push(chunk);
