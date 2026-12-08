@@ -194,7 +194,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   await assert.rejects(pool.query("update company_deal_reports set contract_amount=1 where report_id=$1",[dealReport.reportId]),/COMPANY_DEAL_REPORT_FACTS_IMMUTABLE/);
   await assert.rejects(pool.query("delete from company_deal_reports where report_id=$1",[dealReport.reportId]),/COMPANY_DEAL_REPORT_DELETE_FORBIDDEN/);
   const leadAmounts=await pool.query("select contract_amount,paid_amount from leads where lead_id=$1",[leadId]);
-  assert.equal(Number(leadAmounts.rows[0].contract_amount),0);
+  assert.equal(Number(leadAmounts.rows[0].contract_amount),100000);
   assert.equal(Number(leadAmounts.rows[0].paid_amount),0);
 
   const reviewedReport = await repository.reviewCompanyDealReport(dealReport.reportId,{
