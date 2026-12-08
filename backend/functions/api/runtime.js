@@ -18,7 +18,7 @@ export function createPostgresRateLimiter({ pool, security, clock = () => new Da
       const now = clock();
       const bucketStart = new Date(Math.floor(now.getTime() / 60_000) * 60_000);
       const key = security.hashOpaque(String(ip) + "|" + String(path));
-      const limit = /login|activation/i.test(path) ? 10 : 60;
+      const limit = /login|activation|bootstrap/i.test(path) ? 10 : 60;
       const result = await pool.query(
         `insert into api_rate_limits(bucket_key,bucket_start,hits)
          values ($1,$2,1)
