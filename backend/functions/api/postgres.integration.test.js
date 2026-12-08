@@ -183,7 +183,8 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(Number(reviewRow.rows[0].contract_amount),220000);
   assert.equal(Number(reviewRow.rows[0].payment_amount),50000);
   assert.equal(await repository.reviewCompanyDealReport(dealReport.reportId,{status:"disputed",note:"second review",reviewerSubject:"integration-admin",reviewedAt:now}).then(x=>x.conflict),true);
-\n  const duplicate = await repository.insertLead({ ...leadRecord, leadId: crypto.randomUUID(), createdAt: new Date(Date.now()+1).toISOString() });
+
+  const duplicate = await repository.insertLead({ ...leadRecord, leadId: crypto.randomUUID(), createdAt: new Date(Date.now()+1).toISOString() });
   assert.equal(duplicate.status, "duplicate_check");
   assert.equal(duplicate.duplicateCandidate, true);
 
