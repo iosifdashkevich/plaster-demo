@@ -6,8 +6,12 @@ import vm from "node:vm";
 const source = fs.readFileSync(new URL("./api-config.js", import.meta.url), "utf8");
 
 function configure(value) {
-  const window = { PLASTER_API_BASE: value };
-  vm.runInNewContext(source, { window, URL });
+  const configuredSource = source.replace(
+    'window.PLASTER_API_BASE = "";',
+    "window.PLASTER_API_BASE = " + JSON.stringify(value) + ";"
+  );
+  const window = {};
+  vm.runInNewContext(configuredSource, { window, URL });
   return window;
 }
 
