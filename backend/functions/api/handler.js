@@ -191,7 +191,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           throw error;
         }
       }
-      const companyArchiveRoute = /^\\/admin\\/companies\\/([0-9a-f-]{36})$/.exec(path);
+      const companyArchiveRoute = /^\/admin\/companies\/([0-9a-f-]{36})$/.exec(path);
       if (companyArchiveRoute && method === "DELETE") {
         const principal = await auth?.requireAdmin?.(event);
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
@@ -201,7 +201,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (!result) return response(404, { error: "COMPANY_NOT_FOUND" }, origin);
         return response(200, { companyId: result.companyId, status: result.status, archived: true }, origin);
       }
-      const companyStatusRoute = /^\\/admin\\/companies\\/([0-9a-f-]{36})\\/status$/.exec(path);
+      const companyStatusRoute = /^\/admin\/companies\/([0-9a-f-]{36})\/status$/.exec(path);
       if (companyStatusRoute && method === "PATCH") {
         const principal = await auth?.requireAdmin?.(event);
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
