@@ -490,5 +490,103 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     })),total:count.rows[0].total};
   }
 
-  return { ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, assignLeadToCompany, listCompanyLeads, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, getPartnerOverview, listAdminLeads, listAdminLeadEvents, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
+
+  async function saveCommissionTerms(leadId, terms) {
+    return withTransaction(async client => {
+      const lead = await client.query("select partner_id,company_id from leads where lead_id=$1 for update",[leadId]);
+      if (!lead.rowCount) return null;
+      const partnerId=lead.rows[0].partner_id, companyId=lead.rows[0].company_id;
+      const adminAmount=Math.round(terms.estimateAmount*terms.adminPercent)/100;
+      const partnerAmount=Math.round(terms.estimateAmount*terms.partnerPercent)/100;
+      const locked=await client.query("select 1 from commission_payments where lead_id=$1 limit 1",[leadId]);
+      if(locked.rowCount)return {conflict:true,reason:"COMMISSION_TERMS_LOCKED_AFTER_PAYMENT"};
+      const saved=await client.query(
+        `insert into deal_commission_terms
+         (lead_id,partner_id,company_id,estimate_amount,total_pool_percent,admin_percent,partner_percent,admin_amount,partner_amount,customer_advance_required,contract_signed_at,object_accepted_at,confirmed_by,confirmed_at,updated_at)
+         values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$14)
+         on conflict(lead_id) do update set company_id=excluded.company_id,estimate_amount=excluded.estimate_amount,
+         total_pool_percent=excluded.total_pool_percent,admin_percent=excluded.admin_percent,partner_percent=excluded.partner_percent,
+         admin_amount=excluded.admin_amount,partner_amount=excluded.partner_amount,customer_advance_required=excluded.customer_advance_required,
+         contract_signed_at=excluded.contract_signed_at,object_accepted_at=excluded.object_accepted_at,
+         confirmed_by=excluded.confirmed_by,confirmed_at=excluded.confirmed_at,updated_at=excluded.updated_at
+         where deal_commission_terms.partner_id=excluded.partner_id returning *`,
+        [leadId,partnerId,companyId,terms.estimateAmount,terms.totalPoolPercent,terms.adminPercent,terms.partnerPercent,
+         adminAmount,partnerAmount,terms.customerAdvanceRequired,terms.contractSignedAt,terms.objectAcceptedAt,terms.actorSubject,terms.confirmedAt]);
+      if(!saved.rowCount)return {conflict:true,reason:"COMMISSION_PARTNER_MISMATCH"};
+      await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values($1,'commission.terms_saved','lead',$2,$3::jsonb)",
+        [terms.actorSubject,leadId,JSON.stringify({estimateAmount:terms.estimateAmount,totalPoolPercent:terms.totalPoolPercent,adminPercent:terms.adminPercent,partnerPercent:terms.partnerPercent,adminAmount,partnerAmount})]);
+      return {leadId,estimateAmount:Number(saved.rows[0].estimate_amount),totalPoolPercent:Number(saved.rows[0].total_pool_percent),
+        adminPercent:Number(saved.rows[0].admin_percent),partnerPercent:Number(saved.rows[0].partner_percent),
+        adminAmount:Number(saved.rows[0].admin_amount),partnerAmount:Number(saved.rows[0].partner_amount),
+        customerAdvanceRequired:Number(saved.rows[0].customer_advance_required),contractSignedAt:iso(saved.rows[0].contract_signed_at),
+        objectAcceptedAt:iso(saved.rows[0].object_accepted_at)};
+    });
+  }
+
+  async function recordCommissionPayment({leadId,kind,amount,paymentDate,referenceCipher,referenceHash,actorSubject,recordedAt}) {
+    return withTransaction(async client=>{
+      const t=await client.query("select * from deal_commission_terms where lead_id=$1 for update",[leadId]);
+      if(!t.rowCount)return null;
+      const terms=t.rows[0];
+      const verified=await client.query("select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where lead_id=$1",[leadId]);
+      const customerPaid=Number(verified.rows[0].total||0);
+      const advanceReady=Boolean(terms.contract_signed_at)&&customerPaid>0&&customerPaid>=Number(terms.customer_advance_required);
+      const lead=await client.query("select contract_amount from leads where lead_id=$1",[leadId]);
+      const contract=Number(lead.rows[0]?.contract_amount||0);
+      let expected=0,eligible=false;
+      if(kind==="admin_single"){expected=Number(terms.admin_amount);eligible=advanceReady;}
+      if(kind==="partner_first"){expected=Math.round(Number(terms.partner_amount)*50)/100;eligible=advanceReady;}
+      if(kind==="partner_second"){expected=Number(terms.partner_amount)-Math.round(Number(terms.partner_amount)*50)/100;
+        eligible=Boolean(terms.object_accepted_at)&&contract>0&&customerPaid>=contract;}
+      if(!eligible)return {conflict:true,reason:"COMMISSION_PAYMENT_TRIGGER_NOT_MET"};
+      if(Math.round(amount*100)!==Math.round(expected*100))return {conflict:true,reason:"COMMISSION_PAYMENT_AMOUNT_MISMATCH"};
+      const inserted=await client.query(
+        `insert into commission_payments(lead_id,partner_id,payment_kind,amount,payment_date,reference_cipher,reference_hash,recorded_by,recorded_at)
+         values($1,$2,$3,$4,$5,$6,$7,$8,$9) on conflict(lead_id,payment_kind) do nothing returning commission_payment_id`,
+        [leadId,terms.partner_id,kind,amount,paymentDate,referenceCipher,referenceHash,actorSubject,recordedAt]);
+      if(!inserted.rowCount)return {conflict:true,reason:"COMMISSION_PAYMENT_ALREADY_RECORDED"};
+      await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values($1,'commission.payment_recorded','commission_payment',$2,$3::jsonb)",
+        [actorSubject,inserted.rows[0].commission_payment_id,JSON.stringify({leadId,kind,amount,paymentDate})]);
+      return {paymentId:inserted.rows[0].commission_payment_id,leadId,paymentKind:kind,amount,paymentDate,recordedAt};
+    });
+  }
+
+  async function listAdminCommission() {
+    const rows=await pool.query(`select t.*,l.city,l.object_type,l.status as lead_status,p.name_cipher partner_name_cipher,
+      coalesce(v.total,0)::numeric(14,2) customer_paid
+      from deal_commission_terms t join leads l on l.lead_id=t.lead_id join partners p on p.partner_id=t.partner_id
+      left join (select lead_id,sum(amount) total from verified_payments group by lead_id) v on v.lead_id=t.lead_id
+      order by t.updated_at desc`);
+    const pays=await pool.query("select lead_id,payment_kind,amount,payment_date,recorded_by,recorded_at from commission_payments order by recorded_at");
+    const byLead={};for(const p of pays.rows){(byLead[p.lead_id] ||= []).push({kind:p.payment_kind,amount:Number(p.amount),paymentDate:p.payment_date,recordedBy:p.recorded_by,recordedAt:iso(p.recorded_at)});}
+    return {items:rows.rows.map(t=>({leadId:t.lead_id,partnerId:t.partner_id,partnerName:decryptOrNull(t.partner_name_cipher),city:t.city,objectType:t.object_type,
+      leadStatus:t.lead_status,estimateAmount:Number(t.estimate_amount),totalPoolPercent:Number(t.total_pool_percent),adminPercent:Number(t.admin_percent),
+      partnerPercent:Number(t.partner_percent),adminAmount:Number(t.admin_amount),partnerAmount:Number(t.partner_amount),
+      customerAdvanceRequired:Number(t.customer_advance_required),customerPaid:Number(t.customer_paid),contractSignedAt:iso(t.contract_signed_at),
+      objectAcceptedAt:iso(t.object_accepted_at),payments:byLead[t.lead_id]||[]}))};
+  }
+
+  async function getPartnerCommission(partnerId) {
+    const rows=await pool.query(`select t.lead_id,t.estimate_amount,t.partner_percent,t.partner_amount,t.customer_advance_required,
+      t.contract_signed_at,t.object_accepted_at,l.city,l.object_type,l.contract_amount,
+      coalesce(v.total,0)::numeric(14,2) customer_paid
+      from deal_commission_terms t join leads l on l.lead_id=t.lead_id
+      left join (select lead_id,sum(amount) total from verified_payments group by lead_id) v on v.lead_id=t.lead_id
+      where t.partner_id=$1 order by t.updated_at desc`,[partnerId]);
+    const payments=await pool.query("select lead_id,payment_kind,amount,payment_date from commission_payments where partner_id=$1 and payment_kind in ('partner_first','partner_second')",[partnerId]);
+    const byLead={};for(const p of payments.rows){(byLead[p.lead_id] ||= {})[p.payment_kind]={amount:Number(p.amount),paymentDate:p.payment_date};}
+    return rows.rows.map(t=>{
+      const paid=byLead[t.lead_id]||{}, first=paid.partner_first||null, second=paid.partner_second||null;
+      const firstExpected=Math.round(Number(t.partner_amount)*50)/100, secondExpected=Number(t.partner_amount)-firstExpected;
+      const advanceReady=Boolean(t.contract_signed_at)&&Number(t.customer_paid)>0&&Number(t.customer_paid)>=Number(t.customer_advance_required);
+      const secondReady=Boolean(t.object_accepted_at)&&Number(t.contract_amount)>0&&Number(t.customer_paid)>=Number(t.contract_amount);
+      return {leadId:t.lead_id,city:t.city,objectType:t.object_type,estimateAmount:Number(t.estimate_amount),
+        partnerPercent:Number(t.partner_percent),partnerCommission:Number(t.partner_amount),paidAmount:(first?.amount||0)+(second?.amount||0),
+        remainingAmount:Number(t.partner_amount)-(first?.amount||0)-(second?.amount||0),
+        installments:[{kind:"partner_first",amount:firstExpected,status:first?"paid":advanceReady?"payable":"pending",paidAt:first?.paymentDate||null},
+          {kind:"partner_second",amount:secondExpected,status:second?"paid":secondReady?"payable":"pending",paidAt:second?.paymentDate||null}]};
+    });
+  }
+
+  return { ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, assignLeadToCompany, listCompanyLeads, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, getPartnerOverview, listAdminLeads, listAdminLeadEvents, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }
