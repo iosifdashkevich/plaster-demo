@@ -424,3 +424,31 @@ test("admin overview requires admin and returns aggregate metrics", async () => 
   const allowed=await createHandler({repository,auth:{requireAdmin:async()=>({userId:"admin-1"})},security})(event("GET","/admin/overview"));
   assert.equal(allowed.statusCode,200);assert.equal(JSON.parse(allowed.body).verifiedPayments.amount,45000);assert.equal(called,1);
 });
+
+
+test("partner overview requires active partner and scopes by session identity", async () => {
+  let requestedPartner;
+  const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x,
+    getPartnerOverview: async partnerId => { requestedPartner = partnerId; return { total: 17, statuses: { submitted: 4, approved: 3 }, awaitingReview: 4, approved: 3, inProgress: 6, paid: 2, closed: 2 }; } };
+  const auth = { requirePartner: async () => ({ partnerId: "partner-session", status: "active", userId: "user-session" }) };
+  const security = { encrypt: x => x, contactHash: x => x, hashOpaque: x => x };
+  const response = await createHandler({ repository, auth, security })({
+    httpMethod: "GET", path: "/partner/overview", headers: { origin },
+    queryStringParameters: { partnerId: "attacker-controlled-partner" }
+  });
+  assert.equal(response.statusCode, 200);
+  assert.equal(requestedPartner, "partner-session");
+  assert.equal(JSON.parse(response.body).overview.total, 17);
+});
+
+test("partner overview rejects missing or inactive partner sessions", async () => {
+  let called = false;
+  const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x,
+    getPartnerOverview: async () => { called = true; return {}; } };
+  const security = { encrypt: x => x, contactHash: x => x, hashOpaque: x => x };
+  const response = await createHandler({ repository, auth: { requirePartner: async () => ({ partnerId: "partner-X", status: "suspended" }) }, security })(
+    event("GET", "/partner/overview")
+  );
+  assert.equal(response.statusCode, 401);
+  assert.equal(called, false);
+});
