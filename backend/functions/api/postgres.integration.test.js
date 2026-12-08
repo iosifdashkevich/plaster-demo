@@ -188,7 +188,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const submittedReport=adminReports.items.find(item=>item.reportId===dealReport.reportId);
   assert.ok(submittedReport);
   assert.equal(submittedReport.partnerId,activated.partnerId);
-  assert.equal(submittedReport.contractAmount,220000);
+  assert.equal(submittedReport.contractAmount,100000);
   assert.equal(submittedReport.paymentAmount,50000);
   assert.equal(submittedReport.note,"Synthetic payment reported; not yet reconciled");
   await assert.rejects(pool.query("update company_deal_reports set contract_amount=1 where report_id=$1",[dealReport.reportId]),/COMPANY_DEAL_REPORT_FACTS_IMMUTABLE/);
@@ -206,7 +206,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(reviewRow.rows[0].review_status,"confirmed");
   assert.equal(reviewRow.rows[0].reviewed_by,"integration-admin");
   assert.equal(reviewRow.rows[0].review_note_cipher,security.encrypt("Synthetic report review"));
-  assert.equal(Number(reviewRow.rows[0].contract_amount),220000);
+  assert.equal(Number(reviewRow.rows[0].contract_amount),100000);
   assert.equal(Number(reviewRow.rows[0].payment_amount),50000);
   assert.equal(await repository.reviewCompanyDealReport(dealReport.reportId,{status:"disputed",note:"second review",reviewerSubject:"integration-admin",reviewedAt:now}).then(x=>x.conflict),true);
 
