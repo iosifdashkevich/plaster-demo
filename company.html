@@ -38,7 +38,7 @@ function card(lead){
  const article=el("article","lead"),head=el("div","lead-head"),title=el("h3","",lead.clientName||"Клиент"),tag=el("span","tag",labels[lead.status]||lead.status);
  head.append(title,tag);article.append(head);
  const meta=el("div","meta");
- [["Телефон",lead.clientPhone],["Город",lead.city],["Объект",lead.objectType],["Услуга",lead.requestedService],["Дата передачи",lead.createdAt?new Date(lead.createdAt).toLocaleDateString("ru-RU"):"—"]].forEach(([k,v])=>{const box=el("div"),small=el("small","",k),strong=el("strong","",v||"—");box.append(small,strong);meta.append(box)});
+ [["Телефон",lead.clientPhone],["Город",lead.city],["Объект",lead.objectType],["Услуга",lead.requestedService],["Дата передачи",lead.createdAt?new Date(lead.createdAt).toLocaleDateString("ru-RU"):"—"],["Согласие клиента",lead.consentVersion||"Не указано"],["Согласие получено",lead.consentAt?new Date(lead.consentAt).toLocaleString("ru-RU"):"—"]].forEach(([k,v])=>{const box=el("div"),small=el("small","",k),strong=el("strong","",v||"—");box.append(small,strong);meta.append(box)});
  article.append(meta);
  if(lead.status==="transferred"){
   const actions=el("div","actions"),accept=el("button","","Принять в работу"),decline=el("button","secondary","Отклонить");
