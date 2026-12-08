@@ -75,6 +75,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (expectedHash.length !== suppliedHash.length || !crypto.timingSafeEqual(expectedHash, suppliedHash))
           return response(401, { error: "BOOTSTRAP_TOKEN_INVALID" }, origin);
         const email = cleanString(body.email, 180).toLowerCase();
+        const companyPhone = cleanString(body.phone, 40);
         const password = typeof body.password === "string" ? body.password : "";
         const confirmPassword = typeof body.confirmPassword === "string" ? body.confirmPassword : "";
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 12 || password.length > 256)
@@ -259,7 +260,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         let result;
         try {
           result = await repository.createCompany({ companyId, nameCipher: security.encrypt(name),
-          contactCipher: security.encrypt(email), contactHash: security.contactHash(email),
+          contactCipher: security.encrypt(email), contactHash: security.contactHash(email), companyPhoneCipher: companyPhone ? security.encrypt(companyPhone) : null,
             passwordHash: await hashPassword(password), createdAt: new Date().toISOString(), actorSubject: principal.userId, companyProfile });
         } catch (error) {
           if (companyProfile && error?.code === "42703") return response(503, { error: "COMPANY_PROFILE_MIGRATION_REQUIRED" }, origin);
@@ -714,12 +715,14 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const body = readBody(event);
         const name = cleanString(body.clientName, 120);
         const phone = cleanString(body.clientPhone, 40);
+        const clientEmail = cleanString(body.clientEmail, 180).toLowerCase();
+        if (clientEmail && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(clientEmail)) return response(400, { error: "INVALID_CLIENT_EMAIL" }, origin);
         if (name.length < 2 || !validPhone(phone) || !validConsent(body) || body.consentVersion !== LEAD_CONSENT_VERSION) {
           return response(400, { error: "VALIDATION_FAILED", fields: ["clientName", "clientPhone", "consent", "consentVersion"] }, origin);
         }
         const result = await repository.insertLead({
           leadId: crypto.randomUUID(), partnerId: principal.partnerId,
-          clientNameCipher: security.encrypt(name), clientPhoneCipher: security.encrypt(phone), phoneHash: security.contactHash(phone),
+          clientNameCipher: security.encrypt(name), clientPhoneCipher: security.encrypt(phone), clientEmailCipher: clientEmail ? security.encrypt(clientEmail) : null, phoneHash: security.contactHash(phone),
           city: cleanString(body.city, 100), objectType: cleanString(body.objectType, 80),
           requestedService: cleanString(body.requestedService, 160),
           budgetAmount: Number.isSafeInteger(body.budgetAmount) && body.budgetAmount >= 0 ? body.budgetAmount : 0,
