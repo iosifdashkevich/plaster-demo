@@ -38,11 +38,11 @@ $commission_constraint_update$;
 ALTER TABLE deal_commission_terms
   ADD CONSTRAINT deal_commission_pool_range_check CHECK (total_pool_percent BETWEEN 5 AND 8) NOT VALID,
   ADD CONSTRAINT deal_commission_admin_range_check CHECK (admin_percent BETWEEN 3 AND 5) NOT VALID,
-  ADD CONSTRAINT deal_commission_partner_range_check CHECK (partner_percent BETWEEN 1 AND 2) NOT VALID,
+  ADD CONSTRAINT deal_commission_partner_range_check CHECK (partner_percent BETWEEN 1 AND 3) NOT VALID,
   ADD CONSTRAINT deal_commission_split_within_pool_check CHECK (round(admin_percent + partner_percent,2) <= round(total_pool_percent,2)) NOT VALID,
-  ADD CONSTRAINT deal_commission_admin_amount_check CHECK (round(admin_amount,2)=round(estimate_amount*admin_percent/100,2)) NOT VALID,
+  ADD CONSTRAINT deal_commission_admin_amount_check CHECK (round(admin_amount,2)=round(estimate_amount*(total_pool_percent-partner_percent)/100,2)) NOT VALID,
   ADD CONSTRAINT deal_commission_partner_amount_check CHECK (round(partner_amount,2)=round(estimate_amount*partner_percent/100,2)) NOT VALID,
-  ADD CONSTRAINT deal_commission_amount_split_check CHECK (round(admin_amount+partner_amount,2)=round(estimate_amount*(admin_percent+partner_percent)/100,2)) NOT VALID;
+  ADD CONSTRAINT deal_commission_amount_split_check CHECK (round(admin_amount+partner_amount,2)=round(estimate_amount*total_pool_percent/100,2)) NOT VALID;
 
 create table if not exists lead_contract_clearances (
   lead_id uuid primary key references leads(lead_id) on delete restrict,
