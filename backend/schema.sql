@@ -193,3 +193,27 @@ create table if not exists api_rate_limits (
   primary key (bucket_key, bucket_start)
 );
 create index if not exists api_rate_limits_retention_idx on api_rate_limits(bucket_start);
+
+
+-- Company-submitted deal reports are immutable submissions; reported payments are not
+-- treated as verified platform payments until administrator reconciliation.
+create table if not exists company_deal_reports (
+  report_id uuid primary key default gen_random_uuid(),
+  lead_id uuid not null references leads(lead_id) on delete restrict,
+  company_id uuid not null references companies(company_id) on delete restrict,
+  partner_id uuid not null references partners(partner_id) on delete restrict,
+  contacted_at timestamptz,
+  estimate_amount numeric(14,2) check (estimate_amount is null or estimate_amount >= 0),
+  contract_amount numeric(14,2) check (contract_amount is null or contract_amount >= 0),
+  payment_amount numeric(14,2) check (payment_amount is null or payment_amount >= 0),
+  payment_date date,
+  note_cipher text,
+  review_status text not null default 'pending_review' check (review_status in ('pending_review','confirmed','disputed')),
+  reviewed_by text,
+  reviewed_at timestamptz,
+  created_at timestamptz not null default now(),
+  check (contacted_at is not null or estimate_amount is not null or contract_amount is not null or payment_amount is not null or note_cipher is not null)
+);
+create index if not exists company_deal_reports_company_date_idx on company_deal_reports(company_id,created_at desc);
+create index if not exists company_deal_reports_lead_date_idx on company_deal_reports(lead_id,created_at desc);
+create index if not exists company_deal_reports_review_idx on company_deal_reports(review_status,created_at);
