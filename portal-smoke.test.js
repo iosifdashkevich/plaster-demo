@@ -91,3 +91,27 @@ test("partner dashboard distinguishes paid deals from partner payouts and summar
   assert.ok(html.includes("Остаток, ожидающий выполнения условий:"),"summary must distinguish conditional remainder");
   assert.ok(html.includes("Комиссия администратора и его доход не отображаются."),"partner portal must explicitly hide administrator earnings");
 });
+
+
+test("company object closure requires completed work and full final payment", () => {
+  const html = fs.readFileSync(new URL("./company.html", import.meta.url), "utf8");
+  assert.ok(html.includes("function createClosureForm(lead)"));
+  assert.ok(html.includes("workCompleted"));
+  assert.ok(html.includes("finalPaymentReceived"));
+  assert.ok(html.includes('status:"paid"'));
+  assert.ok(html.includes("работы на объекте завершены"));
+  assert.ok(html.includes("остаток оплаты по основному договору получен полностью"));
+});
+
+test("partner and company contact fields are present and encrypted schema migration exists", () => {
+  const partner = fs.readFileSync(new URL("./partner.html", import.meta.url), "utf8");
+  const admin = fs.readFileSync(new URL("./admin.html", import.meta.url), "utf8");
+  const migration = fs.readFileSync(new URL("./backend/migrations/20261209_company_phone_client_email.sql", import.meta.url), "utf8");
+  assert.ok(partner.includes('id="clientEmail"'));
+  assert.ok(partner.includes('clientEmail:$("#clientEmail").value.trim()'));
+  assert.ok(admin.includes('id="companyPhone"'));
+  assert.ok(admin.includes('phone:$("companyPhone").value.trim()'));
+  assert.ok(admin.includes('field("Email клиента",l.clientEmail)'));
+  assert.ok(migration.includes("company_phone_cipher"));
+  assert.ok(migration.includes("client_email_cipher"));
+});
