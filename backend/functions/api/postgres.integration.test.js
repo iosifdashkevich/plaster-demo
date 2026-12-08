@@ -156,6 +156,14 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   },{actorSubject:"synthetic-company-user",createdAt:new Date(Date.parse(now)+6000).toISOString()});
   assert.equal(dealReport.reviewStatus,"pending_review");
   assert.ok(dealReport.reportId);
+  const ownCompanyReports=await repository.listCompanyDealReports(companyId,{limit:20,offset:0});
+  assert.equal(ownCompanyReports.total,1);
+  assert.equal(ownCompanyReports.items[0].reportId,dealReport.reportId);
+  assert.equal(ownCompanyReports.items[0].reviewStatus,"pending_review");
+  assert.equal(ownCompanyReports.items[0].estimateAmount,250000);
+  const isolatedCompanyReports=await repository.listCompanyDealReports(crypto.randomUUID(),{limit:20,offset:0});
+  assert.equal(isolatedCompanyReports.total,0);
+
   assert.equal(await repository.insertCompanyDealReport(leadId,crypto.randomUUID(),{
     contactedAt:null,estimateAmount:100,contractAmount:null,paymentAmount:null,paymentDate:null,noteCipher:null
   },{actorSubject:"other-company",createdAt:now}),null);
