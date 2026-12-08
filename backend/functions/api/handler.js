@@ -404,6 +404,64 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         });
         return response(201, { applicationId: result.applicationId, status: "pending_review" }, origin);
       }
+
+      if (path === "/admin/commission" && method === "GET") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        if (typeof repository.listAdminCommission !== "function") return response(503, { error: "COMMISSION_REPOSITORY_NOT_CONFIGURED" }, origin);
+        return response(200, await repository.listAdminCommission(), origin);
+      }
+      const commissionTermsRoute = /^\/admin\/leads\/([0-9a-f-]{36})\/commission$/.exec(path);
+      if (commissionTermsRoute && method === "PUT") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        const body = readBody(event);
+        const estimate = Number(body.estimateAmount), poolRate = Number(body.totalPoolPercent);
+        const adminRate = Number(body.adminPercent), partnerRate = Number(body.partnerPercent);
+        const advance = Number(body.customerAdvanceRequired);
+        const signedAt = cleanString(body.contractSignedAt, 40);
+        const acceptedAt = cleanString(body.objectAcceptedAt, 40);
+        const validDate = value => !value || (!Number.isNaN(Date.parse(value)) && new Date(value).toISOString() === value);
+        if (!Number.isFinite(estimate) || estimate <= 0 || Math.round(estimate*100)!==estimate*100 ||
+            !Number.isFinite(poolRate) || poolRate < 5 || poolRate > 10 ||
+            !Number.isFinite(adminRate) || adminRate < 0 || !Number.isFinite(partnerRate) || partnerRate < 0 ||
+            Math.round((adminRate+partnerRate)*100)!==Math.round(poolRate*100) ||
+            !Number.isFinite(advance) || advance < 0 || advance > estimate || Math.round(advance*100)!==advance*100 ||
+            !validDate(signedAt) || !validDate(acceptedAt))
+          return response(400, { error: "INVALID_COMMISSION_TERMS" }, origin);
+        const result = await repository.saveCommissionTerms(commissionTermsRoute[1], {
+          estimateAmount: estimate, totalPoolPercent: poolRate, adminPercent: adminRate,
+          partnerPercent: partnerRate, customerAdvanceRequired: advance,
+          contractSignedAt: signedAt || null, objectAcceptedAt: acceptedAt || null,
+          actorSubject: principal.userId, confirmedAt: new Date().toISOString()
+        });
+        if (!result) return response(404, { error: "LEAD_NOT_FOUND" }, origin);
+        if (result.conflict) return response(409, { error: result.reason || "COMMISSION_TERMS_CONFLICT" }, origin);
+        return response(200, { terms: result }, origin);
+      }
+      if (path === "/admin/commission-payments" && method === "POST") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        const body = readBody(event), leadId = cleanString(body.leadId, 36);
+        const kind = cleanString(body.paymentKind, 30), date = cleanString(body.paymentDate, 10);
+        const amount = Number(body.amount), reference = cleanString(body.reference, 180);
+        const dateValid = /^\\d{4}-\\d{2}-\\d{2}$/.test(date) && !Number.isNaN(Date.parse(date)) && new Date(date+"T00:00:00Z").toISOString().slice(0,10)===date;
+        if (!/^[0-9a-f-]{36}$/i.test(leadId) || !["admin_single","partner_first","partner_second"].includes(kind) ||
+            !Number.isFinite(amount) || amount<=0 || Math.round(amount*100)!==amount*100 || !dateValid || reference.length<3)
+          return response(400, { error: "INVALID_COMMISSION_PAYMENT" }, origin);
+        const result = await repository.recordCommissionPayment({ leadId, kind, amount, paymentDate: date,
+          referenceCipher: security.encrypt(reference), referenceHash: security.hashOpaque(reference.toLowerCase()),
+          actorSubject: principal.userId, recordedAt: new Date().toISOString() });
+        if (!result) return response(404, { error: "COMMISSION_TERMS_NOT_FOUND" }, origin);
+        if (result.conflict) return response(409, { error: result.reason }, origin);
+        return response(201, result, origin);
+      }
+      if (path === "/partner/commission" && method === "GET") {
+        const principal = await auth?.requirePartner?.(event);
+        if (!principal?.partnerId || principal.status !== "active") return response(401, { error: "PARTNER_AUTH_REQUIRED" }, origin);
+        if (typeof repository.getPartnerCommission !== "function") return response(503, { error: "COMMISSION_REPOSITORY_NOT_CONFIGURED" }, origin);
+        return response(200, { commissions: await repository.getPartnerCommission(principal.partnerId) }, origin);
+      }
       if (method === "GET" && path === "/partner/profile") {
         const principal = await auth?.requirePartner?.(event);
         if (!principal?.partnerId || principal.status !== "active") return response(401, { error: "PARTNER_AUTH_REQUIRED" }, origin);
