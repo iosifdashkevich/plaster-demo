@@ -31,11 +31,7 @@ $commission_formula_constraints$;
 
 alter table deal_commission_terms
   add constraint deal_commission_partner_range_check
-    check (partner_percent between 1 and 3) not valid,
-  add constraint deal_commission_admin_amount_check
-    check (round(admin_amount,2)=round(estimate_amount*(total_pool_percent-partner_percent)/100,2)) not valid,
-  add constraint deal_commission_amount_split_check
-    check (round(admin_amount+partner_amount,2)=round(estimate_amount*total_pool_percent/100,2)) not valid;
+    check (partner_percent between 1 and 3) not valid;
 
 -- Recalculate only deals with no recorded commission transfer. Recorded transfers
 -- cannot be altered; their existing amount remains a historical obligation.
@@ -45,6 +41,27 @@ set admin_amount = round(t.estimate_amount*(t.total_pool_percent-t.partner_perce
 where not exists (
   select 1 from commission_payments p where p.lead_id = t.lead_id
 );
+
+-- Enforce the new formula for fresh and unpaid terms while preserving historical rows
+-- that already have immutable commission payments recorded. The existing lock trigger
+-- prevents edits to financial fields after payment; milestone dates remain editable.
+create or replace function enforce_commission_admin_residual() returns trigger
+language plpgsql as $commission_residual_guard$
+begin
+  if not exists (select 1 from commission_payments p where p.lead_id = new.lead_id) then
+    if round(new.admin_amount,2) <> round(new.estimate_amount*(new.total_pool_percent-new.partner_percent)/100,2)
+       or round(new.partner_amount,2) <> round(new.estimate_amount*new.partner_percent/100,2)
+       or round(new.admin_amount+new.partner_amount,2) <> round(new.estimate_amount*new.total_pool_percent/100,2) then
+      raise exception 'COMMISSION_POOL_REMAINDER_ADMIN_MISMATCH';
+    end if;
+  end if;
+  return new;
+end;
+$commission_residual_guard$;
+drop trigger if exists commission_terms_admin_residual_guard on deal_commission_terms;
+create trigger commission_terms_admin_residual_guard
+before insert or update on deal_commission_terms
+for each row execute function enforce_commission_admin_residual();
 
 -- All existing partner rates were within the former 1–2% range, so this is safe to validate.
 alter table deal_commission_terms validate constraint deal_commission_partner_range_check;
