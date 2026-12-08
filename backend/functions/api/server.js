@@ -1,4 +1,6 @@
 import { createServer } from "node:http";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { handler as apiHandler } from "./runtime.js";
 
 const MAX_BODY_BYTES = 16_384;
@@ -73,7 +75,7 @@ export function createHttpServer(handler = apiHandler) {
   });
 }
 
-if (process.env.NODE_ENV !== "test") {
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const port = Number.parseInt(process.env.PORT || "10000", 10);
   const server = createHttpServer();
   server.listen(port, "0.0.0.0", () => {
