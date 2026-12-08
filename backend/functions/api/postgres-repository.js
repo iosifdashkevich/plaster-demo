@@ -119,7 +119,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     const pageLimit = status ? "$2" : "$1", pageOffset = status ? "$3" : "$2";
     const items = await pool.query(
       `select l.lead_id,l.partner_id,p.name_cipher as partner_name_cipher,l.client_name_cipher,l.client_phone_cipher,
-       l.city,l.object_type,l.requested_service,l.budget_amount,l.status,l.internal_note_cipher,l.created_at,l.updated_at
+       l.city,l.object_type,l.requested_service,l.budget_amount,l.status,l.consent_at,l.consent_version,l.internal_note_cipher,l.created_at,l.updated_at
        from leads l left join partners p on p.partner_id=l.partner_id ${where}
        order by l.created_at desc limit ${pageLimit} offset ${pageOffset}`, args);
     const countArgs = status ? [status] : [];
@@ -128,7 +128,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       leadId: row.lead_id, partnerId: row.partner_id, partnerName: decryptOrNull(row.partner_name_cipher),
       clientName: decryptOrNull(row.client_name_cipher), clientPhone: decryptOrNull(row.client_phone_cipher),
       city: row.city, objectType: row.object_type, requestedService: row.requested_service,
-      budgetAmount: Number(row.budget_amount), status: row.status, internalNote: decryptOrNull(row.internal_note_cipher),
+      budgetAmount: Number(row.budget_amount), status: row.status, consentAt: iso(row.consent_at), consentVersion: row.consent_version, internalNote: decryptOrNull(row.internal_note_cipher),
       createdAt: iso(row.created_at), updatedAt: iso(row.updated_at)
     })), total: count.rows[0].total };
   }
