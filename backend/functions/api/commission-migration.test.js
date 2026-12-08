@@ -32,7 +32,9 @@ test("first commission payouts ignore the advance amount but require a verified 
 
 test("commission form blocks past dates and does not ask for advance amount", () => {
   assert.ok(adminPage.includes("function chooseDate(title,description"), "commission dates use the accessible calendar picker");
-  assert.ok(adminPage.includes("сегодня или будущая дата. Прошедшие даты запрещены"), "contract and acceptance dates cannot be backdated");\n  assert.ok(adminPage.includes("{min:today,optional:true}"), "contract and acceptance date picker starts at today");\n  assert.ok(adminPage.includes("{min:today,value:today}"), "commission payment date picker starts at today");
+  assert.ok(adminPage.includes("сегодня или будущая дата. Прошедшие даты запрещены"), "contract and acceptance dates cannot be backdated");
+  assert.ok(adminPage.includes("{min:today,optional:true}"), "contract and acceptance date picker starts at today");
+  assert.ok(adminPage.includes("{min:today,value:today}"), "commission payment date picker starts at today");
   assert.ok(adminPage.includes("Дата выплаты: сегодня или будущая дата"), "commission payment date uses today or later");
   assert.doesNotMatch(adminPage, /Сумма аванса клиента, которую компания должна получить до выплат/);
   assert.match(adminPage, /customerAdvanceRequired:0/);
