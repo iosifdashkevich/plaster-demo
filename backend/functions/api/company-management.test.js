@@ -4,7 +4,8 @@ import { createHandler } from "./handler.js";
 
 const origin = "https://iosifdashkevich.github.io";
 const companyId = "09356e0d-a778-49e4-8678-5c987941f1a3";
-const security = { encrypt: value => value, contactHash: value => value, hashOpaque: value => value };\nconst event = (method, path, body = {}) => ({
+const security = { encrypt: value => value, contactHash: value => value, hashOpaque: value => value };
+const event = (method, path, body = {}) => ({
   httpMethod: method, path, headers: { origin }, body: JSON.stringify(body)
 });
 
