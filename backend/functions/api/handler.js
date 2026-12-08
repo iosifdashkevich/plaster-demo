@@ -273,7 +273,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const result = await repository.listAdminPartners({ limit, offset });
         return response(200, { partners: result.items, total: result.total, limit, offset }, origin);
       }
-      const partnerLeadsRoute = /^\\/admin\\/partners\\/([0-9a-f-]{36})\\/leads$/.exec(path);
+      const partnerLeadsRoute = /^\/admin\/partners\/([0-9a-f-]{36})\/leads$/.exec(path);
       if (partnerLeadsRoute && method === "GET") {
         const principal = await auth?.requireAdmin?.(event);
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
