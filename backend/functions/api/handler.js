@@ -389,6 +389,14 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           createdAt: profile.createdAt
         } }, origin);
       }
+      if (method === "GET" && path === "/partner/overview") {
+        const principal = await auth?.requirePartner?.(event);
+        if (!principal?.partnerId || principal.status !== "active") return response(401, { error: "PARTNER_AUTH_REQUIRED" }, origin);
+        if (typeof repository.getPartnerOverview !== "function") return response(503, { error: "PARTNER_REPOSITORY_NOT_CONFIGURED" }, origin);
+        // Scope is derived from the authenticated session; query parameters are ignored.
+        const overview = await repository.getPartnerOverview(principal.partnerId);
+        return response(200, { overview }, origin);
+      }
       if (method === "GET" && path === "/partner/leads") {
         const principal = await auth?.requirePartner?.(event);
         if (!principal?.partnerId || principal.status !== "active") return response(401, { error: "PARTNER_AUTH_REQUIRED" }, origin);
