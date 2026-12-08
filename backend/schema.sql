@@ -217,3 +217,26 @@ create table if not exists company_deal_reports (
 create index if not exists company_deal_reports_company_date_idx on company_deal_reports(company_id,created_at desc);
 create index if not exists company_deal_reports_lead_date_idx on company_deal_reports(lead_id,created_at desc);
 create index if not exists company_deal_reports_review_idx on company_deal_reports(review_status,created_at);
+
+-- Submitted company report facts cannot be edited or deleted. Reconciliation metadata
+-- (review_status/reviewed_by/reviewed_at) may be updated by a future admin-only route.
+create or replace function protect_company_deal_report_facts() returns trigger
+language plpgsql as $$
+begin
+  if tg_op = 'DELETE' then
+    raise exception 'COMPANY_DEAL_REPORT_DELETE_FORBIDDEN';
+  end if;
+  if row(new.lead_id,new.company_id,new.partner_id,new.contacted_at,new.estimate_amount,
+         new.contract_amount,new.payment_amount,new.payment_date,new.note_cipher,new.created_at)
+     is distinct from
+     row(old.lead_id,old.company_id,old.partner_id,old.contacted_at,old.estimate_amount,
+         old.contract_amount,old.payment_amount,old.payment_date,old.note_cipher,old.created_at) then
+    raise exception 'COMPANY_DEAL_REPORT_FACTS_IMMUTABLE';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists company_deal_report_facts_immutable on company_deal_reports;
+create trigger company_deal_report_facts_immutable
+before update or delete on company_deal_reports
+for each row execute function protect_company_deal_report_facts();
