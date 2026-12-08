@@ -129,6 +129,18 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(companyUser.role, "company");
   assert.equal(companyUser.companyId, companyId);
   assert.equal(companyUser.status, "active");
+  const clearance = await repository.saveLeadContractClearance(leadId, {
+    platformContractNumber: "PL-TEST-001", platformContractDate: now.slice(0,10),
+    partnerContractNumber: "PT-TEST-001", partnerContractDate: now.slice(0,10),
+    actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 1500).toISOString()
+  });
+  assert.equal(clearance.contractsRecorded, true);
+  const commissionTerms = await repository.saveCommissionTerms(leadId, {
+    estimateAmount: 100000, totalPoolPercent: 6, adminPercent: 4, partnerPercent: 2,
+    companyId, customerAdvanceRequired: 0, contractSignedAt: null, objectAcceptedAt: null,
+    actorSubject: "integration-admin", confirmedAt: new Date(Date.parse(now) + 1600).toISOString()
+  });
+  assert.equal(commissionTerms.partnerAmount, 2000);
   const assigned = await repository.assignLeadToCompany(leadId, companyId, {
     actorSubject: "integration-admin", assignedAt: new Date(Date.parse(now) + 2000).toISOString()
   });
