@@ -764,7 +764,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const company=await client.query("select company_id from companies where company_id=$1 and status='active'",[companyId]);
       if (!company.rowCount) return {conflict:true,reason:"ACTIVE_COMPANY_NOT_FOUND"};
       if (lead.rows[0].company_id && lead.rows[0].company_id !== companyId) return {conflict:true,reason:"COMMISSION_COMPANY_MISMATCH"};
-      const adminAmount=Math.round(terms.estimateAmount*terms.adminPercent)/100;
+      const adminAmount=Math.round(terms.estimateAmount*(terms.totalPoolPercent-terms.partnerPercent))/100;
       const partnerAmount=Math.round(terms.estimateAmount*terms.partnerPercent)/100;
       const locked=await client.query("select 1 from commission_payments where lead_id=$1 limit 1",[leadId]);
       if(locked.rowCount)return {conflict:true,reason:"COMMISSION_TERMS_LOCKED_AFTER_PAYMENT"};
