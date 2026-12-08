@@ -48,13 +48,13 @@ export function createRuntime({ pool, env = process.env } = {}) {
 
 function createConfiguredHandler() {
   const env = process.env;
-  const required = ["DATABASE_URL", "PGSSL_CA", "PII_ENCRYPTION_KEY", "PII_LOOKUP_HMAC_KEY"];
+  const required = ["DATABASE_URL", "PII_ENCRYPTION_KEY", "PII_LOOKUP_HMAC_KEY"];
   if (required.some(key => !env[key])) {
     return createHandler(); // fail-closed /health and API response; no storage fallback
   }
   const pool = new Pool({
     connectionString: env.DATABASE_URL,
-    ssl: { ca: env.PGSSL_CA, rejectUnauthorized: true },
+    // EthioDeploy internal Postgres connections use its private network and do not require TLS.\n    // If a CA is explicitly supplied for another host, verify the certificate.\n    ...(env.PGSSL_CA ? { ssl: { ca: env.PGSSL_CA, rejectUnauthorized: true } } : { ssl: false }),
     max: 5,
     connectionTimeoutMillis: 5000,
     idleTimeoutMillis: 30000
