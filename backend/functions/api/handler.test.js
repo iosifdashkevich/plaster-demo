@@ -551,3 +551,25 @@ test("admin representative verification requires an explicit decision and audit 
   assert.equal(input.actorSubject,"admin-1");
   assert.equal(input.noteCipher,"encrypted:Проверен документ директора");
 });
+
+
+test("admin can attach an INN registry profile to an existing company without recreating its account", async () => {
+  let updated,created=false;
+  const registry={inn:"7707083893",ogrn:"1027700132195",kpp:"770701001",fullName:"Полное ООО",
+    shortName:"Краткое ООО",legalAddress:"Москва",registryStatus:"Действующее",registrationDate:"1991-12-03",
+    okved:"64.19",registrySource:"API-ФНС · данные ЕГРЮЛ",registryCheckedAt:"2026-12-08T00:00:00.000Z"};
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    updateCompanyProfile:async input=>(updated=input,{companyId:input.companyId}),createCompany:async()=>{created=true}};
+  const security={encrypt:x=>"encrypted:"+x,contactHash:x=>x,hashOpaque:x=>x};
+  const companyId="123e4567-e89b-12d3-a456-426614174000";
+  const response=await createHandler({repository,auth:{requireAdmin:async()=>({userId:"admin-1"})},security,
+    lookupCompanyByInn:async inn=>({...registry,inn})})(
+    event("PATCH","/admin/companies/"+companyId+"/profile",{inn:"7707083893",representativeName:"Иван Иванов",representativePosition:"Директор"})
+  );
+  assert.equal(response.statusCode,200);
+  assert.equal(updated.companyId,companyId);
+  assert.equal(updated.companyProfile.inn,"7707083893");
+  assert.equal(updated.companyProfile.legalAddressCipher,"encrypted:Москва");
+  assert.equal(updated.companyProfile.representativeVerificationStatus,undefined);
+  assert.equal(created,false);
+});
