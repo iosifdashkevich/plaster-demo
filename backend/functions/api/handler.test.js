@@ -381,3 +381,20 @@ test("company can report contract or close a deal with required reason, but cann
   const paid=await handler(event("PATCH","/company/leads/"+id,{status:"paid"}));
   assert.equal(paid.statusCode,400);
 });
+
+
+test("admin lead status history is protected and returns repository events", async () => {
+  let requested;
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    listAdminLeadEvents:async (leadId,options)=>(requested={leadId,options},[{oldStatus:"transferred",newStatus:"in_progress",actorSubject:"company-user",note:null,createdAt:"2026-12-08T00:00:00.000Z"}])};
+  const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
+  const leadId="123e4567-e89b-12d3-a456-426614174000";
+  const denied=await createHandler({repository,auth:{requireAdmin:async()=>null},security})(
+    event("GET","/admin/leads/"+leadId+"/events"));
+  assert.equal(denied.statusCode,401);
+  const allowed=await createHandler({repository,auth:{requireAdmin:async()=>({userId:"admin-1"})},security})(
+    event("GET","/admin/leads/"+leadId+"/events"));
+  assert.equal(allowed.statusCode,200);
+  assert.deepEqual(requested,{leadId,options:{limit:100}});
+  assert.equal(JSON.parse(allowed.body).events[0].newStatus,"in_progress");
+});
