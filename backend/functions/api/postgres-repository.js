@@ -475,14 +475,12 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         [status,reviewerSubject,reviewedAt,noteCipher,reportId]
       );
       if (!updated.rowCount) return { conflict: true, currentStatus: previousStatus };
-      if(status==="confirmed" && Number(locked.rows[0].contract_amount||0)>0) {
-        await client.query("update leads set contract_amount=$1,updated_at=$2 where lead_id=$3",
-          [Number(locked.rows[0].contract_amount),reviewedAt,locked.rows[0].lead_id]);
-      }
+      // Company reports do not redefine the approved contract/commission base. The approved estimate
+      // saved in commission terms remains authoritative; reported extra work is not commissionable.
       await client.query(
         "insert into audit_log(actor_subject,action,entity_type,entity_id,details) values ($1,$2,'company_deal_report',$3,$4::jsonb)",
         [reviewerSubject,status==="confirmed"?"company.deal_report_confirmed":"company.deal_report_disputed",reportId,
-          JSON.stringify({from:previousStatus,to:status,noteCipher,reviewedAt,contractAmountApplied:status==="confirmed"?Number(locked.rows[0].contract_amount||0):0})]
+          JSON.stringify({from:previousStatus,to:status,noteCipher,reviewedAt,contractAmountApplied:0,approvedContractAmountUnchanged:true})]
       );
       return { reportId: updated.rows[0].report_id, previousStatus, status: updated.rows[0].review_status, reviewedAt };
     });
@@ -571,6 +569,9 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         [leadId,partnerId,companyId,terms.estimateAmount,terms.totalPoolPercent,terms.adminPercent,terms.partnerPercent,
          adminAmount,partnerAmount,terms.customerAdvanceRequired,terms.contractSignedAt,terms.objectAcceptedAt,terms.actorSubject,terms.confirmedAt]);
       if(!saved.rowCount)return {conflict:true,reason:"COMMISSION_PARTNER_MISMATCH"};
+      // Approved estimate is the signed contract amount and the sole commission base.
+      await client.query("update leads set contract_amount=$1,updated_at=$2 where lead_id=$3",
+        [terms.estimateAmount,terms.confirmedAt,leadId]);
       await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values($1,'commission.terms_saved','lead',$2,$3::jsonb)",
         [terms.actorSubject,leadId,JSON.stringify({estimateAmount:terms.estimateAmount,totalPoolPercent:terms.totalPoolPercent,adminPercent:terms.adminPercent,partnerPercent:terms.partnerPercent,adminAmount,partnerAmount})]);
       return {leadId,estimateAmount:Number(saved.rows[0].estimate_amount),totalPoolPercent:Number(saved.rows[0].total_pool_percent),
