@@ -1,7 +1,7 @@
 {
-  "name": "PLASTER PARTNERS — Панель управления",
-  "short_name": "PLASTER PARTNERS",
-  "description": "Управление партнёрами и рекомендациями PLASTER",
+  "name": "OBEKTIKA — Панель управления",
+  "short_name": "OBEKTIKA",
+  "description": "Управление партнёрами, рекомендациями и комиссионными условиями OBEKTIKA",
   "lang": "ru",
   "start_url": "./admin.html",
   "scope": "./",
@@ -9,5 +9,12 @@
   "orientation": "portrait",
   "background_color": "#f4f3ed",
   "theme_color": "#17251e",
-  "icons": [{"src":"./admin-icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+  "icons": [
+    {
+      "src": "./assets/obektika-icon.svg?v=2",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
 }
