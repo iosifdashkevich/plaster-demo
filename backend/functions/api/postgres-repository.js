@@ -156,6 +156,40 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     };
   }
 
+  async function listAdminPartners({ limit = 100, offset = 0 } = {}) {
+    const rows = await pool.query(`select p.partner_id,p.name_cipher,p.contact_cipher,p.city,p.role,p.company_cipher,p.status,p.referral_code,p.created_at,
+      count(l.lead_id)::int as lead_count,
+      count(l.lead_id) filter (where l.status not in ('rejected','duplicate','closed'))::int as active_lead_count
+      from partners p left join leads l on l.partner_id=p.partner_id
+      where p.status='active'
+      group by p.partner_id
+      order by p.created_at desc limit $1 offset $2`, [limit, offset]);
+    const total = await pool.query("select count(*)::int as total from partners where status='active'");
+    return { items: rows.rows.map(row => ({
+      partnerId: row.partner_id, name: decryptOrNull(row.name_cipher), contact: decryptOrNull(row.contact_cipher),
+      company: decryptForDisplay(row.company_cipher).value, city: row.city, role: row.role, status: row.status,
+      referralCode: row.referral_code, leadCount: row.lead_count, activeLeadCount: row.active_lead_count,
+      createdAt: iso(row.created_at)
+    })), total: total.rows[0].total };
+  }
+
+  async function listAdminPartnerLeads(partnerId, { limit = 100, offset = 0 } = {}) {
+    const partner = await pool.query("select partner_id,name_cipher,company_cipher from partners where partner_id=$1 and status='active'", [partnerId]);
+    if (!partner.rowCount) return null;
+    const rows = await pool.query(`select l.lead_id,l.client_name_cipher,l.client_phone_cipher,l.city,l.object_type,l.requested_service,
+      l.budget_amount,l.status,l.created_at,l.updated_at,l.contract_amount,l.paid_amount
+      from leads l where l.partner_id=$1 order by l.created_at desc limit $2 offset $3`, [partnerId,limit,offset]);
+    const count = await pool.query("select count(*)::int as total from leads where partner_id=$1", [partnerId]);
+    return { partner: { partnerId, name: decryptOrNull(partner.rows[0].name_cipher),
+      company: decryptForDisplay(partner.rows[0].company_cipher).value }, total: count.rows[0].total,
+      items: rows.rows.map(row => ({
+        leadId: row.lead_id, clientName: decryptOrNull(row.client_name_cipher), clientPhone: decryptOrNull(row.client_phone_cipher),
+        city: row.city, objectType: row.object_type, requestedService: row.requested_service,
+        budgetAmount: Number(row.budget_amount), status: row.status, contractAmount: Number(row.contract_amount || 0),
+        paidAmount: Number(row.paid_amount || 0), createdAt: iso(row.created_at), updatedAt: iso(row.updated_at)
+      })) };
+  }
+
   async function listAdminLeads({ status, q, limit, offset }) {
     const clauses = [];
     const args = [];
@@ -606,5 +640,5 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     });
   }
 
-  return { ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, assignLeadToCompany, listCompanyLeads, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, getPartnerOverview, listAdminLeads, listAdminLeadEvents, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
+  return { ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, assignLeadToCompany, listCompanyLeads, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }
