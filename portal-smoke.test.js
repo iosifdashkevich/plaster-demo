@@ -8,17 +8,21 @@ const portals = [
   { file: "company.html", apiName: "API", guards: ["if(!API)", "window.PLASTER_API_BASE"] }
 ];
 
+const apiConfig = fs.readFileSync(new URL("./api-config.js", import.meta.url), "utf8");
+
 for (const portal of portals) {
   test(portal.file + " loads shared API config before portal logic", () => {
     const html = fs.readFileSync(new URL("./" + portal.file, import.meta.url), "utf8");
-    const configScript = html.indexOf('<script>window.PLASTER_API_BASE="https://plaster-demo.ethiodeploy.app";</script>');
+    const configScript = html.indexOf('<script src="./api-config.js"></script>');
     const inlineScript = html.indexOf("<script>", html.indexOf("</head>"));
-    assert.notEqual(configScript, -1, "explicit deployed API origin must be initialized inline");
+    assert.notEqual(configScript, -1, "portal must load the shared API config");
     assert.notEqual(inlineScript, -1, "portal inline script is required");
-    assert.ok(configScript < inlineScript, "API origin must execute before portal code");
-    assert.ok(html.includes("window.PLASTER_API_BASE"), "portal must read shared API config");
+    assert.ok(configScript < inlineScript, "API config must execute before portal code");
+    assert.ok(apiConfig.includes('window.PLASTER_API_BASE = "https://plaster-demo.ethiodeploy.app";'), "shared API origin must be configured");
+    assert.ok(apiConfig.includes("root.PLASTER_API_BASE = parsed.origin;"), "shared API config must normalize the origin");
+    assert.ok(html.includes("String(window.PLASTER_API_BASE||\"\")"), "portal must read shared API config");
     assert.ok(html.includes("if(!" + portal.apiName + ")"), "portal must fail closed when API is empty");
-    for (const guard of portal.guards) assert.ok(html.includes(guard), "missing safety guard: " + guard);
+    for (const guard of portal.guards.filter(guard => guard !== "window.PLASTER_API_BASE")) assert.ok(html.includes(guard), "missing safety guard: " + guard);
   });
 }
 
