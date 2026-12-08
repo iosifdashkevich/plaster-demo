@@ -21,6 +21,7 @@ Status: design specification. No live endpoint is deployed yet.
 - `POST /admin/login` — rate-limited login (same auth service as `/auth/login`).
 - `POST /admin/logout` — revoke current session.
 - `GET /admin/dashboard` — counters from persisted records.
+- `GET /admin/leads?status=&q=&limit=&offset=` — administrator-only referral queue. Optional `q` searches city, object type and requested service using parameterized matching; it deliberately does not search decrypted client names or phone numbers. `GET /admin/leads/{id}/events` — administrator-only chronological status history from append-only `lead_status_events`; returns status transition, actor, timestamp and decrypted internal note to the admin session.
 - `GET /admin/applications` — list and filter applications; response is an explicit safe-field projection, never raw database rows.
 - `PATCH /admin/applications/{id}` — review/approve/reject; approval can create partner account. Status decisions are allowlisted. Repository implementation MUST perform a conditional/transactional state update using `allowedPreviousStatuses` and return `previousStatus`; on mismatch return `{ conflict: true, currentStatus }` without changing data. Approval must atomically create the partner record and partner user (or roll back the entire review). Duplicate approval must not create multiple accounts.
 - `GET /admin/leads` — administrator-only list/filter with bounded pagination; explicit DTO may include client contact only for authorized admin review, never ciphertext/HMAC/internal DB fields.
