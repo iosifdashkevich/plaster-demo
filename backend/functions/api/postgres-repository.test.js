@@ -118,3 +118,26 @@ test("getPartnerProfile returns the partner referral code without contact fields
     role: "agent", status: "active", referralCode: "PL-REF123", createdAt: "2026-12-08T00:00:00.000Z" });
   assert.equal("contact" in profile, false);
 });
+
+
+test("getPartnerOverview aggregates all status counts only for the supplied partner", async () => {
+  const pool = fakePool((sql, params) => {
+    assert.match(sql, /select status,count\(\*\)::int as count from leads where partner_id=\$1 group by status/);
+    assert.deepEqual(params, ["partner-42"]);
+    return { rowCount: 5, rows: [
+      { status: "submitted", count: 2 }, { status: "duplicate_check", count: 1 },
+      { status: "approved", count: 3 }, { status: "in_progress", count: 4 },
+      { status: "paid", count: 2 }, { status: "rejected", count: 1 },
+      { status: "closed", count: 1 }, { status: "reward_paid", count: 1 }
+    ] };
+  });
+  const repository = createPostgresRepository({ pool, security });
+  const overview = await repository.getPartnerOverview("partner-42");
+  assert.equal(overview.total, 15);
+  assert.equal(overview.awaitingReview, 3);
+  assert.equal(overview.approved, 3);
+  assert.equal(overview.inProgress, 4);
+  assert.equal(overview.paid, 3);
+  assert.equal(overview.closed, 2);
+  assert.equal(overview.statuses.reward_paid, 1);
+});
