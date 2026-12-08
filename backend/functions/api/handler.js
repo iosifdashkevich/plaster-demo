@@ -533,6 +533,16 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const result = await repository.listCompanyLeads(principal.companyId, { status: status || null, limit, offset });
         return response(200, { leads: result.items, total: result.total, limit, offset }, origin);
       }
+      if (method === "GET" && path === "/company/reports") {
+        const principal = await auth?.requireRole?.(event, ["company"]);
+        if (!principal?.companyId || principal.status !== "active") return response(401, { error: "COMPANY_AUTH_REQUIRED" }, origin);
+        if (typeof repository.listCompanyDealReports !== "function") return response(503, { error: "COMPANY_REPORT_REPOSITORY_NOT_CONFIGURED" }, origin);
+        const query = event.queryStringParameters || {};
+        const limit = Math.min(Math.max(Number.parseInt(query.limit, 10) || 25, 1), 100);
+        const offset = Math.max(Number.parseInt(query.offset, 10) || 0, 0);
+        const result = await repository.listCompanyDealReports(principal.companyId, { limit, offset });
+        return response(200, { reports: result.items, total: result.total, limit, offset }, origin);
+      }
       const companyReport = new RegExp("^/company/leads/([0-9a-f-]{36})/report$").exec(path);
       if (companyReport && method === "POST") {
         const principal = await auth?.requireRole?.(event, ["company"]);
