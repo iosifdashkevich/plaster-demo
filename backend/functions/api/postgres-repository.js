@@ -419,6 +419,22 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     }
   }
 
+  async function setCompanyStatus({ companyId, status, actorSubject, updatedAt }) {
+    if (!["active","paused"].includes(status)) throw new Error("INVALID_COMPANY_STATUS");
+    return withTransaction(async client => {
+      const current = await client.query("select company_id,status from companies where company_id=$1 for update",[companyId]);
+      if (!current.rowCount) return null;
+      const previousStatus = current.rows[0].status;
+      if (previousStatus === status) return { companyId, status, unchanged: true };
+      await client.query("update companies set status=$1,updated_at=$2 where company_id=$3",[status,updatedAt,companyId]);
+      // Revoke existing sessions and prevent new logins while archived; restore the company account on reactivation.
+      await client.query("update users set active=$1,token_version=token_version+1 where company_id=$2 and role='company'",[status==="active",companyId]);
+      await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values ($1,$2,'company',$3,$4::jsonb)",
+        [actorSubject,status==="paused"?"company.archived":"company.restored",companyId,JSON.stringify({previousStatus,status,updatedAt})]);
+      return { companyId, status, previousStatus };
+    });
+  }
+
   async function updateCompanyProfile({ companyId, companyProfile, actorSubject, updatedAt }) {
     return withTransaction(async client => {
       await client.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", ["company-inn:"+companyProfile.inn]);
@@ -754,5 +770,5 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     });
   }
 
-  return { ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, assignLeadToCompany, listCompanyLeads, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
+  return { ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, assignLeadToCompany, listCompanyLeads, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }
