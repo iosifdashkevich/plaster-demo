@@ -45,6 +45,22 @@ test("reviewLead reads persisted prior status under lock and records matching ev
   assert.ok(pool.calls.some(call => call.sql === "COMMIT"));
 });
 
+test("reviewLead blocks legacy reward_paid until all three commission transfers are recorded", async () => {
+  const pool = fakePool(sql => {
+    if (sql.startsWith("BEGIN") || sql.startsWith("COMMIT") || sql.startsWith("ROLLBACK")) return { rowCount: 0, rows: [] };
+    if (sql.startsWith("select status from leads")) return { rowCount: 1, rows: [{ status: "reward_due" }] };
+    if (sql.startsWith("select count(distinct payment_kind)")) return { rowCount: 1, rows: [{ count: 2 }] };
+    return { rowCount: 0, rows: [] };
+  });
+  const repository = createPostgresRepository({ pool, security });
+  const result = await repository.reviewLead("lead-1", {
+    status: "reward_paid", note: "", reviewerSubject: "admin-1",
+    reviewedAt: "2026-12-08T00:00:00.000Z", allowedPreviousStatuses: ["reward_due"]
+  });
+  assert.deepEqual(result, { conflict: true, currentStatus: "reward_due", reason: "COMMISSION_LEDGER_NOT_COMPLETE" });
+  assert.equal(pool.calls.some(call => call.sql.startsWith("update leads")), false);
+});
+
 test("reviewLead returns conflict when persisted status is not allowed", async () => {
   const pool = fakePool(sql => {
     if (sql.startsWith("BEGIN") || sql.startsWith("COMMIT") || sql.startsWith("ROLLBACK")) return { rowCount: 0, rows: [] };
