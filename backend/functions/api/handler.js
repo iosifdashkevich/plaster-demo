@@ -229,6 +229,13 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         return response(200, { reportId: result.reportId, reviewStatus: result.status, reviewedAt: result.reviewedAt,
           message: status === "confirmed" ? "Report reviewed; payment is not verified by this action." : "Report disputed." }, origin);
       }
+      if (path === "/admin/overview" && method === "GET") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        if (typeof repository.getAdminOverview !== "function") return response(503, { error: "ADMIN_OVERVIEW_NOT_CONFIGURED" }, origin);
+        return response(200, await repository.getAdminOverview(), origin);
+      }
+
       if (path === "/admin/leads" && method === "GET") {
         const principal = await auth?.requireAdmin?.(event);
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
