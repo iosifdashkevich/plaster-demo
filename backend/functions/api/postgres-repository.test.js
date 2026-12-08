@@ -137,7 +137,7 @@ test("getPartnerOverview aggregates all status counts only for the supplied part
   assert.equal(overview.awaitingReview, 3);
   assert.equal(overview.approved, 3);
   assert.equal(overview.inProgress, 4);
-  assert.equal(overview.paid, 3);
+  assert.equal(overview.paid, 2, "lead paid status counts customer deal payments, not partner commission status");
   assert.equal(overview.closed, 2);
   assert.equal(overview.statuses.reward_paid, 1);
 });
