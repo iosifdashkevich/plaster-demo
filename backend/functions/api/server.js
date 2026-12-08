@@ -23,17 +23,22 @@ export function createHttpServer(handler = apiHandler) {
     try {
       const chunks = [];
       let bodyBytes = 0;
+      let bodyTooLarge = false;
 
       for await (const chunk of req) {
         bodyBytes += chunk.length;
+        if (bodyTooLarge) continue;
         if (bodyBytes > MAX_BODY_BYTES) {
-          // Keep the response connection alive; drain the request instead of
-          // destroying the socket before the 413 response reaches the client.
-          sendJson(res, 413, { error: "BODY_TOO_LARGE" });
-          req.resume();
-          return;
+          bodyTooLarge = true;
+          chunks.length = 0;
+          continue;
         }
         chunks.push(chunk);
+      }
+
+      if (bodyTooLarge) {
+        sendJson(res, 413, { error: "BODY_TOO_LARGE" });
+        return;
       }
 
       const url = new URL(req.url || "/", "http://localhost");
