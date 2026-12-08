@@ -70,11 +70,11 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const initialStatus = duplicateOf ? "duplicate_check" : record.status;
       const inserted = await client.query(
         `insert into leads
-         (lead_id,partner_id,client_name_cipher,client_phone_cipher,phone_hash,city,object_type,requested_service,budget_amount,
+         (lead_id,partner_id,client_name_cipher,client_phone_cipher,client_email_cipher,phone_hash,city,object_type,requested_service,budget_amount,
           consent_at,consent_version,referral_token_hash,status,duplicate_of,created_at,updated_at)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$16)
          returning lead_id,status`,
-        [record.leadId,record.partnerId,record.clientNameCipher,record.clientPhoneCipher,record.phoneHash,
+        [record.leadId,record.partnerId,record.clientNameCipher,record.clientPhoneCipher,record.clientEmailCipher||null,record.phoneHash,
          record.city,record.objectType,record.requestedService,record.budgetAmount,record.consentAt,
          record.consentVersion,record.referralTokenHash,initialStatus,duplicateOf,record.createdAt]
       );
@@ -210,7 +210,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return { partner: { partnerId, name: decryptOrNull(partner.rows[0].name_cipher),
       company: decryptForDisplay(partner.rows[0].company_cipher).value }, total: count.rows[0].total,
       items: rows.rows.map(row => ({
-        leadId: row.lead_id, clientName: decryptOrNull(row.client_name_cipher), clientPhone: decryptOrNull(row.client_phone_cipher),
+        leadId: row.lead_id, clientName: decryptOrNull(row.client_name_cipher), clientPhone: decryptOrNull(row.client_phone_cipher), clientEmail: decryptOrNull(row.client_email_cipher),
         city: row.city, objectType: row.object_type, requestedService: row.requested_service,
         budgetAmount: Number(row.budget_amount), status: row.status, contractAmount: Number(row.contract_amount || 0),
         paidAmount: Number(row.paid_amount || 0), customerPayments:paymentsByLead.get(row.lead_id)||[],
@@ -381,7 +381,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     });
   }
 
-  async function createCompany({ companyId, nameCipher, contactCipher, contactHash, passwordHash, createdAt, actorSubject, companyProfile = null }) {
+  async function createCompany({ companyId, nameCipher, contactCipher, contactHash, passwordHash, createdAt, actorSubject, companyProfile = null, companyPhoneCipher = null }) {
     return withTransaction(async client => {
       await client.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [contactHash]);
       const exists = await client.query("select user_id from users where email_hash=$1 limit 1", [contactHash]);
@@ -402,6 +402,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         await client.query("insert into companies(company_id,name_cipher,contact_cipher,contact_hash,status,created_at,updated_at) values ($1,$2,$3,$4,'active',$5,$5)",
           [companyId,nameCipher,contactCipher,contactHash,createdAt]);
       }
+      if (companyPhoneCipher) await client.query("update companies set company_phone_cipher=$1 where company_id=$2",[companyPhoneCipher,companyId]);
       await client.query("insert into users(email_hash,email_cipher,password_hash,role,company_id,active,created_at) values ($1,$2,$3,'company',$4,true,$5)",
         [contactHash,contactCipher,passwordHash,companyId,createdAt]);
       await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values ($1,'company.created','company',$2,$3::jsonb)",
@@ -413,12 +414,12 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   async function listCompanies({ limit = 100, offset = 0 } = {}) {
     let result;
     try {
-      result = await pool.query(`select company_id,name_cipher,status,created_at,inn,ogrn,kpp,full_name_cipher,legal_address_cipher,
+      result = await pool.query(`select company_id,name_cipher,status,created_at,company_phone_cipher,inn,ogrn,kpp,full_name_cipher,legal_address_cipher,
         registry_status,registration_date,okved,registry_checked_at,registry_source,representative_name_cipher,
         representative_position_cipher,representative_verification_status,representative_verified_at
         from companies order by created_at desc limit $1 offset $2`,[limit,offset]);
       return result.rows.map(row => ({
-        companyId: row.company_id, name: security.decrypt(row.name_cipher), status: row.status, createdAt: iso(row.created_at),
+        companyId: row.company_id, name: security.decrypt(row.name_cipher), phone: decryptOrNull(row.company_phone_cipher), status: row.status, createdAt: iso(row.created_at),
         inn: row.inn || null, ogrn: row.ogrn || null, kpp: row.kpp || null,
         legalName: row.full_name_cipher ? security.decrypt(row.full_name_cipher) : null,
         legalAddress: row.legal_address_cipher ? security.decrypt(row.legal_address_cipher) : null,
@@ -488,14 +489,14 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   }
 
   async function getCompanyProfile(companyId) {
-    const result = await pool.query(`select company_id,name_cipher,status,inn,ogrn,kpp,full_name_cipher,legal_address_cipher,
+    const result = await pool.query(`select company_id,name_cipher,status,company_phone_cipher,inn,ogrn,kpp,full_name_cipher,legal_address_cipher,
       registry_status,registration_date,okved,registry_checked_at,registry_source,representative_name_cipher,
       representative_position_cipher,representative_verification_status,representative_verified_at
       from companies where company_id=$1`,[companyId]);
     const row=result.rows[0];
     if(!row)return null;
     return {
-      companyId:row.company_id,name:security.decrypt(row.name_cipher),status:row.status,inn:row.inn||null,ogrn:row.ogrn||null,kpp:row.kpp||null,
+      companyId:row.company_id,name:security.decrypt(row.name_cipher),phone:decryptOrNull(row.company_phone_cipher),status:row.status,inn:row.inn||null,ogrn:row.ogrn||null,kpp:row.kpp||null,
       legalName:row.full_name_cipher?security.decrypt(row.full_name_cipher):null,
       legalAddress:row.legal_address_cipher?security.decrypt(row.legal_address_cipher):null,
       registryStatus:row.registry_status||null,registrationDate:row.registration_date||null,okved:row.okved||null,
@@ -531,11 +532,11 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     const where = status ? "and l.status=$2" : "";
     const args = status ? [companyId,status,limit,offset] : [companyId,limit,offset];
     const lim = status ? "$3" : "$2", off = status ? "$4" : "$3";
-    const rows = await pool.query(`select l.lead_id,l.client_name_cipher,l.client_phone_cipher,l.city,l.object_type,l.requested_service,l.status,l.consent_at,l.consent_version,l.created_at,l.updated_at
+    const rows = await pool.query(`select l.lead_id,l.client_name_cipher,l.client_phone_cipher,l.client_email_cipher,l.city,l.object_type,l.requested_service,l.status,l.consent_at,l.consent_version,l.created_at,l.updated_at
       from leads l where l.company_id=$1 ${where} order by l.company_assigned_at desc limit ${lim} offset ${off}`,args);
     const count = await pool.query(`select count(*)::int as total from leads l where l.company_id=$1 ${where}`,status?[companyId,status]:[companyId]);
     return { items: rows.rows.map(row => ({ leadId: row.lead_id, clientName: decryptOrNull(row.client_name_cipher),
-      clientPhone: decryptOrNull(row.client_phone_cipher), city: row.city, objectType: row.object_type,
+      clientPhone: decryptOrNull(row.client_phone_cipher), clientEmail: decryptOrNull(row.client_email_cipher), city: row.city, objectType: row.object_type,
       requestedService: row.requested_service, status: row.status, consentAt: iso(row.consent_at), consentVersion: row.consent_version, createdAt: iso(row.created_at), updatedAt: iso(row.updated_at) })),
       total: count.rows[0].total };
   }
