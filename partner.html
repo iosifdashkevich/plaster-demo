@@ -46,16 +46,17 @@ function renderLeadList(){const box=$("#leadList");box.replaceChildren();const q
 async function loadLeads(){const box=$("#leadList");box.replaceChildren();const loading=document.createElement("p");loading.className="form-note";loading.textContent="Загружаем…";box.append(loading);const data=await api("/partner/leads?limit=100");cachedLeads=Array.isArray(data.leads)?data.leads:[];$("#totalLeads").textContent=String(data.total??cachedLeads.length);renderLeadList()}
 async function loadOverview(){const data=await api("/partner/overview");const o=data.overview||{};$("#totalLeads").textContent=String(o.total??0);$("#pendingLeads").textContent=String(o.awaitingReview??0);$("#activeLeads").textContent=String(o.inProgress??0);$("#paidLeads").textContent=String(o.paid??0);$("#approvedLeads").textContent=String(o.approved??0);$("#closedLeads").textContent=String(o.closed??0)}
 
+function money(value){return Number(value||0).toLocaleString("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2})}
 async function loadPartnerCommission(){
  const box=$("#partnerCommission");box.replaceChildren();
  try{const data=await api("/partner/commission");const items=data.commissions||[];
  if(!items.length){const p=document.createElement("p");p.className="form-note";p.textContent="Комиссионные условия по вашим сделкам пока не заданы.";box.append(p);return}
  items.forEach(c=>{const card=document.createElement("article");card.className="leaditem";
  const title=document.createElement("h3");title.textContent=(c.city||"Объект")+" · "+(c.objectType||"");card.append(title);
- const p=document.createElement("p");p.textContent="Утверждённая смета / сумма договора: "+c.estimateAmount.toLocaleString("ru-RU")+" ₽ · Ваша ставка: "+c.partnerPercent+"%. Дополнительные работы сверх утверждённой сметы в комиссию не входят.";card.append(p);
- const amount=document.createElement("p");amount.textContent="Ваша комиссия: "+c.partnerCommission.toLocaleString("ru-RU")+" ₽";card.append(amount);
- const paid=document.createElement("p");paid.textContent="Выплачено: "+c.paidAmount.toLocaleString("ru-RU")+" ₽ · Остаток: "+c.remainingAmount.toLocaleString("ru-RU")+" ₽";card.append(paid);
- c.installments.forEach(i=>{const row=document.createElement("p");const label=i.kind==="partner_first"?"Первая половина (50%)":"Вторая половина (50%)";const status=i.status==="paid"?"Выплачена":i.status==="payable"?"Условие выполнено, ожидает выплаты":"Ожидает условия";row.textContent=label+": "+i.amount.toLocaleString("ru-RU")+" ₽ · "+status+(i.paidAt?" · "+i.paidAt:"");card.append(row)});
+ const p=document.createElement("p");p.textContent="Утверждённая смета / сумма договора: "+money(c.estimateAmount)+" ₽ · Ваша ставка: "+c.partnerPercent+"%. Дополнительные работы сверх утверждённой сметы в комиссию не входят.";card.append(p);
+ const amount=document.createElement("p");amount.textContent="Ваша комиссия: "+money(c.partnerCommission)+" ₽";card.append(amount);
+ const paid=document.createElement("p");paid.textContent="Выплачено: "+money(c.paidAmount)+" ₽ · Остаток: "+money(c.remainingAmount)+" ₽";card.append(paid);
+ c.installments.forEach(i=>{const row=document.createElement("p");const label=i.kind==="partner_first"?"Первая половина (50%)":"Вторая половина (50%)";const status=i.status==="paid"?"Выплачена":i.status==="payable"?"Условие выполнено, ожидает выплаты":"Ожидает условия";row.textContent=label+": "+money(i.amount)+" ₽ · "+status+(i.paidAt?" · "+i.paidAt:"");card.append(row)});
  box.append(card)});
  }catch(e){const p=document.createElement("p");p.className="form-note";p.textContent="Не удалось загрузить комиссии. Попробуйте обновить кабинет.";box.append(p)}
 }
