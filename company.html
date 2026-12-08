@@ -136,17 +136,18 @@ async function loadCompanyProfile(){if(!token)return;const notice=$("companyProf
 async function loadLeads(){if(!token)return;status("Загружаем заявки…");$("leads").replaceChildren();try{const data=await request("/company/leads?limit=100&offset=0");(data.leads||[]).forEach(l=>$("leads").append(card(l)));status((data.total||0)+" заявок в кабинете.");if(!data.leads?.length)$("leads").append(el("div","empty","Пока нет переданных заявок."));}catch(e){status("Не удалось загрузить заявки: "+e.message);}}
 const reportReviewLabels={pending_review:"На проверке",confirmed:"Подтверждён",disputed:"Требует уточнения"};
 const money=value=>value===null||value===undefined?"—":new Intl.NumberFormat("ru-RU",{style:"currency",currency:"RUB",maximumFractionDigits:2}).format(Number(value));
+function displayDate(value,{withTime=false}={}){if(!value)return "—";const s=String(value);const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s);if(m){const date=`${m[3]}.${m[2]}.${m[1]}`;if(!withTime)return date;const d=new Date(value);return Number.isNaN(d.getTime())?date:date+" "+new Intl.DateTimeFormat("ru-RU",{hour:"2-digit",minute:"2-digit"}).format(d)}const d=new Date(value);return Number.isNaN(d.getTime())?"Дата не указана":new Intl.DateTimeFormat("ru-RU",withTime?{dateStyle:"short",timeStyle:"short"}:{dateStyle:"short"}).format(d)}
 function reportCard(report){
  const article=el("article","lead"),head=el("div","lead-head");
- const created=report.createdAt?new Date(report.createdAt).toLocaleString("ru-RU"):"Дата не указана";
+ const created=displayDate(report.createdAt,{withTime:true});
  head.append(el("h3","","Отчёт · "+created),el("span","tag",reportReviewLabels[report.reviewStatus]||report.reviewStatus||"Статус не указан"));
  article.append(head);
  const meta=el("div","meta");
- [["Заявка",String(report.leadId||"—").slice(0,8)],["Город",report.city],["Смета",money(report.estimateAmount)],["Сумма договора",money(report.contractAmount)],["Сообщённая оплата",money(report.paymentAmount)],["Дата оплаты",report.paymentDate?new Date(report.paymentDate+"T00:00:00").toLocaleDateString("ru-RU"):"—"]].forEach(([label,value])=>{const box=el("div"),small=el("small","",label),strong=el("strong","",value||"—");box.append(small,strong);meta.append(box)});
+ [["Заявка",String(report.leadId||"—").slice(0,8)],["Город",report.city],["Смета",money(report.estimateAmount)],["Сумма договора",money(report.contractAmount)],["Сообщённая оплата",money(report.paymentAmount)],["Дата оплаты",displayDate(report.paymentDate)]].forEach(([label,value])=>{const box=el("div"),small=el("small","",label),strong=el("strong","",value||"—");box.append(small,strong);meta.append(box)});
  article.append(meta);
  if(report.note)article.append(el("p","statusline","Комментарий компании: "+report.note));
  if(report.reviewNote)article.append(el("p","statusline","Комментарий администратора: "+report.reviewNote));
- if(report.reviewedAt)article.append(el("p","statusline","Проверено: "+new Date(report.reviewedAt).toLocaleString("ru-RU")));
+ if(report.reviewedAt)article.append(el("p","statusline","Проверено: "+displayDate(report.reviewedAt,{withTime:true})));
  return article;
 }
 async function loadCompanyReports(){
