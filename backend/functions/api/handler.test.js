@@ -413,3 +413,14 @@ test("admin lead status history is protected and returns repository events", asy
   assert.deepEqual(requested,{leadId,options:{limit:100}});
   assert.equal(JSON.parse(allowed.body).events[0].newStatus,"in_progress");
 });
+
+
+test("admin overview requires admin and returns aggregate metrics", async () => {
+  let called=0;
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,getAdminOverview:async()=>{called++;return {applications:{total:3,pending:1},leads:{total:7},verifiedPayments:{count:2,amount:45000}}}};
+  const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
+  const denied=await createHandler({repository,auth:{requireAdmin:async()=>null},security})(event("GET","/admin/overview"));
+  assert.equal(denied.statusCode,401);assert.equal(called,0);
+  const allowed=await createHandler({repository,auth:{requireAdmin:async()=>({userId:"admin-1"})},security})(event("GET","/admin/overview"));
+  assert.equal(allowed.statusCode,200);assert.equal(JSON.parse(allowed.body).verifiedPayments.amount,45000);assert.equal(called,1);
+});
