@@ -6,10 +6,11 @@ import vm from "node:vm";
 const source = fs.readFileSync(new URL("./api-config.js", import.meta.url), "utf8");
 
 function configure(value) {
-  const configuredSource = source.replace(
-    /window\\.PLASTER_API_BASE\\s*=\\s*[^;]+;/,
-    "window.PLASTER_API_BASE = " + JSON.stringify(value) + ";"
-  );
+  const configuredSource = source.split("\n").map((line) =>
+    line.startsWith("window.PLASTER_API_BASE =")
+      ? "window.PLASTER_API_BASE = " + JSON.stringify(value) + ";"
+      : line
+  ).join("\n");
   const window = {};
   vm.runInNewContext(configuredSource, { window, URL });
   return window;
