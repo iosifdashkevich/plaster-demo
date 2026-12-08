@@ -194,7 +194,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if(!/^[0-9a-f-]{36}$/i.test(reportId)||!Number.isFinite(amount)||amount<=0||Math.round(amount*100)!==amount*100||!dateValid||reference.length<3)
           return response(400,{error:"INVALID_VERIFIED_PAYMENT"},origin);
         const result=await repository.registerVerifiedPayment({reportId,amount,paymentDate,referenceCipher:security.encrypt(reference),
-          referenceHash:security.contactHash(reference.toLowerCase()),actorSubject:principal.userId,createdAt:new Date().toISOString()});
+          referenceHash:security.hashOpaque(reference.trim().toLowerCase()),actorSubject:principal.userId,createdAt:new Date().toISOString()});
         if(!result)return response(404,{error:"COMPANY_REPORT_NOT_FOUND"},origin);
         if(result.conflict)return response(409,{error:result.reason},origin);
         return response(201,result,origin);
