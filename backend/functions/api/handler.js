@@ -191,6 +191,28 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           throw error;
         }
       }
+      const companyArchiveRoute = /^\\/admin\\/companies\\/([0-9a-f-]{36})$/.exec(path);
+      if (companyArchiveRoute && method === "DELETE") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        if (typeof repository.setCompanyStatus !== "function") return response(503, { error: "COMPANY_STATUS_NOT_CONFIGURED" }, origin);
+        const result = await repository.setCompanyStatus({ companyId: companyArchiveRoute[1], status: "paused",
+          actorSubject: principal.userId, updatedAt: new Date().toISOString() });
+        if (!result) return response(404, { error: "COMPANY_NOT_FOUND" }, origin);
+        return response(200, { companyId: result.companyId, status: result.status, archived: true }, origin);
+      }
+      const companyStatusRoute = /^\\/admin\\/companies\\/([0-9a-f-]{36})\\/status$/.exec(path);
+      if (companyStatusRoute && method === "PATCH") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        if (typeof repository.setCompanyStatus !== "function") return response(503, { error: "COMPANY_STATUS_NOT_CONFIGURED" }, origin);
+        const status = cleanString(readBody(event).status, 20);
+        if (status !== "active") return response(400, { error: "INVALID_COMPANY_STATUS" }, origin);
+        const result = await repository.setCompanyStatus({ companyId: companyStatusRoute[1], status,
+          actorSubject: principal.userId, updatedAt: new Date().toISOString() });
+        if (!result) return response(404, { error: "COMPANY_NOT_FOUND" }, origin);
+        return response(200, { companyId: result.companyId, status: result.status, restored: true }, origin);
+      }
       if (path === "/admin/companies" && method === "GET") {
         const principal = await auth?.requireAdmin?.(event);
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
