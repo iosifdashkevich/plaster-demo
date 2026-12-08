@@ -7,7 +7,7 @@ const source = fs.readFileSync(new URL("./api-config.js", import.meta.url), "utf
 
 function configure(value) {
   const configuredSource = source.replace(
-    'window.PLASTER_API_BASE = "";',
+    /window\\.PLASTER_API_BASE\\s*=\\s*[^;]+;/,
     "window.PLASTER_API_BASE = " + JSON.stringify(value) + ";"
   );
   const window = {};
