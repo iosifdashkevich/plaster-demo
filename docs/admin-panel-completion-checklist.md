@@ -16,6 +16,9 @@ Status: updated against the current repository implementation. The static partne
 - [x] First-admin bootstrap CLI with one-time transaction lock; not run against production.
 - [x] Company tenant role, company account creation, admin assignment of approved leads and company-scoped lead reads/actions.
 - [x] Separate company cabinet with accept/decline actions; company rejection requires a reason.
+- [x] Company deal report form for client contact, estimate, contract amount and claimed payment/date.
+- [x] Administrator queue for company reports; submitted amounts remain unverified and do not auto-mark a lead paid or accrue rewards.
+- [x] PostgreSQL integration test for company report persistence, attribution, company isolation and payment-claim separation.
 - [x] PostgreSQL integration test verifies assigned-company visibility, company isolation and forbidden cross-company action.
 - [x] CI runs API/security tests against PostgreSQL 16 and syntax-checks partner/admin/company page JavaScript.
 
@@ -36,7 +39,7 @@ Status: updated against the current repository implementation. The static partne
 
 ## P1 — Operations and reconciliation
 
-- [ ] Company reporting: contacted, estimate, contract amount, actual paid amount/date, with evidence and audit trail.
+- [ ] Admin reconciliation actions: confirm/dispute company report, attach supporting evidence and record verified payment separately.
 - [ ] Company employee subaccounts and company-level role permissions.
 - [ ] Reward ledger: estimated, accrued, approved, paid; configurable approved rate and basis. Do not hardcode the 3–5% guideline until the owner approves final terms.
 - [ ] Partner notifications for status changes, without internal notes or other partners' data.
