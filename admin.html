@@ -132,7 +132,7 @@ function chooseDate(title,description,{min="",max="",value="",optional=false}={}
 async function setupCommission(leadId){
  const activeCompanies=companies.filter(c=>c.status==="active");if(!activeCompanies.length){notice("Сначала добавьте активную строительную компанию.",true);return}
  const companyChoices=activeCompanies.map((c,i)=>(i+1)+". "+c.name).join("\n");
- const companyChoice=prompt("Выберите строительную компанию по номеру — условия будут закреплены за ней:\\n"+companyChoices,"1");if(companyChoice===null)return;
+ const companyChoice=prompt("Выберите строительную компанию по номеру — условия будут закреплены за ней:\n"+companyChoices,"1");if(companyChoice===null)return;
  const companyIndex=Number(companyChoice)-1;if(!Number.isInteger(companyIndex)||!activeCompanies[companyIndex]){notice("Неверный номер строительной компании.",true);return}
  const companyId=activeCompanies[companyIndex].companyId;
  const estimate=prompt("Согласованная смета (₽):","");if(estimate===null)return;
