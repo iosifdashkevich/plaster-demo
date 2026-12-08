@@ -217,7 +217,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const paymentDate=cleanString(body.paymentDate,10);
         const reference=cleanString(body.reference,100).trim();
         const dateMatch=/^\d{4}-\d{2}-\d{2}$/.test(paymentDate);
-        const dateValid=dateMatch&&!Number.isNaN(Date.parse(paymentDate))&&new Date(paymentDate+"T00:00:00Z").toISOString().slice(0,10)===paymentDate;
+        const dateValid=dateMatch&&paymentDate===new Date().toISOString().slice(0,10)&&!Number.isNaN(Date.parse(paymentDate))&&new Date(paymentDate+"T00:00:00Z").toISOString().slice(0,10)===paymentDate;
         if(!/^[0-9a-f-]{36}$/i.test(reportId)||!Number.isFinite(amount)||amount<=0||Math.round(amount*100)!==amount*100||!dateValid||reference.length<3)
           return response(400,{error:"INVALID_VERIFIED_PAYMENT"},origin);
         const result=await repository.registerVerifiedPayment({reportId,amount,paymentDate,referenceCipher:security.encrypt(reference),
@@ -421,7 +421,8 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const advance = Number(body.customerAdvanceRequired);
         const signedAt = cleanString(body.contractSignedAt, 40);
         const acceptedAt = cleanString(body.objectAcceptedAt, 40);
-        const validDate = value => !value || (!Number.isNaN(Date.parse(value)) && new Date(value).toISOString() === value);
+        const today = new Date().toISOString().slice(0,10);
+        const validDate = value => !value || (!Number.isNaN(Date.parse(value)) && new Date(value).toISOString() === value && value.slice(0,10) >= today);
         if (!Number.isFinite(estimate) || estimate <= 0 || Math.round(estimate*100)!==estimate*100 ||
             !Number.isFinite(poolRate) || poolRate < 5 || poolRate > 10 ||
             !Number.isFinite(adminRate) || adminRate < 0 || !Number.isFinite(partnerRate) || partnerRate < 0 ||
@@ -445,7 +446,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const body = readBody(event), leadId = cleanString(body.leadId, 36);
         const kind = cleanString(body.paymentKind, 30), date = cleanString(body.paymentDate, 10);
         const amount = Number(body.amount), reference = cleanString(body.reference, 180);
-        const dateValid = /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date)) && new Date(date+"T00:00:00Z").toISOString().slice(0,10)===date;
+        const dateValid = /^\d{4}-\d{2}-\d{2}$/.test(date) && date===new Date().toISOString().slice(0,10) && !Number.isNaN(Date.parse(date)) && new Date(date+"T00:00:00Z").toISOString().slice(0,10)===date;
         if (!/^[0-9a-f-]{36}$/i.test(leadId) || !["admin_single","partner_first","partner_second"].includes(kind) ||
             !Number.isFinite(amount) || amount<=0 || Math.round(amount*100)!==amount*100 || !dateValid || reference.length<3)
           return response(400, { error: "INVALID_COMMISSION_PAYMENT" }, origin);
