@@ -103,3 +103,18 @@ The partner and admin pages remain disconnected until the API is deployed and co
 - `schema.sql` — PostgreSQL reference schema.
 - `schema.yql` — paused YDB schema.
 - `../docs/partner-onboarding-and-lead-flow.md` — partner onboarding and referral flow.
+
+
+## HTTP service / container deployment
+
+The API now has a standard Node.js HTTP entrypoint at `functions/api/server.js`. It adapts requests to the existing API Gateway-style handler and preserves the existing CORS, validation, authentication and fail-closed behavior.
+
+- Start locally: `cd backend/functions/api && npm install && npm start`
+- Health endpoint: `GET /health` (returns ready only after the required PostgreSQL tables are reachable)
+- Container build context: repository root
+- Dockerfile: `backend/Dockerfile`
+- Container listens on `PORT` (defaults to `10000`)
+
+Required runtime secrets remain unchanged: `DATABASE_URL`, `PGSSL_CA`, `PII_ENCRYPTION_KEY`, and `PII_LOOKUP_HMAC_KEY`. Never commit these values or place them in client-side HTML.
+
+**Deployment is not production-ready until database schema and secrets are configured.** A host that stores personal data outside the Russian Federation must not be used for real Russian citizens' personal data without a verified legal basis and compliance review. Use synthetic records only for infrastructure smoke tests until the data-localization, operator, consent, retention, backup and incident-response requirements are confirmed. No cloud service or database is provisioned by this repository change.
