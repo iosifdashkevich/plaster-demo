@@ -1,13 +1,10 @@
 /**
  * PLASTER PARTNERS — shared API endpoint.
  *
- * Set this to the deployed HTTPS API origin only after the backend is
- * deployed and verified. Do not include a path, credentials or secrets.
- *
- * Keep empty until the backend is deployed. An empty or invalid value
- * deliberately leaves all cabinets disconnected from live submissions.
+ * The backend is deployed and its health endpoint has been verified.
+ * Keep this as the HTTPS origin only; never include credentials or secrets.
  */
-window.PLASTER_API_BASE = "";
+window.PLASTER_API_BASE = "https://plaster-demo.ethiodeploy.app";
 
 /* Normalize and fail closed before any cabinet page executes. */
 (function configurePlasterApi(root) {
