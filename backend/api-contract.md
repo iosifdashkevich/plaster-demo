@@ -80,3 +80,7 @@ Company reports are stored in company_deal_reports with review_status=pending_re
 
 ## Administrator review of company reports
 An administrator may review a submitted company report with `PATCH /admin/company-reports/{reportId}` and status `confirmed` or `disputed`. A dispute requires a reason (at least 3 characters). Review is allowed only from `pending_review`; repeat review attempts return a conflict. The original submitted report facts remain immutable. Review metadata and an audit event record the reviewer and timestamp. Confirming a report means the submitted information was reviewed; it does not verify bank receipt, update canonical lead payment totals, or accrue partner rewards.
+
+
+## Verified payments
+Administrators register verified receipts with `POST /admin/verified-payments` using a confirmed company report, amount, payment date and a bank/payment reference. The reference is encrypted and HMAC-indexed; duplicate references within a company are rejected. The immutable payment ledger records the report, lead, company and partner attribution. Registration adds the amount to the lead's canonical `paid_amount`; if the lead is in `contract` and cumulative verified receipts reach the contract amount, the lead transitions to `paid` with a status event. This endpoint does not calculate or pay partner rewards. `GET /admin/verified-payments` returns the admin-only ledger.
