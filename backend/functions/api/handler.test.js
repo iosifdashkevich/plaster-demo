@@ -362,3 +362,22 @@ test("admin registers verified payments only with valid fields and authenticated
  authorized=true;const invalid=await handler(event("POST","/admin/verified-payments",{reportId:"123e4567-e89b-12d3-a456-426614174000",amount:0,paymentDate:"2026-02-31",reference:"x"}));
  assert.equal(invalid.statusCode,400);
 });
+
+
+test("company can report contract or close a deal with required reason, but cannot self-mark paid", async () => {
+  const calls=[];
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    updateCompanyLead:async (id,companyId,input)=>(calls.push({id,companyId,input}),{leadId:id,status:input.status})};
+  const auth={requireRole:async()=>({companyId:"tenant-1",userId:"company-user",status:"active"})};
+  const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
+  const handler=createHandler({repository,auth,security});
+  const id="123e4567-e89b-12d3-a456-426614174000";
+  const missingReason=await handler(event("PATCH","/company/leads/"+id,{status:"closed"}));
+  assert.equal(missingReason.statusCode,400);
+  const contract=await handler(event("PATCH","/company/leads/"+id,{status:"contract"}));
+  assert.equal(contract.statusCode,200);
+  assert.equal(calls[0].companyId,"tenant-1");
+  assert.equal(calls[0].input.status,"contract");
+  const paid=await handler(event("PATCH","/company/leads/"+id,{status:"paid"}));
+  assert.equal(paid.statusCode,400);
+});
