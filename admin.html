@@ -50,13 +50,22 @@ async function setupCommission(leadId){
  const estimate=prompt("Согласованная смета (₽):","");if(estimate===null)return;
  const total=prompt("Общий комиссионный пул, 5–10%:","8");if(total===null)return;
  const adminRate=prompt("Ваша доля из общего пула (%):","5");if(adminRate===null)return;
- const advance=prompt("Сумма аванса клиента, которую компания должна получить до выплат (₽):","");if(advance===null)return;
- const signed=prompt("Дата подписания договора (YYYY-MM-DD, пусто если ещё нет):","");if(signed===null)return;
- const accepted=prompt("Дата приёмки объекта (YYYY-MM-DD, пусто если ещё нет):","");if(accepted===null)return;
+ const signed=prompt("Дата подписания договора (ГГГГ-ММ-ДД или ДД.ММ.ГГГГ; пусто если ещё нет):","");if(signed===null)return;
+ const accepted=prompt("Дата приёмки объекта (ГГГГ-ММ-ДД или ДД.ММ.ГГГГ; пусто если ещё нет):","");if(accepted===null)return;
  const pool=Number(total),mine=Number(adminRate),partner=pool-mine;
- const isoDate=v=>v.trim()?new Date(v.trim()+"T12:00:00Z").toISOString():"";
- if(!Number.isFinite(Number(estimate))||Number(estimate)<=0||pool<5||pool>10||mine<0||mine>pool||!Number.isFinite(Number(advance))||Number(advance)<0){notice("Проверьте смету, общий пул 5–10%, вашу долю и сумму аванса.",true);return}
- try{await api("/admin/leads/"+leadId+"/commission",{method:"PUT",body:JSON.stringify({estimateAmount:Number(estimate),totalPoolPercent:pool,adminPercent:mine,partnerPercent:partner,customerAdvanceRequired:Number(advance),contractSignedAt:isoDate(signed),objectAcceptedAt:isoDate(accepted)})});toast("Комиссионные условия сохранены");await loadCommission()}catch(e){notice("Не удалось сохранить условия: "+e.message,true)}
+ const parseDate=v=>{
+  const raw=String(v||"").trim();if(!raw)return "";
+  let y,m,d,match;
+  match=/^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(raw);
+  if(match){y=+match[1];m=+match[2];d=+match[3]}
+  else {match=/^(\\d{2})[./](\\d{2})[./](\\d{4})$/.exec(raw);if(!match)throw new Error("Введите дату в формате ГГГГ-ММ-ДД или ДД.ММ.ГГГГ.");d=+match[1];m=+match[2];y=+match[3]}
+  const dt=new Date(Date.UTC(y,m-1,d,12));
+  if(dt.getUTCFullYear()!==y||dt.getUTCMonth()!==m-1||dt.getUTCDate()!==d)throw new Error("Такой календарной даты не существует.");
+  return dt.toISOString();
+ };
+ if(!Number.isFinite(Number(estimate))||Number(estimate)<=0||pool<5||pool>10||mine<0||mine>pool){notice("Проверьте смету, общий пул 5–10% и вашу долю.",true);return}
+ let signedISO,acceptedISO;try{signedISO=parseDate(signed);acceptedISO=parseDate(accepted)}catch(e){notice("Проверьте даты: "+e.message,true);return}
+ try{await api("/admin/leads/"+leadId+"/commission",{method:"PUT",body:JSON.stringify({estimateAmount:Number(estimate),totalPoolPercent:pool,adminPercent:mine,partnerPercent:partner,customerAdvanceRequired:0,contractSignedAt:signedISO,objectAcceptedAt:acceptedISO})});toast("Комиссионные условия сохранены");await loadCommission()}catch(e){notice("Не удалось сохранить условия: "+e.message,true)}
 }
 async function recordCommission(kind,leadId,amount){
  const date=prompt("Дата фактической выплаты (YYYY-MM-DD):",new Date().toISOString().slice(0,10));if(date===null)return;
@@ -73,7 +82,7 @@ async function loadCommission(){
  field("Ваша комиссия",t.adminPercent+"% · "+t.adminAmount.toLocaleString("ru-RU")+" ₽"),
  field("Комиссия партнёра",t.partnerPercent+"% · "+t.partnerAmount.toLocaleString("ru-RU")+" ₽"),
  field("Получено от клиента компанией",t.customerPaid.toLocaleString("ru-RU")+" ₽"),
- field("Аванс по условиям",t.customerAdvanceRequired.toLocaleString("ru-RU")+" ₽"),
+ field("Условие первой выплаты","Договор подписан + компания получила любой подтверждённый аванс (размер не важен)"),
  field("Договор подписан",t.contractSignedAt||"Не отмечен"),field("Объект принят",t.objectAcceptedAt||"Не отмечен"));
  const paid=Object.fromEntries((t.payments||[]).map(x=>[x.kind,x]));
  const kinds=[["admin_single","Ваша выплата (одним платежом)",t.adminAmount],["partner_first","Партнёр · 1-я половина",Math.round(t.partnerAmount*50)/100],["partner_second","Партнёр · 2-я половина",t.partnerAmount-Math.round(t.partnerAmount*50)/100]];
