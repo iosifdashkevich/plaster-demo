@@ -86,7 +86,7 @@ create table if not exists partners (
   city text not null,
   role text not null,
   company_cipher text,
-  status text not null default 'pending' check (status in ('pending','active','blocked')),
+  status text not null default 'pending' check (status in ('pending','active','blocked','archived')),
   referral_code text not null unique,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
