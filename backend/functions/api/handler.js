@@ -188,7 +188,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           clientName: item.clientName ?? null, clientPhone: item.clientPhone ?? null,
           city: item.city ?? null, objectType: item.objectType ?? null,
           requestedService: item.requestedService ?? null, budgetAmount: item.budgetAmount ?? 0,
-          status: item.status, internalNote: item.internalNote ?? null,
+          status: item.status, consentAt: item.consentAt ?? null, consentVersion: item.consentVersion ?? null, internalNote: item.internalNote ?? null,
           createdAt: item.createdAt, updatedAt: item.updatedAt
         }));
         return response(200, { leads, total: result.total ?? null, limit, offset }, origin);
