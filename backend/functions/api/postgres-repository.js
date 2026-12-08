@@ -289,7 +289,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const lead = await client.query("select status from leads where lead_id=$1 and company_id=$2 for update",[leadId,companyId]);
       if (!lead.rowCount) return null; // deliberately indistinguishable from an unassigned lead
       const previousStatus = lead.rows[0].status;
-      const allowed = { in_progress: ["transferred"], rejected: ["transferred"], contract: ["in_progress"], paid: ["contract"] };
+      const allowed = { in_progress: ["transferred"], rejected: ["transferred"], contract: ["in_progress"], closed: ["in_progress", "contract"], paid: ["contract"] };
       if (!(allowed[status] || []).includes(previousStatus)) return { conflict: true, currentStatus: previousStatus };
       const noteCipher = note ? security.encrypt(note) : null;
       await client.query("update leads set status=$1,internal_note_cipher=coalesce($2,internal_note_cipher),company_responded_at=$3,updated_at=$3 where lead_id=$4 and company_id=$5",
