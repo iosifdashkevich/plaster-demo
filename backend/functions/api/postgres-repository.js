@@ -113,6 +113,24 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     })), total: count.rows[0].total };
   }
 
+  async function getPartnerOverview(partnerId) {
+    const result = await pool.query(
+      `select status,count(*)::int as count from leads where partner_id=$1 group by status`,
+      [partnerId]
+    );
+    const statuses = Object.fromEntries(result.rows.map(row => [row.status, row.count]));
+    const total = Object.values(statuses).reduce((sum, count) => sum + count, 0);
+    return {
+      total,
+      statuses,
+      awaitingReview: (statuses.submitted || 0) + (statuses.duplicate_check || 0) + (statuses.needs_info || 0),
+      approved: statuses.approved || 0,
+      inProgress: (statuses.transferred || 0) + (statuses.in_progress || 0) + (statuses.contract || 0),
+      paid: (statuses.paid || 0) + (statuses.reward_due || 0) + (statuses.reward_paid || 0),
+      closed: (statuses.closed || 0) + (statuses.rejected || 0) + (statuses.duplicate || 0)
+    };
+  }
+
   async function getAdminOverview() {
     const [applications, leads, companies, reports, payments] = await Promise.all([
       pool.query("select status,count(*)::int as count from partner_applications group by status"),
@@ -444,5 +462,5 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     })),total:count.rows[0].total};
   }
 
-  return { ready, healthCheck, createCompany, listCompanies, assignLeadToCompany, listCompanyLeads, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listAdminLeads, listAdminLeadEvents, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
+  return { ready, healthCheck, createCompany, listCompanies, assignLeadToCompany, listCompanyLeads, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, getPartnerOverview, listAdminLeads, listAdminLeadEvents, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }
