@@ -21,3 +21,9 @@ for (const portal of portals) {
     for (const guard of portal.guards) assert.ok(html.includes(guard), "missing safety guard: " + guard);
   });
 }
+
+test("partner portal hides the stale API setup notice when the shared API origin is configured", () => {
+  const html = fs.readFileSync(new URL("./partner.html", import.meta.url), "utf8");
+  assert.ok(html.includes('if(API_BASE) $("#configNotice").classList.add("hidden");'));
+  assert.ok(html.includes('else $("#configNotice").classList.remove("hidden");'));
+});
