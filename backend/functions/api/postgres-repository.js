@@ -256,9 +256,10 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return withTransaction(async client => {
       const company = await client.query("select company_id from companies where company_id=$1 and status='active' for share",[companyId]);
       if (!company.rowCount) return { invalidCompany: true };
-      const lead = await client.query("select status,company_id,partner_id from leads where lead_id=$1 for update",[leadId]);
+      const lead = await client.query("select status,company_id,partner_id,consent_version,consent_at from leads where lead_id=$1 for update",[leadId]);
       if (!lead.rowCount) return null;
       const row = lead.rows[0];
+      if (row.consent_version !== "partner-referral-consent-v2") return { consentInvalid: true, currentStatus: row.status };
       if (row.status !== "approved" || row.company_id) return { conflict: true, currentStatus: row.status };
       await client.query("update leads set company_id=$1,company_assigned_at=$2,status='transferred',updated_at=$2 where lead_id=$3",
         [companyId,assignedAt,leadId]);
@@ -274,12 +275,12 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     const where = status ? "and l.status=$2" : "";
     const args = status ? [companyId,status,limit,offset] : [companyId,limit,offset];
     const lim = status ? "$3" : "$2", off = status ? "$4" : "$3";
-    const rows = await pool.query(`select l.lead_id,l.client_name_cipher,l.client_phone_cipher,l.city,l.object_type,l.requested_service,l.status,l.created_at,l.updated_at
+    const rows = await pool.query(`select l.lead_id,l.client_name_cipher,l.client_phone_cipher,l.city,l.object_type,l.requested_service,l.status,l.consent_at,l.consent_version,l.created_at,l.updated_at
       from leads l where l.company_id=$1 ${where} order by l.company_assigned_at desc limit ${lim} offset ${off}`,args);
     const count = await pool.query(`select count(*)::int as total from leads l where l.company_id=$1 ${where}`,status?[companyId,status]:[companyId]);
     return { items: rows.rows.map(row => ({ leadId: row.lead_id, clientName: decryptOrNull(row.client_name_cipher),
       clientPhone: decryptOrNull(row.client_phone_cipher), city: row.city, objectType: row.object_type,
-      requestedService: row.requested_service, status: row.status, createdAt: iso(row.created_at), updatedAt: iso(row.updated_at) })),
+      requestedService: row.requested_service, status: row.status, consentAt: iso(row.consent_at), consentVersion: row.consent_version, createdAt: iso(row.created_at), updatedAt: iso(row.updated_at) })),
       total: count.rows[0].total };
   }
 
