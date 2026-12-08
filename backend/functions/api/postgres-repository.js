@@ -133,6 +133,14 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     })), total: count.rows[0].total };
   }
 
+  async function listAdminLeadEvents(leadId, { limit = 100 } = {}) {
+    const rows = await pool.query(
+      `select old_status,new_status,actor_subject,note_cipher,created_at from lead_status_events
+       where lead_id=$1 order by created_at asc limit $2`, [leadId, limit]);
+    return rows.rows.map(row => ({ oldStatus: row.old_status, newStatus: row.new_status,
+      actorSubject: row.actor_subject, note: decryptOrNull(row.note_cipher), createdAt: iso(row.created_at) }));
+  }
+
   async function reviewLead(leadId, { status, note, reviewerSubject, reviewedAt, allowedPreviousStatuses }) {
     return withTransaction(async client => {
       const locked = await client.query("select status from leads where lead_id=$1 for update", [leadId]);
@@ -412,5 +420,5 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     })),total:count.rows[0].total};
   }
 
-  return { ready, healthCheck, createCompany, listCompanies, assignLeadToCompany, listCompanyLeads, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listAdminLeads, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
+  return { ready, healthCheck, createCompany, listCompanies, assignLeadToCompany, listCompanyLeads, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listAdminLeads, listAdminLeadEvents, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }
