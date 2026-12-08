@@ -204,6 +204,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           { actorSubject: principal.userId, assignedAt: new Date().toISOString() });
         if (!result) return response(404, { error: "LEAD_NOT_FOUND" }, origin);
         if (result.invalidCompany) return response(404, { error: "ACTIVE_COMPANY_NOT_FOUND" }, origin);
+        if (result.consentInvalid) return response(409, { error: "CLIENT_CONSENT_REQUIRED", message: "This lead was submitted under an earlier consent version and cannot be transferred to a company." }, origin);
         if (result.conflict) return response(409, { error: "LEAD_NOT_ASSIGNABLE", currentStatus: result.currentStatus }, origin);
         return response(200, result, origin);
       }
