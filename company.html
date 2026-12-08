@@ -103,12 +103,12 @@ function createDealReportForm(leadId){
   ["paymentDate","Дата оплаты","date"]
  ];
  form.append(heading);
- const rule=el("p","report-status","Сумма первоначального договора должна соответствовать утверждённой смете. Дополнительные работы, заказанные сверх неё, указывайте в комментарии: они не входят в комиссионную базу партнёрской программы.");
+ const rule=el("p","report-status","Сумма первоначального договора должна соответствовать утверждённой смете. Дополнительные работы, заказанные сверх неё, указывайте в комментарии: они не входят в комиссионную базу партнёрской программы. Даты договора, приёмки и оплаты указываются только сегодняшние или будущие — задним числом нельзя.");
  form.append(rule);
  fields.forEach(([name,label,type])=>{
   const wrap=el("label","report-field",label),input=document.createElement("input");
   input.name=name;input.type=type;input.required=false;
-  if(type==="number"){input.min="0";input.step="0.01";}if(name==="paymentDate"){const now=new Date(),today=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0")+"-"+String(now.getDate()).padStart(2,"0");input.min=today;input.max=today;input.value=today;}
+  if(type==="number"){input.min="0";input.step="0.01";}if(name==="paymentDate"){const now=new Date(),today=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0")+"-"+String(now.getDate()).padStart(2,"0");input.min=today;input.value=today;input.setAttribute("aria-describedby","paymentDateRule");}
   wrap.append(input);form.append(wrap);
  });
  const noteLabel=el("label","report-field","Комментарий"),note=document.createElement("textarea");
@@ -126,7 +126,7 @@ function createDealReportForm(leadId){
   if(!Object.keys(body).length){message.textContent="Заполните хотя бы одно поле отчёта.";return;}
   if(body.paymentAmount!==undefined&&!body.paymentDate){message.textContent="Для суммы оплаты укажите дату оплаты.";return;}
   submit.disabled=true;message.textContent="Отправляем…";
-  try{const result=await request("/company/leads/"+leadId+"/report",{method:"POST",body:JSON.stringify(body)});message.textContent="Отчёт отправлен. Статус: "+(result.reviewStatus==="pending_review"?"ожидает сверки":"принят");form.reset();}
+  try{const result=await request("/company/leads/"+leadId+"/report",{method:"POST",body:JSON.stringify(body)});form.reset();await loadLeads();status("Отчёт отправлен и ожидает проверки администратора.");}
   catch(err){message.textContent="Не удалось отправить отчёт: "+err.message;}
   finally{submit.disabled=false;}
  });
