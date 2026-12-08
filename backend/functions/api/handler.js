@@ -48,7 +48,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
     const origin = event.headers?.origin || event.headers?.Origin || "";
     if (method === "OPTIONS") {
       if (origin !== ALLOWED_ORIGIN) return response(403, { error: "ORIGIN_NOT_ALLOWED" });
-      return { statusCode: 204, headers: { ...JSON_HEADERS, "access-control-allow-origin": origin, "access-control-allow-methods": "GET,POST,PATCH,OPTIONS", "access-control-allow-headers": "content-type,authorization", "access-control-max-age": "600", vary: "Origin" }, body: "" };
+      return { statusCode: 204, headers: { ...JSON_HEADERS, "access-control-allow-origin": origin, "access-control-allow-methods": "GET,POST,PUT,PATCH,OPTIONS", "access-control-allow-headers": "content-type,authorization", "access-control-max-age": "600", vary: "Origin" }, body: "" };
     }
     if (origin && origin !== ALLOWED_ORIGIN) return response(403, { error: "ORIGIN_NOT_ALLOWED" });
     if (method === "GET" && path === "/health") {
