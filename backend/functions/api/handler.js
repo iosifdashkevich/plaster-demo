@@ -184,6 +184,24 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const result = await repository.listAdminCompanyDealReports({limit,offset,reviewStatus:reviewStatus||null});
         return response(200,{reports:result.items,total:result.total,limit,offset},origin);
       }
+      const companyReportReview = /^\/admin\/company-reports\/([0-9a-f-]{36})$/.exec(path);
+      if (companyReportReview && method === "PATCH") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        if (typeof repository.reviewCompanyDealReport !== "function") return response(503, { error: "ADMIN_REPORT_REVIEW_NOT_CONFIGURED" }, origin);
+        const body = readBody(event);
+        const status = cleanString(body.status, 30);
+        const note = cleanString(body.note, 1000);
+        if (!["confirmed","disputed"].includes(status)) return response(400, { error: "INVALID_REPORT_REVIEW_STATUS" }, origin);
+        if (status === "disputed" && note.length < 3) return response(400, { error: "DISPUTE_REASON_REQUIRED" }, origin);
+        const result = await repository.reviewCompanyDealReport(companyReportReview[1], {
+          status, note, reviewerSubject: principal.userId, reviewedAt: new Date().toISOString()
+        });
+        if (!result) return response(404, { error: "COMPANY_REPORT_NOT_FOUND" }, origin);
+        if (result.conflict) return response(409, { error: "REPORT_ALREADY_REVIEWED", currentStatus: result.currentStatus }, origin);
+        return response(200, { reportId: result.reportId, reviewStatus: result.status, reviewedAt: result.reviewedAt,
+          message: status === "confirmed" ? "Report reviewed; payment is not verified by this action." : "Report disputed." }, origin);
+      }
       if (path === "/admin/leads" && method === "GET") {
         const principal = await auth?.requireAdmin?.(event);
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
