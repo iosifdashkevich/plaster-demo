@@ -40,3 +40,11 @@ test("commission form blocks past dates and does not ask for advance amount", ()
   assert.doesNotMatch(adminPage, /Сумма аванса клиента, которую компания должна получить до выплат/);
   assert.match(adminPage, /customerAdvanceRequired:0/);
 });
+
+
+test("approved estimate contract-base migration synchronizes contract amount without changing payments", async () => {
+  const migration = await readFile(new URL("../../migrations/2026-12-08-approved-estimate-contract-base.sql", import.meta.url), "utf8");
+  assert.match(migration, /set contract_amount\s*=\s*t\.estimate_amount/i);
+  assert.match(migration, /l\.contract_amount is distinct from t\.estimate_amount/i);
+  assert.doesNotMatch(migration, /delete from|update commission_payments|insert into commission_payments/i);
+});
