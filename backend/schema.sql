@@ -51,8 +51,11 @@ alter table companies add column if not exists representative_verified_at timest
 alter table companies add column if not exists representative_verified_by text;
 alter table companies add column if not exists representative_note_cipher text;
 alter table companies drop constraint if exists companies_inn_format_check;
-alter table companies add constraint companies_inn_format_check check (inn is null or inn ~ '^[0-9]{10}([0-9]{2})?
-
+alter table companies add constraint companies_inn_format_check check (inn is null or length(inn) in (10,12));
+alter table companies drop constraint if exists companies_representative_verification_check;
+alter table companies add constraint companies_representative_verification_check check (representative_verification_status in ('unverified','pending','verified','rejected'));
+create unique index if not exists companies_inn_unique_idx on companies(inn) where inn is not null;
+create index if not exists companies_representative_verification_idx on companies(representative_verification_status,created_at desc);
 create table if not exists partner_applications (
   application_id uuid primary key default gen_random_uuid(),
   name_cipher text not null,
