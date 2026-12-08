@@ -32,7 +32,7 @@ const CONSENT_VERSION="partner-referral-consent-v2";
 const APPLICATION_CONSENT_VERSION="partner-application-consent-v1";
 const $=s=>document.querySelector(s);
 let cachedLeads=[];
-const statusNames={submitted:"Получена",duplicate_check:"Проверка совпадений",approved:"Одобрена",transferred:"Передана в PLASTER",in_progress:"В работе",contract:"Договор",paid:"Оплата",reward_due:"Вознаграждение начисляется",reward_paid:"Вознаграждение выплачено",needs_info:"Нужна информация",duplicate:"Дубликат",rejected:"Отклонена",closed:"Закрыта"};
+const statusNames={submitted:"Получена",duplicate_check:"Проверка совпадений",approved:"Одобрена",transferred:"Передана в PLASTER",in_progress:"В работе",contract:"Договор",paid:"Оплата",reward_due:"Вознаграждение начисляется",reward_paid:"Отметка статуса — выплаты подтверждаются в реестре",needs_info:"Нужна информация",duplicate:"Дубликат",rejected:"Отклонена",closed:"Закрыта"};
 function token(){try{return sessionStorage.getItem(TOKEN_KEY)||""}catch{return""}}
 function saveToken(value){try{sessionStorage.setItem(TOKEN_KEY,value)}catch{}}
 function clearToken(){try{sessionStorage.removeItem(TOKEN_KEY)}catch{}}
