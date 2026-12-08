@@ -377,7 +377,7 @@ test("admin registers verified payments only with valid fields and authenticated
  const handler=createHandler({repository,auth,security});
  const denied=await handler(event("POST","/admin/verified-payments",{reportId:"123e4567-e89b-12d3-a456-426614174000",amount:25,paymentDate:currentDateInTimeZone(),reference:"bank-123"}));
  assert.equal(denied.statusCode,401);
- authorized=true;const ok=await handler(event("POST","/admin/verified-payments",{reportId:"123e4567-e89b-12d3-a456-426614174000",amount:25,paymentDate:"2026-12-08",reference:"bank-123"}));
+ authorized=true;const ok=await handler(event("POST","/admin/verified-payments",{reportId:"123e4567-e89b-12d3-a456-426614174000",amount:25,paymentDate:currentDateInTimeZone(),reference:"bank-123"}));
  assert.equal(ok.statusCode,201);assert.equal(captured.actorSubject,"admin-pay");assert.equal(captured.referenceCipher,"enc:bank-123");assert.equal(captured.referenceHash,"bank-123");
  authorized=true;const invalid=await handler(event("POST","/admin/verified-payments",{reportId:"123e4567-e89b-12d3-a456-426614174000",amount:0,paymentDate:"2026-02-31",reference:"x"}));
  assert.equal(invalid.statusCode,400);
