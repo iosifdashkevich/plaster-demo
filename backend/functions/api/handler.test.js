@@ -308,7 +308,7 @@ test("company deal report is scoped to authenticated tenant and submitted for re
   const auth={requireRole:async()=>({companyId:"company-authenticated",userId:"company-user",status:"active"})};
   const leadId="123e4567-e89b-12d3-a456-426614174000";
   const res=await createHandler({repository,auth,security})(
-    event("POST","/company/leads/"+leadId+"/report",{contractAmount:120000,paymentAmount:20000,paymentDate:"2026-12-08",note:"First installment"})
+    event("POST","/company/leads/"+leadId+"/report",{contractAmount:120000,paymentAmount:20000,paymentDate:currentDateInTimeZone(),note:"First installment"})
   );
   assert.equal(res.statusCode,201);
   assert.equal(captured.companyId,"company-authenticated");
@@ -375,7 +375,7 @@ test("admin registers verified payments only with valid fields and authenticated
  const security={encrypt:x=>"enc:"+x,contactHash:x=>"hash:"+x,hashOpaque:x=>x};
  let authorized=false;const auth={requireAdmin:async()=>authorized?({userId:"admin-pay"}):null};
  const handler=createHandler({repository,auth,security});
- const denied=await handler(event("POST","/admin/verified-payments",{reportId:"123e4567-e89b-12d3-a456-426614174000",amount:25,paymentDate:"2026-12-08",reference:"bank-123"}));
+ const denied=await handler(event("POST","/admin/verified-payments",{reportId:"123e4567-e89b-12d3-a456-426614174000",amount:25,paymentDate:currentDateInTimeZone(),reference:"bank-123"}));
  assert.equal(denied.statusCode,401);
  authorized=true;const ok=await handler(event("POST","/admin/verified-payments",{reportId:"123e4567-e89b-12d3-a456-426614174000",amount:25,paymentDate:"2026-12-08",reference:"bank-123"}));
  assert.equal(ok.statusCode,201);assert.equal(captured.actorSubject,"admin-pay");assert.equal(captured.referenceCipher,"enc:bank-123");assert.equal(captured.referenceHash,"bank-123");
@@ -486,7 +486,7 @@ test("commission contract and acceptance dates reject backdating but allow today
 });
 
 test("commission payment dates reject backdating and allow today or later", async () => {
-  const today=new Date().toISOString().slice(0,10);
+  const today=currentDateInTimeZone();
   const shift=(value,days)=>{const d=new Date(value+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10)};
   let recorded=0;
   const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
