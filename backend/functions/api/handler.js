@@ -357,7 +357,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const contactedAt=body.contactedAt ? new Date(body.contactedAt) : null;
         const paymentDate=body.paymentDate ? cleanString(body.paymentDate,10) : null;
         const parsedPaymentDate=paymentDate?new Date(paymentDate+"T00:00:00Z"):null;
-        const paymentDateValid=!paymentDate||(paymentDate.length===10&&parsedPaymentDate&&!Number.isNaN(parsedPaymentDate.getTime())&&parsedPaymentDate.toISOString().slice(0,10)===paymentDate);
+        const paymentDateValid=!paymentDate||(paymentDate.length===10&&paymentDate===new Date().toISOString().slice(0,10)&&parsedPaymentDate&&!Number.isNaN(parsedPaymentDate.getTime())&&parsedPaymentDate.toISOString().slice(0,10)===paymentDate);
         const note=cleanString(body.note,1000);
         if ([estimateAmount,contractAmount,paymentAmount].some(Number.isNaN) ||
             (body.contactedAt && (!contactedAt||Number.isNaN(contactedAt.getTime()))) ||
