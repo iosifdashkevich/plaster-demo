@@ -478,6 +478,30 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         return response(200, { leadId, events }, origin);
       }
 
+      const leadContractsRoute = /^\/admin\/leads\/([0-9a-f-]{36})\/contracts$/.exec(path);
+      if (leadContractsRoute && method === "PUT") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        if (typeof repository.saveLeadContractClearance !== "function") return response(503, { error: "LEAD_CONTRACT_REPOSITORY_NOT_CONFIGURED" }, origin);
+        const body = readBody(event);
+        const platformNumber = cleanString(body.platformContractNumber, 100);
+        const partnerNumber = cleanString(body.partnerContractNumber, 100);
+        const platformDate = cleanString(body.platformContractDate, 10);
+        const partnerDate = cleanString(body.partnerContractDate, 10);
+        const today = new Date().toISOString().slice(0, 10);
+        const validDate = value => /^\\d{4}-\\d{2}-\\d{2}$/.test(value) && value >= today && !Number.isNaN(Date.parse(value + "T00:00:00Z"));
+        if (!platformNumber || !partnerNumber || !validDate(platformDate) || !validDate(partnerDate))
+          return response(400, { error: "CONTRACTS_REQUIRED", message: "Укажите номера и даты обоих подписанных договоров. Даты задним числом не принимаются." }, origin);
+        const result = await repository.saveLeadContractClearance(leadContractsRoute[1], {
+          platformContractNumber: platformNumber, platformContractDate: platformDate,
+          partnerContractNumber: partnerNumber, partnerContractDate: partnerDate,
+          actorSubject: principal.userId, recordedAt: new Date().toISOString()
+        });
+        if (!result) return response(404, { error: "LEAD_NOT_FOUND" }, origin);
+        if (result.conflict) return response(409, { error: "CONTRACTS_CANNOT_BE_CHANGED_AFTER_TRANSFER" }, origin);
+        return response(200, result, origin);
+      }
+
       const companyAssignment = /^\/admin\/leads\/([0-9a-f-]{36})\/company$/.exec(path);
       if (companyAssignment && method === "PATCH") {
         const principal = await auth?.requireAdmin?.(event);
@@ -490,6 +514,8 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (!result) return response(404, { error: "LEAD_NOT_FOUND" }, origin);
         if (result.invalidCompany) return response(404, { error: "ACTIVE_COMPANY_NOT_FOUND" }, origin);
         if (result.representativeUnverified) return response(409, { error: "COMPANY_REPRESENTATIVE_NOT_VERIFIED", message: "Подтвердите представителя компании перед передачей клиентских данных." }, origin);
+        if (result.contractsMissing) return response(409, { error: "SIGNED_CONTRACTS_REQUIRED", message: "Передача заблокирована: сначала зафиксируйте оба подписанных договора — PLASTER–строительная компания и партнёр–строительная компания." }, origin);
+        if (result.commissionTermsMissing) return response(409, { error: "COMMISSION_TERMS_REQUIRED", message: "Сначала согласуйте и сохраните комиссионные условия по заявке." }, origin);
         if (result.consentInvalid) return response(409, { error: "CLIENT_CONSENT_REQUIRED", message: "This lead was submitted under an earlier consent version and cannot be transferred to a company." }, origin);
         if (result.conflict) return response(409, { error: "LEAD_NOT_ASSIGNABLE", currentStatus: result.currentStatus }, origin);
         return response(200, result, origin);
