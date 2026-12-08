@@ -163,15 +163,16 @@ async function loadCommission(){
   items.forEach(t=>{
    const paid=paidByKind(t),adminPaid=Number(paid.admin_single?.amount||0),
     partnerPaid=Number(paid.partner_first?.amount||0)+Number(paid.partner_second?.amount||0),
+    adminAccrued=Number(t.accruedAmounts?.admin||0),partnerAccrued=Number(t.accruedAmounts?.partner||0),
     poolAmount=Number(t.estimateAmount||0)*Number(t.totalPoolPercent||0)/100,
     allocated=Number(t.adminAmount||0)+Number(t.partnerAmount||0),
     name=t.companyName||"Компания не указана";
-   totals.adminAccrued+=Number(t.adminAmount||0);totals.adminPaid+=adminPaid;
-   totals.partnerAccrued+=Number(t.partnerAmount||0);totals.partnerPaid+=partnerPaid;
+   totals.adminAccrued+=adminAccrued;totals.adminPaid+=adminPaid;
+   totals.partnerAccrued+=partnerAccrued;totals.partnerPaid+=partnerPaid;
    totals.poolAccrued+=poolAmount;totals.unallocated+=Math.max(0,poolAmount-allocated);
    if(!companiesByName.has(name))companiesByName.set(name,{name,adminAccrued:0,adminPaid:0,partnerAccrued:0,partnerPaid:0,leads:0});
-   const g=companiesByName.get(name);g.adminAccrued+=Number(t.adminAmount||0);g.adminPaid+=adminPaid;
-   g.partnerAccrued+=Number(t.partnerAmount||0);g.partnerPaid+=partnerPaid;g.leads++;
+   const g=companiesByName.get(name);g.adminAccrued+=adminAccrued;g.adminPaid+=adminPaid;
+   g.partnerAccrued+=partnerAccrued;g.partnerPaid+=partnerPaid;g.leads++;
   });
   const metric=(title,accrued,paid)=>{const card=el("article","card");card.append(el("h3","",title),field("Начислено",money(accrued)),field("Выплачено",money(paid)),field("Остаток",money(Math.max(0,accrued-paid))));summary.append(card)};
   metric("Комиссия администратора",totals.adminAccrued,totals.adminPaid);
@@ -187,13 +188,15 @@ async function loadCommission(){
   root.replaceChildren();
   items.forEach(t=>{
    const card=el("article","card"),head=el("div","head"),paid=paidByKind(t);
-   const adminPaid=Number(paid.admin_single?.amount||0),partnerPaid=Number(paid.partner_first?.amount||0)+Number(paid.partner_second?.amount||0);
+   const adminPaid=Number(paid.admin_single?.amount||0),partnerPaid=Number(paid.partner_first?.amount||0)+Number(paid.partner_second?.amount||0),
+    adminAccrued=Number(t.accruedAmounts?.admin||0),partnerAccrued=Number(t.accruedAmounts?.partner||0);
    head.append(el("h3","","Сделка · "+(t.city||"город не указан")+" · "+(t.objectType||"объект")),el("span","status","Условия заданы"));
    card.append(head,field("Строительная компания",t.companyName||"Не указана"),field("Заявка",t.leadId),field("Партнёр",t.partnerName||t.partnerId),field("Утверждённая смета",money(t.estimateAmount)),
     field("Комиссионный пул",t.totalPoolPercent+"% · "+money(Number(t.estimateAmount)*Number(t.totalPoolPercent)/100)),
     field("Нераспределённая часть пула",money(Math.max(0,Number(t.estimateAmount)*Number(t.totalPoolPercent)/100-Number(t.adminAmount)-Number(t.partnerAmount)))),
-    field("Администратор · начислено / выплачено / остаток",money(t.adminAmount)+" / "+money(adminPaid)+" / "+money(Math.max(0,Number(t.adminAmount)-adminPaid))),
-    field("Партнёр · начислено / выплачено / остаток",money(t.partnerAmount)+" / "+money(partnerPaid)+" / "+money(Math.max(0,Number(t.partnerAmount)-partnerPaid))),
+    field("Администратор · начислено / выплачено / остаток",money(adminAccrued)+" / "+money(adminPaid)+" / "+money(Math.max(0,adminAccrued-adminPaid))),
+    field("Партнёр · начислено / выплачено / остаток",money(partnerAccrued)+" / "+money(partnerPaid)+" / "+money(Math.max(0,partnerAccrued-partnerPaid))),
+    field("Потенциальная комиссия по условиям",money(t.adminAmount)+" администратору · "+money(t.partnerAmount)+" партнёру),
     field("Подтверждённые поступления клиента",money(t.customerPaid)),
     field("Дата подписания договора",t.contractSignedAt||"Не отмечена"),field("Дата приёмки объекта",t.objectAcceptedAt||"Не отмечена"));
    const kinds=[["admin_single","Выплата администратору",t.adminAmount],["partner_first","Партнёр · первый транш",Math.round(t.partnerAmount*50)/100],["partner_second","Партнёр · второй транш",t.partnerAmount-Math.round(t.partnerAmount*50)/100]];
