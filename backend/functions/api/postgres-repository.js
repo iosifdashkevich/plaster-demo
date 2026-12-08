@@ -194,6 +194,16 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if (!locked.rowCount) return null;
       const previousStatus = locked.rows[0].status;
       if (!allowedPreviousStatuses.includes(previousStatus)) return { conflict: true, currentStatus: previousStatus };
+      // A lead status is never proof of a commission transfer. Require all three
+      // immutable payment records before allowing the legacy "reward_paid" label.
+      if (status === "reward_paid") {
+        const ledger = await client.query(
+          "select count(distinct payment_kind)::int as count from commission_payments where lead_id=$1 and payment_kind in ('admin_single','partner_first','partner_second')",
+          [leadId]
+        );
+        if (Number(ledger.rows[0]?.count || 0) !== 3)
+          return { conflict: true, currentStatus: previousStatus, reason: "COMMISSION_LEDGER_NOT_COMPLETE" };
+      }
       const noteCipher = note ? security.encrypt(note) : null;
       const updated = await client.query(
         `update leads set status=$1,internal_note_cipher=$2,reviewed_by=$3,reviewed_at=$4,updated_at=$4
