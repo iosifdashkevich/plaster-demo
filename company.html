@@ -170,8 +170,9 @@ function reportCard(report){
  head.append(el("h3","","Отчёт · "+created),el("span","tag",reportReviewLabels[report.reviewStatus]||report.reviewStatus||"Статус не указан"));
  article.append(head);
  const meta=el("div","meta");
- [["Заявка",String(report.leadId||"—").slice(0,8)],["Город",report.city],["Смета",money(report.estimateAmount)],["Сумма договора",money(report.contractAmount)],["Сообщённая оплата",money(report.paymentAmount)],["Дата оплаты",displayDate(report.paymentDate)]].forEach(([label,value])=>{const box=el("div"),small=el("small","",label),strong=el("strong","",value||"—");box.append(small,strong);meta.append(box)});
+ [["Заявка",String(report.leadId||"—").slice(0,8)],["Город",report.city],["Смета",money(report.estimateAmount)],["Сумма договора",money(report.contractAmount)],["Сообщённая оплата",money(report.paymentAmount)],["Дата оплаты",displayDate(report.paymentDate)],["Подтверждено в платёжном реестре",money(report.verifiedPaymentAmount)],["Платёжных записей",String(report.verifiedPaymentCount||0)]].forEach(([label,value])=>{const box=el("div"),small=el("small","",label),strong=el("strong","",value||"—");box.append(small,strong);meta.append(box)});
  article.append(meta);
+ (report.verifiedPayments||[]).forEach(payment=>article.append(el("p","statusline","Подтверждённый платёж · "+money(payment.amount)+" · "+displayDate(payment.paymentDate)+" · референс "+(payment.reference||"не указан"))));
  if(report.note)article.append(el("p","statusline","Комментарий компании: "+report.note));
  if(report.reviewNote)article.append(el("p","statusline","Комментарий администратора: "+report.reviewNote));
  if(report.reviewedAt)article.append(el("p","statusline","Проверено: "+displayDate(report.reviewedAt,{withTime:true})));
