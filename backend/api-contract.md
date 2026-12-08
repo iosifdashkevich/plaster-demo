@@ -14,7 +14,7 @@ Status: design specification. No live endpoint is deployed yet.
 - GET /admin/companies — administrator-only company list.
 - PATCH /admin/leads/{id}/company — assigns an approved, unassigned lead to an active company. Atomically changes status to transferred and records company assignment, attribution, status event and audit entry.
 - GET /company/leads — company-role session only; returns only leads whose company_id equals the authenticated user's company ID. Client contact is revealed only after assignment. Company lead DTO includes the recorded consent version and timestamp. Company deal reports are append-only and preserve company, lead and partner IDs from the server-side assignment.
-- PATCH /company/leads/{id} — company may accept a transferred lead into in_progress, or reject it with a required reason. The query requires both lead ID and authenticated company ID; other-company or unassigned leads return not found.
+- PATCH /company/leads/{id} — company may accept a transferred lead into in_progress, report contract signed by moving in_progress → contract, or close an in_progress/contract lead without a deal using a required reason. It cannot mark a lead paid; paid status is driven by verified administrator-registered receipts. The query requires both lead ID and authenticated company ID; other-company or unassigned leads return not found.
 - POST /company/leads/{id}/report — company appends an immutable report for contact date, estimate, contract amount, actual payment amount/date and note. Lead and partner attribution are derived from the assigned lead, never the request. Reported payment is not treated as verified or paid in the platform.
 
 ## Administrator endpoints
