@@ -493,7 +493,16 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if(!report.rowCount)return null;
       const r=report.rows[0];
       if(r.review_status!=="confirmed")return {conflict:true,reason:"REPORT_NOT_CONFIRMED"};
-      if(Number(r.payment_amount||0)<=0)return {conflict:true,reason:"NO_REPORTED_PAYMENT"};
+      const reportedAmount=Number(r.payment_amount||0);
+      if(reportedAmount<=0)return {conflict:true,reason:"NO_REPORTED_PAYMENT"};
+      // A company report is a claim for a bounded amount. Multiple verified
+      // installments may be entered against it, but their sum must not exceed
+      // the immutable reported amount. The report row lock serializes this check.
+      const priorReportPayments=await client.query(
+        "select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where report_id=$1",[reportId]);
+      const alreadyVerified=Number(priorReportPayments.rows[0].total||0);
+      if(Math.round((alreadyVerified+Number(amount))*100)>Math.round(reportedAmount*100))
+        return {conflict:true,reason:"VERIFIED_AMOUNT_EXCEEDS_REPORTED_PAYMENT"};
       const lead=await client.query("select status,contract_amount,paid_amount from leads where lead_id=$1 and company_id=$2 for update",[r.lead_id,r.company_id]);
       if(!lead.rowCount)return null;
       // The report row is locked above, serializing all verified-payment registrations
