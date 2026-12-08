@@ -114,7 +114,7 @@ function createClosureForm(lead){
   const accepted=await plasterConfirm("Будет зафиксирован статус «Оплата подтверждена». Убедитесь, что работы действительно завершены и остаток оплаты поступил.",{title:"Закрыть объект",confirmText:"Подтвердить",destructive:false});
   if(!accepted)return;
   submit.disabled=true;message.textContent="Фиксируем закрытие…";
-  try{await request("/company/leads/"+lead.leadId,{method:"PATCH",body:JSON.stringify({status:"paid",note})});status("Компания подтвердила завершение работ и полный расчёт. Администратор проверит комиссию и выплату.");await loadLeads();}
+  try{await request("/company/leads/"+lead.leadId,{method:"PATCH",body:JSON.stringify({status:"paid",note,workCompleted:true,finalPaymentReceived:true})});status("Компания подтвердила завершение работ и полный расчёт. Администратор проверит комиссию и выплату.");await loadLeads();}
   catch(error){message.textContent="Не удалось закрыть объект: "+error.message;}
   finally{submit.disabled=false;}
  });
