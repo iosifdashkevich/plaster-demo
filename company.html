@@ -69,6 +69,8 @@ function createDealReportForm(leadId){
   ["paymentDate","Дата оплаты","date"]
  ];
  form.append(heading);
+ const rule=el("p","report-status","Сумма первоначального договора должна соответствовать утверждённой смете. Дополнительные работы, заказанные сверх неё, указывайте в комментарии: они не входят в комиссионную базу партнёрской программы.");
+ form.append(rule);
  fields.forEach(([name,label,type])=>{
   const wrap=el("label","report-field",label),input=document.createElement("input");
   input.name=name;input.type=type;input.required=false;
