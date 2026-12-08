@@ -21,6 +21,14 @@ function cleanString(value, max) {
   if (typeof value !== "string") return "";
   return value.trim().replace(/[\u0000-\u001f\u007f]/g, "").slice(0, max);
 }
+export function currentDateInTimeZone(date = new Date(), timeZone = "Asia/Yekaterinburg") {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone, year: "numeric", month: "2-digit", day: "2-digit"
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
 function validPhone(value) {
   const digits = String(value ?? "").replace(/\D/g, "");
   return digits.length >= 10 && digits.length <= 15;
@@ -351,7 +359,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const paymentDate=cleanString(body.paymentDate,10);
         const reference=cleanString(body.reference,100).trim();
         const dateMatch=/^\d{4}-\d{2}-\d{2}$/.test(paymentDate);
-        const dateValid=dateMatch&&paymentDate>=new Date().toISOString().slice(0,10)&&!Number.isNaN(Date.parse(paymentDate))&&new Date(paymentDate+"T00:00:00Z").toISOString().slice(0,10)===paymentDate;
+        const dateValid=dateMatch&&paymentDate>=currentDateInTimeZone()&&!Number.isNaN(Date.parse(paymentDate))&&new Date(paymentDate+"T00:00:00Z").toISOString().slice(0,10)===paymentDate;
         if(!/^[0-9a-f-]{36}$/i.test(reportId)||!Number.isFinite(amount)||amount<=0||Math.round(amount*100)!==amount*100||!dateValid||reference.length<3)
           return response(400,{error:"INVALID_VERIFIED_PAYMENT"},origin);
         const result=await repository.registerVerifiedPayment({reportId,amount,paymentDate,referenceCipher:security.encrypt(reference),
