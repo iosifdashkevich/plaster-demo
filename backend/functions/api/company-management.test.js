@@ -14,13 +14,13 @@ test("company report history is scoped to the authenticated company", async () =
   const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x,
     listCompanyDealReports: async (scope, options) => {
       calls.push({ scope, options });
-      return { items: [{ reportId: "report-1", companyId: scope, reviewStatus: "pending_review" }], total: 1 };
+      return { items: [{ reportId: "report-1", reviewStatus: "pending_review" }], total: 1 };
     }
   };
   const handler = createHandler({ repository, security, auth: { requireRole: async () => ({ companyId, status: "active", role: "company" }) } });
   const response = await handler({ ...event("GET", "/company/reports"), queryStringParameters: { limit: "10", offset: "5" } });
   assert.equal(response.statusCode, 200);
-  assert.deepEqual(JSON.parse(response.body), { reports: [{ reportId: "report-1", companyId, reviewStatus: "pending_review" }], total: 1, limit: 10, offset: 5 });
+  assert.deepEqual(JSON.parse(response.body), { reports: [{ reportId: "report-1", reviewStatus: "pending_review" }], total: 1, limit: 10, offset: 5 });
   assert.deepEqual(calls, [{ scope: companyId, options: { limit: 10, offset: 5 } }]);
 });
 
