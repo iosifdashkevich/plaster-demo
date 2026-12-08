@@ -405,8 +405,8 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const result = await repository.listAdminPartners({ limit, offset, status });
         return response(200, { partners: result.items, total: result.total, limit, offset, status }, origin);
       }
-      const partnerArchiveRoute = /^\\/admin\\/partners\\/([0-9a-f-]{36})$/.exec(path);
-      if (partnerArchiveRoute && method === "DELETE") {
+      const partnerArchiveRoute = new RegExp("^/admin/partners/([0-9a-f-]{36})$").exec(path);
+            if (partnerArchiveRoute && method === "DELETE") {
         const principal = await auth?.requireAdmin?.(event);
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
         if (typeof repository.setPartnerStatus !== "function") return response(503, { error: "PARTNER_STATUS_NOT_CONFIGURED" }, origin);
@@ -415,8 +415,8 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (!result) return response(404, { error: "PARTNER_NOT_FOUND" }, origin);
         return response(200, { partnerId: result.partnerId, status: result.status, archived: true }, origin);
       }
-      const partnerStatusRoute = /^\\/admin\\/partners\\/([0-9a-f-]{36})\\/status$/.exec(path);
-      if (partnerStatusRoute && method === "PATCH") {
+      const partnerStatusRoute = new RegExp("^/admin/partners/([0-9a-f-]{36})/status$").exec(path);
+            if (partnerStatusRoute && method === "PATCH") {
         const principal = await auth?.requireAdmin?.(event);
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
         if (typeof repository.setPartnerStatus !== "function") return response(503, { error: "PARTNER_STATUS_NOT_CONFIGURED" }, origin);
