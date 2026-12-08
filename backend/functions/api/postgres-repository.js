@@ -419,6 +419,28 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     }
   }
 
+  async function updateCompanyProfile({ companyId, companyProfile, actorSubject, updatedAt }) {
+    return withTransaction(async client => {
+      await client.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", ["company-inn:"+companyProfile.inn]);
+      const duplicate = await client.query("select company_id from companies where inn=$1 and company_id<>$2 limit 1", [companyProfile.inn,companyId]);
+      if (duplicate.rowCount) return { innConflict: true };
+      const current = await client.query("select company_id from companies where company_id=$1 for update", [companyId]);
+      if (!current.rowCount) return null;
+      await client.query(`update companies set inn=$1,ogrn=$2,kpp=$3,full_name_cipher=$4,legal_address_cipher=$5,
+        registry_status=$6,registration_date=$7,okved=$8,registry_checked_at=$9,registry_source=$10,
+        representative_name_cipher=$11,representative_position_cipher=$12,
+        representative_verification_status='pending',representative_verified_at=null,
+        representative_verified_by=null,representative_note_cipher=null,updated_at=$13
+        where company_id=$14`,
+        [companyProfile.inn,companyProfile.ogrn,companyProfile.kpp,companyProfile.fullNameCipher,companyProfile.legalAddressCipher,
+          companyProfile.registryStatus,companyProfile.registrationDate,companyProfile.okved,companyProfile.registryCheckedAt,
+          companyProfile.registrySource,companyProfile.representativeNameCipher,companyProfile.representativePositionCipher,updatedAt,companyId]);
+      await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values ($1,'company.profile.updated','company',$2,$3::jsonb)",
+        [actorSubject,companyId,JSON.stringify({inn:companyProfile.inn,registryCheckedAt:companyProfile.registryCheckedAt,representativeVerificationStatus:"pending"})]);
+      return {companyId};
+    });
+  }
+
   async function updateCompanyRepresentativeVerification({ companyId, status, noteCipher, actorSubject, verifiedAt }) {
     return withTransaction(async client => {
       const current = await client.query("select company_id from companies where company_id=$1 for update",[companyId]);
@@ -731,5 +753,5 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     });
   }
 
-  return { ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, updateCompanyRepresentativeVerification, getCompanyProfile, assignLeadToCompany, listCompanyLeads, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
+  return { ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, assignLeadToCompany, listCompanyLeads, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }
