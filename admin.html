@@ -86,15 +86,15 @@ async function setupCommission(leadId){
  const total=prompt("Общий комиссионный пул, 5–10%:","8");if(total===null)return;
  const adminRate=prompt("Ваша доля из общего пула (%):","5");if(adminRate===null)return;
  const today=localDateISO();
- const signed=await chooseDate("Дата подписания договора","Выберите сегодня или будущую дату. Прошлые даты недоступны.",{min:today,optional:true});if(signed===null)return;
- const accepted=await chooseDate("Дата приёмки объекта","Выберите сегодня или будущую дату. Прошлые даты недоступны.",{min:today,optional:true});if(accepted===null)return;
+ const signed=await chooseDate("Дата подписания договора","Укажите фактическую дату подписания. Можно выбрать прошедшую дату или сегодня; будущие даты запрещены.",{max:today,optional:true});if(signed===null)return;
+ const accepted=await chooseDate("Дата приёмки объекта","Укажите фактическую дату приёмки. Можно выбрать прошедшую дату или сегодня; будущие даты запрещены.",{max:today,optional:true});if(accepted===null)return;
  const pool=Number(total),mine=Number(adminRate),partner=pool-mine;
  const toISO=v=>v?v+"T12:00:00.000Z":"";
  if(!Number.isFinite(Number(estimate))||Number(estimate)<=0||pool<5||pool>10||mine<0||mine>pool){notice("Проверьте смету, общий пул 5–10% и вашу долю.",true);return}
  try{await api("/admin/leads/"+leadId+"/commission",{method:"PUT",body:JSON.stringify({estimateAmount:Number(estimate),totalPoolPercent:pool,adminPercent:mine,partnerPercent:partner,customerAdvanceRequired:0,contractSignedAt:toISO(signed),objectAcceptedAt:toISO(accepted)})});toast("Комиссионные условия сохранены");await loadCommission()}catch(e){notice("Не удалось сохранить условия: "+e.message,true)}
 }
 async function recordCommission(kind,leadId,amount){
- const today=localDateISO(),date=await chooseDate("Дата фактической выплаты","Выберите дату не раньше сегодня. Подтверждайте только реально выполненный перевод.",{min:today,max:today,value:today});if(date===null)return;
+ const today=localDateISO(),date=await chooseDate("Дата фактической выплаты","Укажите реальную дату перевода (прошлую или сегодняшнюю). Будущие даты недоступны. Подтверждайте только выполненный перевод.",{max:today,value:today});if(date===null)return;
  const ref=prompt("Уникальный идентификатор перевода из банковской выписки:","");if(ref===null||ref.trim().length<3){notice("Нужен идентификатор платежа.",true);return}
  if(!confirm("Подтвердить, что перевод "+Number(amount).toLocaleString("ru-RU")+" ₽ действительно выполнен? Это отметит фактическую выплату в реестре."))return;
  try{await api("/admin/commission-payments",{method:"POST",body:JSON.stringify({leadId,paymentKind:kind,amount:Number(amount),paymentDate:date,reference:ref.trim()})});toast("Комиссионная выплата зафиксирована");await loadCommission()}catch(e){notice("Выплату не удалось зарегистрировать: "+e.message,true)}
