@@ -27,6 +27,8 @@
 <script>
 /* Set PLASTER_API_BASE to the deployed HTTPS API origin before enabling real traffic. */
 const API_BASE=String(window.PLASTER_API_BASE||"").replace(/\/$/,"");
+if(API_BASE) $("#configNotice").classList.add("hidden");
+else $("#configNotice").classList.remove("hidden");
 const TOKEN_KEY="plaster_partner_session_v1";
 const CONSENT_VERSION="partner-referral-consent-v2";
 const APPLICATION_CONSENT_VERSION="partner-application-consent-v1";
