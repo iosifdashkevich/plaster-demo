@@ -108,12 +108,12 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
 
   async function listPartnerLeads(partnerId, { limit, offset }) {
     const [items, count] = await Promise.all([
-      pool.query(`select lead_id,city,object_type,requested_service,budget_amount,status,created_at,updated_at
+      pool.query(`select lead_id,client_name_cipher,client_phone_cipher,client_email_cipher,city,object_type,requested_service,budget_amount,status,created_at,updated_at
         from leads where partner_id=$1 order by created_at desc limit $2 offset $3`, [partnerId,limit,offset]),
       pool.query("select count(*)::int as total from leads where partner_id=$1", [partnerId])
     ]);
     return { items: items.rows.map(row => ({
-      leadId: row.lead_id, city: row.city, objectType: row.object_type, requestedService: row.requested_service,
+      leadId: row.lead_id, clientName: decryptOrNull(row.client_name_cipher), clientPhone: decryptOrNull(row.client_phone_cipher), clientEmail: decryptOrNull(row.client_email_cipher), city: row.city, objectType: row.object_type, requestedService: row.requested_service,
       budgetAmount: Number(row.budget_amount), status: row.status, createdAt: iso(row.created_at), updatedAt: iso(row.updated_at)
     })), total: count.rows[0].total };
   }
