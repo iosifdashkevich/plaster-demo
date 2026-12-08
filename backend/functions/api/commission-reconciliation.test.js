@@ -75,3 +75,34 @@ test("commission eligibility and accrual honor the configured customer advance t
   assert.match(repositorySource, /Number\(t\.customer_paid\)>=Number\(t\.customer_advance_required\|\|0\)/);
   assert.match(repositorySource, /Number\(t\.customer_paid\)>0&&Number\(t\.customer_paid\)>=Number\(t\.customer_advance_required\|\|0\)/);
 });
+
+
+test("verified customer receipts cannot exceed the approved contract across multiple reports", async () => {
+  const calls = [];
+  const pool = {
+    connect: async () => ({
+      query: async (sql, params = []) => {
+        sql = String(sql).trim(); calls.push({sql,params});
+        if (/^(BEGIN|COMMIT|ROLLBACK)$/.test(sql)) return {rows:[],rowCount:0};
+        if (sql.startsWith("select report_id,lead_id,company_id,partner_id,payment_amount,contract_amount,review_status"))
+          return {rows:[{report_id:"report-1",lead_id:"lead-1",company_id:"company-1",partner_id:"partner-1",payment_amount:"500",contract_amount:"1000",review_status:"confirmed"}],rowCount:1};
+        if (sql.startsWith("select 1 from verified_payments where company_id")) return {rows:[],rowCount:0};
+        if (sql.startsWith("select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where report_id"))
+          return {rows:[{total:"0"}],rowCount:1};
+        if (sql.startsWith("select status,contract_amount,paid_amount from leads"))
+          return {rows:[{status:"in_progress",contract_amount:"1000",paid_amount:"900"}],rowCount:1};
+        if (sql.startsWith("select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where lead_id"))
+          return {rows:[{total:"900"}],rowCount:1};
+        return {rows:[],rowCount:0};
+      },
+      release() {}
+    }),
+    query: async () => ({rows:[],rowCount:0})
+  };
+  const security = {encrypt:value=>"enc:"+value,decrypt:value=>String(value).replace(/^enc:/,"")};
+  const repo = createPostgresRepository({pool,security});
+  const result = await repo.registerVerifiedPayment({reportId:"report-1",amount:200,paymentDate:"2026-12-09",
+    referenceCipher:"enc:receipt",referenceHash:"hash",actorSubject:"admin",createdAt:"2026-12-09T12:00:00.000Z"});
+  assert.deepEqual(result,{conflict:true,reason:"VERIFIED_AMOUNT_EXCEEDS_APPROVED_CONTRACT"});
+  assert.equal(calls.some(call=>call.sql.startsWith("insert into verified_payments")),false);
+});
