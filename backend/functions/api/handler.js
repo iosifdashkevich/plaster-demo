@@ -601,7 +601,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const contactedAt=body.contactedAt ? new Date(body.contactedAt) : null;
         const paymentDate=body.paymentDate ? cleanString(body.paymentDate,10) : null;
         const parsedPaymentDate=paymentDate?new Date(paymentDate+"T00:00:00Z"):null;
-        const paymentDateValid=!paymentDate||(paymentDate.length===10&&paymentDate>=new Date().toISOString().slice(0,10)&&parsedPaymentDate&&!Number.isNaN(parsedPaymentDate.getTime())&&parsedPaymentDate.toISOString().slice(0,10)===paymentDate);
+        const paymentDateValid=!paymentDate||(paymentDate.length===10&&paymentDate>=currentDateInTimeZone()&&parsedPaymentDate&&!Number.isNaN(parsedPaymentDate.getTime())&&parsedPaymentDate.toISOString().slice(0,10)===paymentDate);
         const note=cleanString(body.note,1000);
         if ([estimateAmount,contractAmount,paymentAmount].some(Number.isNaN) ||
             (body.contactedAt && (!contactedAt||Number.isNaN(contactedAt.getTime()))) ||
@@ -700,7 +700,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const body = readBody(event), leadId = cleanString(body.leadId, 36);
         const kind = cleanString(body.paymentKind, 30), date = cleanString(body.paymentDate, 10);
         const amount = Number(body.amount), reference = cleanString(body.reference, 180);
-        const today = new Date().toISOString().slice(0,10);
+        const today = currentDateInTimeZone();
         // No backdating: payment dates must be today or later.
         const dateValid = /^\d{4}-\d{2}-\d{2}$/.test(date) && date>=today && !Number.isNaN(Date.parse(date)) && new Date(date+"T00:00:00Z").toISOString().slice(0,10)===date;
         if (!/^[0-9a-f-]{36}$/i.test(leadId) || !["admin_single","partner_first","partner_second"].includes(kind) ||
