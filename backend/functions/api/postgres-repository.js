@@ -534,7 +534,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const terms=t.rows[0];
       const verified=await client.query("select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where lead_id=$1",[leadId]);
       const customerPaid=Number(verified.rows[0].total||0);
-      const advanceReady=Boolean(terms.contract_signed_at)&&customerPaid>0&&customerPaid>=Number(terms.customer_advance_required);
+      const advanceReady=Boolean(terms.contract_signed_at)&&customerPaid>0;
       const lead=await client.query("select contract_amount from leads where lead_id=$1",[leadId]);
       const contract=Number(lead.rows[0]?.contract_amount||0);
       let expected=0,eligible=false;
@@ -568,8 +568,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       partnerPercent:Number(t.partner_percent),adminAmount:Number(t.admin_amount),partnerAmount:Number(t.partner_amount),
       customerAdvanceRequired:Number(t.customer_advance_required),customerPaid:Number(t.customer_paid),contractAmount:Number(t.contract_amount||0),
       contractSignedAt:iso(t.contract_signed_at),objectAcceptedAt:iso(t.object_accepted_at),
-      eligibility:{admin_single:Boolean(t.contract_signed_at)&&Number(t.customer_paid)>0&&Number(t.customer_paid)>=Number(t.customer_advance_required),
-        partner_first:Boolean(t.contract_signed_at)&&Number(t.customer_paid)>0&&Number(t.customer_paid)>=Number(t.customer_advance_required),
+      eligibility:{admin_single:Boolean(t.contract_signed_at)&&Number(t.customer_paid)>0,
+        partner_first:Boolean(t.contract_signed_at)&&Number(t.customer_paid)>0,
         partner_second:Boolean(t.object_accepted_at)&&Number(t.contract_amount)>0&&Number(t.customer_paid)>=Number(t.contract_amount)},
       payments:byLead[t.lead_id]||[]}))};
   }
@@ -586,7 +586,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return rows.rows.map(t=>{
       const paid=byLead[t.lead_id]||{}, first=paid.partner_first||null, second=paid.partner_second||null;
       const firstExpected=Math.round(Number(t.partner_amount)*50)/100, secondExpected=Number(t.partner_amount)-firstExpected;
-      const advanceReady=Boolean(t.contract_signed_at)&&Number(t.customer_paid)>0&&Number(t.customer_paid)>=Number(t.customer_advance_required);
+      const advanceReady=Boolean(t.contract_signed_at)&&Number(t.customer_paid)>0;
       const secondReady=Boolean(t.object_accepted_at)&&Number(t.contract_amount)>0&&Number(t.customer_paid)>=Number(t.contract_amount);
       return {leadId:t.lead_id,city:t.city,objectType:t.object_type,estimateAmount:Number(t.estimate_amount),
         partnerPercent:Number(t.partner_percent),partnerCommission:Number(t.partner_amount),paidAmount:(first?.amount||0)+(second?.amount||0),
