@@ -87,7 +87,7 @@ async function setupCommission(leadId){
  const adminRate=prompt("Ваша доля из общего пула (%):","5");if(adminRate===null)return;
  const today=localDateISO();
  const signed=await chooseDate("Дата подписания договора","Укажите дату подписания: сегодня или будущая дата. Прошедшие даты запрещены.",{min:today,optional:true});if(signed===null)return;
- const accepted=await chooseDate("Дата приёмки объекта","Укажите дату приёмки: сегодня или будущая дата. Прошедшие даты запрещены.",{max:today,optional:true});if(accepted===null)return;
+ const accepted=await chooseDate("Дата приёмки объекта","Укажите дату приёмки: сегодня или будущая дата. Прошедшие даты запрещены.",{min:today,optional:true});if(accepted===null)return;
  const pool=Number(total),mine=Number(adminRate),partner=pool-mine;
  const toISO=v=>v?v+"T12:00:00.000Z":"";
  if(!Number.isFinite(Number(estimate))||Number(estimate)<=0||pool<5||pool>10||mine<0||mine>pool){notice("Проверьте смету, общий пул 5–10% и вашу долю.",true);return}
