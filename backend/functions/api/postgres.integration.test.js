@@ -271,7 +271,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const events = await pool.query("select old_status,new_status from lead_status_events where lead_id=$1 order by created_at,event_id", [leadId]);
   assert.deepEqual(events.rows.map(row => row.new_status), ["submitted", "approved", "transferred", "in_progress", "contract"]);
   const audit = await pool.query("select count(*)::int as count from audit_log where entity_id=$1", [leadId]);
-  assert.equal(audit.rows[0].count, 5);
+  assert.equal(audit.rows[0].count, 6);
 
   const reusedInvite = await repository.activateInvitation(security.hashOpaque(reviewed.invitation.token), "another-password-hash", now);
   assert.deepEqual(reusedInvite, { invalid: true });
