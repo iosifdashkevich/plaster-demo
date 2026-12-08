@@ -185,3 +185,16 @@ test("confirming a company report does not replace the approved contract amount"
   await repository.reviewCompanyDealReport("report-1", { status: "confirmed", note: "", reviewerSubject: "admin-1", reviewedAt: "2026-12-08T00:00:00.000Z" });
   assert.equal(pool.calls.some(call => call.sql.startsWith("update leads set contract_amount")), false, "company report must not redefine approved contract base");
 });
+
+
+test("profiled company cannot receive a lead before representative verification", async () => {
+  const pool=fakePool(sql=>{
+    if(sql.startsWith("select company_id,inn,representative_verification_status from companies"))
+      return {rowCount:1,rows:[{company_id:"company-1",inn:"7707083893",representative_verification_status:"pending"}]};
+    throw new Error("unexpected query: "+sql);
+  });
+  const repository=createPostgresRepository({pool,security});
+  const result=await repository.assignLeadToCompany("lead-1","company-1",{actorSubject:"admin-1",assignedAt:"2026-12-08T00:00:00.000Z"});
+  assert.deepEqual(result,{representativeUnverified:true});
+  assert.equal(pool.calls.length,1);
+});
