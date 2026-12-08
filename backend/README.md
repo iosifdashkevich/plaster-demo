@@ -79,14 +79,20 @@ The invitation token is placed in the URL fragment, not the query string. Email/
 
 ## Release blockers — real personal data remains disabled
 
-- The PostgreSQL adapter/runtime is implemented but not connected to a deployed backend or database.
-- The public GitHub Pages partner/admin screens are disconnected until `window.PLASTER_API_BASE` points to a deployed HTTPS API.
-- No live end-to-end partner workflow has been run against a production database.
-- Confirm Russian personal-data localization, controller/operator details, consent wording, retention/deletion policy, backups, access controls and incident response before processing real data.
-- Confirm hosting region, provider, pricing and spending limits before provisioning. No cloud resources or paid services have been provisioned by this work.
-- Reward percentage and partner terms must be approved before they are implemented as business rules.
+Current infrastructure status (verified 2026-12-08):
+- Backend is deployed at `https://plaster-demo.ethiodeploy.app`; read-only `GET /health` returned `{"status":"ready"}`.
+- PostgreSQL is connected to the backend; the deployed health endpoint checks database connectivity and required core tables.
+- `api-config.js` currently points the public partner, admin and company cabinets to the deployed HTTPS API origin. The latest GitHub Pages deployment succeeded.
+- Read-only smoke checks confirmed role-protected partner/company routes reject requests without a session (HTTP 401). The admin overview route is `/admin/overview`; do not use `/admin/summary`.
+- The financial workflow still needs a controlled end-to-end test using synthetic accounts and records only. Do not perform live payout actions.
 
-Do not use the unrelated PO-BARTER Supabase project. Do not enter real partner or client personal data in the disconnected pages or test fixtures.
+Remaining blockers:
+- Confirm Russian personal-data localization, controller/operator details, consent wording, retention/deletion policy, backups, access controls and incident response before processing real data.
+- Confirm hosting region, provider, pricing and spending limits before any paid infrastructure changes.
+- Complete deployed role-isolation and financial reconciliation tests, including the report-amount ceiling and commission payout triggers.
+- Confirm restore procedure against a separate test copy, not the working database.
+
+Do not use the unrelated PO-BARTER Supabase project. Do not enter real partner or client personal data in test fixtures.
 
 ## iPhone-friendly workflow
 
