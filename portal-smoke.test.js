@@ -50,3 +50,21 @@ test("admin login does not expose API origin or redundant success banner", () =>
   assert.ok(html.includes("Сумма договора / утверждённая смета"), "contract amount must be tied to the approved estimate");
   assert.ok(html.includes("Комиссионная база (утверждённая смета; дополнительные работы не учитываются)"), "commission base must exclude extra work");
 });
+
+
+for (const portal of [
+  {file:"admin.html",logoutId:"logoutBtn",title:"Выйти из административной панели?"},
+  {file:"partner.html",logoutId:"logout",title:"Выйти из кабинета PLASTER PARTNERS?"},
+  {file:"company.html",logoutId:"logoutButton",title:"Выйти из кабинета компании?"}
+]) {
+  test(portal.file+" uses custom iOS-style destructive logout confirmation",()=>{
+    const html=fs.readFileSync(new URL("./"+portal.file,import.meta.url),"utf8");
+    assert.ok(html.includes("function plasterConfirm("),"custom confirmation helper must exist");
+    assert.ok(html.includes("plaster-confirm::backdrop"),"custom modal backdrop styling must exist");
+    assert.ok(html.includes('id="'+portal.logoutId+'"'),"logout control must exist");
+    assert.ok(html.includes(portal.title),"logout prompt must identify the cabinet");
+    assert.ok(html.includes('confirmText:"Выйти"'),"confirmation action must be explicitly labeled");
+    assert.ok(!html.includes('window.confirm("'+portal.title),"logout must not use a browser-native confirm");
+    assert.ok(html.includes(".is-destructive{background:#ff3b30"),"destructive confirmation must use iOS red");
+  });
+}
