@@ -184,3 +184,12 @@
 - API: `DELETE /admin/companies/:companyId` — архивировать; `PATCH /admin/companies/:companyId/status` с `{ "status": "active" }` — восстановить. Оба маршрута требуют администратора.
 - Добавлены unit tests для маршрутов и repository transaction. Изменения не требуют миграции: статус `paused` и поле `users.token_version` уже предусмотрены схемой.
 - Коммиты: `132fdf2` (repository), `3dee4ae` (API), `7933a36` (API tests), `33992e5` (admin UI), `8020e3e` (repository tests). CI и GitHub Pages deployment ожидают подтверждения.
+
+
+## Подтверждение проверки архива компаний — 08.12.2026
+
+- Исправлены маршруты archive/restore и CORS: preflight теперь разрешает `DELETE`.
+- В тестовых fixtures добавлены обязательные зависимости handler; assertions аудита проверяют параметры SQL-запроса.
+- Backend tests run #391 для commit `39e6696acc8e27abcfc2e1cd7a2e25f62c410d76` завершился `success`: API/security/PostgreSQL integration, endpoint safety и syntax-check всех трёх кабинетов прошли.
+- GitHub Pages deployment run #535 для того же commit завершился `success`.
+- Финальные маршруты и UI доступны в постоянной панели администратора; существующие записи компаний не удалялись и не изменялись.
