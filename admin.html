@@ -56,9 +56,9 @@ async function setupCommission(leadId){
  const parseDate=v=>{
   const raw=String(v||"").trim();if(!raw)return "";
   let y,m,d,match;
-  match=/^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(raw);
+  match=/^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
   if(match){y=+match[1];m=+match[2];d=+match[3]}
-  else {match=/^(\\d{2})[./](\\d{2})[./](\\d{4})$/.exec(raw);if(!match)throw new Error("Введите дату в формате ГГГГ-ММ-ДД или ДД.ММ.ГГГГ.");d=+match[1];m=+match[2];y=+match[3]}
+  else {match=/^(\d{2})[./](\d{2})[./](\d{4})$/.exec(raw);if(!match)throw new Error("Введите дату в формате ГГГГ-ММ-ДД или ДД.ММ.ГГГГ.");d=+match[1];m=+match[2];y=+match[3]}
   const dt=new Date(Date.UTC(y,m-1,d,12));
   if(dt.getUTCFullYear()!==y||dt.getUTCMonth()!==m-1||dt.getUTCDate()!==d)throw new Error("Такой календарной даты не существует.");
   return dt.toISOString();
