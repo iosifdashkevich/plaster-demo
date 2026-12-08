@@ -67,3 +67,11 @@ test("admin report review shows verified payments for each report, not reported 
   assert.equal(report.verifiedPaymentCount,1);
   assert.equal(report.verifiedPayments[0].reference,"ADMIN-VERIFY-REF");
 });
+
+
+test("commission eligibility and accrual honor the configured customer advance threshold", async () => {
+  const repositorySource = await (await import("node:fs/promises")).readFile(new URL("./postgres-repository.js", import.meta.url), "utf8");
+  assert.match(repositorySource, /customerPaid>0&&customerPaid>=Number\(terms\.customer_advance_required\|\|0\)/);
+  assert.match(repositorySource, /Number\(t\.customer_paid\)>=Number\(t\.customer_advance_required\|\|0\)/);
+  assert.match(repositorySource, /Number\(t\.customer_paid\)>0&&Number\(t\.customer_paid\)>=Number\(t\.customer_advance_required\|\|0\)/);
+});
