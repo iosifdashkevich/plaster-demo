@@ -10,6 +10,7 @@ on:
       - "admin.html"
       - "company.html"
       - "api-config.js"
+      - "api-config.test.js"
       - ".github/workflows/backend-tests.yml"
   pull_request:
     paths:
@@ -19,6 +20,7 @@ on:
       - "admin.html"
       - "company.html"
       - "api-config.js"
+      - "api-config.test.js"
       - ".github/workflows/backend-tests.yml"
 
 permissions:
@@ -54,6 +56,8 @@ jobs:
       - name: Run API, security and real PostgreSQL integration tests
         working-directory: backend/functions/api
         run: npm test
+      - name: Test shared API endpoint safety
+        run: node --test api-config.test.js
       - name: Syntax-check shared API config and partner, admin and company portal JavaScript
         run: |
           node --check api-config.js
