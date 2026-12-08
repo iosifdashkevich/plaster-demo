@@ -446,7 +446,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const acceptedAt = cleanString(body.objectAcceptedAt, 40);
         const today = new Date().toISOString().slice(0,10);
         // Actual deal dates may be entered retrospectively, but cannot be future dates.
-        const validDate = value => !value || (/^\\d{4}-\\d{2}-\\d{2}T12:00:00\\.000Z$/.test(value) &&
+        const validDate = value => !value || (/^\d{4}-\d{2}-\d{2}T12:00:00\.000Z$/.test(value) &&
           !Number.isNaN(Date.parse(value)) && new Date(value).toISOString() === value && value.slice(0,10) <= today);
         if (!Number.isFinite(estimate) || estimate <= 0 || Math.round(estimate*100)!==estimate*100 ||
             !Number.isFinite(poolRate) || poolRate < 5 || poolRate > 10 ||
@@ -473,7 +473,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const amount = Number(body.amount), reference = cleanString(body.reference, 180);
         const today = new Date().toISOString().slice(0,10);
         // Register actual transfers retrospectively; future payment dates are rejected.
-        const dateValid = /^\\d{4}-\\d{2}-\\d{2}$/.test(date) && date<=today && !Number.isNaN(Date.parse(date)) && new Date(date+"T00:00:00Z").toISOString().slice(0,10)===date;
+        const dateValid = /^\d{4}-\d{2}-\d{2}$/.test(date) && date<=today && !Number.isNaN(Date.parse(date)) && new Date(date+"T00:00:00Z").toISOString().slice(0,10)===date;
         if (!/^[0-9a-f-]{36}$/i.test(leadId) || !["admin_single","partner_first","partner_second"].includes(kind) ||
             !Number.isFinite(amount) || amount<=0 || Math.round(amount*100)!==amount*100 || !dateValid || reference.length<3)
           return response(400, { error: "INVALID_COMMISSION_PAYMENT" }, origin);
