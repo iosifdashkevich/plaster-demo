@@ -177,9 +177,10 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     reviewedAt:new Date(Date.parse(now)+7000).toISOString()
   });
   assert.equal(reviewedReport.status,"confirmed");
-  const reviewRow=await pool.query("select review_status,reviewed_by,reviewed_at,contract_amount,payment_amount from company_deal_reports where report_id=$1",[dealReport.reportId]);
+  const reviewRow=await pool.query("select review_status,reviewed_by,reviewed_at,review_note_cipher,contract_amount,payment_amount from company_deal_reports where report_id=$1",[dealReport.reportId]);
   assert.equal(reviewRow.rows[0].review_status,"confirmed");
   assert.equal(reviewRow.rows[0].reviewed_by,"integration-admin");
+  assert.equal(reviewRow.rows[0].review_note_cipher,security.encrypt("Synthetic report review"));
   assert.equal(Number(reviewRow.rows[0].contract_amount),220000);
   assert.equal(Number(reviewRow.rows[0].payment_amount),50000);
   assert.equal(await repository.reviewCompanyDealReport(dealReport.reportId,{status:"disputed",note:"second review",reviewerSubject:"integration-admin",reviewedAt:now}).then(x=>x.conflict),true);
