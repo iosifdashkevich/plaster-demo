@@ -139,6 +139,8 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
         const body = readBody(event);
         const inn = normalizeInn(cleanString(body.inn, 12));
+        const companyPhone = cleanString(body.phone, 40);
+        if (companyPhone && !validPhone(companyPhone)) return response(400, { error: "INVALID_COMPANY_PHONE" }, origin);
         const representativeName = cleanString(body.representativeName, 160);
         const representativePosition = cleanString(body.representativePosition, 120);
         if (!isValidInn(inn)) return response(400, { error: "INVALID_INN" }, origin);
@@ -159,6 +161,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
               legalAddressCipher: registry.legalAddress ? security.encrypt(registry.legalAddress) : null,
               registryStatus: registry.registryStatus, registrationDate: registry.registrationDate,
               okved: registry.okved, registryCheckedAt: registry.registryCheckedAt, registrySource: registry.registrySource,
+              companyPhoneCipher: companyPhone ? security.encrypt(companyPhone) : null,
               representativeNameCipher: security.encrypt(representativeName),
               representativePositionCipher: representativePosition ? security.encrypt(representativePosition) : null
             }});
