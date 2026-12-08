@@ -227,8 +227,15 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(overReported.reason,"VERIFIED_AMOUNT_EXCEEDS_REPORTED_PAYMENT");
   const paymentList=await repository.listAdminVerifiedPayments({limit:20,offset:0});
   assert.ok(paymentList.items.some(x=>x.paymentId===verified.paymentId&&x.reference==="synthetic-bank-reference-001"));
-  const canonicalPaid=await pool.query("select paid_amount from leads where lead_id=$1",[leadId]);
+  const canonicalPaid=await pool.query("select paid_amount,status from leads where lead_id=$1",[leadId]);
   assert.equal(Number(canonicalPaid.rows[0].paid_amount),50000);
+  // A verified payment updates the financial ledger only; the company must separately confirm work completion.
+  assert.equal(canonicalPaid.rows[0].status,"contract");
+  const prematureCloseout=await repository.updateCompanyLead(leadId,companyId,{
+    status:"paid",note:"synthetic premature closeout",workCompleted:true,finalPaymentReceived:true,
+    actorSubject:"synthetic-company-user",updatedAt:new Date(Date.parse(now)+12000).toISOString()
+  });
+  assert.equal(prematureCloseout.closeoutNotVerified,true);
   await assert.rejects(pool.query("update verified_payments set amount=1 where payment_id=$1",[verified.paymentId]),/VERIFIED_PAYMENT_IMMUTABLE/);
 
   const duplicate = await repository.insertLead({ ...leadRecord, leadId: crypto.randomUUID(), createdAt: new Date(Date.now()+1).toISOString() });
