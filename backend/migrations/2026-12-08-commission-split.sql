@@ -8,7 +8,7 @@ create table if not exists deal_commission_terms (
   estimate_amount numeric(14,2) not null check (estimate_amount > 0),
   total_pool_percent numeric(5,2) not null check (total_pool_percent between 5 and 8),
   admin_percent numeric(5,2) not null check (admin_percent between 3 and 5),
-  partner_percent numeric(5,2) not null check (partner_percent between 1 and 2),
+  partner_percent numeric(5,2) not null check (partner_percent between 1 and 3),
   admin_amount numeric(14,2) not null check (admin_amount >= 0),
   partner_amount numeric(14,2) not null check (partner_amount >= 0),
   customer_advance_required numeric(14,2) not null check (customer_advance_required >= 0),
@@ -20,9 +20,9 @@ create table if not exists deal_commission_terms (
   updated_at timestamptz not null default now(),
   check (customer_advance_required <= estimate_amount),
   check (round(admin_percent + partner_percent,2)<=round(total_pool_percent,2)),
-  check (round(admin_amount,2)=round(estimate_amount*admin_percent/100,2)),
+  check (round(admin_amount,2)=round(estimate_amount*(total_pool_percent-partner_percent)/100,2)),
   check (round(partner_amount,2)=round(estimate_amount*partner_percent/100,2)),
-  check (round(admin_amount+partner_amount,2)=round(estimate_amount*(admin_percent+partner_percent)/100,2))
+  check (round(admin_amount+partner_amount,2)=round(estimate_amount*total_pool_percent/100,2))
 );
 create index if not exists deal_commission_terms_partner_idx on deal_commission_terms(partner_id,confirmed_at desc);
 
