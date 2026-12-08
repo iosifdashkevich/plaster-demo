@@ -5,6 +5,13 @@ import { readFile } from "node:fs/promises";
 const migration = await readFile(new URL("../../migrations/2026-12-08-commission-split.sql", import.meta.url), "utf8");
 const repository = await readFile(new URL("./postgres-repository.js", import.meta.url), "utf8");
 const adminPage = await readFile(new URL("../../../admin.html", import.meta.url), "utf8");
+const contractMigration = await readFile(new URL("../../migrations/20261209_lead_contract_clearance.sql", import.meta.url), "utf8");
+
+test("contract and commission migration has valid PostgreSQL DO block termination", () => {
+  assert.match(contractMigration, /END;\s*\$commission_constraint_update\$;/);
+  assert.match(contractMigration, /lead_contract_clearances/i);
+  assert.match(contractMigration, /total_pool_percent BETWEEN 5 AND 8/i);
+});
 
 test("commission terms enforce total pool split and money calculations", () => {
   assert.match(migration, /total_pool_percent between 5 and 8/i);
