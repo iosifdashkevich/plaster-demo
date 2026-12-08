@@ -133,7 +133,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           return response(error?.statusCode || 502, { error: code }, origin);
         }
       }
-      const companyProfileRoute = /^\\/admin\\/companies\\/([0-9a-f-]{36})\\/profile$/.exec(path);
+      const companyProfileRoute = /^\/admin\/companies\/([0-9a-f-]{36})\/profile$/.exec(path);
       if (companyProfileRoute && method === "PATCH") {
         const principal = await auth?.requireAdmin?.(event);
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
