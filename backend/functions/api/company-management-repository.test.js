@@ -27,7 +27,7 @@ test("archiving company disables its account, invalidates sessions and audits th
   const accountUpdate = queries.find(q => q.sql.includes("update users set active=$1"));
   assert.deepEqual(accountUpdate.params, [false, "company-1"]);
   assert.ok(accountUpdate.sql.includes("token_version=token_version+1"));
-  assert.ok(queries.some(q => q.sql.includes("company.archived")));
+  assert.ok(queries.some(q => q.params.includes("company.archived")));
 });
 
 test("restoring company re-enables its account and invalidates previous sessions", async () => {
@@ -35,7 +35,7 @@ test("restoring company re-enables its account and invalidates previous sessions
   const result = await repository.setCompanyStatus({ companyId: "company-1", status: "active", actorSubject: "admin-1", updatedAt: "2026-12-08T12:00:00.000Z" });
   assert.equal(result.status, "active");
   assert.deepEqual(queries.find(q => q.sql.includes("update users set active=$1")).params, [true, "company-1"]);
-  assert.ok(queries.some(q => q.sql.includes("company.restored")));
+  assert.ok(queries.some(q => q.params.includes("company.restored")));
 });
 
 test("company status accepts only active or paused", async () => {
