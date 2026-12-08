@@ -678,7 +678,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (!Number.isFinite(estimate) || estimate <= 0 || Math.round(estimate*100)!==estimate*100 ||
             !Number.isFinite(poolRate) || poolRate < 5 || poolRate > 8 ||
             !Number.isFinite(adminRate) || adminRate < 3 || adminRate > 5 ||
-            !Number.isFinite(partnerRate) || partnerRate < 1 || partnerRate > 2 ||
+            !Number.isFinite(partnerRate) || partnerRate < 1 || partnerRate > 3 ||
             !/^[0-9a-f-]{36}$/i.test(companyId) ||
             Math.round((adminRate+partnerRate)*100)>Math.round(poolRate*100) ||
             !Number.isFinite(advance) || advance < 0 || advance > estimate || Math.round(advance*100)!==advance*100 ||
