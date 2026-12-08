@@ -103,7 +103,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     leadId, partnerId: activated.partnerId, clientNameCipher: security.encrypt("Synthetic Client"),
     clientPhoneCipher: security.encrypt("+70000000001"), phoneHash: "synthetic-client-phone-hash",
     city: "Екатеринбург", objectType: "apartment", requestedService: "acceptance", budgetAmount: 0,
-    consentAt: now, consentVersion: "integration-test-v1", referralTokenHash: null, status: "submitted", createdAt: now
+    consentAt: now, consentVersion: "partner-referral-consent-v2", referralTokenHash: null, status: "submitted", createdAt: now
   };
   const first = await repository.insertLead(leadRecord);
   assert.equal(first.status, "submitted");
@@ -136,6 +136,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const companyLeads = await repository.listCompanyLeads(companyId, { limit: 20, offset: 0 });
   assert.equal(companyLeads.total, 1);
   assert.equal(companyLeads.items[0].clientPhone, "+70000000001");
+  assert.equal(companyLeads.items[0].consentVersion, "partner-referral-consent-v2");
   const isolatedCompanyLeads = await repository.listCompanyLeads(crypto.randomUUID(), { limit: 20, offset: 0 });
   assert.equal(isolatedCompanyLeads.total, 0);
   const accepted = await repository.updateCompanyLead(leadId, companyId, {
