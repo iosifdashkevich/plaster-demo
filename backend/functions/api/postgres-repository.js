@@ -157,7 +157,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   }
 
   async function listAdminPartners({ limit = 100, offset = 0, status = "active" } = {}) {
-    if (!["active","blocked"].includes(status)) throw new Error("INVALID_PARTNER_STATUS_FILTER");
+    if (!["active","archived"].includes(status)) throw new Error("INVALID_PARTNER_STATUS_FILTER");
     const rows = await pool.query(`select p.partner_id,p.name_cipher,p.contact_cipher,p.city,p.role,p.company_cipher,p.status,p.referral_code,p.created_at,
       count(l.lead_id)::int as lead_count,
       count(l.lead_id) filter (where l.status not in ('rejected','duplicate','closed'))::int as active_lead_count
@@ -175,7 +175,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   }
 
   async function setPartnerStatus({ partnerId, status, actorSubject, updatedAt }) {
-    if (!["active","blocked"].includes(status)) throw new Error("INVALID_PARTNER_STATUS");
+    if (!["active","archived"].includes(status)) throw new Error("INVALID_PARTNER_STATUS");
     return withTransaction(async client => {
       const current = await client.query("select partner_id,status from partners where partner_id=$1 for update",[partnerId]);
       if (!current.rowCount) return null;
@@ -185,7 +185,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       // Disable the partner account and revoke existing sessions while archived; restore it on reactivation.
       await client.query("update users set active=$1,token_version=token_version+1 where partner_id=$2 and role='partner'",[status==="active",partnerId]);
       await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values ($1,$2,'partner',$3,$4::jsonb)",
-        [actorSubject,status==="blocked"?"partner.archived":"partner.restored",partnerId,JSON.stringify({previousStatus,status,updatedAt})]);
+        [actorSubject,status==="archived"?"partner.archived":"partner.restored",partnerId,JSON.stringify({previousStatus,status,updatedAt})]);
       return { partnerId, status, previousStatus };
     });
   }
