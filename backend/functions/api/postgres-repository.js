@@ -339,8 +339,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if (previousStatus !== "pending_review") return { conflict: true, currentStatus: previousStatus };
       const noteCipher = note ? security.encrypt(note) : null;
       const updated = await client.query(
-        "update company_deal_reports set review_status=$1,reviewed_by=$2,reviewed_at=$3 where report_id=$4 and review_status='pending_review' returning report_id,review_status",
-        [status,reviewerSubject,reviewedAt,reportId]
+        "update company_deal_reports set review_status=$1,reviewed_by=$2,reviewed_at=$3,review_note_cipher=$4 where report_id=$5 and review_status='pending_review' returning report_id,review_status",
+        [status,reviewerSubject,reviewedAt,noteCipher,reportId]
       );
       if (!updated.rowCount) return { conflict: true, currentStatus: previousStatus };
       await client.query(
@@ -358,7 +358,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     const lim=reviewStatus ? "$2" : "$1", off=reviewStatus ? "$3" : "$2";
     const rows=await pool.query(
       `select r.report_id,r.lead_id,r.company_id,r.partner_id,r.contacted_at,r.estimate_amount,
-       r.contract_amount,r.payment_amount,r.payment_date,r.note_cipher,r.review_status,r.created_at,
+       r.contract_amount,r.payment_amount,r.payment_date,r.note_cipher,r.review_status,r.reviewed_by,r.reviewed_at,r.review_note_cipher,r.created_at,
        c.name_cipher as company_name_cipher,l.city,l.object_type
        from company_deal_reports r join companies c on c.company_id=r.company_id
        join leads l on l.lead_id=r.lead_id ${where}
@@ -370,7 +370,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       contactedAt:iso(row.contacted_at),estimateAmount:row.estimate_amount==null?null:Number(row.estimate_amount),
       contractAmount:row.contract_amount==null?null:Number(row.contract_amount),
       paymentAmount:row.payment_amount==null?null:Number(row.payment_amount),paymentDate:row.payment_date,
-      note:decryptOrNull(row.note_cipher),reviewStatus:row.review_status,createdAt:iso(row.created_at)
+      note:decryptOrNull(row.note_cipher),reviewStatus:row.review_status,reviewedBy:row.reviewed_by,reviewedAt:iso(row.reviewed_at),reviewNote:decryptOrNull(row.review_note_cipher),createdAt:iso(row.created_at)
     })),total:count.rows[0].total};
   }
 
