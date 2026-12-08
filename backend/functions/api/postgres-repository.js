@@ -460,13 +460,16 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if (duplicate.rowCount) return { innConflict: true };
       const current = await client.query("select company_id from companies where company_id=$1 for update", [companyId]);
       if (!current.rowCount) return null;
+      if (companyProfile.companyPhoneCipher) await client.query("update companies set company_phone_cipher=$1 where company_id=$2",[companyProfile.companyPhoneCipher,companyId]);
       await client.query(`update companies set inn=$1,ogrn=$2,kpp=$3,full_name_cipher=$4,legal_address_cipher=$5,
         registry_status=$6,registration_date=$7,okved=$8,registry_checked_at=$9,registry_source=$10,
         representative_name_cipher=$11,representative_position_cipher=$12,
         representative_verification_status='pending',representative_verified_at=null,
         representative_verified_by=null,representative_note_cipher=null,updated_at=$13
         where company_id=$14`,
-        if (companyProfile.companyPhoneCipher) await client.query("update companies set company_phone_cipher=$1 where company_id=$2",[companyProfile.companyPhoneCipher,companyId]);
+        [companyProfile.inn,companyProfile.ogrn,companyProfile.kpp,companyProfile.fullNameCipher,companyProfile.legalAddressCipher,
+          companyProfile.registryStatus,companyProfile.registrationDate,companyProfile.okved,companyProfile.registryCheckedAt,
+          companyProfile.registrySource,companyProfile.representativeNameCipher,companyProfile.representativePositionCipher,updatedAt,companyId]);
       [companyProfile.inn,companyProfile.ogrn,companyProfile.kpp,companyProfile.fullNameCipher,companyProfile.legalAddressCipher,
           companyProfile.registryStatus,companyProfile.registrationDate,companyProfile.okved,companyProfile.registryCheckedAt,
           companyProfile.registrySource,companyProfile.representativeNameCipher,companyProfile.representativePositionCipher,updatedAt,companyId]);
