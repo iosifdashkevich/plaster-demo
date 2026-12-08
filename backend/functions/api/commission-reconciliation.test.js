@@ -1,0 +1,50 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createPostgresRepository } from "./postgres-repository.js";
+
+function repositoryWithQueries(responses) {
+  let index = 0;
+  const pool = {
+    connect: async () => ({ query: async () => ({ rows: [] }), release() {} }),
+    query: async () => responses[index++] || { rows: [] }
+  };
+  const security = { encrypt: value => "enc:" + value, decrypt: value => String(value).replace(/^enc:/, "") };
+  return createPostgresRepository({ pool, security });
+}
+
+test("admin commission reconciliation separates verified customer payments from commission payouts", async () => {
+  const repo = repositoryWithQueries([
+    { rows: [{
+      lead_id:"lead-1",partner_id:"partner-1",partner_name_cipher:"enc:Partner",company_id:"company-1",company_name:"Company",
+      city:"Екатеринбург",object_type:"Квартира",lead_status:"contract",estimate_amount:"1000000",total_pool_percent:"6",
+      admin_percent:"4",partner_percent:"2",admin_amount:"40000",partner_amount:"20000",customer_advance_required:"0",
+      customer_paid:"150000",contract_amount:"1000000",contract_signed_at:"2026-12-09T00:00:00.000Z",object_accepted_at:null
+    }] },
+    { rows: [{lead_id:"lead-1",payment_kind:"admin_single",amount:"40000",payment_date:"2026-12-09",reference_cipher:"enc:COMMISSION-REF",recorded_by:"admin",recorded_at:"2026-12-09T10:00:00.000Z"}] },
+    { rows: [{payment_id:"pay-1",report_id:"report-1",lead_id:"lead-1",company_id:"company-1",amount:"150000",payment_date:"2026-12-09",reference_cipher:"enc:CUSTOMER-REF",created_by:"admin",created_at:"2026-12-09T09:00:00.000Z"}] }
+  ]);
+  const result = await repo.listAdminCommission();
+  const item = result.items[0];
+  assert.equal(item.customerPaid,150000);
+  assert.equal(item.customerPayments.length,1);
+  assert.equal(item.customerPayments[0].reference,"CUSTOMER-REF");
+  assert.equal(item.payments.length,1);
+  assert.equal(item.payments[0].reference,"COMMISSION-REF");
+  assert.notEqual(item.customerPayments[0].paymentId,item.payments[0].paymentId);
+});
+
+test("company report history shows only verified payments attached to that report", async () => {
+  const repo = repositoryWithQueries([
+    { rows: [{report_id:"report-1",lead_id:"lead-1",contacted_at:null,estimate_amount:"1000000",contract_amount:"1000000",
+      payment_amount:"200000",payment_date:"2026-12-09",note_cipher:null,review_status:"confirmed",reviewed_at:null,
+      review_note_cipher:null,created_at:"2026-12-09T10:00:00.000Z",city:"Екатеринбург",object_type:"Квартира"}] },
+    { rows: [{total:1}] },
+    { rows: [{payment_id:"verified-1",report_id:"report-1",amount:"120000",payment_date:"2026-12-09",reference_cipher:"enc:PAY-REF",created_by:"admin",created_at:"2026-12-09T11:00:00.000Z"}] }
+  ]);
+  const result = await repo.listCompanyDealReports("company-1",{limit:25,offset:0});
+  const report = result.items[0];
+  assert.equal(report.paymentAmount,200000);
+  assert.equal(report.verifiedPaymentAmount,120000);
+  assert.equal(report.verifiedPaymentCount,1);
+  assert.equal(report.verifiedPayments[0].reference,"PAY-REF");
+});
