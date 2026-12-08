@@ -4,7 +4,7 @@ Status: design specification. No live endpoint is deployed yet.
 
 ## Public endpoints
 - `GET /health` — service readiness only; no secrets or infrastructure details.
-- `POST /partner-applications` — partner's own application, requires consent version and server-side rate limit.
+- `POST /partner-applications` — partner's own application, requires the current client-consent version partner-referral-consent-v2 and server-side rate limit. Earlier consent versions cannot be handed to a construction company.
 - `POST /partner-leads` — authenticated active partner; records a client recommendation only after explicit client consent. The repository serializes duplicate checks by keyed phone hash; a match is created directly as `duplicate_check` with `duplicate_of` attribution, otherwise `submitted`. Both cases append an initial `lead_status_events` row and audit entry in the same transaction. The response returns the persisted initial status.
 - `GET /partner/profile` — authenticated active partner; returns own partner ID, name, city, partner role, account status and referral code. Partner scope is derived from the session, never a request parameter.\n- `GET /partner/leads` — authenticated active partner, lists only referrals owned by the authenticated partner. The repository query MUST be scoped by `principal.partnerId`; a browser-supplied partner ID is never trusted. Response contains no client direct identifiers or encrypted fields.
 
@@ -12,7 +12,7 @@ Status: design specification. No live endpoint is deployed yet.
 - POST /admin/companies — administrator creates a company tenant and company-role login. Password is hashed server-side; email is encrypted and HMAC-indexed. Deliver the password through a verified channel.
 - GET /admin/companies — administrator-only company list.
 - PATCH /admin/leads/{id}/company — assigns an approved, unassigned lead to an active company. Atomically changes status to transferred and records company assignment, attribution, status event and audit entry.
-- GET /company/leads — company-role session only; returns only leads whose company_id equals the authenticated user's company ID. Client contact is revealed only after assignment.
+- GET /company/leads — company-role session only; returns only leads whose company_id equals the authenticated user's company ID. Client contact is revealed only after assignment. Company lead DTO includes the recorded consent version and timestamp.
 - PATCH /company/leads/{id} — company may accept a transferred lead into in_progress, or reject it with a required reason. The query requires both lead ID and authenticated company ID; other-company or unassigned leads return not found.
 
 ## Administrator endpoints
@@ -63,7 +63,7 @@ Admin can reissue a lost/expired link with `POST /admin/applications/{applicatio
 
 ## Company handoff and attribution
 1. Admin reviews a lead and approves it.
-2. Admin selects an active company and explicitly transfers the approved lead.
+2. Admin selects an active company and explicitly transfers the approved lead. The repository refuses transfer unless the recorded client consent version is partner-referral-consent-v2.
 3. The transaction locks the lead, assigns company_id and timestamp, changes status to transferred, and appends status and audit records. Partner attribution remains the original partner_id.
 4. The assigned company sees the lead's client contact in its separate cabinet and may accept it into work or decline it with a reason.
 5. The company cannot reassign the lead, alter partner attribution, delete the lead, access another company's leads, or set reward rates.
