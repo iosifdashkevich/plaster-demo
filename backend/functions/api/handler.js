@@ -75,7 +75,6 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (expectedHash.length !== suppliedHash.length || !crypto.timingSafeEqual(expectedHash, suppliedHash))
           return response(401, { error: "BOOTSTRAP_TOKEN_INVALID" }, origin);
         const email = cleanString(body.email, 180).toLowerCase();
-        const companyPhone = cleanString(body.phone, 40);
         const password = typeof body.password === "string" ? body.password : "";
         const confirmPassword = typeof body.confirmPassword === "string" ? body.confirmPassword : "";
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 12 || password.length > 256)
@@ -226,8 +225,9 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const body = readBody(event);
         const inn = normalizeInn(cleanString(body.inn, 12));
         const email = cleanString(body.email, 180).toLowerCase();
+        const companyPhone = cleanString(body.phone, 40);
         const password = typeof body.password === "string" ? body.password : "";
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 12 || password.length > 256)
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 12 || password.length > 256 || (companyPhone && !validPhone(companyPhone)))
           return response(400, { error: "VALIDATION_FAILED" }, origin);
         let name = cleanString(body.name, 160);
         let companyProfile = null;
@@ -716,7 +716,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const name = cleanString(body.clientName, 120);
         const phone = cleanString(body.clientPhone, 40);
         const clientEmail = cleanString(body.clientEmail, 180).toLowerCase();
-        if (clientEmail && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(clientEmail)) return response(400, { error: "INVALID_CLIENT_EMAIL" }, origin);
+        if (clientEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clientEmail)) return response(400, { error: "INVALID_CLIENT_EMAIL" }, origin);
         if (name.length < 2 || !validPhone(phone) || !validConsent(body) || body.consentVersion !== LEAD_CONSENT_VERSION) {
           return response(400, { error: "VALIDATION_FAILED", fields: ["clientName", "clientPhone", "consent", "consentVersion"] }, origin);
         }
