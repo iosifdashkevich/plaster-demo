@@ -68,3 +68,13 @@ for (const portal of [
     assert.ok(html.includes(".is-destructive{background:#ff3b30"),"destructive confirmation must use iOS red");
   });
 }
+
+test("company deal report accepts today or future payment dates and refreshes after submit", () => {
+  const html = fs.readFileSync(new URL("./company.html", import.meta.url), "utf8");
+  const paymentDateRule = html.match(/if\(name==="paymentDate"\)\{([^}]+)\}/);
+  assert.ok(paymentDateRule, "company report must configure the payment date field");
+  assert.ok(paymentDateRule[1].includes("input.min=today"), "payment date must not be backdated");
+  assert.ok(!paymentDateRule[1].includes("input.max=today"), "future payment dates must remain selectable");
+  assert.ok(html.includes('await loadLeads();status("Отчёт отправлен и ожидает проверки администратора.")'), "after submitting a report the company must see refreshed lead/report state");
+  assert.ok(html.includes("Даты договора, приёмки и оплаты указываются только сегодняшние или будущие"), "company UI must explain the no-backdating rule");
+});
