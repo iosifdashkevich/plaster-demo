@@ -228,7 +228,9 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     const pageLimit="$"+(args.length-1), pageOffset="$"+args.length;
     const items = await pool.query(
       `select l.lead_id,l.partner_id,p.name_cipher as partner_name_cipher,l.client_name_cipher,l.client_phone_cipher,l.client_email_cipher,
-       l.city,l.object_type,l.requested_service,l.budget_amount,l.status,l.consent_at,l.consent_version,l.internal_note_cipher,l.created_at,l.updated_at
+       l.city,l.object_type,l.requested_service,l.budget_amount,l.status,l.consent_at,l.consent_version,l.internal_note_cipher,l.created_at,l.updated_at,
+       exists(select 1 from lead_contract_clearances cc where cc.lead_id=l.lead_id and trim(cc.platform_contract_number)<>'' and trim(cc.partner_contract_number)<>'' and cc.platform_contract_date is not null and cc.partner_contract_date is not null) as contracts_recorded,
+       exists(select 1 from deal_commission_terms dt where dt.lead_id=l.lead_id) as commission_terms_recorded
        from leads l left join partners p on p.partner_id=l.partner_id ${where}
        order by l.created_at desc limit ${pageLimit} offset ${pageOffset}`, args);
     const count = await pool.query(`select count(*)::int as total from leads l ${where}`, countArgs);
@@ -237,7 +239,9 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       clientName: decryptOrNull(row.client_name_cipher), clientPhone: decryptOrNull(row.client_phone_cipher), clientEmail: decryptOrNull(row.client_email_cipher),
       city: row.city, objectType: row.object_type, requestedService: row.requested_service,
       budgetAmount: Number(row.budget_amount), status: row.status, consentAt: iso(row.consent_at), consentVersion: row.consent_version, internalNote: decryptOrNull(row.internal_note_cipher),
-      createdAt: iso(row.created_at), updatedAt: iso(row.updated_at)
+      createdAt: iso(row.created_at), updatedAt: iso(row.updated_at),
+      contractsRecorded: row.contracts_recorded === true,
+      commissionTermsRecorded: row.commission_terms_recorded === true
     })), total: count.rows[0].total };
   }
 
