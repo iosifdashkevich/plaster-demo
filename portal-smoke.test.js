@@ -1,0 +1,23 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+
+const portals = [
+  { file: "partner.html", apiName: "API_BASE", guards: ["if(!API_BASE)", "window.PLASTER_API_BASE"] },
+  { file: "admin.html", apiName: "API", guards: ["if(!API)", "window.PLASTER_API_BASE"] },
+  { file: "company.html", apiName: "API", guards: ["if(!API)", "window.PLASTER_API_BASE"] }
+];
+
+for (const portal of portals) {
+  test(portal.file + " loads shared API config before portal logic", () => {
+    const html = fs.readFileSync(new URL("./" + portal.file, import.meta.url), "utf8");
+    const configScript = html.indexOf('<script src="./api-config.js"></script>');
+    const inlineScript = html.indexOf("<script>", html.indexOf("</head>"));
+    assert.notEqual(configScript, -1, "shared config script is required");
+    assert.notEqual(inlineScript, -1, "portal inline script is required");
+    assert.ok(configScript < inlineScript, "config must execute before portal code");
+    assert.ok(html.includes("window.PLASTER_API_BASE"), "portal must read shared API config");
+    assert.ok(html.includes("if(!" + portal.apiName + ")"), "portal must fail closed when API is empty");
+    for (const guard of portal.guards) assert.ok(html.includes(guard), "missing safety guard: " + guard);
+  });
+}
