@@ -2,13 +2,13 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Кабинет строительной компании — PLASTER PARTNERS</title>
+<title>OBEKTIKA — Кабинет строительной компании</title>
 <meta name="description" content="Работа с переданными заявками PLASTER PARTNERS">
 <style>
 :root{color-scheme:light;--green:#1d6b50;--ink:#202a27;--muted:#69756f;--paper:#f5f7f4;--line:#e1e8e2;--white:#fff}
 *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 header{background:#fff;border-bottom:1px solid var(--line);padding:16px 22px;display:flex;align-items:center;justify-content:space-between;gap:14px;position:sticky;top:0;z-index:2}
-.brand{font-weight:800;letter-spacing:.04em;color:var(--green)}nav{display:flex;gap:14px;flex-wrap:wrap}a{color:var(--green);text-decoration:none;font-weight:600}
+.brand{display:flex;align-items:center;color:var(--green)}.brand img{display:block;width:190px;max-width:48vw;height:auto}nav{display:flex;gap:14px;flex-wrap:wrap}a{color:var(--green);text-decoration:none;font-weight:600}
 main{max-width:980px;margin:36px auto;padding:0 18px}.intro{margin-bottom:24px}.eyebrow{color:var(--green);font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}h1{font-size:clamp(28px,5vw,40px);line-height:1.15;margin:8px 0 12px;letter-spacing:-.03em}p{color:var(--muted);margin:0}
 .panel,.lead{background:#fff;border:1px solid var(--line);border-radius:20px;padding:24px;box-shadow:0 8px 30px #152b1b08}
 form{display:grid;gap:14px;max-width:460px}label{font-weight:650;font-size:14px}input{width:100%;margin-top:6px;border:1px solid #d5ded7;border-radius:12px;padding:13px;font:inherit;background:#fff}button{border:0;border-radius:12px;padding:12px 16px;font:inherit;font-weight:700;cursor:pointer;background:var(--green);color:white}button.secondary{background:#edf4ef;color:var(--green)}button:disabled{opacity:.45;cursor:not-allowed}.toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:20px 0}.toolbar h2{margin:0;font-size:22px}.grid{display:grid;gap:14px}.lead-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.lead h3{margin:0;font-size:19px}.tag{background:#edf4ef;color:var(--green);border-radius:999px;padding:5px 10px;font-size:12px;font-weight:800;white-space:nowrap}.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:18px 0}.meta div{background:#f7f9f7;border-radius:12px;padding:10px}.meta small{display:block;color:var(--muted);font-size:12px}.meta strong{display:block;overflow-wrap:anywhere}.actions{display:flex;gap:10px;flex-wrap:wrap}.notice{padding:12px 14px;border-radius:12px;background:#fff7e7;color:#75521a;margin-bottom:16px}.hidden{display:none!important}.statusline{font-size:14px;color:var(--muted);margin-top:10px}.empty{text-align:center;padding:32px;color:var(--muted)}footer{text-align:center;padding:35px 18px;color:var(--muted);font-size:13px}
@@ -32,9 +32,9 @@ form{display:grid;gap:14px;max-width:460px}label{font-weight:650;font-size:14px}
 .profile-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:16px 0}.profile-meta div{background:#f7f9f7;border-radius:12px;padding:12px;min-width:0}.profile-meta small{display:block;color:var(--muted);font-size:12px}.profile-meta strong{display:block;overflow-wrap:anywhere}.profile-status{border-radius:12px;padding:12px 14px;background:#fff1d7;color:#765a28;font-size:13px;margin:12px 0}.profile-status.verified{background:#e2eee4;color:#386b45}
 </style>
 <script src="./api-config.js"></script>
-</head>
+<link rel="icon" type="image/svg+xml" href="./assets/obektika-icon.svg"></head>
 <body>
-<header><div class="brand">PLASTER PARTNERS</div><nav><a href="./">Главная</a><a href="./partner.html">Партнёрам</a><a href="./admin.html">Администратор</a></nav></header>
+<header><div class="brand"><img src="./assets/obektika-logo.svg" alt="OBEKTIKA"></div><nav><a href="./">Главная</a><a href="./partner.html">Партнёрам</a><a href="./admin.html">Администратор</a></nav></header>
 <main>
 <section class="intro"><div class="eyebrow">Рабочий кабинет</div><h1>Заявки вашей компании</h1><p>Здесь отображаются только заявки, которые администратор передал вашей компании через платформу.</p></section>
 <div id="configNotice" class="notice hidden">Backend пока не подключён. Кабинет не сохраняет данные локально и не работает в демо-режиме.</div>
