@@ -814,7 +814,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       order by t.updated_at desc`);
     const pays=await pool.query("select lead_id,payment_kind,amount,payment_date,reference_cipher,recorded_by,recorded_at from commission_payments order by recorded_at");
     const byLead={};for(const p of pays.rows){(byLead[p.lead_id] ||= []).push({kind:p.payment_kind,amount:Number(p.amount),paymentDate:p.payment_date,reference:decryptOrNull(p.reference_cipher),recordedBy:p.recorded_by,recordedAt:iso(p.recorded_at)});}
-    return {items:rows.rows.map(t=>({leadId:t.lead_id,partnerId:t.partner_id,partnerName:decryptOrNull(t.partner_name_cipher),companyName:t.company_name||"Компания не указана",city:t.city,objectType:t.object_type,
+    return {items:rows.rows.map(t=>({leadId:t.lead_id,partnerId:t.partner_id,partnerName:decryptOrNull(t.partner_name_cipher),companyId:t.company_id,companyName:t.company_name||"Компания не указана",city:t.city,objectType:t.object_type,
       leadStatus:t.lead_status,estimateAmount:Number(t.estimate_amount),totalPoolPercent:Number(t.total_pool_percent),adminPercent:Number(t.admin_percent),
       partnerPercent:Number(t.partner_percent),adminAmount:Number(t.admin_amount),partnerAmount:Number(t.partner_amount),
       customerAdvanceRequired:Number(t.customer_advance_required),customerPaid:Number(t.customer_paid),contractAmount:Number(t.contract_amount||0),
