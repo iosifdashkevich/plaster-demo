@@ -2,7 +2,7 @@ const API_URL = "https://api.checko.ru/v2/company";
 const MAX_RESPONSE_BYTES = 1_000_000;
 
 export function normalizeInn(value) {
-  return String(value ?? "").replace(/\\D/g, "");
+  return String(value ?? "").replace(/\D/g, "");
 }
 
 export function isValidInn(value) {
@@ -43,7 +43,7 @@ export function normalizeEgrulResponse(payload, requestedInn, checkedAt = new Da
     inn, ogrn: text(data.ОГРН || data.ogrn) || null, kpp: text(data.КПП || data.kpp) || null,
     fullName: fullName || shortName, shortName: shortName || fullName,
     legalAddress: address || null, registryStatus: status || "Не указан в ответе реестра",
-    registrationDate: /^\\d{4}-\\d{2}-\\d{2}$/.test(registrationDate) ? registrationDate : null,
+    registrationDate: /^\d{4}-\d{2}-\d{2}$/.test(registrationDate) ? registrationDate : null,
     okved: okved || null, representativeName: representativeName || null,
     representativePosition: representativePosition || null,
     registrySource: "Checko API · данные ЕГРЮЛ", registryCheckedAt: checkedAt
