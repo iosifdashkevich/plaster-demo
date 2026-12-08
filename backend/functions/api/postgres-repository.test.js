@@ -162,13 +162,13 @@ test("getPartnerOverview aggregates all status counts only for the supplied part
 test("approved estimate becomes contract amount and commission base", async () => {
   const pool = fakePool(sql => {
     if (sql.startsWith("BEGIN") || sql.startsWith("COMMIT") || sql.startsWith("ROLLBACK")) return { rowCount: 0, rows: [] };
-    if (sql.startsWith("select partner_id,company_id from leads")) return { rowCount: 1, rows: [{ partner_id: "partner-1", company_id: "company-1" }] };
+    if (sql.startsWith("select partner_id,company_id,status from leads")) return { rowCount: 1, rows: [{ partner_id: "partner-1", company_id: "company-1", status: "approved" }] };
     if (sql.startsWith("select 1 from commission_payments")) return { rowCount: 0, rows: [] };
-    if (sql.startsWith("insert into deal_commission_terms")) return { rowCount: 1, rows: [{ estimate_amount: "568933", total_pool_percent: "8", admin_percent: "5", partner_percent: "3", admin_amount: "28446.65", partner_amount: "17067.99", customer_advance_required: "0", contract_signed_at: null, object_accepted_at: null }] };
+    if (sql.startsWith("insert into deal_commission_terms")) return { rowCount: 1, rows: [{ estimate_amount: "568933", total_pool_percent: "6", admin_percent: "4", partner_percent: "2", admin_amount: "22757.32", partner_amount: "11378.66", customer_advance_required: "0", contract_signed_at: null, object_accepted_at: null }] };
     return { rowCount: 1, rows: [] };
   });
   const repository = createPostgresRepository({ pool, security });
-  await repository.saveCommissionTerms("lead-1", { estimateAmount: 568933, totalPoolPercent: 8, adminPercent: 5, partnerPercent: 3, customerAdvanceRequired: 0, contractSignedAt: null, objectAcceptedAt: null, actorSubject: "admin-1", confirmedAt: "2026-12-08T00:00:00.000Z" });
+  await repository.saveCommissionTerms("lead-1", { estimateAmount: 568933, totalPoolPercent: 6, adminPercent: 4, partnerPercent: 2, companyId: "company-1", customerAdvanceRequired: 0, contractSignedAt: null, objectAcceptedAt: null, actorSubject: "admin-1", confirmedAt: "2026-12-08T00:00:00.000Z" });
   const update = pool.calls.find(call => call.sql.startsWith("update leads set contract_amount"));
   assert.ok(update, "approved estimate must update contract_amount");
   assert.equal(update.params[0], 568933);
