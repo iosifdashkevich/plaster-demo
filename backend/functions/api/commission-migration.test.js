@@ -11,6 +11,9 @@ test("contract and commission migration has valid PostgreSQL DO block terminatio
   assert.match(contractMigration, /END;\s*\$commission_constraint_update\$;/);
   assert.match(contractMigration, /lead_contract_clearances/i);
   assert.match(contractMigration, /total_pool_percent BETWEEN 5 AND 8/i);
+  // NOT VALID preserves older signed terms while enforcing the new range on future writes.
+  assert.match(contractMigration, /total_pool_percent BETWEEN 5 AND 8\) NOT VALID/i);
+  assert.match(contractMigration, /partner_percent BETWEEN 1 AND 2\) NOT VALID/i);
 });
 
 test("commission terms enforce total pool split and money calculations", () => {
