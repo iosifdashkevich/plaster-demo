@@ -172,6 +172,33 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const invitationLink = result.invitation ? invitationUrl("https://iosifdashkevich.github.io/plaster-demo/partner.html", result.invitation.token) : null;
         return response(200, { applicationId: result.applicationId, status: result.status, invitation: result.invitation ? { partnerName: result.invitation.partnerName, contact: result.invitation.contact, expiresAt: result.invitation.expiresAt, link: invitationLink } : null }, origin);
       }
+      if (path === "/admin/verified-payments" && method === "GET") {
+        const principal=await auth?.requireAdmin?.(event);
+        if(!principal)return response(401,{error:"ADMIN_AUTH_REQUIRED"},origin);
+        const query=event.queryStringParameters||{};
+        const limit=Math.min(Math.max(Number.parseInt(query.limit,10)||25,1),100);
+        const offset=Math.max(Number.parseInt(query.offset,10)||0,0);
+        const result=await repository.listAdminVerifiedPayments({limit,offset});
+        return response(200,{payments:result.items,total:result.total,limit,offset},origin);
+      }
+      if (path === "/admin/verified-payments" && method === "POST") {
+        const principal=await auth?.requireAdmin?.(event);
+        if(!principal)return response(401,{error:"ADMIN_AUTH_REQUIRED"},origin);
+        const body=readBody(event);
+        const reportId=cleanString(body.reportId,36);
+        const amount=Number(body.amount);
+        const paymentDate=cleanString(body.paymentDate,10);
+        const reference=cleanString(body.reference,100).trim();
+        const dateMatch=/^\\d{4}-\\d{2}-\\d{2}$/.test(paymentDate);
+        const dateValid=dateMatch&&!Number.isNaN(Date.parse(paymentDate))&&new Date(paymentDate+"T00:00:00Z").toISOString().slice(0,10)===paymentDate;
+        if(!/^[0-9a-f-]{36}$/i.test(reportId)||!Number.isFinite(amount)||amount<=0||Math.round(amount*100)!==amount*100||!dateValid||reference.length<3)
+          return response(400,{error:"INVALID_VERIFIED_PAYMENT"},origin);
+        const result=await repository.registerVerifiedPayment({reportId,amount,paymentDate,referenceCipher:security.encrypt(reference),
+          referenceHash:security.contactHash(reference.toLowerCase()),actorSubject:principal.userId,createdAt:new Date().toISOString()});
+        if(!result)return response(404,{error:"COMPANY_REPORT_NOT_FOUND"},origin);
+        if(result.conflict)return response(409,{error:result.reason},origin);
+        return response(201,result,origin);
+      }
       if (path === "/admin/company-reports" && method === "GET") {
         const principal = await auth?.requireAdmin?.(event);
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
