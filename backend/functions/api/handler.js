@@ -263,6 +263,29 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         return response(200, await repository.getAdminOverview(), origin);
       }
 
+      if (path === "/admin/partners" && method === "GET") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        if (typeof repository.listAdminPartners !== "function") return response(503, { error: "ADMIN_PARTNER_DIRECTORY_NOT_CONFIGURED" }, origin);
+        const query = event.queryStringParameters || {};
+        const limit = Math.min(Math.max(Number.parseInt(query.limit, 10) || 100, 1), 100);
+        const offset = Math.max(Number.parseInt(query.offset, 10) || 0, 0);
+        const result = await repository.listAdminPartners({ limit, offset });
+        return response(200, { partners: result.items, total: result.total, limit, offset }, origin);
+      }
+      const partnerLeadsRoute = /^\\/admin\\/partners\\/([0-9a-f-]{36})\\/leads$/.exec(path);
+      if (partnerLeadsRoute && method === "GET") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        if (typeof repository.listAdminPartnerLeads !== "function") return response(503, { error: "ADMIN_PARTNER_CLIENTS_NOT_CONFIGURED" }, origin);
+        const query = event.queryStringParameters || {};
+        const limit = Math.min(Math.max(Number.parseInt(query.limit, 10) || 100, 1), 100);
+        const offset = Math.max(Number.parseInt(query.offset, 10) || 0, 0);
+        const result = await repository.listAdminPartnerLeads(partnerLeadsRoute[1], { limit, offset });
+        if (!result) return response(404, { error: "PARTNER_NOT_FOUND" }, origin);
+        return response(200, { partner: result.partner, leads: result.items, total: result.total, limit, offset }, origin);
+      }
+
       if (path === "/admin/leads" && method === "GET") {
         const principal = await auth?.requireAdmin?.(event);
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
