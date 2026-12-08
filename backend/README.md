@@ -30,6 +30,10 @@ npm test
 
 The GitHub Actions backend workflow runs the API/security suite against a PostgreSQL 16 service, including a real-database integration test for onboarding, duplicate referral detection, status transitions and partner isolation. It also syntax-checks the inline JavaScript in `partner.html` and `admin.html`. The concurrent duplicate-submission test verifies that PostgreSQL advisory locking allows only one non-duplicate referral for the same keyed contact.
 
+## Frontend API endpoint
+
+The three static cabinets load the shared root-level `api-config.js` before their application scripts. After deploying the backend, set `window.PLASTER_API_BASE` there to the backend HTTPS origin (without a trailing slash). Leave it empty while no verified backend exists; the cabinets then remain disconnected and fail closed. Never place secrets or database credentials in this public file.
+
 ## Runtime configuration
 
 Required environment variables:
