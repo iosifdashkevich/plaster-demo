@@ -328,6 +328,30 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     });
   }
 
+  async function reviewCompanyDealReport(reportId, { status, note, reviewerSubject, reviewedAt }) {
+    return withTransaction(async client => {
+      const locked = await client.query(
+        "select review_status from company_deal_reports where report_id=$1 for update",
+        [reportId]
+      );
+      if (!locked.rowCount) return null;
+      const previousStatus = locked.rows[0].review_status;
+      if (previousStatus !== "pending_review") return { conflict: true, currentStatus: previousStatus };
+      const noteCipher = note ? security.encrypt(note) : null;
+      const updated = await client.query(
+        "update company_deal_reports set review_status=$1,reviewed_by=$2,reviewed_at=$3 where report_id=$4 and review_status='pending_review' returning report_id,review_status",
+        [status,reviewerSubject,reviewedAt,reportId]
+      );
+      if (!updated.rowCount) return { conflict: true, currentStatus: previousStatus };
+      await client.query(
+        "insert into audit_log(actor_subject,action,entity_type,entity_id,details) values ($1,$2,'company_deal_report',$3,$4::jsonb)",
+        [reviewerSubject,status==="confirmed"?"company.deal_report_confirmed":"company.deal_report_disputed",reportId,
+          JSON.stringify({from:previousStatus,to:status,noteCipher,reviewedAt})]
+      );
+      return { reportId: updated.rows[0].report_id, previousStatus, status: updated.rows[0].review_status, reviewedAt };
+    });
+  }
+
   async function listAdminCompanyDealReports({ limit=25, offset=0, reviewStatus=null }={}) {
     const where=reviewStatus ? "where r.review_status=$1" : "";
     const args=reviewStatus ? [reviewStatus,limit,offset] : [limit,offset];
@@ -350,5 +374,5 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     })),total:count.rows[0].total};
   }
 
-  return { ready, healthCheck, createCompany, listCompanies, assignLeadToCompany, listCompanyLeads, updateCompanyLead, insertCompanyDealReport, listAdminCompanyDealReports, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listAdminLeads, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
+  return { ready, healthCheck, createCompany, listCompanies, assignLeadToCompany, listCompanyLeads, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, listAdminCompanyDealReports, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listAdminLeads, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }
