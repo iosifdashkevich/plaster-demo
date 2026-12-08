@@ -1,7 +1,26 @@
 -- PLASTER PARTNERS: require both signed agreements before disclosing a lead to a construction company.
 -- Additive migration. Apply to the configured PostgreSQL database before deploying the matching API.
--- Update existing commission constraints to the approved 5–8% pool and 3–5% / 1–2% split.
-DO $
+-- Ensure the terms table exists even when this migration is applied to a fresh reference database.
+create table if not exists deal_commission_terms (
+  lead_id uuid primary key references leads(lead_id) on delete restrict,
+  partner_id uuid not null references partners(partner_id) on delete restrict,
+  company_id uuid references companies(company_id) on delete restrict,
+  estimate_amount numeric(14,2) not null check (estimate_amount > 0),
+  total_pool_percent numeric(5,2) not null,
+  admin_percent numeric(5,2) not null,
+  partner_percent numeric(5,2) not null,
+  admin_amount numeric(14,2) not null check (admin_amount >= 0),
+  partner_amount numeric(14,2) not null check (partner_amount >= 0),
+  customer_advance_required numeric(14,2) not null check (customer_advance_required >= 0),
+  contract_signed_at timestamptz,
+  object_accepted_at timestamptz,
+  terms_version text not null default 'commission-split-v1',
+  confirmed_by text not null,
+  confirmed_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check (customer_advance_required <= estimate_amount)
+);
+DO $commission_constraint_update$
 DECLARE constraint_row record;
 BEGIN
   FOR constraint_row IN
@@ -14,7 +33,7 @@ BEGIN
   LOOP
     EXECUTE format('ALTER TABLE deal_commission_terms DROP CONSTRAINT %I', constraint_row.conname);
   END LOOP;
-END $;
+END $commission_constraint_update$;
 ALTER TABLE deal_commission_terms
   ADD CONSTRAINT deal_commission_pool_range_check CHECK (total_pool_percent BETWEEN 5 AND 8),
   ADD CONSTRAINT deal_commission_admin_range_check CHECK (admin_percent BETWEEN 3 AND 5),
