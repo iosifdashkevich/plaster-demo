@@ -566,13 +566,21 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       total: count.rows[0].total };
   }
 
-  async function updateCompanyLead(leadId, companyId, { status, note, actorSubject, updatedAt }) {
+  async function updateCompanyLead(leadId, companyId, { status, note, workCompleted, finalPaymentReceived, actorSubject, updatedAt }) {
     return withTransaction(async client => {
-      const lead = await client.query("select status from leads where lead_id=$1 and company_id=$2 for update",[leadId,companyId]);
+      const lead = await client.query("select status,contract_amount,paid_amount from leads where lead_id=$1 and company_id=$2 for update",[leadId,companyId]);
       if (!lead.rowCount) return null; // deliberately indistinguishable from an unassigned lead
       const previousStatus = lead.rows[0].status;
       const allowed = { in_progress: ["transferred"], rejected: ["transferred"], contract: ["in_progress"], closed: ["in_progress", "contract"], paid: ["contract"] };
       if (!(allowed[status] || []).includes(previousStatus)) return { conflict: true, currentStatus: previousStatus };
+      if (status === "paid") {
+        if (workCompleted !== true || finalPaymentReceived !== true) return { conflict: true, currentStatus: previousStatus };
+        const contractAmount = Number(lead.rows[0].contract_amount || 0);
+        const paidAmount = Number(lead.rows[0].paid_amount || 0);
+        const verified = await client.query("select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where lead_id=$1",[leadId]);
+        if (contractAmount <= 0 || paidAmount < contractAmount || Number(verified.rows[0].total || 0) < contractAmount)
+          return { closeoutNotVerified: true, currentStatus: previousStatus };
+      }
       const noteCipher = note ? security.encrypt(note) : null;
       await client.query("update leads set status=$1,internal_note_cipher=coalesce($2,internal_note_cipher),company_responded_at=$3,updated_at=$3 where lead_id=$4 and company_id=$5",
         [status,noteCipher,updatedAt,leadId,companyId]);
@@ -666,14 +674,11 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if(!inserted.rowCount)return {conflict:true,reason:"PAYMENT_REFERENCE_ALREADY_REGISTERED"};
       const total=Number(lead.rows[0].paid_amount||0)+Number(amount);
       const contract=Number(lead.rows[0].contract_amount||0);
-      const fullyPaid=contract>0&&total>=contract&&lead.rows[0].status==="contract";
-      await client.query("update leads set paid_amount=$1,status=case when $2 then 'paid' else status end,updated_at=$3 where lead_id=$4",
-        [total,fullyPaid,createdAt,r.lead_id]);
-      if(fullyPaid)await client.query("insert into lead_status_events(lead_id,old_status,new_status,actor_subject,note_cipher,created_at) values($1,'contract','paid',$2,null,$3)",
-        [r.lead_id,actorSubject,createdAt]);
+      await client.query("update leads set paid_amount=$1,updated_at=$2 where lead_id=$3",
+        [total,createdAt,r.lead_id]);
       await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values($1,'payment.verified_registered','verified_payment',$2,$3::jsonb)",
         [actorSubject,inserted.rows[0].payment_id,JSON.stringify({reportId:r.report_id,leadId:r.lead_id,companyId:r.company_id,partnerId:r.partner_id,amount:Number(amount),paymentDate,totalPaid:total,statusChanged:fullyPaid})]);
-      return {paymentId:inserted.rows[0].payment_id,leadId:r.lead_id,amount:Number(amount),paymentDate,totalPaid:total,leadStatus:fullyPaid?"paid":lead.rows[0].status};
+      return {paymentId:inserted.rows[0].payment_id,leadId:r.lead_id,amount:Number(amount),paymentDate,totalPaid:total,leadStatus:lead.rows[0].status,fullPaymentVerified:contract>0&&total>=contract};
     });
   }
 
@@ -775,13 +780,14 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const verified=await client.query("select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where lead_id=$1",[leadId]);
       const customerPaid=Number(verified.rows[0].total||0);
       const advanceReady=Boolean(terms.contract_signed_at)&&customerPaid>0;
-      const lead=await client.query("select contract_amount from leads where lead_id=$1",[leadId]);
+      const lead=await client.query("select status,contract_amount from leads where lead_id=$1",[leadId]);
       const contract=Number(lead.rows[0]?.contract_amount||0);
+      const closeoutReady=lead.rows[0]?.status==="paid"&&contract>0&&customerPaid>=contract;
       let expected=0,eligible=false;
       if(kind==="admin_single"){expected=Number(terms.admin_amount);eligible=advanceReady;}
       if(kind==="partner_first"){expected=Math.round(Number(terms.partner_amount)*50)/100;eligible=advanceReady;}
       if(kind==="partner_second"){expected=Number(terms.partner_amount)-Math.round(Number(terms.partner_amount)*50)/100;
-        eligible=Boolean(terms.object_accepted_at)&&contract>0&&customerPaid>=contract;}
+        eligible=Boolean(terms.object_accepted_at)&&closeoutReady;}
       if(!eligible)return {conflict:true,reason:"COMMISSION_PAYMENT_TRIGGER_NOT_MET"};
       if(Math.round(amount*100)!==Math.round(expected*100))return {conflict:true,reason:"COMMISSION_PAYMENT_AMOUNT_MISMATCH"};
       const inserted=await client.query(
