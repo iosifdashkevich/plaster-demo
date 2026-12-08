@@ -552,7 +552,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   }
 
   async function listAdminCommission() {
-    const rows=await pool.query(`select t.*,l.city,l.object_type,l.status as lead_status,p.name_cipher partner_name_cipher,
+    const rows=await pool.query(`select t.*,l.city,l.object_type,l.status as lead_status,l.contract_amount,p.name_cipher partner_name_cipher,
       coalesce(v.total,0)::numeric(14,2) customer_paid
       from deal_commission_terms t join leads l on l.lead_id=t.lead_id join partners p on p.partner_id=t.partner_id
       left join (select lead_id,sum(amount) total from verified_payments group by lead_id) v on v.lead_id=t.lead_id
@@ -562,8 +562,12 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return {items:rows.rows.map(t=>({leadId:t.lead_id,partnerId:t.partner_id,partnerName:decryptOrNull(t.partner_name_cipher),city:t.city,objectType:t.object_type,
       leadStatus:t.lead_status,estimateAmount:Number(t.estimate_amount),totalPoolPercent:Number(t.total_pool_percent),adminPercent:Number(t.admin_percent),
       partnerPercent:Number(t.partner_percent),adminAmount:Number(t.admin_amount),partnerAmount:Number(t.partner_amount),
-      customerAdvanceRequired:Number(t.customer_advance_required),customerPaid:Number(t.customer_paid),contractSignedAt:iso(t.contract_signed_at),
-      objectAcceptedAt:iso(t.object_accepted_at),payments:byLead[t.lead_id]||[]}))};
+      customerAdvanceRequired:Number(t.customer_advance_required),customerPaid:Number(t.customer_paid),contractAmount:Number(t.contract_amount||0),
+      contractSignedAt:iso(t.contract_signed_at),objectAcceptedAt:iso(t.object_accepted_at),
+      eligibility:{admin_single:Boolean(t.contract_signed_at)&&Number(t.customer_paid)>0&&Number(t.customer_paid)>=Number(t.customer_advance_required),
+        partner_first:Boolean(t.contract_signed_at)&&Number(t.customer_paid)>0&&Number(t.customer_paid)>=Number(t.customer_advance_required),
+        partner_second:Boolean(t.object_accepted_at)&&Number(t.contract_amount)>0&&Number(t.customer_paid)>=Number(t.contract_amount)},
+      payments:byLead[t.lead_id]||[]}))};
   }
 
   async function getPartnerCommission(partnerId) {
