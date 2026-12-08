@@ -235,11 +235,13 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (typeof repository.listAdminLeads !== "function") return response(503, { error: "ADMIN_LEAD_REPOSITORY_NOT_CONFIGURED" }, origin);
         const query = event.queryStringParameters || {};
         const status = cleanString(query.status, 40);
+        const q = cleanString(query.q, 80);
+        if (q && q.length < 2) return response(400, { error: "LEAD_SEARCH_TOO_SHORT" }, origin);
         const allowedFilters = ["submitted", "duplicate_check", "approved", "duplicate", "rejected", "needs_info", "transferred", "in_progress", "contract", "paid", "reward_due", "reward_paid", "closed"];
         if (status && !allowedFilters.includes(status)) return response(400, { error: "INVALID_LEAD_STATUS_FILTER" }, origin);
         const limit = Math.min(Math.max(Number.parseInt(query.limit, 10) || 25, 1), 100);
         const offset = Math.max(Number.parseInt(query.offset, 10) || 0, 0);
-        const result = await repository.listAdminLeads({ status: status || null, limit, offset });
+        const result = await repository.listAdminLeads({ status: status || null, q: q || null, limit, offset });
         const leads = (result.items || []).map(item => ({
           leadId: item.leadId, partnerId: item.partnerId, partnerName: item.partnerName ?? null,
           clientName: item.clientName ?? null, clientPhone: item.clientPhone ?? null,
