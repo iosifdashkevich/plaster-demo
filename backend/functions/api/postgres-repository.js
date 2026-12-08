@@ -822,6 +822,11 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       eligibility:{admin_single:Boolean(t.contract_signed_at)&&Number(t.customer_paid)>0,
         partner_first:Boolean(t.contract_signed_at)&&Number(t.customer_paid)>0,
         partner_second:t.lead_status==="paid"&&Boolean(t.object_accepted_at)&&Number(t.contract_amount)>0&&Number(t.customer_paid)>=Number(t.contract_amount)},
+      accruedAmounts:{admin:Boolean(t.contract_signed_at)&&Number(t.customer_paid)>0?Number(t.admin_amount):0,
+        partner:(Boolean(t.contract_signed_at)&&Number(t.customer_paid)>0?Math.round(Number(t.partner_amount)*50)/100:0)
+          +(t.lead_status==="paid"&&Boolean(t.object_accepted_at)&&Number(t.contract_amount)>0&&Number(t.customer_paid)>=Number(t.contract_amount)
+            ?Number(t.partner_amount)-Math.round(Number(t.partner_amount)*50)/100:0)},
+      expectedAmounts:{admin:Number(t.admin_amount),partner:Number(t.partner_amount)},
       payments:byLead[t.lead_id]||[]}))};
   }
 
