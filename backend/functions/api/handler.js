@@ -488,8 +488,14 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const partnerNumber = cleanString(body.partnerContractNumber, 100);
         const platformDate = cleanString(body.platformContractDate, 10);
         const partnerDate = cleanString(body.partnerContractDate, 10);
-        const today = new Date().toISOString().slice(0, 10);
-        const validDate = value => /^\\d{4}-\\d{2}-\\d{2}$/.test(value) && value >= today && !Number.isNaN(Date.parse(value + "T00:00:00Z"));
+        const dateParts = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Yekaterinburg", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+        const dateValues = Object.fromEntries(dateParts.map(part => [part.type, part.value]));
+        const today = `${dateValues.year}-${dateValues.month}-${dateValues.day}`;
+        const validDate = value => {
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value < today) return false;
+          const parsed = new Date(value + "T00:00:00Z");
+          return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+        };
         if (!platformNumber || !partnerNumber || !validDate(platformDate) || !validDate(partnerDate))
           return response(400, { error: "CONTRACTS_REQUIRED", message: "Укажите номера и даты обоих подписанных договоров. Даты задним числом не принимаются." }, origin);
         const result = await repository.saveLeadContractClearance(leadContractsRoute[1], {
