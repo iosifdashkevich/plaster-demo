@@ -211,9 +211,11 @@ create table if not exists company_deal_reports (
   review_status text not null default 'pending_review' check (review_status in ('pending_review','confirmed','disputed')),
   reviewed_by text,
   reviewed_at timestamptz,
+  review_note_cipher text,
   created_at timestamptz not null default now(),
   check (contacted_at is not null or estimate_amount is not null or contract_amount is not null or payment_amount is not null or note_cipher is not null)
 );
+alter table company_deal_reports add column if not exists review_note_cipher text;
 create index if not exists company_deal_reports_company_date_idx on company_deal_reports(company_id,created_at desc);
 create index if not exists company_deal_reports_lead_date_idx on company_deal_reports(lead_id,created_at desc);
 create index if not exists company_deal_reports_review_idx on company_deal_reports(review_status,created_at);
