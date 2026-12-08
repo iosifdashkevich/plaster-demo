@@ -31,7 +31,8 @@ test("first commission payouts ignore the advance amount but require a verified 
 });
 
 test("commission form accepts ISO and Russian dates and does not ask for advance amount", () => {
-  assert.match(adminPage, /ДД\\.ММ\\.ГГГГ/);
+  assert.ok(adminPage.includes("function chooseDate(title,description"), "commission dates use the accessible calendar picker");
+  assert.ok(adminPage.includes("Можно выбрать прошедшую дату или сегодня"), "past contract and acceptance dates are supported");
   assert.match(adminPage, /const parseDate=v=>/);
   assert.doesNotMatch(adminPage, /Сумма аванса клиента, которую компания должна получить до выплат/);
   assert.match(adminPage, /customerAdvanceRequired:0/);
