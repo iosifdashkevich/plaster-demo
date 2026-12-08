@@ -615,12 +615,15 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const body = readBody(event);
         const status = cleanString(body.status, 30);
         const note = cleanString(body.note, 1000);
-        if (!["in_progress", "contract", "closed", "rejected"].includes(status) || (["rejected", "closed"].includes(status) && note.length < 3))
+        if (!["in_progress", "contract", "paid", "closed", "rejected"].includes(status) || (["rejected", "closed"].includes(status) && note.length < 3))
           return response(400, { error: "INVALID_COMPANY_DECISION" }, origin);
+        if (status === "paid" && (body.workCompleted !== true || body.finalPaymentReceived !== true))
+          return response(400, { error: "CLOSEOUT_CONFIRMATIONS_REQUIRED", message: "Подтвердите завершение работ и получение остатка оплаты." }, origin);
         const result = await repository.updateCompanyLead(companyLead[1], principal.companyId,
-          { status, note, actorSubject: principal.userId, updatedAt: new Date().toISOString() });
+          { status, note, workCompleted: body.workCompleted === true, finalPaymentReceived: body.finalPaymentReceived === true, actorSubject: principal.userId, updatedAt: new Date().toISOString() });
         if (!result) return response(404, { error: "ASSIGNED_LEAD_NOT_FOUND" }, origin);
         if (result.conflict) return response(409, { error: "LEAD_STATUS_CONFLICT", currentStatus: result.currentStatus }, origin);
+        if (result.closeoutNotVerified) return response(409, { error: "CLOSEOUT_PAYMENT_NOT_VERIFIED", message: "Закрытие доступно после подтверждения администратором полной оплаты по основному договору." }, origin);
         return response(200, { leadId: result.leadId, status: result.status }, origin);
       }
       if (method === "POST" && path === "/partner-applications") {
