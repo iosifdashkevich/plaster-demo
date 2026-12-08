@@ -7,6 +7,7 @@ Status: design specification. No live endpoint is deployed yet.
 - `POST /partner-applications` — partner's own application, requires the current client-consent version partner-referral-consent-v2 and server-side rate limit. Earlier consent versions cannot be handed to a construction company.
 - `POST /partner-leads` — authenticated active partner; records a client recommendation only after explicit client consent. The repository serializes duplicate checks by keyed phone hash; a match is created directly as `duplicate_check` with `duplicate_of` attribution, otherwise `submitted`. Both cases append an initial `lead_status_events` row and audit entry in the same transaction. The response returns the persisted initial status.
 - `GET /partner/profile` — authenticated active partner; returns own partner ID, name, city, partner role, account status and referral code. Partner scope is derived from the session, never a request parameter.
+- `GET /partner/overview` — authenticated active partner; server-side aggregate counts across all of that partner's referrals, grouped by status. Scope comes only from `principal.partnerId`; browser-supplied partner IDs are ignored. The response contains counts only, never client identifiers.
 - `GET /partner/leads` — authenticated active partner, lists only referrals owned by the authenticated partner. The repository query MUST be scoped by `principal.partnerId`; a browser-supplied partner ID is never trusted. Response contains no client direct identifiers or encrypted fields.
 
 ## Company endpoints
