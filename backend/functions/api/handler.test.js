@@ -379,7 +379,7 @@ test("admin registers verified payments only with valid fields and authenticated
 });
 
 
-test("company can report contract or close a deal with required reason, but cannot self-mark paid", async () => {
+test("company closeout requires explicit completion and final-payment confirmations", async () => {
   const calls=[];
   const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
     updateCompanyLead:async (id,companyId,input)=>(calls.push({id,companyId,input}),{leadId:id,status:input.status})};
@@ -393,8 +393,12 @@ test("company can report contract or close a deal with required reason, but cann
   assert.equal(contract.statusCode,200);
   assert.equal(calls[0].companyId,"tenant-1");
   assert.equal(calls[0].input.status,"contract");
-  const paid=await handler(event("PATCH","/company/leads/"+id,{status:"paid"}));
-  assert.equal(paid.statusCode,400);
+  const paidWithoutConfirmations=await handler(event("PATCH","/company/leads/"+id,{status:"paid"}));
+  assert.equal(paidWithoutConfirmations.statusCode,400);
+  const paid=await handler(event("PATCH","/company/leads/"+id,{status:"paid",workCompleted:true,finalPaymentReceived:true}));
+  assert.equal(paid.statusCode,200);
+  assert.equal(calls[1].input.workCompleted,true);
+  assert.equal(calls[1].input.finalPaymentReceived,true);
 });
 
 
