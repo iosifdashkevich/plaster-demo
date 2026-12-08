@@ -180,16 +180,26 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       l.budget_amount,l.status,l.created_at,l.updated_at,l.contract_amount,l.paid_amount
       from leads l where l.partner_id=$1 order by l.created_at desc limit $2 offset $3`, [partnerId,limit,offset]);
     const count = await pool.query("select count(*)::int as total from leads where partner_id=$1", [partnerId]);
+    const leadIds=rows.rows.map(row=>row.lead_id);
+    const payments=leadIds.length?await pool.query(`select payment_id,lead_id,amount,payment_date,reference_cipher,created_by,created_at
+      from verified_payments where lead_id=any($1::uuid[]) order by payment_date asc,created_at asc`,[leadIds]):{rows:[]};
+    const paymentsByLead=new Map();
+    for(const payment of payments.rows){
+      if(!paymentsByLead.has(payment.lead_id))paymentsByLead.set(payment.lead_id,[]);
+      paymentsByLead.get(payment.lead_id).push({paymentId:payment.payment_id,amount:Number(payment.amount),
+        paymentDate:payment.payment_date,reference:decryptOrNull(payment.reference_cipher),
+        confirmedBy:payment.created_by,confirmedAt:iso(payment.created_at)});
+    }
     return { partner: { partnerId, name: decryptOrNull(partner.rows[0].name_cipher),
       company: decryptForDisplay(partner.rows[0].company_cipher).value }, total: count.rows[0].total,
       items: rows.rows.map(row => ({
         leadId: row.lead_id, clientName: decryptOrNull(row.client_name_cipher), clientPhone: decryptOrNull(row.client_phone_cipher),
         city: row.city, objectType: row.object_type, requestedService: row.requested_service,
         budgetAmount: Number(row.budget_amount), status: row.status, contractAmount: Number(row.contract_amount || 0),
-        paidAmount: Number(row.paid_amount || 0), createdAt: iso(row.created_at), updatedAt: iso(row.updated_at)
+        paidAmount: Number(row.paid_amount || 0), customerPayments:paymentsByLead.get(row.lead_id)||[],
+        createdAt: iso(row.created_at), updatedAt: iso(row.updated_at)
       })) };
   }
-
   async function listAdminLeads({ status, q, limit, offset }) {
     const clauses = [];
     const args = [];
