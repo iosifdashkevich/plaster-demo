@@ -470,9 +470,6 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         [companyProfile.inn,companyProfile.ogrn,companyProfile.kpp,companyProfile.fullNameCipher,companyProfile.legalAddressCipher,
           companyProfile.registryStatus,companyProfile.registrationDate,companyProfile.okved,companyProfile.registryCheckedAt,
           companyProfile.registrySource,companyProfile.representativeNameCipher,companyProfile.representativePositionCipher,updatedAt,companyId]);
-      [companyProfile.inn,companyProfile.ogrn,companyProfile.kpp,companyProfile.fullNameCipher,companyProfile.legalAddressCipher,
-          companyProfile.registryStatus,companyProfile.registrationDate,companyProfile.okved,companyProfile.registryCheckedAt,
-          companyProfile.registrySource,companyProfile.representativeNameCipher,companyProfile.representativePositionCipher,updatedAt,companyId]);
       await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values ($1,'company.profile.updated','company',$2,$3::jsonb)",
         [actorSubject,companyId,JSON.stringify({inn:companyProfile.inn,registryCheckedAt:companyProfile.registryCheckedAt,representativeVerificationStatus:"pending"})]);
       return {companyId};
