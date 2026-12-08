@@ -36,3 +36,13 @@ test("admin panel has no first-admin setup UI or bootstrap client flow", () => {
     assert.ok(!html.includes(forbidden), "permanent admin panel must not expose: " + forbidden);
   }
 });
+
+
+test("admin login does not expose API origin or redundant success banner", () => {
+  const html = fs.readFileSync(new URL("./admin.html", import.meta.url), "utf8");
+  assert.ok(!html.includes('id="apiNotice"'), "API notice must not be shown on login");
+  assert.ok(!html.includes('$("apiNotice")'), "API origin must not be rendered in login UI");
+  assert.ok(!html.includes('notice("Вход выполнен. Данные поступают из серверного API."'), "successful login must not show redundant green banner");
+  assert.ok(html.includes("Сумма договора (подтверждённая)"), "contract amount must be clearly distinguished");
+  assert.ok(html.includes("Смета для расчёта комиссии (отдельно от суммы договора)"), "commission estimate must be clearly distinguished from contract amount");
+});
