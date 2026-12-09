@@ -34,6 +34,18 @@
 .commission-details-body{padding-top:8px}
 .commission-details-body>.field{margin:10px 0}
 @media(max-width:600px){.commission-compact{grid-template-columns:1fr 1fr}.commission-compact .field{padding:9px}.commission-details>summary{padding:12px 0;min-height:44px}}
+
+/* Companies: collapsed list rows with verified mark kept in the summary. */
+.company-list-card{padding:0;overflow:hidden}
+.company-details>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px;min-height:54px}
+.company-details>summary::-webkit-details-marker{display:none}
+.company-summary-main{display:flex;align-items:center;gap:9px;min-width:0;flex-wrap:wrap}
+.company-summary-main h3{margin:0;font-size:15px;overflow-wrap:anywhere}
+.company-summary-status{font-size:11px;color:var(--muted);font-weight:700;white-space:nowrap}
+.company-details>summary:after{content:"＋";color:var(--green);font-size:18px;font-weight:800;flex:0 0 auto}
+.company-details[open]>summary:after{content:"−"}
+.company-details-body{padding:0 15px 15px;border-top:1px solid var(--line)}
+.company-details-body .field{margin-top:12px}
 </style><script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script><script src="./api-config.js"></script>
 <link rel="icon" type="image/svg+xml" href="./assets/obektika-icon.svg?v=2"></head><body><main class="app">
 <div class="brand"><img src="./assets/obektika-logo.svg" alt="OBEKTIKA"><small>ПАРТНЁРСКАЯ ПЛАТФОРМА · ADMIN</small></div>
@@ -252,11 +264,14 @@ async function loadCompanies(){try{
  syncCompanyTarget();$("companies").replaceChildren();
  const visibleCompanies=companies.filter(co=>companyArchiveMode?co.status!=="active":co.status==="active");
  visibleCompanies.forEach(co=>{
-  const archived=co.status!=="active",card=el("article","card"),isRepresentativeVerified=co.representativeVerificationStatus==="verified";
+  const archived=co.status!=="active",card=el("article","card company-list-card"),isRepresentativeVerified=co.representativeVerificationStatus==="verified";
+  const details=el("details","company-details"),summary=el("summary",""),summaryMain=el("div","company-summary-main"),detailsBody=el("div","company-details-body");
   const companyTitle=el("h3","company-card-title",co.name);
   if(!archived&&co.inn&&isRepresentativeVerified){const mark=el("span","company-verified-mark","✓");mark.setAttribute("role","img");mark.setAttribute("aria-label","Представитель подтверждён");mark.title="Представитель компании подтверждён";companyTitle.append(mark)}
-  card.append(companyTitle,field("ID",co.companyId),field("Статус",archived?"Архивирована · доступ отключён": "Активна"),field("Телефон компании",co.phone),field("Email для входа",co.contact),field("Создана",co.createdAt));
-  if(co.inn){card.append(field("ИНН",co.inn),field("ОГРН",co.ogrn),field("Юридическое название",co.legalName),field("Представитель",co.representativeName));if(!isRepresentativeVerified||archived)card.append(field("Проверка представителя",co.representativeVerificationStatus==="verified"?"Подтверждён":co.representativeVerificationStatus==="rejected"?"Отклонён":co.representativeVerificationStatus==="pending"?"Ожидает проверки":"Не проверен"))}
+  summaryMain.append(companyTitle,el("span","company-summary-status",archived?"Архив":"Активна · нажмите для подробностей"));
+  summary.append(summaryMain);details.append(summary,detailsBody);
+  detailsBody.append(field("ID",co.companyId),field("Статус",archived?"Архивирована · доступ отключён": "Активна"),field("Телефон компании",co.phone),field("Email для входа",co.contact),field("Создана",co.createdAt));
+  if(co.inn){detailsBody.append(field("ИНН",co.inn),field("ОГРН",co.ogrn),field("Юридическое название",co.legalName),field("Представитель",co.representativeName));if(!isRepresentativeVerified||archived)detailsBody.append(field("Проверка представителя",co.representativeVerificationStatus==="verified"?"Подтверждён":co.representativeVerificationStatus==="rejected"?"Отклонён":co.representativeVerificationStatus==="pending"?"Ожидает проверки":"Не проверен"))}
   const actions=el("div","actions");
   if(!archived){
    actions.append(actionButton(co.inn?"Обновить профиль":"Добавить ИНН и профиль","secondary",()=>{ $("companyTarget").value=co.companyId;companyRegistry=null;$("companyInn").value="";$("companyRegistryCard").classList.add("hidden");syncCompanyTarget();$("companyInn").focus();$("companyForm").scrollIntoView({behavior:"smooth",block:"start"})}));
@@ -265,7 +280,7 @@ async function loadCompanies(){try{
   }else{
    actions.append(actionButton("Восстановить компанию","secondary",()=>restoreCompany(co.companyId,co.name)));
   }
-  card.append(actions);$("companies").append(card)
+  detailsBody.append(actions);card.append(details);$("companies").append(card)
  });
  $("companyArchivePager").textContent=(companyArchiveMode?"В архиве компаний: ":"Действующих компаний: ")+visibleCompanies.length;
  if(!visibleCompanies.length)$("companies").append(el("p","muted",companyArchiveMode?"Архив строительных компаний пуст.":"Активных строительных компаний пока нет."));
