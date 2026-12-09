@@ -544,6 +544,34 @@ body:before{content:"";position:fixed;inset:-18vh -15vw;z-index:-1;pointer-event
  .ob-earnings-amount{font-size:27px}
  .ob-earnings-bottom{font-size:8px}
 }
+
+/* Approved prototype CTA — restore the original appearance and copy. */
+.mobile-cta{display:none!important}
+@media(max-width:760px){
+  .mobile-cta{
+    position:fixed!important;z-index:50;left:12px!important;right:12px!important;
+    bottom:calc(8px + env(safe-area-inset-bottom))!important;
+    display:flex!important;align-items:center;justify-content:space-between;
+    gap:8px!important;padding:8px 9px 8px 12px!important;
+    min-height:unset!important;background:rgba(23,37,30,.97)!important;
+    color:#fffefa!important;border:1px solid rgba(255,255,255,.13)!important;
+    border-radius:15px!important;box-shadow:0 8px 24px rgba(13,25,17,.2)!important;
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)
+  }
+  .mobile-cta span{font-size:10px!important;color:#cbd7cd!important;line-height:1.2}
+  .mobile-cta strong{display:block;color:#fff!important;font-size:12px!important;letter-spacing:-.02em}
+  .mobile-cta a{
+    flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;
+    min-height:38px!important;padding:0 12px!important;border-radius:10px!important;
+    background:#c5d8c6!important;color:#17251e!important;text-decoration:none;
+    font-size:11px!important;font-weight:850;white-space:nowrap
+  }
+  .mobile-cta.is-hidden{
+    transform:translateY(130%)!important;opacity:0!important;
+    visibility:visible!important;pointer-events:none!important
+  }
+  body{padding-bottom:calc(112px + env(safe-area-inset-bottom))!important}
+}
 </style>
 <!-- Telegram Open Graph preview uses a raster PNG for compatibility. -->
 </head>
@@ -655,7 +683,7 @@ body:before{content:"";position:fixed;inset:-18vh -15vw;z-index:-1;pointer-event
   window.calc();
 })();
 </script>
-<div class="mobile-cta" role="region" aria-label="Подключение к OBEKTIKA"><span><strong>OBEKTIKA</strong>Партнёрам и компаниям</span><a class="btn" href="#application">Подключиться ↗</a></div>
+<div class="mobile-cta" aria-label="Стать партнёром OBEKTIKA"><span><strong>Платформа OBEKTIKA</strong>Партнёрам и строительным компаниям</span><a href="#application">Подключиться ↗</a></div>
 <script>
 /* Hide the fixed mobile CTA while it would cover the calculator or application form. */
 (()=>{
