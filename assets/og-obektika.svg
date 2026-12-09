@@ -1,1 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630"><rect width="1200" height="630" rx="0" fill="#17251e"/><g transform="translate(90 104)"><path fill="#6f9d79" d="M58 4 110 34v59H87V47L58 30 29 47v46H6V34Z"/><path fill="#6f9d79" d="M34 62h18v31H34z"/><path fill="#83b94a" d="M61 52h18v41H61z"/><text x="140" y="91" fill="#f4f2eb" font-family="Arial,Helvetica,sans-serif" font-size="76" font-weight="800" letter-spacing="-2">OBEKTIKA</text></g><text x="96" y="315" fill="#d2e0d4" font-family="Arial,Helvetica,sans-serif" font-size="30" font-weight="700" letter-spacing="7">ПАРТНЁРСКАЯ ПЛАТФОРМА</text><text x="96" y="390" fill="#f4f2eb" font-family="Arial,Helvetica,sans-serif" font-size="54" font-weight="700">Вы рекомендуете клиента.</text><text x="96" y="458" fill="#f4f2eb" font-family="Arial,Helvetica,sans-serif" font-size="54" font-weight="700">Мы фиксируем условия.</text><rect x="96" y="520" width="1008" height="2" fill="#6f9d79"/><text x="96" y="570" fill="#aab9ad" font-family="Arial,Helvetica,sans-serif" font-size="26">Партнёрская программа · Екатеринбург</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <rect width="1200" height="630" fill="#f4f2eb"/>
+  <g transform="translate(95 230) scale(1.8)">
+    <path fill="#315c40" d="M48 4 91 28v49H72V39L48 25 24 39v38H5V28Z"/>
+    <path fill="#315c40" d="M28 52h15v25H28z"/>
+    <path fill="#83b94a" d="M49 44h16v33H49z"/>
+    <text x="116" y="79" fill="#1c2922" font-family="Arial,Helvetica,sans-serif" font-size="68" font-weight="800" letter-spacing="-2">OBEKTIKA</text>
+  </g>
+</svg>
