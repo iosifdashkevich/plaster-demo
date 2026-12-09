@@ -824,7 +824,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   }
 
   async function listAdminCommission() {
-    const rows=await pool.query(`select t.*,l.city,l.object_type,l.status as lead_status,l.contract_amount,p.name_cipher partner_name_cipher,c.name company_name,
+    const rows=await pool.query(`select t.*,l.city,l.object_type,l.status as lead_status,l.contract_amount,p.name_cipher partner_name_cipher,c.name_cipher company_name_cipher,
       coalesce(v.total,0)::numeric(14,2) customer_paid
       from deal_commission_terms t join leads l on l.lead_id=t.lead_id join partners p on p.partner_id=t.partner_id
       left join companies c on c.company_id=t.company_id
@@ -835,7 +835,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     const byLead={},customerByLead={};
     for(const p of pays.rows){(byLead[p.lead_id] ||= []).push({kind:p.payment_kind,amount:Number(p.amount),paymentDate:p.payment_date,reference:decryptOrNull(p.reference_cipher),recordedBy:p.recorded_by,recordedAt:iso(p.recorded_at)});}
     for(const p of customerPays.rows){(customerByLead[p.lead_id] ||= []).push({paymentId:p.payment_id,reportId:p.report_id,companyId:p.company_id,amount:Number(p.amount),paymentDate:p.payment_date,reference:decryptOrNull(p.reference_cipher),recordedBy:p.created_by,recordedAt:iso(p.created_at)});}
-    return {items:rows.rows.map(t=>({leadId:t.lead_id,partnerId:t.partner_id,partnerName:decryptOrNull(t.partner_name_cipher),companyId:t.company_id,companyName:t.company_name||"Компания не указана",city:t.city,objectType:t.object_type,
+    return {items:rows.rows.map(t=>({leadId:t.lead_id,partnerId:t.partner_id,partnerName:decryptOrNull(t.partner_name_cipher),companyId:t.company_id,companyName:decryptOrNull(t.company_name_cipher)||"Компания не указана",city:t.city,objectType:t.object_type,
       leadStatus:t.lead_status,estimateAmount:Number(t.estimate_amount),totalPoolPercent:Number(t.total_pool_percent),adminPercent:Number(t.admin_percent),
       partnerPercent:Number(t.partner_percent),adminAmount:Number(t.admin_amount),partnerAmount:Number(t.partner_amount),
       customerAdvanceRequired:Number(t.customer_advance_required),customerPaid:Number(t.customer_paid),contractAmount:Number(t.contract_amount||0),
