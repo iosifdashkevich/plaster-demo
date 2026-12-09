@@ -294,6 +294,27 @@ body:before{content:"";position:fixed;inset:-18vh -15vw;z-index:-1;pointer-event
 @media(max-width:560px){.ob-concept-hero{padding:27px 21px;border-radius:22px}.ob-concept-hero h1{font-size:clamp(48px,12.5vw,70px);margin:20px 0}.ob-concept-copy>p{font-size:14px}.ob-concept-proof{gap:10px;font-size:8px;margin-top:27px}.ob-concept-visual{height:88vw;min-height:310px}.ob-concept-node{width:31%;min-height:75px;padding:7px;border-radius:11px}.ob-concept-partner{left:0;top:30%}.ob-concept-company{right:0;top:7%}.ob-concept-central{left:34%;top:26%;width:35%;height:42%}.ob-concept-cube{font-size:28px}.ob-concept-central strong{font-size:9px}.ob-concept-central small{font-size:6px}.ob-concept-phone{right:2%;bottom:0;height:44%;width:27%;min-width:95px;padding:6px;border-radius:19px}.ob-concept-phone.is-open{right:1%;height:58%;width:35%;min-width:130px;transform:rotate(0) scale(1.03)}.ob-concept-screen{padding:9px 5px;gap:7px}.ob-concept-money b{font-size:8px}.ob-concept-details{padding:10px 8px;border-radius:15px}.ob-concept-detailhead{font-size:9px}.ob-concept-detailtitle{font-size:13px;margin:12px 0 9px}.ob-concept-timeline{gap:8px}.ob-concept-timeline>div{font-size:8px;grid-template-columns:13px 1fr;gap:5px}.ob-concept-timeline i{width:10px;height:10px}.ob-concept-detailnote{font-size:7px;padding:6px}.ob-concept-visualcaption{font-size:7px;right:0;bottom:-2%}}
 @media(prefers-reduced-motion:no-preference){.ob-concept-central{animation:obConceptFloat 7s ease-in-out infinite}.ob-concept-node{animation:obConceptNode 6s ease-in-out infinite}.ob-concept-company{animation-delay:1s}.ob-concept-phone{animation:obConceptPhone 8s ease-in-out infinite}@keyframes obConceptFloat{0%,100%{transform:rotate(-5deg) translateY(0)}50%{transform:rotate(-2deg) translateY(-6px)}}@keyframes obConceptNode{0%,100%{translate:0 0}50%{translate:0 -5px}}@keyframes obConceptPhone{0%,100%{transform:rotate(5deg) translateY(0)}50%{transform:rotate(3deg) translateY(-6px)}}}
 
+
+/* Header and section rhythm tuned to the selected concept */
+.topbar{background:#07130f;color:#f5f8f2;border-bottom:1px solid rgba(222,245,226,.13);box-shadow:none;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.topbar:after{background:linear-gradient(90deg,transparent,rgba(185,243,74,.22),transparent)}
+.topbar .navlinks a{color:#bdc9bf}.topbar .navlinks a:hover{color:#b9f34a}
+.topbar .btn.small{background:#b9f34a;color:#142014;border-color:#b9f34a;border-radius:4px;font-weight:800}
+.topbar .btn.small.outline{background:transparent;color:#e0e9e1;border-color:#53675a}
+.ob-concept-hero:before{display:none}
+.ob-intro .section-head .kicker,.ob-partner .section-head .kicker,.ob-application .section-head .kicker{color:#4d7b55}
+.ob-role{box-shadow:0 12px 30px rgba(20,35,25,.035);transition:transform .24s ease,border-color .24s ease,box-shadow .24s ease}
+.ob-role:hover{transform:translateY(-5px);border-color:#b9f34a;box-shadow:0 18px 36px rgba(20,35,25,.08)}
+.ob-role-feature{background:#10231a;color:#f5f8f2;border-color:#254633}
+.ob-role-feature p{color:#b5c3b8}.ob-role-feature a{color:#b9f34a}.ob-role-feature .ob-role-num{color:#b9f34a}
+.ob-how{background:#e8ece4;border:1px solid #dfe5dc}
+.ob-steps article{transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease}
+.ob-steps article:hover{transform:translateY(-4px);border-color:#b9f34a;box-shadow:0 14px 28px rgba(20,35,25,.06)}
+.ob-benefits>div{border-top:2px solid #b9f34a;padding-top:18px}
+.ob-account-link{border-color:#d6ded4}
+.ob-company-panel .btn.light{background:#b9f34a;color:#142014;border-color:#b9f34a}
+@media(max-width:600px){.topbar .navlinks{display:none}.topbar .nav-account{display:none}.ob-concept-hero{margin-top:16px}.ob-concept-proof{justify-content:space-between}.ob-concept-proof>div{max-width:31%}}
+
 </style>
 <!-- Telegram Open Graph preview uses a raster PNG for compatibility. -->
 </head>
