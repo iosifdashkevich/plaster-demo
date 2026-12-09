@@ -1,11 +1,18 @@
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" };
 const MAX_BODY_BYTES = 16_384;
 const LEAD_CONSENT_VERSION = "partner-referral-consent-v2";
-const ALLOWED_ORIGIN = "https://iosifdashkevich.github.io";
+const ALLOWED_ORIGINS = new Set([
+  "https://iosifdashkevich.github.io",
+  "https://obektika.ru",
+  "https://www.obektika.ru",
+  "https://partner.obektika.ru",
+  "https://company.obektika.ru",
+  "https://admin.obektika.ru"
+]);
 
 function response(statusCode, body, origin) {
   const headers = { ...JSON_HEADERS };
-  if (origin === ALLOWED_ORIGIN) {
+  if (ALLOWED_ORIGINS.has(origin)) {
     headers["access-control-allow-origin"] = origin;
     headers["vary"] = "Origin";
   }
@@ -56,10 +63,10 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
     const path = String(event.path || event.rawPath || event.requestContext?.http?.path || "/").replace(/\/+$/, "") || "/";
     const origin = event.headers?.origin || event.headers?.Origin || "";
     if (method === "OPTIONS") {
-      if (origin !== ALLOWED_ORIGIN) return response(403, { error: "ORIGIN_NOT_ALLOWED" });
+      if (!ALLOWED_ORIGINS.has(origin)) return response(403, { error: "ORIGIN_NOT_ALLOWED" });
       return { statusCode: 204, headers: { ...JSON_HEADERS, "access-control-allow-origin": origin, "access-control-allow-methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS", "access-control-allow-headers": "content-type,authorization", "access-control-max-age": "600", vary: "Origin" }, body: "" };
     }
-    if (origin && origin !== ALLOWED_ORIGIN) return response(403, { error: "ORIGIN_NOT_ALLOWED" });
+    if (origin && !ALLOWED_ORIGINS.has(origin)) return response(403, { error: "ORIGIN_NOT_ALLOWED" });
     if (method === "GET" && path === "/health") {
       const ready = repository?.ready === true && typeof repository.healthCheck === "function" && await repository.healthCheck();
       return response(ready ? 200 : 503, { status: ready ? "ready" : "not_ready" }, origin);
