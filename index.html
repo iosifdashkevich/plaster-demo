@@ -272,6 +272,28 @@ body:before{content:"";position:fixed;inset:-18vh -15vw;z-index:-1;pointer-event
 @media(max-width:560px){.ob-hero-v2{padding:27px 21px;border-radius:22px}.ob-hero-v2 h1{font-size:clamp(48px,12.5vw,70px);margin:20px 0}.ob-hero-v2 .ob-hero-copy>p{font-size:14px}.ob-hero-v2 .ob-hero-caption{gap:10px;font-size:8px;margin-top:27px}.ob-hero-visual-v2{height:88vw;min-height:310px}.ob-v2-node{width:31%;min-height:75px;padding:7px;border-radius:11px}.ob-v2-partner{left:0;top:30%}.ob-v2-company{right:0;top:7%}.ob-v2-core{left:34%;top:26%;width:35%;height:42%}.ob-v2-mark{font-size:28px}.ob-v2-core strong{font-size:9px}.ob-v2-core small{font-size:6px}.ob-v2-phone{right:2%;bottom:0;height:44%;width:27%;min-width:95px;padding:6px;border-radius:19px}.ob-v2-phone.is-open{right:1%;height:58%;width:35%;min-width:130px;transform:rotate(0) scale(1.03)}.ob-v2-screen{padding:9px 5px;gap:7px}.ob-v2-reward strong{font-size:8px}.ob-v2-details{padding:10px 8px;border-radius:15px}.ob-v2-details-head{font-size:9px}.ob-v2-progress{gap:8px;margin-top:10px}.ob-v2-progress>div{font-size:8px;gap:5px}.ob-v2-details-note{font-size:7px;padding:6px}.ob-v2-caption{font-size:7px;right:0;bottom:-2%}}
 @media(prefers-reduced-motion:no-preference){.ob-v2-core{animation:obV2Float 7s ease-in-out infinite}.ob-v2-node{animation:obV2Node 6s ease-in-out infinite}.ob-v2-company{animation-delay:1s}.ob-v2-phone{animation:obV2Phone 8s ease-in-out infinite}@keyframes obV2Float{0%,100%{transform:rotate(-5deg) translateY(0)}50%{transform:rotate(-2deg) translateY(-6px)}}@keyframes obV2Node{0%,100%{translate:0 0}50%{translate:0 -5px}}@keyframes obV2Phone{0%,100%{transform:rotate(5deg) translateY(0)}50%{transform:rotate(3deg) translateY(-6px)}}}
 
+
+/* OBEKTIKA concept direction — transferred from the selected concept */
+.ob-concept-hero{margin-top:24px;min-height:670px;grid-template-columns:.94fr 1.06fr;gap:2vw;align-items:center;padding:clamp(34px,5.4vw,70px);border-radius:28px;background:radial-gradient(ellipse at 75% 38%,#17412b 0,transparent 37%),linear-gradient(115deg,#07130f,#0b1912 60%,#07110d);color:#f5f8f2;overflow:hidden}
+.ob-concept-copy{max-width:620px;position:relative;z-index:2;display:flex;flex-direction:column;align-items:flex-start}
+.ob-concept-kicker{display:flex;align-items:center;gap:10px;font-size:11px;text-transform:uppercase;letter-spacing:.15em;color:#b9f34a;margin-bottom:26px}.ob-concept-kicker i{width:7px;height:7px;border-radius:50%;background:#b9f34a;box-shadow:0 0 15px #b9f34a}
+.ob-concept-hero h1{font-size:clamp(56px,6.6vw,92px);line-height:.91;letter-spacing:-.075em;margin:0;font-weight:780}.ob-concept-hero h1 span{display:block}.ob-concept-hero h1 .ob-concept-lime{color:#b9f34a}
+.ob-concept-copy>p{font-size:16px;line-height:1.55;color:#b5c3b8;max-width:470px;margin:27px 0 30px}
+.ob-concept-actions{display:flex;align-items:center;gap:20px;flex-wrap:wrap}.ob-concept-primary{display:inline-flex;align-items:center;gap:28px;background:#b9f34a;color:#142014;padding:17px 22px;border-radius:4px;font-size:13px;font-weight:800}.ob-concept-primary b{font-size:20px;font-weight:400}.ob-concept-watch{display:flex;align-items:center;gap:10px;font-size:12px;color:#d0dbd1}.ob-concept-play{width:39px;height:39px;border:1px solid #819187;border-radius:50%;display:grid;place-items:center;color:#b9f34a;font-size:13px}
+.ob-concept-proof{display:flex;gap:25px;margin-top:45px;color:#84958a;font-size:10px;letter-spacing:.1em;text-transform:uppercase}.ob-concept-proof strong{display:block;font-size:16px;letter-spacing:0;color:#e4ece5;font-weight:550;margin-bottom:6px}
+.ob-concept-visual{height:min(68vh,660px);min-height:470px;position:relative;display:grid;place-items:center;overflow:visible}.ob-concept-glow{position:absolute;width:80%;height:65%;background:#20b85a1a;filter:blur(70px);border-radius:50%}
+.ob-concept-wave{position:absolute;width:130%;height:58%;bottom:-10%;left:-20%;border-radius:50%;border-top:2px solid #b9f34a;transform:rotate(-18deg);filter:drop-shadow(0 0 10px #7fff4a);opacity:.85}.ob-concept-wave:before{content:"";position:absolute;inset:18px 0 0;border-top:1px solid #44cf7d;transform:rotate(5deg);border-radius:50%}
+.ob-concept-graph{position:relative;width:100%;height:100%;max-width:700px}.ob-concept-central{position:absolute;left:40%;top:27%;width:30%;height:48%;background:linear-gradient(140deg,#1d3d2c,#0d2017);border:1px solid #73d99a77;border-radius:25px;box-shadow:0 20px 70px #0006,inset 0 1px 0 #ffffff35;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;transform:rotate(-5deg);z-index:2}.ob-concept-cube{font-size:48px;color:#b9f34a;text-shadow:0 0 24px #b9f34b55}.ob-concept-central strong{font-size:16px;letter-spacing:.1em}.ob-concept-central small{font-size:10px;color:#9eb4a3;letter-spacing:.12em}
+.ob-concept-node{position:absolute;width:27%;min-height:120px;padding:17px 14px;background:linear-gradient(145deg,#173b2bde,#0c2118e8);border:1px solid #7fdca355;border-radius:17px;box-shadow:0 16px 40px #0004;backdrop-filter:blur(12px);display:flex;flex-direction:column;justify-content:center;gap:9px;z-index:3}.ob-concept-ico{font-size:25px;color:#b9f34a}.ob-concept-node strong{font-size:14px}.ob-concept-node span{font-size:11px;color:#aabbb0;line-height:1.3}.ob-concept-partner{left:2%;top:31%}.ob-concept-company{right:1%;top:8%}
+.ob-concept-connector{position:absolute;height:2px;background:linear-gradient(90deg,#9bf34a,#36d88c);transform-origin:left center;box-shadow:0 0 12px #80f65a;z-index:1}.ob-concept-c1{left:29%;top:42%;width:14%;transform:rotate(-8deg)}.ob-concept-c2{left:65%;top:36%;width:17%;transform:rotate(-32deg)}.ob-concept-c3{left:63%;top:62%;width:20%;transform:rotate(25deg)}
+.ob-concept-spark{position:absolute;width:9px;height:9px;border-radius:50%;background:#b9f34a;box-shadow:0 0 18px 6px #b9f34a66;z-index:3}.ob-concept-s1{left:40%;top:41%}.ob-concept-s2{left:79%;top:22%}.ob-concept-s3{left:80%;top:71%}
+.ob-concept-phone{position:absolute;right:7%;bottom:2%;width:24%;height:48%;min-width:130px;border:3px solid #6d8073;border-radius:25px;background:#0b1710;box-shadow:0 24px 70px #0008;z-index:4;padding:9px;transform:rotate(5deg);cursor:pointer;color:inherit;text-align:left;transition:transform .25s,border-color .25s}.ob-concept-phone:hover,.ob-concept-phone:focus-visible{transform:rotate(0) scale(1.035);border-color:#b9f34a;outline:none}
+.ob-concept-screen{height:100%;border-radius:16px;background:linear-gradient(180deg,#1b3224,#0d1a12);padding:16px 10px;display:flex;flex-direction:column;gap:12px}.ob-concept-brandmini{font-size:9px;font-weight:800;letter-spacing:.08em}.ob-concept-check{width:31px;height:31px;border:2px solid #b9f34a;border-radius:50%;display:grid;place-items:center;color:#b9f34a;margin:7px auto}.ob-concept-done{text-align:center;font-size:9px;color:#dce7dc}.ob-concept-money{margin-top:auto;background:#243b29;border-radius:9px;padding:10px 8px}.ob-concept-money small{font-size:8px;color:#b4c6b6}.ob-concept-money b{display:block;color:#b9f34a;font-size:11px;line-height:1.3;margin-top:6px}.ob-concept-phonehint{font-size:8px;color:#8da394;text-align:center}
+.ob-concept-details{position:absolute;inset:0;background:#06100df2;backdrop-filter:blur(12px);border:1px solid #6ed58b66;border-radius:21px;padding:15px 12px;display:none;flex-direction:column;z-index:6;transform:rotate(0);cursor:default}.ob-concept-phone.is-open{z-index:8;transform:rotate(0) scale(1.13);border-color:#b9f34a}.ob-concept-phone.is-open .ob-concept-details{display:flex}.ob-concept-detailhead{display:flex;align-items:center;justify-content:space-between;font-size:11px}.ob-concept-close{width:23px;height:23px;border-radius:50%;display:grid;place-items:center;background:#263a2b;font-size:16px}.ob-concept-detailtitle{font-size:16px;font-weight:700;margin:18px 0 12px}.ob-concept-timeline{display:flex;flex-direction:column;gap:12px}.ob-concept-timeline>div{display:grid;grid-template-columns:16px 1fr;gap:8px;font-size:10px;color:#b9c9bc;line-height:1.3}.ob-concept-timeline i{width:12px;height:12px;border:1px solid #6c8372;border-radius:50%;position:relative;font-size:8px;font-style:normal;display:grid;place-items:center}.ob-concept-timeline .done i{background:#b9f34a;border-color:#b9f34a;color:#102016}.ob-concept-timeline small{display:block;color:#829688;font-size:7px;margin-top:3px}.ob-concept-detailnote{margin-top:auto;background:#203829;border-radius:10px;padding:8px;font-size:8px;line-height:1.35;color:#c5d5c7}.ob-concept-detailnote strong{display:block;color:#b9f34a;font-size:9px;margin-bottom:4px}.ob-concept-visualcaption{position:absolute;right:1%;bottom:-1%;font-size:9px;color:#8fa296;letter-spacing:.08em;text-transform:uppercase}
+@media(max-width:900px){.ob-concept-hero{grid-template-columns:1fr;gap:12px;min-height:0;padding:34px 28px}.ob-concept-hero h1{font-size:clamp(52px,10vw,82px)}.ob-concept-visual{height:68vw;min-height:360px;max-height:520px}.ob-concept-central{border-radius:18px}.ob-concept-cube{font-size:35px}.ob-concept-central strong{font-size:12px}.ob-concept-central small{font-size:7px}.ob-concept-node{min-height:85px;padding:10px}.ob-concept-node strong{font-size:11px}.ob-concept-node span{font-size:8px}.ob-concept-phone{right:5%;width:24%;height:42%;min-width:110px}.ob-concept-visualcaption{bottom:-2%}}
+@media(max-width:560px){.ob-concept-hero{padding:27px 21px;border-radius:22px}.ob-concept-hero h1{font-size:clamp(48px,12.5vw,70px);margin:20px 0}.ob-concept-copy>p{font-size:14px}.ob-concept-proof{gap:10px;font-size:8px;margin-top:27px}.ob-concept-visual{height:88vw;min-height:310px}.ob-concept-node{width:31%;min-height:75px;padding:7px;border-radius:11px}.ob-concept-partner{left:0;top:30%}.ob-concept-company{right:0;top:7%}.ob-concept-central{left:34%;top:26%;width:35%;height:42%}.ob-concept-cube{font-size:28px}.ob-concept-central strong{font-size:9px}.ob-concept-central small{font-size:6px}.ob-concept-phone{right:2%;bottom:0;height:44%;width:27%;min-width:95px;padding:6px;border-radius:19px}.ob-concept-phone.is-open{right:1%;height:58%;width:35%;min-width:130px;transform:rotate(0) scale(1.03)}.ob-concept-screen{padding:9px 5px;gap:7px}.ob-concept-money b{font-size:8px}.ob-concept-details{padding:10px 8px;border-radius:15px}.ob-concept-detailhead{font-size:9px}.ob-concept-detailtitle{font-size:13px;margin:12px 0 9px}.ob-concept-timeline{gap:8px}.ob-concept-timeline>div{font-size:8px;grid-template-columns:13px 1fr;gap:5px}.ob-concept-timeline i{width:10px;height:10px}.ob-concept-detailnote{font-size:7px;padding:6px}.ob-concept-visualcaption{font-size:7px;right:0;bottom:-2%}}
+@media(prefers-reduced-motion:no-preference){.ob-concept-central{animation:obConceptFloat 7s ease-in-out infinite}.ob-concept-node{animation:obConceptNode 6s ease-in-out infinite}.ob-concept-company{animation-delay:1s}.ob-concept-phone{animation:obConceptPhone 8s ease-in-out infinite}@keyframes obConceptFloat{0%,100%{transform:rotate(-5deg) translateY(0)}50%{transform:rotate(-2deg) translateY(-6px)}}@keyframes obConceptNode{0%,100%{translate:0 0}50%{translate:0 -5px}}@keyframes obConceptPhone{0%,100%{transform:rotate(5deg) translateY(0)}50%{transform:rotate(3deg) translateY(-6px)}}}
+
 </style>
 <!-- Telegram Open Graph preview uses a raster PNG for compatibility. -->
 </head>
@@ -282,25 +304,25 @@ body:before{content:"";position:fixed;inset:-18vh -15vw;z-index:-1;pointer-event
 <a class="btn small" href="#application">Подключиться ↗</a><a class="btn small outline nav-account" href="./partner.html" aria-label="Кабинет партнёра" title="Кабинет партнёра">Кабинет партнёра</a>
 </div></header>
 <main class="wrap ob-main">
-<section class="ob-hero ob-hero-v2" id="top">
-<div class="ob-hero-copy">
-<div class="eyebrow">Партнёрская платформа строительных услуг</div>
-<h1>Рекомендуй.<br>Передавай.<br><em>Зарабатывай.</em></h1>
-<p>Связываем людей с надёжными строительными компаниями. Вы рекомендуете — OBEKTIKA помогает превратить рекомендацию в реальный проект.</p>
-<div class="ob-hero-actions"><a class="btn light" href="#application">Стать партнёром ↗</a><a class="btn ob-ghost" href="#how">Как это работает</a></div>
-<div class="ob-hero-caption"><span>01 Рекомендация</span><span>02 Проект</span><span>03 Вознаграждение</span></div>
+<section class="ob-hero ob-concept-hero" id="top">
+<div class="ob-concept-copy">
+<div class="ob-concept-kicker"><i></i> Партнёрская платформа</div>
+<h1><span>Рекомендуй.</span><span>Передавай.</span><span class="ob-concept-lime">Зарабатывай.</span></h1>
+<p>Связываем людей с надёжными строительными компаниями. Вы рекомендуете — мы помогаем превратить рекомендацию в реальный проект.</p>
+<div class="ob-concept-actions"><a class="ob-concept-primary" href="#application">Стать партнёром <b>↗</b></a><a class="ob-concept-watch" href="#how"><span class="ob-concept-play">▶</span><span>Как это работает<br>за 1 минуту</span></a></div>
+<div class="ob-concept-proof"><div><strong>01</strong>Рекомендация</div><div><strong>02</strong>Реальный проект</div><div><strong>03</strong>Вознаграждение</div></div>
 </div>
-<div class="ob-hero-visual ob-hero-visual-v2" aria-label="Интерактивная схема партнёрской платформы">
-<div class="ob-v2-glow"></div><div class="ob-v2-wave"></div>
-<div class="ob-v2-node ob-v2-partner"><b>01</b><strong>Партнёр</strong><small>Передаёт заявку</small></div>
-<div class="ob-v2-core"><span class="ob-v2-mark">⬡</span><strong>OBEKTIKA</strong><small>PARTNER NETWORK</small></div>
-<div class="ob-v2-line ob-v2-line-a"></div><div class="ob-v2-line ob-v2-line-b"></div>
-<div class="ob-v2-node ob-v2-company"><b>02</b><strong>Компания</strong><small>Работает с клиентом</small></div>
-<button class="ob-v2-phone" id="obPartnerPhone" type="button" aria-expanded="false" aria-label="Открыть пример кабинета партнёра">
-<div class="ob-v2-screen"><div class="ob-v2-mini-brand">⬡ OBEKTIKA</div><div class="ob-v2-check">✓</div><div class="ob-v2-status">Заявка принята</div><div class="ob-v2-reward"><small>Вознаграждение</small><strong>По условиям соглашения</strong></div><small class="ob-v2-tap">Нажмите — этапы заявки</small></div>
-<div class="ob-v2-details" aria-hidden="true"><div class="ob-v2-details-head"><strong>Ваша заявка</strong><span class="ob-v2-close" aria-hidden="true">×</span></div><div class="ob-v2-progress"><div class="is-done"><i>✓</i><span>Заявка передана<small>Партнёр отправил обращение</small></span></div><div class="is-done"><i>✓</i><span>Компания приняла<small>Ответственный назначен</small></span></div><div><i>3</i><span>Договор и смета<small>После согласования условий</small></span></div><div><i>4</i><span>Проект завершён<small>Подтверждение результата</small></span></div></div><div class="ob-v2-details-note">Вознаграждение рассчитывается по согласованным условиям после подтверждения проекта.</div></div>
+<div class="ob-concept-visual" aria-label="Схема работы платформы">
+<div class="ob-concept-glow"></div><div class="ob-concept-wave"></div><div class="ob-concept-graph">
+<div class="ob-concept-connector ob-concept-c1"></div><div class="ob-concept-connector ob-concept-c2"></div><div class="ob-concept-connector ob-concept-c3"></div><i class="ob-concept-spark ob-concept-s1"></i><i class="ob-concept-spark ob-concept-s2"></i><i class="ob-concept-spark ob-concept-s3"></i>
+<div class="ob-concept-node ob-concept-partner"><div class="ob-concept-ico">♙</div><strong>Партнёр</strong><span>Передаёт заявку</span></div>
+<div class="ob-concept-central"><div class="ob-concept-cube">⬡</div><strong>OBEKTIKA</strong><small>ПАРТНЁРСКАЯ СЕТЬ</small></div>
+<div class="ob-concept-node ob-concept-company"><div class="ob-concept-ico">⌂</div><strong>Компания</strong><span>Реализует проект</span></div>
+<button class="ob-concept-phone" id="obPartnerPhone" type="button" aria-expanded="false" aria-label="Открыть пример кабинета партнёра">
+<div class="ob-concept-screen"><div class="ob-concept-brandmini">⬡ OBEKTIKA</div><div class="ob-concept-check">✓</div><div class="ob-concept-done">Заявка принята</div><div class="ob-concept-money"><small>Вознаграждение</small><b>По условиям партнёра</b></div><div class="ob-concept-phonehint">Нажмите — посмотреть этапы</div></div>
+<div class="ob-concept-details" aria-hidden="true"><div class="ob-concept-detailhead"><span>⬡ OBEKTIKA</span><span class="ob-concept-close" aria-hidden="true">×</span></div><div class="ob-concept-detailtitle">Ваша заявка</div><div class="ob-concept-timeline"><div class="done"><i></i><span>Заявка передана<small>Партнёр отправил контакт</small></span></div><div class="done"><i></i><span>Компания приняла<small>Ответственный назначен</small></span></div><div><i>3</i><span>Договор и смета<small>После согласования условий</small></span></div><div><i>4</i><span>Проект завершён<small>Подтверждение результата</small></span></div></div><div class="ob-concept-detailnote"><strong>Ваше вознаграждение</strong>Рассчитывается по согласованным условиям после подтверждения проекта.</div></div>
 </button>
-<div class="ob-v2-caption">Нажмите на телефон, чтобы увидеть кабинет</div>
+</div><div class="ob-concept-visualcaption">Нажмите на телефон, чтобы увидеть кабинет</div>
 </div>
 </section>
 <section class="ob-intro section">
@@ -351,66 +373,5 @@ body:before{content:"";position:fixed;inset:-18vh -15vw;z-index:-1;pointer-event
 <div class="mobile-cta" aria-label="Стать партнёром OBEKTIKA"><span><strong>Платформа OBEKTIKA</strong>Партнёрам и строительным компаниям</span><a href="#application">Подключиться ↗</a></div>
 <footer class="footer"><div class="wrap"><div class="footer-inner"><div class="footer-brand-block"><a class="brand brand-product footer-brand" href="#top" aria-label="OBEKTIKA — на главную"><img src="./assets/obektika-logo-footer.svg" alt="OBEKTIKA"></a><p>Платформа партнёрских рекомендаций в строительстве</p></div><div class="footer-legal"><p>Коммерческие условия закрепляются в партнёрском соглашении.</p><a href="https://plaster.su/privacy" target="_blank" rel="noopener">Политика обработки персональных данных ↗</a></div></div><div class="footer-bottom"><span>© 2026 OBEKTIKA. Все права защищены.</span><span>Партнёрская программа</span></div></div></footer>
 <script>
-(() => {
-  const amountInput=document.getElementById('amount');
-  const rateInput=document.getElementById('rate');
-  const rateOutput=document.getElementById('rateLabel');
-  const totalOutput=document.getElementById('total');
-  const incomeOne=document.getElementById('income1');
-  const incomeThree=document.getElementById('income3');
-  const incomeFive=document.getElementById('income5');
-  const fmt=value=>Math.round(value).toLocaleString('ru-RU')+' ₽';
-  function calc(){
-    if(!amountInput||!rateInput)return;
-    const amount=Math.max(0,Number(amountInput.value)||0);
-    const rate=Math.min(3,Math.max(1,Number(rateInput.value)||1));
-    const reward=amount*rate/100;
-    if(rateOutput)rateOutput.textContent=rate+'%';
-    if(totalOutput)totalOutput.textContent=fmt(reward);
-    if(incomeOne)incomeOne.textContent=fmt(reward);
-    if(incomeThree)incomeThree.textContent=fmt(reward*3);
-    if(incomeFive)incomeFive.textContent=fmt(reward*5);
-    rateInput.setAttribute('aria-valuetext',rate+' процентов');
-  }
-  window.calc=calc;
-  if(rateInput){
-    rateInput.min='1';rateInput.max='3';rateInput.step='1';
-    ['input','change','touchend','pointerup','keyup'].forEach(eventName=>rateInput.addEventListener(eventName,calc,{passive:true}));
-  }
-  if(amountInput)['input','change','keyup'].forEach(eventName=>amountInput.addEventListener(eventName,calc));
-  calc();
-  const section=document.getElementById('calculator'),cta=document.querySelector('.mobile-cta');
-  if(section&&cta&&'IntersectionObserver'in window){
-    const observer=new IntersectionObserver(entries=>cta.classList.toggle('is-hidden',entries.some(entry=>entry.isIntersecting)),{threshold:0,rootMargin:'-8% 0px -8% 0px'});
-    observer.observe(section);
-  }
-
-  // Motion preview: reveal content gently as it enters the viewport.
-  document.body.classList.add('js-motion');
-  const revealTargets=document.querySelectorAll('.section-head,.ob-role-grid>*,.ob-steps>*,.ob-benefits>*,.ob-company-panel,.ob-application .form-panel');
-  if('IntersectionObserver' in window && !window.matchMedia('(prefers-reduced-motion: reduce)').matches){
-    revealTargets.forEach((element,index)=>{
-      element.classList.add('motion-reveal');
-      element.style.setProperty('--motion-delay',(index%4)*75+'ms');
-    });
-    const revealObserver=new IntersectionObserver(entries=>{
-      entries.forEach(entry=>{
-        if(entry.isIntersecting){entry.target.classList.add('is-in');revealObserver.unobserve(entry.target);}
-      });
-    },{threshold:.12,rootMargin:'0px 0px -35px 0px'});
-    revealTargets.forEach(element=>revealObserver.observe(element));
-  }
-
-  const form=document.getElementById('partnerForm');
-  if(form)form.addEventListener('submit',event=>{
-    event.preventDefault();
-    const result=document.getElementById('formResult');
-    if(result)result.textContent='Форма пока демонстрационная: заявка не отправлена и не сохранена. Не вводите реальные контактные данные до запуска защищённого реестра.';
-    const copy=document.getElementById('copyApplication');
-    if(copy)copy.classList.remove('is-visible');
-  });
-})();
-</script>
-<script>
-(()=>{const phone=document.getElementById('obPartnerPhone');if(!phone)return;const close=phone.querySelector('.ob-v2-close');phone.addEventListener('click',()=>{const open=phone.classList.toggle('is-open');phone.setAttribute('aria-expanded',String(open));phone.querySelector('.ob-v2-details').setAttribute('aria-hidden',String(!open));});if(close)close.addEventListener('click',e=>{e.stopPropagation();phone.classList.remove('is-open');phone.setAttribute('aria-expanded','false');phone.querySelector('.ob-v2-details').setAttribute('aria-hidden','true');});})();
+(()=>{const phone=document.getElementById('obPartnerPhone');if(!phone)return;const close=phone.querySelector('.ob-concept-close');phone.addEventListener('click',()=>{const open=phone.classList.toggle('is-open');phone.setAttribute('aria-expanded',String(open));phone.querySelector('.ob-concept-details').setAttribute('aria-hidden',String(!open));});if(close)close.addEventListener('click',e=>{e.stopPropagation();phone.classList.remove('is-open');phone.setAttribute('aria-expanded','false');phone.querySelector('.ob-concept-details').setAttribute('aria-hidden','true');});})();
 </script></body></html>
