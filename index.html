@@ -444,8 +444,8 @@ body:before{content:"";position:fixed;inset:-18vh -15vw;z-index:-1;pointer-event
 .topbar .brand.brand-product{background:transparent!important;border:0!important;box-shadow:none!important;padding:4px 0!important}
 .topbar .navlinks a{color:#c6d3c8}
 .topbar .navlinks a:hover{color:#b9f34a}
-.mobile-cta{display:none!important}
-body{padding-bottom:0!important}
+.mobile-cta{display:none}
+@media(max-width:760px){.mobile-cta{display:flex!important;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));min-height:62px;padding:8px 9px 8px 14px;gap:10px;border-radius:18px;background:rgba(8,24,17,.97);border:1px solid rgba(185,243,74,.28);box-shadow:0 12px 30px rgba(7,19,15,.24)}.mobile-cta span{font-size:10px;color:#cbd7cd;line-height:1.25}.mobile-cta strong{font-size:13px;letter-spacing:-.02em}.mobile-cta a{min-height:42px;padding:0 14px;border-radius:12px;background:#b9f34a;color:#14251b;font-size:12px;font-weight:850;white-space:nowrap}body{padding-bottom:calc(86px + env(safe-area-inset-bottom))!important}}
 .calc-terms{margin-top:15px;border-top:1px solid #dce2d9;border-bottom:1px solid #dce2d9;padding:14px 0}
 .calc-terms summary{font-size:13px;font-weight:800;color:#426c50;cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px}
 .calc-terms summary::-webkit-details-marker{display:none}
@@ -600,6 +600,7 @@ body{padding-bottom:0!important}
 })();
 </script>
 <script>
+<div class="mobile-cta" role="region" aria-label="Подключение к OBEKTIKA"><span><strong>OBEKTIKA</strong>Партнёрам и компаниям</span><a class="btn" href="#application">Подключиться ↗</a></div>
 /* Hide the fixed mobile CTA while it would cover the calculator or application form. */
 (()=>{
   const cta=document.querySelector('.mobile-cta');
