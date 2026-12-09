@@ -227,7 +227,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     args.push(limit,offset);
     const pageLimit="$"+(args.length-1), pageOffset="$"+args.length;
     const items = await pool.query(
-      `select l.lead_id,l.partner_id,p.name_cipher as partner_name_cipher,l.client_name_cipher,l.client_phone_cipher,l.client_email_cipher,
+      `select l.lead_id,l.partner_id,p.name_cipher as partner_name_cipher,l.client_name_cipher,l.client_phone_cipher,
        l.city,l.object_type,l.requested_service,l.budget_amount,l.status,l.consent_at,l.consent_version,l.internal_note_cipher,l.created_at,l.updated_at,
        exists(select 1 from lead_contract_clearances cc where cc.lead_id=l.lead_id and trim(cc.platform_contract_number)<>'' and trim(cc.partner_contract_number)<>'' and cc.platform_contract_date is not null and cc.partner_contract_date is not null) as contracts_recorded,
        exists(select 1 from deal_commission_terms dt where dt.lead_id=l.lead_id) as commission_terms_recorded
