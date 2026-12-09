@@ -116,7 +116,7 @@ details p{font-size:14px;color:var(--muted);max-width:780px;margin:12px 0 0}
 @media(max-width:900px){.proof-grid{grid-template-columns:1fr}.proof-card{padding:21px}.quote-grid{grid-template-columns:1fr}.navlinks{display:none}.grid4{grid-template-columns:repeat(2,1fr)}.income-layout{grid-template-columns:1fr}.income-panel{min-height:320px}.steps{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:560px){.steps{grid-template-columns:1fr}.step{padding:18px 0 0}.step h3{font-size:20px}.referral-compact{margin-top:22px;padding:17px}.wrap{width:min(100% - 26px,1160px)}.nav{height:70px}.brand{padding:6px 9px}.brand img{width:165px}.nav>.btn{padding:11px 14px;font-size:12px}.hero-shell{border-radius:22px;padding:28px 23px}.hero h1{font-size:clamp(40px,11vw,58px)}.hero-bottom{margin-top:34px}.grid4,.terms,.formgrid{grid-template-columns:1fr}.full{grid-column:auto}.card{min-height:auto}.card h3{margin-top:18px}.section{padding:54px 0}.steps{gap:20px 12px}.step h3{font-size:17px}.join{border-radius:21px;padding:24px 18px}.splitpay{flex-direction:column;gap:5px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*:before,*:after{transition:none!important}}
-.mobile-cta{display:none}
+.mobile-cta{display:none}.mobile-cta.is-hidden{display:none!important}
 html{scroll-padding-top:84px}
 @media(max-width:760px){body{padding-bottom:calc(112px + env(safe-area-inset-bottom))}.mobile-cta{position:fixed;z-index:50;left:12px;right:12px;bottom:calc(8px + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 9px 8px 12px;background:rgba(23,37,30,.97);color:#fffefa;border:1px solid rgba(255,255,255,.13);border-radius:15px;box-shadow:0 8px 24px rgba(13,25,17,.2);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}.mobile-cta span{font-size:10px;color:#cbd7cd;line-height:1.2}.mobile-cta strong{display:block;color:#fff;font-size:12px;letter-spacing:-.02em}.mobile-cta a{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:0 12px;border-radius:10px;background:#c5d8c6;color:#17251e;text-decoration:none;font-size:11px;font-weight:850}}
 
@@ -655,18 +655,19 @@ body:before{content:"";position:fixed;inset:-18vh -15vw;z-index:-1;pointer-event
   window.calc();
 })();
 </script>
-<script>
 <div class="mobile-cta" role="region" aria-label="Подключение к OBEKTIKA"><span><strong>OBEKTIKA</strong>Партнёрам и компаниям</span><a class="btn" href="#application">Подключиться ↗</a></div>
+<script>
 /* Hide the fixed mobile CTA while it would cover the calculator or application form. */
 (()=>{
   const cta=document.querySelector('.mobile-cta');
-  if(!cta||!('IntersectionObserver' in window))return;
+  if(!cta)return;
   const targets=[document.querySelector('.calc'),document.querySelector('#application')].filter(Boolean);
+  if(!('IntersectionObserver' in window))return;
   const visible=new Set();
   const observer=new IntersectionObserver(entries=>{
     entries.forEach(entry=>{if(entry.isIntersecting)visible.add(entry.target);else visible.delete(entry.target);});
     cta.classList.toggle('is-hidden',visible.size>0);
-  },{threshold:0.08});
+  },{threshold:0});
   targets.forEach(target=>observer.observe(target));
 })();
 </script>
