@@ -315,6 +315,47 @@ body:before{content:"";position:fixed;inset:-18vh -15vw;z-index:-1;pointer-event
 .ob-company-panel .btn.light{background:#b9f34a;color:#142014;border-color:#b9f34a}
 @media(max-width:600px){.topbar .navlinks{display:none}.topbar .nav-account{display:none}.ob-concept-hero{margin-top:16px}.ob-concept-proof{justify-content:space-between}.ob-concept-proof>div{max-width:31%}}
 
+
+/* Mobile corrections from iPhone review: contrast, safe spacing, contained interactive phone */
+@media(max-width:760px){
+  .topbar{background:#07130f!important;border-bottom-color:rgba(222,245,226,.18);box-shadow:none}
+  .topbar .brand img{filter:brightness(0) invert(1);opacity:.96}
+  .topbar .brand.brand-product{background:transparent!important;border:0!important;box-shadow:none!important;padding:4px 0!important}
+  .topbar .nav{height:82px;gap:12px}
+  .topbar .btn.small{white-space:nowrap;padding:14px 18px;font-size:14px}
+  body{padding-bottom:calc(158px + env(safe-area-inset-bottom))!important}
+  .mobile-cta{bottom:calc(12px + env(safe-area-inset-bottom));background:#182b21;border:1px solid rgba(185,243,74,.24);box-shadow:0 12px 32px #07130f33}
+  .mobile-cta .btn{background:#c9dfca;color:#17251b}
+  .ob-concept-hero{margin-top:0!important;border-radius:0 0 24px 24px;overflow:hidden}
+  .ob-concept-visual{overflow:hidden;height:clamp(390px,108vw,610px);min-height:0;max-height:none;margin-top:12px}
+  .ob-concept-graph{height:100%;width:100%;overflow:visible}
+  .ob-concept-visualcaption{display:none}
+  .ob-concept-phone{right:3%;bottom:4%;height:39%;width:28%;min-width:0;max-width:145px;padding:6px;transform:rotate(4deg);animation:none!important}
+  .ob-concept-phone.is-open{right:3%;bottom:3%;height:61%;width:43%;min-width:0;max-width:190px;transform:none!important;animation:none!important;z-index:10}
+  .ob-concept-phone.is-open .ob-concept-details{overflow:hidden}
+  .ob-concept-phone.is-open .ob-concept-screen{display:none}
+  .ob-concept-details{padding:12px 10px}
+  .ob-concept-detailhead{font-size:10px}
+  .ob-concept-detailtitle{font-size:15px;margin:12px 0 10px}
+  .ob-concept-timeline{gap:9px}
+  .ob-concept-timeline>div{font-size:9px;line-height:1.25}
+  .ob-concept-timeline small{font-size:8px;line-height:1.2}
+  .ob-concept-detailnote{font-size:8px;line-height:1.3}
+  .ob-concept-detailnote strong{font-size:9px}
+}
+@media(max-width:560px){
+  .topbar .brand img{width:clamp(135px,36vw,190px);height:auto}
+  .topbar .btn.small{padding:13px 15px;font-size:13px}
+  .ob-concept-hero{padding:26px 20px 24px}
+  .ob-concept-visual{height:clamp(365px,100vw,500px)}
+  .ob-concept-phone{right:2%;bottom:4%;height:38%;width:29%;max-width:125px}
+  .ob-concept-phone.is-open{right:2%;bottom:3%;height:63%;width:45%;max-width:170px}
+  .ob-concept-proof{grid-template-columns:repeat(3,minmax(0,1fr));display:grid}
+  .ob-concept-proof>div{max-width:none!important}
+  .mobile-cta{left:12px;right:12px;padding:8px 9px 8px 12px;gap:7px}
+  .mobile-cta .btn{font-size:12px;padding:12px 13px}
+}
+
 </style>
 <!-- Telegram Open Graph preview uses a raster PNG for compatibility. -->
 </head>
