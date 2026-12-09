@@ -1,46 +1,29 @@
 <!doctype html>
-<html lang="ru">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OBEKTIKA — рекомендации, которые становятся проектами</title>
-<meta name="description" content="OBEKTIKA — платформа партнёрских рекомендаций для клиентов, партнёров и строительных компаний.">
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OBEKTIKA — связи, которые работают</title>
+<meta name="description" content="OBEKTIKA — партнёрская платформа, превращающая рекомендации в проекты.">
 <style>
-:root{--ink:#101d19;--paper:#f1f0e9;--muted:#a8b2aa;--lime:#c8f169;--line:rgba(255,255,255,.17)}
-*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#111b17;color:#f5f4ed;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-a{color:inherit;text-decoration:none}.shell{min-height:100vh;overflow:hidden;background:radial-gradient(ellipse at 70% 15%,#243d30 0%,transparent 42%),#111b17}
-nav{height:86px;padding:0 6vw;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);position:relative;z-index:3}
-.brand{display:flex;align-items:center;gap:12px;font-size:19px;letter-spacing:.18em;font-weight:750}.mark{width:30px;height:30px;border:1px solid var(--lime);border-radius:50%;display:grid;place-items:center;color:var(--lime);font-size:13px}
-.navlinks{display:flex;gap:34px;color:#c0c9c1;font-size:13px}.navlinks a:hover{color:var(--lime)}
-.navcta{border:1px solid rgba(200,241,105,.65);border-radius:50px;padding:13px 20px;color:var(--lime);font-size:13px}
-.hero{padding:7vh 6vw 6vh;min-height:calc(100vh - 86px);display:grid;grid-template-columns:1.04fr .96fr;gap:3vw;align-items:center;position:relative}
-.copy{position:relative;z-index:2;max-width:680px}.eyebrow{display:flex;align-items:center;gap:12px;text-transform:uppercase;letter-spacing:.16em;font-size:11px;color:var(--lime);margin-bottom:28px}.eyebrow:before{content:"";width:28px;height:1px;background:var(--lime)}
-h1{font-size:clamp(54px,7vw,104px);line-height:.96;letter-spacing:-.075em;font-weight:560;margin:0 0 28px}h1 em{font-style:normal;color:var(--lime)}.lead{font-size:clamp(16px,1.4vw,20px);line-height:1.55;color:#b8c2ba;max-width:520px;margin:0 0 34px}
-.actions{display:flex;align-items:center;gap:22px;flex-wrap:wrap}.primary{background:var(--lime);color:#152018;border-radius:4px;padding:17px 24px;font-weight:700;font-size:14px;display:inline-flex;align-items:center;gap:28px}.primary span{font-size:20px}.secondary{font-size:13px;color:#d4ddd5;border-bottom:1px solid #718076;padding:0 0 7px}
-.meta{display:flex;gap:30px;margin-top:55px;color:#7e8d82;font-size:11px;text-transform:uppercase;letter-spacing:.12em}.meta b{display:block;color:#e8ede7;font-size:18px;letter-spacing:0;margin-bottom:7px;font-weight:500}
-.visual{height:min(72vh,690px);min-height:480px;position:relative}.photo{position:absolute;inset:0 0 5% 7%;background:linear-gradient(180deg,rgba(13,25,19,.02),rgba(13,25,19,.55)),url("https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=1400&q=85") center/cover;border-radius:3px;filter:saturate(.7)}
-.photo:after{content:"";position:absolute;inset:0;border:1px solid rgba(255,255,255,.15)}
-.frame{position:absolute;left:0;top:12%;width:43%;height:72%;border:1px solid rgba(200,241,105,.75);pointer-events:none}
-.floatcard{position:absolute;right:-2%;bottom:11%;width:250px;padding:23px;background:rgba(16,29,23,.88);border:1px solid rgba(255,255,255,.2);backdrop-filter:blur(16px)}
-.floatcard .tiny{font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:#9eaea2}.floatcard h3{font-size:21px;font-weight:500;line-height:1.2;margin:16px 0}.floatcard .status{display:flex;align-items:center;gap:9px;color:var(--lime);font-size:11px}.dot{width:6px;height:6px;border-radius:50%;background:var(--lime);box-shadow:0 0 12px var(--lime)}
-.vertical{position:absolute;left:-3%;bottom:9%;writing-mode:vertical-rl;transform:rotate(180deg);font-size:10px;letter-spacing:.2em;color:#9da99f}
-.image-label{position:absolute;top:4%;right:0;font-size:10px;letter-spacing:.14em;color:#c1cbc3;text-transform:uppercase}
-.bottomline{position:absolute;bottom:0;left:6vw;right:6vw;border-top:1px solid var(--line);padding:19px 0;display:flex;justify-content:space-between;align-items:center;color:#87968a;font-size:11px;letter-spacing:.1em;text-transform:uppercase}.bottomline strong{color:#d8e1d9;font-weight:500}
-@media(max-width:850px){nav{height:70px;padding:0 22px}.navlinks{display:none}.navcta{padding:11px 14px;font-size:12px}.hero{padding:48px 22px 90px;display:flex;flex-direction:column;align-items:stretch;gap:34px;min-height:auto}.copy{max-width:none}h1{font-size:clamp(52px,12vw,86px)}.lead{font-size:16px}.meta{margin-top:38px;gap:22px}.visual{height:64vw;min-height:340px;max-height:520px}.photo{inset:0 0 0 8%}.frame{top:8%;height:75%;width:35%}.floatcard{right:0;bottom:8%;width:205px;padding:17px}.floatcard h3{font-size:17px;margin:12px 0}.vertical{left:0;bottom:9%}.image-label{top:-22px}.bottomline{left:22px;right:22px;gap:14px;font-size:9px}.bottomline span:last-child{display:none}}
-@media(prefers-reduced-motion:no-preference){.copy>*{animation:rise .75s both}.eyebrow{animation-delay:.05s}h1{animation-delay:.13s}.lead{animation-delay:.2s}.actions{animation-delay:.27s}.visual{animation:reveal 1s .1s both}@keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}@keyframes reveal{from{opacity:0;transform:translateX(20px)}to{opacity:1;transform:translateX(0)}}}
-</style>
-</head>
-<body><main class="shell">
-<nav><a class="brand" href="#"><span class="mark">O</span> OBEKTIKA</a><div class="navlinks"><a href="#platform">Платформа</a><a href="#partners">Партнёрам</a><a href="#companies">Компаниям</a></div><a class="navcta" href="#start">Стать партнёром ↗</a></nav>
-<section class="hero" id="platform">
-<div class="copy">
-<div class="eyebrow">Платформа рекомендаций нового уровня</div>
-<h1>Рекомендации,<br>которые становятся<br><em>проектами.</em></h1>
-<p class="lead">Объединяем людей, которым нужна качественная работа, партнёров с сильными связями и строительные компании, готовые отвечать за результат.</p>
-<div class="actions"><a class="primary" href="#start">Начать сотрудничество <span>↗</span></a><a class="secondary" href="#how">Как это работает</a></div>
-<div class="meta"><div><b>01</b>Партнёрская сеть</div><div><b>02</b>Прозрачный процесс</div><div><b>03</b>Вознаграждение</div></div>
-</div>
-<div class="visual"><div class="photo"></div><div class="frame"></div><div class="vertical">OBEKTIKA / PARTNER NETWORK</div><div class="image-label">Сеть доверенных рекомендаций</div><div class="floatcard"><div class="tiny">Партнёрский маршрут / 001</div><h3>От знакомства<br>до реализованного<br>проекта.</h3><div class="status"><i class="dot"></i> ПРОЗРАЧНО НА КАЖДОМ ЭТАПЕ</div></div></div>
-<div class="bottomline"><span><strong>OBEKTIKA</strong> — партнёрская экосистема</span><span>Создаём связи. Развиваем проекты.</span></div>
-</section>
-</main></body></html>
+:root{--bg:#f4f4ed;--ink:#121713;--green:#baff35;--muted:#6d756d;--line:#d8dbd2}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+header{height:82px;padding:0 5.5vw;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
+.logo{font-size:18px;font-weight:850;letter-spacing:.13em;display:flex;gap:10px;align-items:center}.symbol{width:26px;height:26px;border:3px solid var(--ink);border-radius:50%;position:relative}.symbol:after{content:"";position:absolute;width:8px;height:8px;background:var(--green);border-radius:50%;right:-4px;top:-4px}
+.links{display:flex;gap:28px;font-size:13px}.links a{text-decoration:none;color:#555d55}.headbtn{background:var(--ink);color:white;padding:13px 18px;border-radius:3px;text-decoration:none;font-size:12px;font-weight:650}
+main{min-height:calc(100vh - 82px);padding:5.5vh 5.5vw 40px;display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:2vw;position:relative}
+.left{z-index:2;max-width:680px}.tag{display:inline-flex;align-items:center;gap:9px;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;margin-bottom:32px}.tag i{width:8px;height:8px;border-radius:50%;background:#79b800}
+h1{font-size:clamp(60px,8.6vw,124px);line-height:.86;letter-spacing:-.09em;margin:0;font-weight:850}h1 span{display:block}h1 .accent{position:relative;z-index:0;display:inline-block}h1 .accent:after{content:"";position:absolute;z-index:-1;left:-.02em;right:-.06em;bottom:.03em;height:.35em;background:var(--green);transform:rotate(-2deg)}
+.desc{max-width:430px;font-size:17px;line-height:1.55;color:#555d55;margin:34px 0 28px}.cta{display:inline-flex;align-items:center;gap:35px;background:var(--ink);color:#fff;text-decoration:none;padding:17px 22px;font-size:13px;font-weight:700;border-radius:3px}.cta b{font-size:20px;font-weight:400;color:var(--green)}
+.micro{margin-top:42px;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#7b837a}
+.art{height:min(68vh,670px);min-height:420px;position:relative;display:grid;place-items:center}
+.orbit{width:min(43vw,560px);aspect-ratio:1;border:1px solid #c8cec2;border-radius:50%;position:relative;display:grid;place-items:center}
+.orbit:before{content:"";position:absolute;inset:12%;border:1px dashed #c1c8b9;border-radius:50%}
+.core{width:53%;aspect-ratio:1;border-radius:50%;background:var(--green);display:grid;place-items:center;position:relative;box-shadow:0 22px 65px #baff3540}
+.core svg{width:60%;height:60%}
+.node{position:absolute;background:var(--ink);color:white;width:118px;height:118px;border-radius:50%;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:7px;font-size:11px;line-height:1.2;box-shadow:0 10px 28px #12171318}
+.node strong{font-size:24px;font-weight:600;letter-spacing:-.05em}.n1{top:3%;left:18%}.n2{right:-2%;top:38%}.n3{bottom:2%;left:20%}.linkline{position:absolute;height:1px;width:23%;background:#9da697;transform-origin:left center}.l1{top:20%;left:42%;transform:rotate(34deg)}.l2{top:51%;left:58%;transform:rotate(120deg)}.l3{bottom:20%;left:40%;transform:rotate(-35deg)}
+.caption{position:absolute;right:0;bottom:2%;font-size:10px;text-transform:uppercase;letter-spacing:.13em;color:#81887f}
+footer{position:absolute;bottom:0;left:5.5vw;right:5.5vw;border-top:1px solid var(--line);padding:17px 0;display:flex;justify-content:space-between;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#858c82}
+@media(max-width:800px){header{height:68px;padding:0 20px}.links{display:none}.headbtn{padding:11px 13px}main{display:flex;flex-direction:column;align-items:stretch;padding:46px 20px 70px;gap:25px}h1{font-size:clamp(62px,15vw,100px)}.desc{font-size:15px;margin:26px 0}.micro{margin-top:27px}.art{height:84vw;min-height:300px;max-height:450px}.orbit{width:min(78vw,420px)}.node{width:86px;height:86px;font-size:9px}.node strong{font-size:19px}.n1{left:10%;top:1%}.n2{right:-5%;top:38%}.n3{left:13%;bottom:0}.caption{bottom:-2%;right:3%}footer{left:20px;right:20px}footer span:last-child{display:none}}
+@media(prefers-reduced-motion:no-preference){.core{animation:pulse 5s ease-in-out infinite}@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.035)}}.node{animation:float 6s ease-in-out infinite}.n2{animation-delay:1s}.n3{animation-delay:2s}@keyframes float{0%,100%{translate:0 0}50%{translate:0 -7px}}}
+</style></head>
+<body><header><a class="logo" href="#"><span class="symbol"></span> OBEKTIKA</a><nav class="links"><a href="#network">Платформа</a><a href="#partner">Партнёрам</a><a href="#business">Компаниям</a></nav><a class="headbtn" href="#join">Присоединиться ↗</a></header>
+<main><section class="left"><div class="tag"><i></i> Партнёрская платформа</div><h1><span>Связи.</span><span>Доверие.</span><span class="accent">Результат.</span></h1><p class="desc">Рекомендуйте проверенные компании. Передавайте реальные запросы. Получайте вознаграждение за проекты, которые начинаются с вас.</p><a class="cta" href="#join">Стать партнёром <b>↗</b></a><div class="micro">Одна рекомендация может изменить всё.</div></section>
+<section class="art" id="network" aria-label="Схема партнёрской сети"><div class="orbit"><div class="core"><svg viewBox="0 0 100 100" fill="none" stroke="#142016" stroke-width="5"><path d="M22 50h56M50 22v56"/><circle cx="50" cy="50" r="28"/><circle cx="50" cy="50" r="8" fill="#142016"/></svg></div><div class="linkline l1"></div><div class="linkline l2"></div><div class="linkline l3"></div><div class="node n1"><strong>01</strong>Партнёр</div><div class="node n2"><strong>02</strong>Компания</div><div class="node n3"><strong>03</strong>Проект</div></div><div class="caption">Рекомендация → проект</div></section><footer><span>OBEKTIKA / NETWORK</span><span>Рекомендации, которые работают</span></footer></main></body></html>
