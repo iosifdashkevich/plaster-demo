@@ -794,8 +794,17 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
     } catch (error) {
       if (error?.message === "BODY_TOO_LARGE") return response(413, { error: "BODY_TOO_LARGE" }, origin);
       if (error?.message === "INVALID_JSON") return response(400, { error: "INVALID_JSON" }, origin);
-      // Log only a request ID and error class; never log contact details or body.
-      console.error(JSON.stringify({ requestId: requestId(event), error: String(error?.name || "Error") }));
+      // Log diagnostic metadata only; never log request bodies, SQL parameters, or contact fields.
+      const errorMessage = cleanString(String(error?.message || "Unknown internal error"), 500)
+        .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[redacted-email]")
+        .replace(/\+?\d[\d\s().-]{7,}\d/g, "[redacted-phone]");
+      console.error(JSON.stringify({
+        requestId: requestId(event),
+        route: cleanString(event?.rawPath || event?.path || event?.requestContext?.http?.path || "unknown", 160),
+        errorClass: cleanString(String(error?.name || "Error"), 80),
+        errorCode: cleanString(String(error?.code || ""), 40) || null,
+        errorMessage
+      }));
       return response(500, { error: "INTERNAL_ERROR" }, origin);
     }
   };
