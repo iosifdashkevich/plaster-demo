@@ -245,6 +245,33 @@ body:before{content:"";position:fixed;inset:-18vh -15vw;z-index:-1;pointer-event
 @media(max-width:700px){body:before{inset:-10vh -30vw;background:radial-gradient(ellipse at 15% 12%,rgba(143,177,142,.14),transparent 35%),radial-gradient(ellipse at 90% 44%,rgba(197,216,198,.16),transparent 35%)}.ob-role-grid>*:hover,.ob-steps>*:hover,.ob-benefits>*:hover{transform:none;box-shadow:none}}
 @media(prefers-reduced-motion:reduce){body:before{animation:none}.ob-hero-copy>*{animation:none}.js-motion .motion-reveal{opacity:1;transform:none;transition:none}.ob-role-grid>*,.ob-steps>*,.ob-benefits>*,.topbar,.ob-hero-visual{transition:none}}
 
+
+/* Approved OBEKTIKA visual direction: tech product + bold digital */
+.ob-hero-v2{display:grid;grid-template-columns:.92fr 1.08fr;gap:clamp(20px,4vw,54px);align-items:center;min-height:620px;padding:clamp(28px,5vw,68px);border-radius:28px;background:radial-gradient(ellipse at 75% 40%,#1d4b31 0,transparent 42%),linear-gradient(120deg,#07130f,#0b1912 60%,#07110d);color:#f5f8f2;position:relative;overflow:hidden}
+.ob-hero-v2 .ob-hero-copy{position:relative;z-index:2;max-width:570px}
+.ob-hero-v2 h1{font-size:clamp(52px,6.6vw,88px);line-height:.91;letter-spacing:-.075em;font-weight:800;margin:25px 0}
+.ob-hero-v2 h1 em{color:#b9f34a;font-style:normal}
+.ob-hero-v2 .ob-hero-copy>p{font-size:16px;line-height:1.6;color:#b9c8bd;max-width:490px}
+.ob-hero-v2 .ob-hero-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:27px}
+.ob-hero-v2 .btn.light{background:#b9f34a;color:#142014;border-radius:4px;font-weight:800}
+.ob-hero-v2 .btn.ob-ghost{background:transparent;color:#e0e9e1;border:1px solid #53675a;border-radius:4px}
+.ob-hero-v2 .ob-hero-caption{display:flex;gap:18px;flex-wrap:wrap;margin-top:38px;padding-top:18px;border-top:1px solid #ffffff20;color:#91a397;font-size:10px;letter-spacing:.08em;text-transform:uppercase}
+.ob-hero-visual-v2{min-height:480px;height:clamp(440px,55vw,600px);position:relative;display:block;overflow:visible}
+.ob-v2-glow{position:absolute;width:75%;height:65%;left:15%;top:20%;background:#20b85a24;filter:blur(55px);border-radius:50%}
+.ob-v2-wave{position:absolute;width:125%;height:45%;left:-12%;bottom:3%;border-radius:50%;border-top:2px solid #b9f34a;transform:rotate(-18deg);filter:drop-shadow(0 0 8px #80f65a);opacity:.8}
+.ob-v2-core{position:absolute;left:35%;top:20%;width:35%;height:43%;border:1px solid #74d99a77;border-radius:24px;background:linear-gradient(140deg,#1d3d2c,#0d2017);box-shadow:0 20px 60px #0006,inset 0 1px 0 #ffffff35;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;transform:rotate(-5deg);z-index:2}
+.ob-v2-mark{font-size:45px;color:#b9f34a}.ob-v2-core strong{font-size:15px;letter-spacing:.12em}.ob-v2-core small{font-size:9px;color:#9eb4a3;letter-spacing:.12em}
+.ob-v2-node{position:absolute;width:29%;min-height:105px;padding:15px;background:linear-gradient(145deg,#173b2bde,#0c2118e8);border:1px solid #7fdca355;border-radius:15px;box-shadow:0 16px 35px #0004;backdrop-filter:blur(10px);display:flex;flex-direction:column;justify-content:center;gap:7px;z-index:3}
+.ob-v2-node b{color:#b9f34a;font-size:11px}.ob-v2-node strong{font-size:13px}.ob-v2-node small{font-size:10px;color:#aabbb0;line-height:1.3}.ob-v2-partner{left:0;top:31%}.ob-v2-company{right:0;top:8%}
+.ob-v2-line{position:absolute;height:2px;background:linear-gradient(90deg,#9bf34a,#36d88c);box-shadow:0 0 10px #80f65a;z-index:1}.ob-v2-line-a{left:28%;top:42%;width:15%;transform:rotate(-8deg)}.ob-v2-line-b{left:66%;top:35%;width:16%;transform:rotate(-30deg)}
+.ob-v2-phone{position:absolute;right:5%;bottom:2%;width:26%;height:43%;min-width:130px;border:3px solid #6d8073;border-radius:25px;background:#0b1710;box-shadow:0 24px 60px #0008;z-index:4;padding:8px;transform:rotate(5deg);cursor:pointer;color:inherit;text-align:left;transition:transform .25s,border-color .25s}
+.ob-v2-phone:hover,.ob-v2-phone:focus-visible{transform:rotate(0) scale(1.04);border-color:#b9f34a;outline:none}
+.ob-v2-screen{height:100%;border-radius:17px;background:linear-gradient(180deg,#1b3224,#0d1a12);padding:13px 9px;display:flex;flex-direction:column;gap:10px}.ob-v2-mini-brand{font-size:8px;font-weight:800;letter-spacing:.08em}.ob-v2-check{width:28px;height:28px;border:2px solid #b9f34a;border-radius:50%;display:grid;place-items:center;color:#b9f34a;margin:5px auto}.ob-v2-status{text-align:center;font-size:9px;color:#dce7dc}.ob-v2-reward{margin-top:auto;background:#243b29;border-radius:9px;padding:9px 7px}.ob-v2-reward small{display:block;font-size:7px;color:#b4c6b6}.ob-v2-reward strong{display:block;color:#b9f34a;font-size:9px;line-height:1.3;margin-top:5px}.ob-v2-tap{font-size:7px;color:#8da394;text-align:center}
+.ob-v2-details{position:absolute;inset:0;background:#06100df2;backdrop-filter:blur(12px);border:1px solid #6ed58b66;border-radius:21px;padding:15px 12px;display:none;flex-direction:column;z-index:6;transform:rotate(0);cursor:default}.ob-v2-phone.is-open{z-index:8;transform:rotate(0) scale(1.13);border-color:#b9f34a}.ob-v2-phone.is-open .ob-v2-details{display:flex}.ob-v2-details-head{display:flex;align-items:center;justify-content:space-between;font-size:11px}.ob-v2-close{width:23px;height:23px;border-radius:50%;display:grid;place-items:center;background:#263a2b;font-size:16px}.ob-v2-progress{display:flex;flex-direction:column;gap:11px;margin-top:14px}.ob-v2-progress>div{display:grid;grid-template-columns:16px 1fr;gap:7px;font-size:9px;color:#c5d5c7;line-height:1.25}.ob-v2-progress i{width:13px;height:13px;border:1px solid #6c8372;border-radius:50%;font-size:8px;font-style:normal;display:grid;place-items:center}.ob-v2-progress .is-done i{background:#b9f34a;border-color:#b9f34a;color:#102016}.ob-v2-progress small{display:block;color:#829688;font-size:7px;margin-top:3px}.ob-v2-details-note{margin-top:auto;background:#203829;border-radius:9px;padding:8px;font-size:8px;line-height:1.35;color:#c5d5c7}.ob-v2-caption{position:absolute;right:1%;bottom:-1%;font-size:9px;color:#8fa296;letter-spacing:.08em;text-transform:uppercase}
+@media(max-width:900px){.ob-hero-v2{grid-template-columns:1fr;gap:12px;min-height:0;padding:34px 28px}.ob-hero-v2 h1{font-size:clamp(52px,10vw,82px)}.ob-hero-visual-v2{height:68vw;min-height:360px;max-height:520px}.ob-v2-core{border-radius:18px}.ob-v2-mark{font-size:35px}.ob-v2-core strong{font-size:12px}.ob-v2-core small{font-size:7px}.ob-v2-node{min-height:85px;padding:10px}.ob-v2-node strong{font-size:11px}.ob-v2-node small{font-size:8px}.ob-v2-phone{right:5%;width:24%;height:42%;min-width:110px}.ob-v2-caption{bottom:-2%}}
+@media(max-width:560px){.ob-hero-v2{padding:27px 21px;border-radius:22px}.ob-hero-v2 h1{font-size:clamp(48px,12.5vw,70px);margin:20px 0}.ob-hero-v2 .ob-hero-copy>p{font-size:14px}.ob-hero-v2 .ob-hero-caption{gap:10px;font-size:8px;margin-top:27px}.ob-hero-visual-v2{height:88vw;min-height:310px}.ob-v2-node{width:31%;min-height:75px;padding:7px;border-radius:11px}.ob-v2-partner{left:0;top:30%}.ob-v2-company{right:0;top:7%}.ob-v2-core{left:34%;top:26%;width:35%;height:42%}.ob-v2-mark{font-size:28px}.ob-v2-core strong{font-size:9px}.ob-v2-core small{font-size:6px}.ob-v2-phone{right:2%;bottom:0;height:44%;width:27%;min-width:95px;padding:6px;border-radius:19px}.ob-v2-phone.is-open{right:1%;height:58%;width:35%;min-width:130px;transform:rotate(0) scale(1.03)}.ob-v2-screen{padding:9px 5px;gap:7px}.ob-v2-reward strong{font-size:8px}.ob-v2-details{padding:10px 8px;border-radius:15px}.ob-v2-details-head{font-size:9px}.ob-v2-progress{gap:8px;margin-top:10px}.ob-v2-progress>div{font-size:8px;gap:5px}.ob-v2-details-note{font-size:7px;padding:6px}.ob-v2-caption{font-size:7px;right:0;bottom:-2%}}
+@media(prefers-reduced-motion:no-preference){.ob-v2-core{animation:obV2Float 7s ease-in-out infinite}.ob-v2-node{animation:obV2Node 6s ease-in-out infinite}.ob-v2-company{animation-delay:1s}.ob-v2-phone{animation:obV2Phone 8s ease-in-out infinite}@keyframes obV2Float{0%,100%{transform:rotate(-5deg) translateY(0)}50%{transform:rotate(-2deg) translateY(-6px)}}@keyframes obV2Node{0%,100%{translate:0 0}50%{translate:0 -5px}}@keyframes obV2Phone{0%,100%{transform:rotate(5deg) translateY(0)}50%{transform:rotate(3deg) translateY(-6px)}}}
+
 </style>
 <!-- Telegram Open Graph preview uses a raster PNG for compatibility. -->
 </head>
@@ -255,23 +282,26 @@ body:before{content:"";position:fixed;inset:-18vh -15vw;z-index:-1;pointer-event
 <a class="btn small" href="#application">Подключиться ↗</a><a class="btn small outline nav-account" href="./partner.html" aria-label="Кабинет партнёра" title="Кабинет партнёра">Кабинет партнёра</a>
 </div></header>
 <main class="wrap ob-main">
-<section class="ob-hero" id="top">
-  <div class="ob-hero-copy">
-    <div class="eyebrow">Партнёрская платформа строительных услуг</div>
-    <h1>Рекомендации,<br><em>которые становятся проектами.</em></h1>
-    <p>OBEKTIKA объединяет специалистов, заказчиков и строительные компании. Помогаем передавать рекомендации, фиксировать условия и сопровождать заявку на каждом ключевом этапе.</p>
-    <div class="ob-hero-actions"><a class="btn light" href="#application">Подключиться к платформе ↗</a><a class="btn ob-ghost" href="#how">Как это работает</a></div>
-    <div class="ob-hero-caption"><span>Единая площадка</span><span>Партнёры по всей России</span></div>
-  </div>
-  <div class="ob-hero-visual" aria-label="Схема работы платформы">
-    <div class="ob-orbit ob-orbit-one"></div><div class="ob-orbit ob-orbit-two"></div>
-    <div class="ob-visual-tag">OBEKTIKA / NETWORK</div>
-    <div class="ob-visual-center"><span class="ob-mark">O</span><strong>OBEKTIKA</strong><small>BUILDING PARTNERS</small></div>
-    <div class="ob-node ob-node-a"><span>01</span><strong>Партнёр</strong><small>Рекомендует клиента</small></div>
-    <div class="ob-node ob-node-b"><span>02</span><strong>Платформа</strong><small>Фиксирует заявку</small></div>
-    <div class="ob-node ob-node-c"><span>03</span><strong>Компания</strong><small>Получает обращение</small></div>
-    <div class="ob-visual-foot"><span>Рекомендация</span><span class="ob-line"></span><span>Проект</span></div>
-  </div>
+<section class="ob-hero ob-hero-v2" id="top">
+<div class="ob-hero-copy">
+<div class="eyebrow">Партнёрская платформа строительных услуг</div>
+<h1>Рекомендуй.<br>Передавай.<br><em>Зарабатывай.</em></h1>
+<p>Связываем людей с надёжными строительными компаниями. Вы рекомендуете — OBEKTIKA помогает превратить рекомендацию в реальный проект.</p>
+<div class="ob-hero-actions"><a class="btn light" href="#application">Стать партнёром ↗</a><a class="btn ob-ghost" href="#how">Как это работает</a></div>
+<div class="ob-hero-caption"><span>01 Рекомендация</span><span>02 Проект</span><span>03 Вознаграждение</span></div>
+</div>
+<div class="ob-hero-visual ob-hero-visual-v2" aria-label="Интерактивная схема партнёрской платформы">
+<div class="ob-v2-glow"></div><div class="ob-v2-wave"></div>
+<div class="ob-v2-node ob-v2-partner"><b>01</b><strong>Партнёр</strong><small>Передаёт заявку</small></div>
+<div class="ob-v2-core"><span class="ob-v2-mark">⬡</span><strong>OBEKTIKA</strong><small>PARTNER NETWORK</small></div>
+<div class="ob-v2-line ob-v2-line-a"></div><div class="ob-v2-line ob-v2-line-b"></div>
+<div class="ob-v2-node ob-v2-company"><b>02</b><strong>Компания</strong><small>Работает с клиентом</small></div>
+<button class="ob-v2-phone" id="obPartnerPhone" type="button" aria-expanded="false" aria-label="Открыть пример кабинета партнёра">
+<div class="ob-v2-screen"><div class="ob-v2-mini-brand">⬡ OBEKTIKA</div><div class="ob-v2-check">✓</div><div class="ob-v2-status">Заявка принята</div><div class="ob-v2-reward"><small>Вознаграждение</small><strong>По условиям соглашения</strong></div><small class="ob-v2-tap">Нажмите — этапы заявки</small></div>
+<div class="ob-v2-details" aria-hidden="true"><div class="ob-v2-details-head"><strong>Ваша заявка</strong><span class="ob-v2-close" aria-hidden="true">×</span></div><div class="ob-v2-progress"><div class="is-done"><i>✓</i><span>Заявка передана<small>Партнёр отправил обращение</small></span></div><div class="is-done"><i>✓</i><span>Компания приняла<small>Ответственный назначен</small></span></div><div><i>3</i><span>Договор и смета<small>После согласования условий</small></span></div><div><i>4</i><span>Проект завершён<small>Подтверждение результата</small></span></div></div><div class="ob-v2-details-note">Вознаграждение рассчитывается по согласованным условиям после подтверждения проекта.</div></div>
+</button>
+<div class="ob-v2-caption">Нажмите на телефон, чтобы увидеть кабинет</div>
+</div>
 </section>
 <section class="ob-intro section">
   <div class="section-head"><div class="kicker">О платформе</div><h2>Одна система.<br>Три участника. Общий результат.</h2><p>OBEKTIKA организует взаимодействие между теми, кто знает клиента, теми, кто выполняет работы, и самим заказчиком.</p></div>
@@ -381,4 +411,6 @@ body:before{content:"";position:fixed;inset:-18vh -15vw;z-index:-1;pointer-event
   });
 })();
 </script>
-</body></html>
+<script>
+(()=>{const phone=document.getElementById('obPartnerPhone');if(!phone)return;const close=phone.querySelector('.ob-v2-close');phone.addEventListener('click',()=>{const open=phone.classList.toggle('is-open');phone.setAttribute('aria-expanded',String(open));phone.querySelector('.ob-v2-details').setAttribute('aria-hidden',String(!open));});if(close)close.addEventListener('click',e=>{e.stopPropagation();phone.classList.remove('is-open');phone.setAttribute('aria-expanded','false');phone.querySelector('.ob-v2-details').setAttribute('aria-hidden','true');});})();
+</script></body></html>
