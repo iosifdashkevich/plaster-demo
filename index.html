@@ -573,6 +573,61 @@ body:before{content:"";position:fixed;inset:-18vh -15vw;z-index:-1;pointer-event
   }
   body{padding-bottom:calc(82px + env(safe-area-inset-bottom))!important}
 }
+
+/* Reference screenshot: match the exact OBEKTIKA floating CTA proportions and copy. */
+@media(max-width:760px){
+  .mobile-cta{
+    position:fixed!important;z-index:50!important;
+    left:24px!important;right:24px!important;
+    bottom:calc(20px + env(safe-area-inset-bottom))!important;
+    top:auto!important;
+    display:flex!important;align-items:center!important;justify-content:space-between!important;
+    gap:clamp(8px,1.5vw,20px)!important;
+    padding:clamp(8px,2vw,17px) clamp(10px,2.4vw,20px) clamp(8px,2vw,17px) clamp(14px,3.6vw,30px)!important;
+    min-height:0!important;height:auto!important;box-sizing:border-box!important;
+    border-radius:clamp(22px,3.6vw,30px)!important;
+    background:#0c2118!important;color:#f8f8f2!important;
+    border:1px solid rgba(185,243,74,.32)!important;
+    box-shadow:0 12px 30px rgba(7,19,15,.24)!important;
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    transition:opacity .2s,transform .2s,visibility .2s!important
+  }
+  .mobile-cta span{
+    display:block!important;flex:1 1 auto!important;min-width:0!important;
+    font-size:clamp(12px,2.4vw,20px)!important;
+    color:#c6d3c8!important;line-height:1.25!important;
+    white-space:normal!important
+  }
+  .mobile-cta strong{
+    display:block!important;color:#f8f8f2!important;
+    font-size:clamp(16px,2.9vw,24px)!important;
+    font-weight:750!important;letter-spacing:-.02em!important;line-height:1.2!important;
+    margin-bottom:2px!important
+  }
+  .mobile-cta a{
+    flex:0 0 clamp(128px,32.6vw,270px)!important;
+    width:clamp(128px,32.6vw,270px)!important;
+    min-height:clamp(56px,10.8vw,90px)!important;height:auto!important;
+    padding:0 clamp(8px,2vw,18px)!important;
+    display:inline-flex!important;align-items:center!important;justify-content:center!important;
+    box-sizing:border-box!important;white-space:nowrap!important;
+    border-radius:clamp(14px,2.7vw,22px)!important;
+    background:#c9dfca!important;color:#17251b!important;
+    text-decoration:none!important;font-size:clamp(16px,2.9vw,24px)!important;
+    font-weight:800!important;letter-spacing:-.02em!important
+  }
+  .mobile-cta.is-hidden{
+    opacity:0!important;visibility:hidden!important;
+    transform:translateY(120%)!important;pointer-events:none!important
+  }
+  body{padding-bottom:calc(150px + env(safe-area-inset-bottom))!important}
+}
+@media(max-width:380px){
+  .mobile-cta{left:12px!important;right:12px!important}
+  .mobile-cta span{font-size:12px!important}
+  .mobile-cta strong{font-size:15px!important}
+  .mobile-cta a{flex-basis:128px!important;width:128px!important;font-size:15px!important}
+}
 </style>
 <!-- Telegram Open Graph preview uses a raster PNG for compatibility. -->
 </head>
@@ -684,7 +739,7 @@ body:before{content:"";position:fixed;inset:-18vh -15vw;z-index:-1;pointer-event
   window.calc();
 })();
 </script>
-<div class="mobile-cta" aria-label="Стать партнёром OBEKTIKA"><span><strong>Платформа OBEKTIKA</strong>Партнёрам и строительным компаниям</span><a href="#application">Подключиться ↗</a></div>
+<div class="mobile-cta" aria-label="Стать партнёром OBEKTIKA"><span><strong>OBEKTIKA</strong>Партнёрам и компаниям</span><a href="#application">Подключиться ↗</a></div>
 <script>
 /* Hide the fixed mobile CTA while it would cover the calculator or application form. */
 (()=>{
