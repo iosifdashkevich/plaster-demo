@@ -495,6 +495,55 @@ body:before{content:"";position:fixed;inset:-18vh -15vw;z-index:-1;pointer-event
 @media(max-width:760px){.ob-concept-phone.is-open{right:1%!important;bottom:2%!important;height:68%!important;width:48%!important;min-width:0!important;max-width:210px!important;transform:none!important}.ob-finance-details{overflow:hidden}.ob-finance-status strong{font-size:clamp(20px,5.2vw,28px)}}
 @media(max-width:390px){.ob-concept-phone.is-open{height:70%!important;width:49%!important;max-width:185px!important}}
 @media(prefers-reduced-motion:no-preference){.ob-concept-phone.is-open .ob-finance-status strong{animation:obMoneyPop .7s cubic-bezier(.2,.8,.2,1) both}@keyframes obMoneyPop{from{opacity:.35;transform:translateY(7px) scale(.92);text-shadow:0 0 0 #b9f34a}to{opacity:1;transform:translateY(0) scale(1);text-shadow:0 0 18px #b9f34a35}}}
+
+/* OBEKTIKA hero: replace the phone mockup with a partner-linked earnings card */
+.ob-concept-phone.ob-earnings-card{left:2%!important;right:auto!important;top:59%!important;bottom:auto!important;width:35%!important;max-width:260px!important;min-width:0!important;height:auto!important;padding:0!important;border:1px solid rgba(185,243,74,.42)!important;border-radius:17px!important;background:linear-gradient(145deg,#173b2b 0%,#0b1c13 100%)!important;box-shadow:0 18px 48px #0005,0 0 30px #b9f34a0b!important;transform:none!important;overflow:hidden!important;text-align:left!important;cursor:pointer!important;z-index:5!important}
+.ob-earnings-summary{padding:16px 17px 13px;display:flex;flex-direction:column;gap:8px}
+.ob-earnings-meta{display:flex;align-items:center;gap:6px;color:#a8bba9;font-size:8px;font-weight:800;letter-spacing:.1em}
+.ob-earnings-dot{width:6px;height:6px;border-radius:50%;background:#b9f34a;box-shadow:0 0 10px #b9f34a66}
+.ob-earnings-demo{margin-left:auto;border:1px solid #6f8b75;border-radius:99px;padding:3px 6px;font-size:6px;color:#b9cbb9;letter-spacing:.08em}
+.ob-earnings-amount{font-size:clamp(22px,3vw,34px);line-height:1;font-weight:800;letter-spacing:-.055em;color:#f2f7ef;white-space:nowrap}
+.ob-earnings-amount small{font-size:.55em;color:#b9f34a;letter-spacing:-.02em}
+.ob-earnings-bottom{display:flex;align-items:center;justify-content:space-between;gap:6px;color:#9eb4a3;font-size:8px}
+.ob-earnings-payout{color:#d8e6d9;white-space:nowrap}
+.ob-earnings-payout i{display:inline-grid;place-items:center;width:13px;height:13px;border-radius:50%;background:#b9f34a;color:#14251b;font-style:normal;font-size:8px;font-weight:900}
+.ob-earnings-tap{border-top:1px solid #ffffff16;margin-top:3px;padding-top:9px;display:flex;align-items:center;justify-content:space-between;color:#b9f34a;font-size:9px;font-weight:750}
+.ob-concept-phone.ob-earnings-card:hover,.ob-concept-phone.ob-earnings-card:focus-visible{transform:translateY(-4px)!important;border-color:#b9f34a!important;outline:none}
+.ob-concept-phone.ob-earnings-card.is-open{left:2%!important;right:auto!important;top:49%!important;bottom:auto!important;width:37%!important;height:47%!important;max-width:280px!important;transform:none!important;border-color:#b9f34a!important;z-index:12!important}
+.ob-earnings-card .ob-concept-screen{display:none!important}
+.ob-earnings-card .ob-concept-details{inset:0!important;border-radius:16px!important;padding:12px!important;overflow:auto!important}
+.ob-concept-graph:after{content:"";position:absolute;left:15%;top:51%;height:8%;width:1px;background:linear-gradient(#b9f34a66,#b9f34a);opacity:.8}
+@media(max-width:760px){
+ .ob-concept-visual{height:clamp(390px,105vw,470px)!important;min-height:390px!important;max-height:470px!important}
+ .ob-concept-partner{left:2%!important;top:5%!important;width:40%!important}
+ .ob-concept-company{right:2%!important;top:5%!important;width:40%!important}
+ .ob-concept-central{left:30%!important;top:31%!important;width:40%!important;height:28%!important}
+ .ob-concept-c1{left:34%!important;top:24%!important;width:14%!important;transform:rotate(35deg)!important}
+ .ob-concept-c2{left:65%!important;top:23%!important;width:14%!important;transform:rotate(-35deg)!important}
+ .ob-concept-c3{left:49%!important;top:58%!important;width:4%!important;transform:rotate(90deg)!important}
+ .ob-concept-phone.ob-earnings-card{left:3%!important;right:auto!important;top:65%!important;bottom:auto!important;width:94%!important;max-width:none!important;height:auto!important;border-radius:15px!important}
+ .ob-earnings-summary{padding:12px 14px 10px;gap:6px}
+ .ob-earnings-meta{font-size:8px}
+ .ob-earnings-amount{font-size:clamp(26px,8vw,34px)}
+ .ob-earnings-bottom{font-size:9px}
+ .ob-earnings-tap{font-size:9px;padding-top:7px}
+ .ob-concept-phone.ob-earnings-card.is-open{left:3%!important;right:auto!important;top:42%!important;bottom:auto!important;width:94%!important;height:54%!important;max-width:none!important;min-width:0!important;transform:none!important;border-radius:16px!important}
+ .ob-earnings-card .ob-concept-details{padding:9px 8px!important;border-radius:14px!important;gap:6px!important}
+ .ob-finance-status{padding:8px 9px!important}
+ .ob-finance-status strong{font-size:clamp(24px,7vw,32px)!important}
+ .ob-finance-step{padding:7px!important}
+ .ob-finance-step b{font-size:11px!important}
+ .ob-finance-step small{font-size:7px!important}
+ .ob-finance-step em{font-size:6px!important}
+ .ob-finance-total b{font-size:23px!important}
+ .ob-finance-disclaimer{font-size:6px!important}
+ .ob-concept-graph:after{left:22%;top:53%;height:11%}
+}
+@media(max-width:390px){
+ .ob-concept-phone.ob-earnings-card{width:94%!important}
+ .ob-earnings-amount{font-size:27px}
+ .ob-earnings-bottom{font-size:8px}
+}
 </style>
 <!-- Telegram Open Graph preview uses a raster PNG for compatibility. -->
 </head>
@@ -519,8 +568,8 @@ body:before{content:"";position:fixed;inset:-18vh -15vw;z-index:-1;pointer-event
 <div class="ob-concept-node ob-concept-partner"><div class="ob-concept-ico">♙</div><strong>Партнёр</strong><span>Передаёт заявку</span></div>
 <div class="ob-concept-central"><div class="ob-concept-cube">⬡</div><strong>OBEKTIKA</strong><small>ПАРТНЁРСКАЯ СЕТЬ</small></div>
 <div class="ob-concept-node ob-concept-company"><div class="ob-concept-ico">⌂</div><strong>Компания</strong><span>Реализует проект</span></div>
-<button class="ob-concept-phone" id="obPartnerPhone" type="button" aria-expanded="false" aria-label="Открыть пример кабинета партнёра">
-<div class="ob-concept-screen"><div class="ob-concept-brandmini">OBEKTIKA <span>· КАБИНЕТ</span></div><div class="ob-concept-check">✓</div><div class="ob-concept-done">Проект подтверждён</div><div class="ob-concept-money ob-concept-money-finance"><small>ВАШ ДОХОД ПО ПРОЕКТУ</small><b>60 000 ₽</b><span>3% от сметы</span></div><div class="ob-concept-phonehint">Нажмите — увидеть выплаты</div></div>
+<button class="ob-concept-phone ob-earnings-card" id="obPartnerPhone" type="button" aria-expanded="false" aria-label="Открыть демонстрацию вознаграждения партнёра">
+<div class="ob-earnings-summary"><div class="ob-earnings-meta"><span class="ob-earnings-dot"></span><span>ДОХОД ПАРТНЁРА</span><span class="ob-earnings-demo">ПРИМЕР</span></div><div class="ob-earnings-amount">+60 000 <small>₽</small></div><div class="ob-earnings-bottom"><span>За рекомендацию</span><span class="ob-earnings-payout"><i>✓</i> 30 000 ₽ выплата</span></div><div class="ob-earnings-tap">Посмотреть выплату <b>↗</b></div></div>
 <div class="ob-concept-details ob-finance-details" aria-hidden="true"><div class="ob-concept-detailhead"><span>⬡ OBEKTIKA <small>ДЕМО-КАБИНЕТ</small></span><span class="ob-concept-close" aria-hidden="true">×</span></div><div class="ob-finance-status"><span>ВОЗНАГРАЖДЕНИЕ ПО ПРОЕКТУ</span><strong>60 000 ₽</strong><small>Пример расчёта · ставка 3%</small></div><div class="ob-finance-steps"><div class="ob-finance-step is-paid"><span class="ob-finance-step-icon">✓</span><div><b>30 000 ₽</b><small>Первый этап · выплата подтверждена</small></div><em>Выплачено</em></div><div class="ob-finance-step"><span class="ob-finance-step-icon">2</span><div><b>30 000 ₽</b><small>Второй этап · после приёмки объекта</small></div><em>Ожидает</em></div></div><div class="ob-finance-total"><small>В демонстрации</small><b>+30 000 ₽</b><span>Поступление первого этапа</span></div><div class="ob-finance-disclaimer">Демонстрационный сценарий. Суммы и статус выплаты приведены для визуального примера.</div></div>
 </button>
 </div><div class="ob-concept-visualcaption">Нажмите на телефон, чтобы увидеть кабинет</div>
