@@ -20,6 +20,20 @@
 .plaster-confirm-ok.is-destructive:active{background:#d70015}
 .plaster-confirm-actions button:focus-visible{outline:3px solid rgba(255,59,48,.35);outline-offset:3px}
 @media(max-width:480px){.plaster-confirm-body{padding:22px}.plaster-confirm h2{font-size:20px}.plaster-confirm-actions button{flex:1}}
+
+/* Compact commission cards: keep key figures visible and details on demand. */
+.commission-compact{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0 14px}
+.commission-compact .field{margin:0;padding:10px 11px;background:#f7f8f3;border:1px solid var(--line);border-radius:11px;min-width:0}
+.commission-compact .field label{font-size:10px;line-height:1.3}
+.commission-compact .field strong{font-size:13px;overflow-wrap:anywhere}
+.commission-details{border-top:1px solid var(--line);padding-top:12px;margin-top:8px}
+.commission-details>summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--green);font-size:12px;font-weight:850;padding:8px 0}
+.commission-details>summary::-webkit-details-marker{display:none}
+.commission-details>summary:after{content:"＋";font-size:16px;font-weight:700}
+.commission-details[open]>summary:after{content:"−"}
+.commission-details-body{padding-top:8px}
+.commission-details-body>.field{margin:10px 0}
+@media(max-width:600px){.commission-compact{grid-template-columns:1fr 1fr}.commission-compact .field{padding:9px}.commission-details>summary{padding:12px 0;min-height:44px}}
 </style><script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script><script src="./api-config.js"></script>
 <link rel="icon" type="image/svg+xml" href="./assets/obektika-icon.svg?v=2"></head><body><main class="app">
 <div class="brand"><img src="./assets/obektika-logo.svg" alt="OBEKTIKA"><small>ПАРТНЁРСКАЯ ПЛАТФОРМА · ADMIN</small></div>
@@ -47,7 +61,7 @@
 <div class="field"><label for="companyPassword">Пароль (минимум 12 символов)</label><input id="companyPassword" type="password" required minlength="12" maxlength="256" autocomplete="new-password"></div></div>
 <div class="field full" style="align-self:end"><button class="btn" type="submit" id="createCompanyBtn" disabled>Создать профиль и учётную запись</button></div>
 </form><p id="companyArchivePager" class="muted"></p><div id="companies" class="list"></div></section>
-<section class="panel hidden" id="commissionTab"><div class="head"><h2>Комиссии и выплаты</h2><button class="btn secondary" id="reloadCommission">Обновить</button></div><p class="muted">Общий комиссионный пул — 5–8% от утверждённой сметы. Базовая ставка администратора — 3–5%; ставка партнёра — 1–3% (две равные выплаты по 50%). После начисления партнёру весь остаток общего пула автоматически включается в комиссию администратора. Итоговая доля администратора равна общему пулу минус ставка партнёра; выплачивается одним платежом. Администраторская выплата и первый транш партнёра доступны после подписания необходимых договоров и подтверждения положительного аванса клиента. Второй транш партнёра — после приёмки объекта и подтверждения полной оплаты по договору. Дополнительные работы сверх утверждённой сметы не входят в базу. Фиксируются только фактически выполненные переводы.</p><div id="commissionSummary" class="list"><p class="muted">Загрузите финансовые условия.</p></div><h3>Детализация по заявкам</h3><div id="commissionList" class="list"><p class="muted">Загрузите финансовые условия.</p></div></section><section class="panel hidden" id="reportsTab"><div class="head"><h2>Отчёты компаний</h2><button class="btn secondary" id="reloadReports">Обновить</button></div><p class="muted">Сведения о контактах, сметах, договорах и оплатах, сообщённые компанией. Суммы не считаются подтверждёнными платежами до отдельной сверки.</p><section class="panel"><div class="head"><h2>Подтверждённые оплаты</h2><button class="btn secondary" id="reloadPayments">Обновить</button></div><p class="muted">Только платежи, внесённые администратором после проверки отчёта. Повторный платёж по тому же идентификатору не зарегистрируется.</p><div id="verifiedPayments" class="list"><p class="muted">Загрузите список.</p></div></section><div class="field"><label for="reportFilter">Состояние сверки</label><select id="reportFilter"><option value="pending_review">Ожидают сверки</option><option value="">Все</option><option value="confirmed">Подтверждены</option><option value="disputed">Есть расхождения</option></select></div><div id="companyReports" class="list"></div></section></section>
+<section class="panel hidden" id="commissionTab"><div class="head"><h2>Комиссии и выплаты</h2><button class="btn secondary" id="reloadCommission">Обновить</button></div><div id="commissionSummary" class="list"><p class="muted">Загрузите финансовые условия.</p></div><h3>Детализация по заявкам</h3><div id="commissionList" class="list"><p class="muted">Загрузите финансовые условия.</p></div></section><section class="panel hidden" id="reportsTab"><div class="head"><h2>Отчёты компаний</h2><button class="btn secondary" id="reloadReports">Обновить</button></div><p class="muted">Сведения о контактах, сметах, договорах и оплатах, сообщённые компанией. Суммы не считаются подтверждёнными платежами до отдельной сверки.</p><section class="panel"><div class="head"><h2>Подтверждённые оплаты</h2><button class="btn secondary" id="reloadPayments">Обновить</button></div><p class="muted">Только платежи, внесённые администратором после проверки отчёта. Повторный платёж по тому же идентификатору не зарегистрируется.</p><div id="verifiedPayments" class="list"><p class="muted">Загрузите список.</p></div></section><div class="field"><label for="reportFilter">Состояние сверки</label><select id="reportFilter"><option value="pending_review">Ожидают сверки</option><option value="">Все</option><option value="confirmed">Подтверждены</option><option value="disputed">Есть расхождения</option></select></div><div id="companyReports" class="list"></div></section></section>
 </main><div class="toast" id="toast" role="status"></div>
 <script>
 function plasterConfirm(message,{title="Подтвердите действие",confirmText="Подтвердить",destructive=true}={}){
@@ -212,7 +226,17 @@ async function loadCommission(){
     card.append(line);
    });
    card.append(el("p","muted","Выплата фиксируется только после фактического перевода. Статус заявки и отчёт компании сами по себе не подтверждают комиссионную выплату."));
-   card.append(actionButton("Изменить условия","secondary",()=>setupCommission(t.leadId)));root.append(card)
+   card.append(actionButton("Изменить условия","secondary",()=>setupCommission(t.leadId)));
+   const compact=el("div","commission-compact");
+   compact.append(field("Заявка",t.leadId),field("Компания",t.companyName||"Не указана"),
+    field("Утверждённая смета",money(t.estimateAmount)),
+    field("Администратор · начислено",money(adminAccrued)),
+    field("Партнёр · начислено",money(partnerAccrued)),
+    field("Выплачено всего",money(adminPaid+partnerPaid)));
+   const details=el("details","commission-details"),detailsSummary=el("summary","","Подробности договора, расчёта и выплат"),detailsBody=el("div","commission-details-body");
+   details.append(detailsSummary,detailsBody);
+   while(card.children.length>1)detailsBody.append(card.children[1]);
+   card.append(compact,details);root.append(card)
   });
   if(!items.length)root.append(el("p","muted","Комиссионные условия ещё не заданы. Откройте «Рекомендации клиентов» и настройте комиссию по заявке."));
  }catch(e){summary.replaceChildren(el("p","muted","Не удалось загрузить финансовую сводку: "+e.message));root.replaceChildren(el("p","muted","Финансовый модуль пока недоступен. Возможно, additive migration ещё не выполнена: "+e.message))}
