@@ -628,6 +628,43 @@ body:before{content:"";position:fixed;inset:-18vh -15vw;z-index:-1;pointer-event
   .mobile-cta strong{font-size:15px!important}
   .mobile-cta a{flex-basis:128px!important;width:128px!important;font-size:15px!important}
 }
+
+/* Exact dimensions from the approved test-preview CTA screenshot. */
+@media(max-width:760px){
+  .mobile-cta{
+    left:24px!important;right:24px!important;
+    bottom:calc(20px + env(safe-area-inset-bottom))!important;
+    width:auto!important;min-height:74px!important;height:74px!important;
+    box-sizing:border-box!important;
+    padding:8px 10px 8px 14px!important;
+    gap:8px!important;border-radius:30px!important;
+    background:#0c2118!important;
+    border:1px solid rgba(185,243,74,.32)!important;
+    box-shadow:0 12px 30px rgba(7,19,15,.24)!important;
+  }
+  .mobile-cta span{
+    font-size:11px!important;line-height:1.25!important;
+    color:#c6d3c8!important;white-space:normal!important;
+  }
+  .mobile-cta strong{
+    font-size:13px!important;line-height:1.2!important;
+    margin-bottom:2px!important;color:#f8f8f2!important;
+  }
+  .mobile-cta a{
+    flex:0 0 135px!important;width:135px!important;
+    min-height:56px!important;height:56px!important;
+    padding:0 8px!important;box-sizing:border-box!important;
+    border-radius:22px!important;
+    background:#c9dfca!important;color:#17251b!important;
+    font-size:13px!important;font-weight:800!important;
+    letter-spacing:-.02em!important;white-space:nowrap!important;
+  }
+  .mobile-cta.is-hidden{
+    opacity:0!important;visibility:hidden!important;
+    transform:translateY(120%)!important;pointer-events:none!important;
+  }
+  body{padding-bottom:calc(150px + env(safe-area-inset-bottom))!important}
+}
 </style>
 <!-- Telegram Open Graph preview uses a raster PNG for compatibility. -->
 </head>
