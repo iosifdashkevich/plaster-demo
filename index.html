@@ -429,6 +429,14 @@ body:before{content:"";position:fixed;inset:-18vh -15vw;z-index:-1;pointer-event
   .ob-concept-phone.is-open{width:clamp(155px,46%,175px);height:clamp(270px,69%,315px)}
 }
 
+
+@media(max-width:760px){
+  body{padding-bottom:calc(94px + env(safe-area-inset-bottom))!important}
+  .calc input[type=range]{-webkit-appearance:none;appearance:none;background:#dfe4df;border:0;border-radius:999px;height:6px;padding:0;box-shadow:none}
+  .calc input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:20px;height:20px;border-radius:50%;background:#426c50;border:2px solid #f8faf6;box-shadow:0 1px 5px #142b1c33}
+  .calc input[type=range]::-moz-range-thumb{width:17px;height:17px;border-radius:50%;background:#426c50;border:2px solid #f8faf6;box-shadow:0 1px 5px #142b1c33}
+}
+
 </style>
 <!-- Telegram Open Graph preview uses a raster PNG for compatibility. -->
 </head>
