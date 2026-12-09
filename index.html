@@ -356,6 +356,79 @@ body:before{content:"";position:fixed;inset:-18vh -15vw;z-index:-1;pointer-event
   .mobile-cta .btn{font-size:12px;padding:12px 13px}
 }
 
+
+/* OBEKTIKA mobile polish — form, calculator, partner-phone and sticky CTA */
+@media(max-width:760px){
+  .ob-application{padding-top:34px;padding-bottom:38px}
+  .ob-application .join{padding:24px 19px;border-radius:22px}
+  .ob-application .join .section-head{margin-bottom:20px}
+  .ob-application .join .kicker{font-size:10px;letter-spacing:.16em}
+  .ob-application .join h2{font-size:clamp(30px,8.5vw,40px);line-height:1.08;letter-spacing:-.055em;margin:15px 0}
+  .ob-application .join .section-head p{font-size:16px;line-height:1.55;margin:0;color:#657568}
+  .ob-application .formgrid{grid-template-columns:minmax(0,1fr);gap:14px}
+  .ob-application .formgrid .field{min-width:0}
+  .ob-application .field label{font-size:13px;margin-bottom:7px}
+  .ob-application .field input,.ob-application .field select,.ob-application .field textarea{font-size:16px;line-height:1.35;padding:14px 15px;border-radius:14px;min-height:54px}
+  .ob-application .field textarea{min-height:94px;resize:vertical}
+  .ob-application .form-actions{display:flex;align-items:flex-start;flex-direction:column;gap:10px;margin-top:3px}
+  .ob-application .form-actions .btn{width:100%;justify-content:center;min-height:52px}
+  .ob-application .form-actions .note{margin:0;font-size:11px;line-height:1.45}
+  .ob-application .consent{font-size:11px;line-height:1.5;align-items:flex-start}
+  .ob-application .consent input{margin-top:3px;flex:0 0 auto}
+  .calc{padding:22px 19px;border-radius:22px}
+  .calc .kicker{font-size:10px;letter-spacing:.16em}
+  .calc h3{font-size:clamp(25px,7vw,32px);line-height:1.12;letter-spacing:-.055em;margin:15px 0 20px}
+  .calc .field{margin:14px 0}
+  .calc .field label{font-size:13px;margin-bottom:8px}
+  .calc .field input:not([type=range]){font-size:18px;min-height:56px;padding:14px 15px;border-radius:14px;font-variant-numeric:tabular-nums}
+  .calc .rangehead strong{font-size:16px}
+  .calc input[type=range]{width:100%;height:28px;min-height:28px;margin:6px 0 0;accent-color:#426c50;cursor:pointer}
+  .calc .result{padding:17px;border-radius:16px;margin-top:17px}
+  .calc .result small{font-size:12px}
+  .calc .result strong{font-size:clamp(30px,8.5vw,38px);line-height:1.1;margin:7px 0 12px;white-space:nowrap}
+  .calc .splitpay{font-size:11px;line-height:1.45;gap:6px}
+  .calc .monthly{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:12px}
+  .calc .monthly-item{min-width:0;padding:10px 7px;border-radius:12px}
+  .calc .monthly-item small{font-size:10px;line-height:1.3}
+  .calc .monthly-item strong{font-size:clamp(13px,4vw,17px);line-height:1.2;letter-spacing:-.045em;white-space:nowrap;overflow:visible;margin-top:6px}
+  .calc .note{font-size:11px;line-height:1.55;margin-top:14px}
+  .ob-concept-visual{height:clamp(390px,100vw,480px);min-height:390px;max-height:480px;overflow:hidden;margin-top:8px}
+  .ob-concept-graph{width:100%;height:100%;overflow:visible}
+  .ob-concept-central{left:34%;top:28%;width:34%;height:43%;border-radius:18px}
+  .ob-concept-node{min-height:78px;padding:10px;border-radius:14px}
+  .ob-concept-phone{right:2%;bottom:3%;width:29%;height:39%;min-width:0;max-width:130px;padding:6px;border-width:2px;border-radius:19px;transform:rotate(3deg);transition:transform .2s,border-color .2s}
+  .ob-concept-screen{padding:10px 7px;gap:8px;border-radius:13px}
+  .ob-concept-brandmini{font-size:8px}
+  .ob-concept-check{width:26px;height:26px;margin:4px auto}
+  .ob-concept-done{font-size:8px}
+  .ob-concept-money{padding:8px 6px;border-radius:8px}
+  .ob-concept-money small{font-size:7px}
+  .ob-concept-money b{font-size:9px;margin-top:4px}
+  .ob-concept-phonehint{display:none}
+  .ob-concept-phone.is-open{right:2%;bottom:2%;width:clamp(160px,45%,190px);height:clamp(275px,67%,330px);min-width:0;max-width:190px;transform:none!important;z-index:9;border-width:3px;border-radius:21px;padding:7px}
+  .ob-concept-phone.is-open .ob-concept-screen{visibility:hidden}
+  .ob-concept-phone.is-open .ob-concept-details{inset:0;padding:10px 9px;border-radius:16px;overflow:hidden}
+  .ob-concept-detailhead{font-size:9px}
+  .ob-concept-close{width:20px;height:20px;font-size:14px}
+  .ob-concept-detailtitle{font-size:14px;line-height:1.15;margin:10px 0 9px}
+  .ob-concept-timeline{gap:7px}
+  .ob-concept-timeline>div{grid-template-columns:13px minmax(0,1fr);gap:6px;font-size:9px;line-height:1.25}
+  .ob-concept-timeline i{width:11px;height:11px;font-size:7px}
+  .ob-concept-timeline small{font-size:7px;line-height:1.2;margin-top:2px}
+  .ob-concept-detailnote{margin-top:auto;padding:7px;font-size:7px;line-height:1.25;border-radius:8px}
+  .ob-concept-detailnote strong{font-size:8px;margin-bottom:3px}
+  .ob-concept-visualcaption{display:none}
+  .mobile-cta{transition:opacity .2s,transform .2s,visibility .2s}
+  .mobile-cta.is-hidden{opacity:0;visibility:hidden;transform:translateY(14px);pointer-events:none}
+}
+@media(max-width:390px){
+  .ob-application .join{padding:22px 16px}
+  .calc{padding:20px 16px}
+  .calc .monthly-item{padding:9px 5px}
+  .calc .monthly-item strong{font-size:13px}
+  .ob-concept-phone.is-open{width:clamp(155px,46%,175px);height:clamp(270px,69%,315px)}
+}
+
 </style>
 <!-- Telegram Open Graph preview uses a raster PNG for compatibility. -->
 </head>
@@ -416,7 +489,7 @@ body:before{content:"";position:fixed;inset:-18vh -15vw;z-index:-1;pointer-event
 <div class="income-layout">
 <div class="income-panel"><div><div class="eyebrow">Партнёрское вознаграждение</div><div class="rate">1–3<small>%</small></div><h3>От согласованной базы расчёта</h3><p>Ставка, база расчёта и этапы выплаты закрепляются в партнёрском соглашении до передачи клиента.</p></div><span class="pill">Этапы выплат фиксируются в соглашении</span></div>
 <div class="calc" id="calculator"><div class="kicker">Калькулятор партнёра</div><h3>Рассчитайте вознаграждение</h3>
-<div class="field"><label for="amount">Утверждённая смета, ₽</label><input id="amount" type="number" min="0" step="50000" value="2000000" inputmode="numeric"></div>
+<div class="field"><label for="amount">Утверждённая смета, ₽</label><input id="amount" type="text" inputmode="numeric" autocomplete="off" value="2 000 000" aria-label="Сумма утверждённой сметы в рублях"></div>
 <div class="field"><div class="rangehead"><label for="rate">Ваша ставка</label><strong id="rateLabel">3%</strong></div><input id="rate" type="range" min="1" max="3" step="1" value="3" aria-describedby="rateLabel" oninput="calc()" onchange="calc()"></div>
 <div class="result"><small>Расчётное вознаграждение</small><strong id="total">60 000 ₽</strong><div class="splitpay"><span>Ориентировочная сумма при выбранной ставке</span><span>Фактический расчёт — по соглашению</span></div></div><div class="monthly" aria-label="Доход при разном количестве клиентов"><div class="monthly-item"><small>1 клиент</small><strong id="income1">60 000 ₽</strong></div><div class="monthly-item"><small>3 клиента</small><strong id="income3">180 000 ₽</strong></div><div class="monthly-item"><small>5 клиентов</small><strong id="income5">300 000 ₽</strong></div></div>
 <p class="note">Расчёт ориентировочный: ставка партнёра — 1–3% от утверждённой сметы, которая является первоначальной суммой договора. Дополнительные работы сверх утверждённой сметы в базу не входят. Общий комиссионный пул по сделке — 5–8%; базовая ставка администратора — 3–5%, ставка партнёра — 1–3%. После выплаты партнёру весь остаток общего пула 5–8% автоматически добавляется к комиссии администратора. Итоговая доля администратора равна пулу минус ставка партнёра. Вознаграждение партнёра выплачивается двумя равными частями: первая — после подписания необходимых договоров и подтверждения аванса клиента; вторая — после приёмки объекта и подтверждения полной оплаты по договору. Расчёт ориентировочный и не является гарантией дохода.</p>
@@ -436,4 +509,44 @@ body:before{content:"";position:fixed;inset:-18vh -15vw;z-index:-1;pointer-event
 <footer class="footer"><div class="wrap"><div class="footer-inner"><div class="footer-brand-block"><a class="brand brand-product footer-brand" href="#top" aria-label="OBEKTIKA — на главную"><img src="./assets/obektika-logo-footer.svg" alt="OBEKTIKA"></a><p>Платформа партнёрских рекомендаций в строительстве</p></div><div class="footer-legal"><p>Коммерческие условия закрепляются в партнёрском соглашении.</p><a href="https://plaster.su/privacy" target="_blank" rel="noopener">Политика обработки персональных данных ↗</a></div></div><div class="footer-bottom"><span>© 2026 OBEKTIKA. Все права защищены.</span><span>Партнёрская программа</span></div></div></footer>
 <script>
 (()=>{const phone=document.getElementById('obPartnerPhone');if(!phone)return;const close=phone.querySelector('.ob-concept-close');phone.addEventListener('click',()=>{const open=phone.classList.toggle('is-open');phone.setAttribute('aria-expanded',String(open));phone.querySelector('.ob-concept-details').setAttribute('aria-hidden',String(!open));});if(close)close.addEventListener('click',e=>{e.stopPropagation();phone.classList.remove('is-open');phone.setAttribute('aria-expanded','false');phone.querySelector('.ob-concept-details').setAttribute('aria-hidden','true');});})();
-</script></body></html>
+</script>
+<script>
+/* Calculator: preserve the approved estimate as the calculation base. */
+(()=>{
+  const amount=document.getElementById('amount');
+  const rate=document.getElementById('rate');
+  if(!amount||!rate)return;
+  const number=()=>Number((amount.value||'').replace(/[^0-9]/g,'')||0);
+  const format=n=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:0}).format(Math.max(0,Math.round(n)))+' ₽';
+  window.calc=()=>{
+    const base=number();
+    const pct=Number(rate.value)||1;
+    const reward=base*pct/100;
+    const rateLabel=document.getElementById('rateLabel');
+    const total=document.getElementById('total');
+    if(rateLabel)rateLabel.textContent=pct+'%';
+    if(total)total.textContent=format(reward);
+    [1,3,5].forEach(count=>{const el=document.getElementById('income'+count);if(el)el.textContent=format(reward*count);});
+  };
+  amount.addEventListener('focus',()=>{amount.value=String(number()||'');});
+  amount.addEventListener('blur',()=>{amount.value=number()?new Intl.NumberFormat('ru-RU',{maximumFractionDigits:0}).format(number()):'';});
+  amount.addEventListener('input',window.calc);
+  window.calc();
+})();
+</script>
+<script>
+/* Hide the fixed mobile CTA while it would cover the calculator or application form. */
+(()=>{
+  const cta=document.querySelector('.mobile-cta');
+  if(!cta||!('IntersectionObserver' in window))return;
+  const targets=[document.querySelector('.calc'),document.querySelector('#application')].filter(Boolean);
+  const visible=new Set();
+  const observer=new IntersectionObserver(entries=>{
+    entries.forEach(entry=>{if(entry.isIntersecting)visible.add(entry.target);else visible.delete(entry.target);});
+    cta.classList.toggle('is-hidden',visible.size>0);
+  },{threshold:0.08});
+  targets.forEach(target=>observer.observe(target));
+})();
+</script>
+
+</body></html>
