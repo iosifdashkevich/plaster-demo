@@ -866,6 +866,11 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if(locked.rowCount)return {conflict:true,reason:"COMMISSION_TERMS_LOCKED_AFTER_PAYMENT"};
       if (lead.rows[0].status !== "approved") return {conflict:true,reason:"COMMISSION_TERMS_MUST_BE_LOCKED_BEFORE_TRANSFER"};
       const partnerId=lead.rows[0].partner_id, companyId=terms.companyId;
+      if (terms.objectAcceptedAt && !terms.contractSignedAt)
+        return {conflict:true,reason:"CONTRACT_SIGNATURE_REQUIRED_BEFORE_ACCEPTANCE"};
+      if (terms.objectAcceptedAt && terms.contractSignedAt &&
+          new Date(terms.objectAcceptedAt).getTime() < new Date(terms.contractSignedAt).getTime())
+        return {conflict:true,reason:"OBJECT_ACCEPTANCE_CANNOT_PRECEDE_CONTRACT"};
       if (!companyId) return {conflict:true,reason:"COMMISSION_COMPANY_REQUIRED"};
       const company=await client.query("select company_id from companies where company_id=$1 and status='active'",[companyId]);
       if (!company.rowCount) return {conflict:true,reason:"ACTIVE_COMPANY_NOT_FOUND"};
