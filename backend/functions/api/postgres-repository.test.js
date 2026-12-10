@@ -798,3 +798,73 @@ test("company deal timeline includes only its report and verified payment histor
   assert.ok(pool.calls[1].sql.includes("where company_id=$1 and lead_id=$2"));
   assert.ok(pool.calls[2].sql.includes("where company_id=$1 and lead_id=$2"));
 });
+
+test("upload completion lookup is scoped to tenant and exact uploader session", async () => {
+  const pool=fakePool((sql,params)=>{
+    if(sql.startsWith("select d.document_id"))return {rowCount:1,rows:[{
+      document_id:"doc-1",document_version_id:"version-1",lead_id:"lead-1",partner_id:"partner-1",
+      company_id:null,category:"partner_source_material",storage_key:"quarantine/doc/version",
+      original_filename:"scope.pdf",detected_mime_type:"application/pdf",byte_size:"1024",upload_status:"pending_upload"
+    }]};
+    return {rowCount:0,rows:[]};
+  });
+  const repository=createPostgresRepository({pool,security});
+  const result=await repository.getDocumentUploadIntent({
+    documentId:"doc-1",versionId:"version-1",actorRole:"partner",tenantId:"partner-1",userId:"user-1"
+  });
+  assert.equal(result.objectKey,"quarantine/doc/version");
+  assert.deepEqual(pool.calls[0].params,["doc-1","version-1","partner-1","user-1"]);
+  assert.match(pool.calls[0].sql,/d\.partner_id=\$3/);
+  assert.match(pool.calls[0].sql,/v\.uploaded_by=\$4/);
+});
+
+test("upload completion atomically records digest, quarantine status, scan result and audit events", async () => {
+  const pool=fakePool(sql=>{
+    if(["BEGIN","COMMIT","ROLLBACK"].includes(sql))return {rowCount:0,rows:[]};
+    if(sql.startsWith("select d.document_id,v.document_version_id"))return {rowCount:1,rows:[{
+      document_id:"doc-1",document_version_id:"version-1",upload_status:"pending_upload"
+    }]};
+    if(sql.startsWith("update document_versions"))return {rowCount:1,rows:[{document_version_id:"version-1"}]};
+    return {rowCount:1,rows:[]};
+  });
+  const repository=createPostgresRepository({pool,security});
+  const result=await repository.completeDocumentUpload({
+    documentId:"doc-1",versionId:"version-1",actorSubject:"user-1",sha256Hex:"a".repeat(64),
+    scanStatus:"clean",detectedContentType:"application/pdf",completedAt:"2026-12-11T12:00:00.000Z"
+  });
+  assert.deepEqual(result,{completed:true,scanStatus:"clean"});
+  const update=pool.calls.find(call=>call.sql.startsWith("update document_versions"));
+  assert.match(update.sql,/upload_status='quarantined'/);
+  assert.match(update.sql,/sha256_hex=\$3/);
+  const audit=pool.calls.find(call=>call.sql.startsWith("insert into document_audit_events"));
+  assert.match(audit.sql,/upload\.completed/);
+  assert.match(audit.sql,/scan\.completed/);
+  assert.ok(pool.calls.some(call=>call.sql==="COMMIT"));
+});
+
+test("upload completion cannot overwrite a version that is no longer pending", async () => {
+  const pool=fakePool(sql=>{
+    if(["BEGIN","COMMIT","ROLLBACK"].includes(sql))return {rowCount:0,rows:[]};
+    if(sql.startsWith("select d.document_id,v.document_version_id"))return {rowCount:1,rows:[{
+      document_id:"doc-1",document_version_id:"version-1",upload_status:"quarantined"
+    }]};
+    return {rowCount:0,rows:[]};
+  });
+  const repository=createPostgresRepository({pool,security});
+  const result=await repository.completeDocumentUpload({
+    documentId:"doc-1",versionId:"version-1",actorSubject:"user-1",sha256Hex:"a".repeat(64),
+    scanStatus:"clean",detectedContentType:"application/pdf",completedAt:"2026-12-11T12:00:00.000Z"
+  });
+  assert.deepEqual(result,{conflict:true});
+  assert.equal(pool.calls.some(call=>call.sql.startsWith("update document_versions")),false);
+});
+
+test("upload completion rejects malformed scan evidence before opening a transaction", async () => {
+  const pool=fakePool(()=>({rowCount:0,rows:[]}));
+  const repository=createPostgresRepository({pool,security});
+  await assert.rejects(repository.completeDocumentUpload({
+    documentId:"doc-1",versionId:"version-1",actorSubject:"user-1",sha256Hex:"bad",
+    scanStatus:"clean",detectedContentType:"application/pdf",completedAt:"2026-12-11T12:00:00.000Z"
+  }),/DOCUMENT_SCAN_EVIDENCE_INVALID/);
+  assert.equal(pool.calls.length,0);
+});
