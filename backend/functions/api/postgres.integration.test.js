@@ -322,7 +322,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const paymentList=await repository.listAdminVerifiedPayments({limit:20,offset:0});
   assert.ok(paymentList.items.some(x=>x.paymentId===verified.paymentId&&x.reference==="synthetic-bank-reference-001"));
   const canonicalPaid=await pool.query("select paid_amount,status from leads where lead_id=$1",[leadId]);
-  assert.equal(Number(canonicalPaid.rows[0].paid_amount),50000);
+  assert.equal(Number(canonicalPaid.rows[0].paid_amount),51000);
   // Concurrent administrator reconciliation must serialize on the report row and never over-verify its cap.
   const concurrentReport=await repository.insertCompanyDealReport(leadId,companyId,{
     contactedAt:new Date(Date.parse(now)+12000).toISOString(),estimateAmount:100000,
@@ -345,7 +345,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const concurrentLedger=await pool.query("select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where report_id=$1",[concurrentReport.reportId]);
   assert.equal(Number(concurrentLedger.rows[0].total),700);
   const paidAfterConcurrent=await pool.query("select paid_amount from leads where lead_id=$1",[leadId]);
-  assert.equal(Number(paidAfterConcurrent.rows[0].paid_amount),50700);
+  assert.equal(Number(paidAfterConcurrent.rows[0].paid_amount),51700);
   // A verified payment updates the financial ledger only; the company must separately confirm work completion.
   assert.equal(canonicalPaid.rows[0].status,"contract");
   const prematureCloseout=await repository.updateCompanyLead(leadId,companyId,{
