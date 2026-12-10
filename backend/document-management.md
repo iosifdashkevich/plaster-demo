@@ -2,7 +2,7 @@
 
 ## Current implementation boundary
 
-The document registry migration and role policy are a private foundation. This release candidate exposes metadata-only list endpoints for administrator, partner and company cabinets. A provider-neutral S3-compatible adapter contract and unit tests now exist, including a disabled-by-default adapter, private quarantine keys, short-lived presigned targets, size/MIME limits, object inspection, approval-gated download URL generation and privileged deletion. The adapter is not wired to API routes and no provider SDK, bucket, credentials or malware scanner is configured. It still does not accept binary uploads or expose file contents. The migration is unapplied; do not send real personal data or production files to this branch.
+The document registry migration and role policy are a private foundation. This release candidate exposes metadata-only list endpoints for administrator, partner and company cabinets. A provider-neutral S3-compatible adapter contract and unit tests now exist, including a disabled-by-default adapter, private quarantine keys, short-lived presigned targets, size/MIME limits, object inspection, approval-gated quarantine-to-private promotion, download URL generation and privileged deletion. The adapter is not wired to API routes and no provider SDK, bucket, credentials or malware scanner is configured. It still does not accept binary uploads or expose file contents. The migration is unapplied; do not send real personal data or production files to this branch.
 
 ## Document categories
 
@@ -62,9 +62,9 @@ Rejected or failed versions remain in the audit history and are not served. The 
 2. API creates the logical document/version and a random private object key server-side. The object key is never client-selected.
 3. Configured storage adapter issues a short-lived upload URL for that exact key and required headers. If no approved adapter exists, return `DOCUMENT_STORAGE_NOT_CONFIGURED` without creating a public fallback.
 4. Client uploads directly to private object storage.
-5. API verifies the object with provider-side HEAD, expected size and allowed declared MIME; a trusted scanner reads the object, validates its actual file signature/content type and computes SHA-256. Provider HEAD metadata or a browser-supplied checksum alone is not proof of file content.
-6. Malware/content scanning runs. Only a clean result can proceed to administrator review.
-7. Administrator approves/rejects the exact version with a timestamp and audit event.
+5. API verifies the quarantine object with provider-side HEAD and expected size. A trusted scanner reads the object, validates its actual file signature/content type, computes SHA-256 and reports a definitive clean/infected result. Provider HEAD metadata or a browser-supplied checksum alone is not proof of file content.
+6. Only a clean scan can proceed to administrator review. The administrator approves/rejects the exact version with a timestamp and audit event.
+7. After approval, the storage adapter copies the object from `quarantine/{documentId}/{versionId}` to its predetermined private `documents/{documentId}/{versionId}` key, verifies destination size/type, and only then deletes the quarantine source. If copy verification or cleanup fails, the version is not marked available; retries must be idempotent and no download is issued.
 8. Download requests repeat role/tenant checks and issue a short-lived signed URL only for an available version. Record the grant in the audit trail.
 
 ## Data protection and rollout blockers
