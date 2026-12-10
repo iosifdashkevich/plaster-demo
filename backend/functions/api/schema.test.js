@@ -49,7 +49,7 @@ test("platform remainder migration preserves paid history and preflights only un
   assert.ok(migration.includes("admin_percent drop not null"));
   assert.ok(migration.includes("add constraint deal_commission_platform_percent_range"));
   assert.doesNotMatch(migration, /add constraint deal_commission_(?:platform|partner|pool)_.*amount_match/i);
-  assert.doesNotMatch(migration, /update public\\.deal_commission_terms/i);
+  assert.equal(migration.includes("update public.deal_commission_terms"), false);
 });
 
 test("notifications migration is role-scoped and stores no client contact data", async () => {
