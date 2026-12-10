@@ -43,9 +43,13 @@ The platform uses `Europe/Moscow` as its shared business calendar for all no-bac
 Required environment variables:
 
 - `DATABASE_URL`
-- `PGSSL_CA` — trusted CA certificate; TLS certificate verification remains enabled
 - `PII_ENCRYPTION_KEY` — 32 bytes encoded as base64
 - `PII_LOOKUP_HMAC_KEY` — 32 bytes encoded as base64
+
+Optional PostgreSQL TLS configuration:
+
+- `PGSSL_CA` — trusted CA certificate. When supplied, the runtime verifies the PostgreSQL server certificate.
+- EthioDeploy's injected internal `DATABASE_URL` uses the private network and does not require an SSL override. For an external database URL, use the provider's TLS-required connection string (for EthioDeploy, it includes `sslmode=require`).
 
 The runtime uses a PostgreSQL pool with bounded connections and a shared database rate limiter. Missing configuration fails closed. The schema includes `api_rate_limits`; apply schema only after the hosting region, database role, backups and billing are approved.
 
@@ -56,7 +60,8 @@ Run only after the database schema is applied and runtime secrets are configured
 ```sh
 cd backend/functions/api
 export DATABASE_URL='...'
-export PGSSL_CA='...'
+# Optional: set only when using a custom trusted CA for PostgreSQL TLS
+# export PGSSL_CA='...'
 export PII_ENCRYPTION_KEY='...'
 export PII_LOOKUP_HMAC_KEY='...'
 export BOOTSTRAP_ADMIN_EMAIL='admin@example.com'
@@ -129,6 +134,6 @@ The API now has a standard Node.js HTTP entrypoint at `functions/api/server.js`.
 - Dockerfile: `backend/Dockerfile`
 - Container listens on `PORT` (defaults to `10000`)
 
-Required runtime secrets remain unchanged: `DATABASE_URL`, `PGSSL_CA`, `PII_ENCRYPTION_KEY`, and `PII_LOOKUP_HMAC_KEY`. Never commit these values or place them in client-side HTML.
+Required runtime secrets: `DATABASE_URL`, `PII_ENCRYPTION_KEY`, and `PII_LOOKUP_HMAC_KEY`. `PGSSL_CA` is optional and enables explicit server-certificate verification when a trusted CA is available. Never commit these values or place them in client-side HTML.
 
 **Deployment is not production-ready until database schema and secrets are configured.** A host that stores personal data outside the Russian Federation must not be used for real Russian citizens' personal data without a verified legal basis and compliance review. Use synthetic records only for infrastructure smoke tests until the data-localization, operator, consent, retention, backup and incident-response requirements are confirmed. This pull request does not provision, migrate or modify any cloud service or production database. Infrastructure state must be verified separately; do not infer backup, restore readiness or data residency from a successful code test.
