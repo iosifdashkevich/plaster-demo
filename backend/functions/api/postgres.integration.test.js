@@ -166,6 +166,16 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     actorSubject: "integration-admin", confirmedAt: new Date(Date.parse(now) + 1600).toISOString()
   });
   assert.equal(commissionTerms.partnerAmount, 2000);
+
+  // Partner commission projection must expose only that partner's approved amount and milestones.
+  const partnerCommission = await repository.getPartnerCommission(activated.partnerId);
+  assert.equal(partnerCommission.length, 1);
+  assert.equal(partnerCommission[0].partnerPercent, 2);
+  assert.equal(partnerCommission[0].partnerCommission, 2000);
+  for (const secretField of ["totalPoolPercent", "adminPercent", "adminAmount", "adminCommission", "adminResidual"]) {
+    assert.equal(Object.hasOwn(partnerCommission[0], secretField), false, "partner commission must not expose " + secretField);
+  }
+  assert.deepEqual(await repository.getPartnerCommission(crypto.randomUUID()), []);
   const assigned = await repository.assignLeadToCompany(leadId, companyId, {
     actorSubject: "integration-admin", assignedAt: new Date(Date.parse(now) + 2000).toISOString()
   });
@@ -174,6 +184,9 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(companyLeads.total, 1);
   assert.equal(companyLeads.items[0].clientPhone, "+70000000001");
   assert.equal(companyLeads.items[0].consentVersion, "partner-referral-consent-v2");
+  for (const commissionField of ["totalPoolPercent", "adminPercent", "adminAmount", "partnerPercent", "partnerAmount"]) {
+    assert.equal(Object.hasOwn(companyLeads.items[0], commissionField), false, "company lead projection must not expose " + commissionField);
+  }
   const isolatedCompanyLeads = await repository.listCompanyLeads(crypto.randomUUID(), { limit: 20, offset: 0 });
   assert.equal(isolatedCompanyLeads.total, 0);
   const accepted = await repository.updateCompanyLead(leadId, companyId, {
