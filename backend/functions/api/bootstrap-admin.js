@@ -1,5 +1,8 @@
 import { Pool } from "pg";
 import { createSecurity, hashPassword } from "./security.js";
+import { createPostgresRepository } from "./postgres-repository.js";
+import { createNotiSendMailer } from "./notisend.js";
+import { createEmailAuthService } from "./email-auth.js";
 
 const ADMIN_LOCK_ID = 741923601;
 
@@ -44,7 +47,7 @@ export async function bootstrapAdmin({ pool, security, email, phone, password })
       [inserted.rows[0].user_id]
     );
     await client.query("commit");
-    return { created: true };
+    return { created: true, userId: inserted.rows[0].user_id };
   } catch (error) {
     try { await client.query("rollback"); } catch {}
     throw error;
@@ -55,9 +58,9 @@ export async function bootstrapAdmin({ pool, security, email, phone, password })
 
 async function main() {
   const env = process.env;
-  const required = ["DATABASE_URL", "PGSSL_CA", "PII_ENCRYPTION_KEY", "PII_LOOKUP_HMAC_KEY", "BOOTSTRAP_ADMIN_EMAIL", "BOOTSTRAP_ADMIN_PHONE", "BOOTSTRAP_ADMIN_PASSWORD"];
+  const required = ["DATABASE_URL", "PGSSL_CA", "PII_ENCRYPTION_KEY", "PII_LOOKUP_HMAC_KEY", "BOOTSTRAP_ADMIN_EMAIL", "BOOTSTRAP_ADMIN_PHONE", "BOOTSTRAP_ADMIN_PASSWORD", "NOTISEND_API_TOKEN", "NOTISEND_FROM_EMAIL", "NOTISEND_PAYMENT_MODE", "APP_PUBLIC_URL"];
   if (required.some(key => !env[key])) {
-    throw new Error("Set DATABASE_URL, PGSSL_CA, PII_ENCRYPTION_KEY, PII_LOOKUP_HMAC_KEY, BOOTSTRAP_ADMIN_EMAIL, BOOTSTRAP_ADMIN_PHONE and BOOTSTRAP_ADMIN_PASSWORD");
+    throw new Error("Set DATABASE_URL, PGSSL_CA, PII_ENCRYPTION_KEY, PII_LOOKUP_HMAC_KEY, BOOTSTRAP_ADMIN_EMAIL, BOOTSTRAP_ADMIN_PHONE, BOOTSTRAP_ADMIN_PASSWORD, NOTISEND_API_TOKEN, NOTISEND_FROM_EMAIL, NOTISEND_PAYMENT_MODE and APP_PUBLIC_URL");
   }
   const pool = new Pool({
     connectionString: env.DATABASE_URL,
@@ -68,8 +71,20 @@ async function main() {
   try {
     const security = createSecurity({ encryptionKey: env.PII_ENCRYPTION_KEY, hmacKey: env.PII_LOOKUP_HMAC_KEY });
     const result = await bootstrapAdmin({ pool, security, email: env.BOOTSTRAP_ADMIN_EMAIL, phone: env.BOOTSTRAP_ADMIN_PHONE, password: env.BOOTSTRAP_ADMIN_PASSWORD });
-    if (result.created) process.stdout.write("Initial admin created. Remove bootstrap credentials from the environment.\n");
-    else process.stdout.write("An admin already exists; no account was changed.\n");
+    if (result.created) {
+      const repository = createPostgresRepository({ pool, security });
+      const mailer = createNotiSendMailer({
+        apiToken: env.NOTISEND_API_TOKEN, fromEmail: env.NOTISEND_FROM_EMAIL,
+        fromName: env.NOTISEND_FROM_NAME || "OBEKTIKA", payment: env.NOTISEND_PAYMENT_MODE
+      });
+      const emailAuth = createEmailAuthService({ repository, security, mailer, publicUrl: env.APP_PUBLIC_URL });
+      try {
+        await emailAuth.sendVerification({ userId: result.userId, email: env.BOOTSTRAP_ADMIN_EMAIL });
+        process.stdout.write("Initial admin created and verification email sent. Remove bootstrap credentials from the environment.\\n");
+      } catch {
+        process.stdout.write("Initial admin created, but verification email delivery failed. Retry at /account.html?action=resend. Remove bootstrap credentials from the environment.\\n");
+      }
+    } else process.stdout.write("An admin already exists; no account was changed.\\n");
   } finally {
     await pool.end();
   }
