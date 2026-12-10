@@ -759,6 +759,18 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(reconciledLeadCommission.paidAmount, 2000);
   assert.equal(reconciledLeadCommission.remainingAmount, 0);
   assert.deepEqual(reconciledLeadCommission.installments.map(item => item.status), ["paid", "paid"]);
+  const dealTimeline = await repository.listAdminLeadEvents(leadId, { limit: 100 });
+  assert.ok(dealTimeline.some(event => event.eventType === "status" && event.newStatus === "transferred"));
+  assert.ok(dealTimeline.some(event => event.eventType === "audit" && event.action === "lead.contracts_recorded"));
+  assert.ok(dealTimeline.some(event => event.eventType === "audit" && event.action === "lead.company_assigned"));
+  assert.ok(dealTimeline.some(event => event.eventType === "company_report"));
+  assert.ok(dealTimeline.some(event => event.eventType === "report_review"));
+  assert.ok(dealTimeline.some(event => event.eventType === "customer_payment" && event.details.amount === 18300));
+  assert.equal(dealTimeline.filter(event => event.eventType === "commission_payment").length, 3);
+  assert.deepEqual(dealTimeline.map(event => Date.parse(event.createdAt)),
+    [...dealTimeline.map(event => Date.parse(event.createdAt))].sort((a,b)=>a-b),
+    "deal timeline must be chronological");
+
 
   const changedTermsAfterPayout = await repository.saveCommissionTerms(leadId, {
     estimateAmount: 110000, totalPoolPercent: 6, partnerPercent: 2,
