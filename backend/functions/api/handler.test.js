@@ -78,6 +78,20 @@ test("partner can list only own leads; client cannot override partner scope", as
   assert.equal("clientEmailCipher" in lead, false);
 });
 
+test("partner commission endpoint derives tenant scope from the authenticated principal", async () => {
+  let scopedPartnerId;
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    getPartnerCommission:async partnerId=>(scopedPartnerId=partnerId,[{leadId:"lead-own",partnerCommission:2000,paidAmount:1000,remainingAmount:1000}])};
+  const auth={requirePartner:async()=>({partnerId:"partner-A",status:"active",userId:"user-A"})};
+  const res=await createHandler({repository,auth,security:{encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x}})({
+    httpMethod:"GET",path:"/partner/commission",headers:{origin},
+    queryStringParameters:{partnerId:"partner-B"}
+  });
+  assert.equal(res.statusCode,200);
+  assert.equal(scopedPartnerId,"partner-A");
+  assert.deepEqual(JSON.parse(res.body).commissions,[{leadId:"lead-own",partnerCommission:2000,paidAmount:1000,remainingAmount:1000}]);
+});
+
 test("partner lead list rejects inactive partner", async () => {
   const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x,
     listPartnerLeads: async () => { throw new Error("must not be called"); } };
