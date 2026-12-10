@@ -184,15 +184,17 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const partnerDocumentId = crypto.randomUUID();
   const companyDocumentId = crypto.randomUUID();
   const profileDocumentId = crypto.randomUUID();
-  const documentVersionIds = [crypto.randomUUID(),crypto.randomUUID(),crypto.randomUUID()];
+  const platformAgreementDocumentId = crypto.randomUUID();
+  const documentVersionIds = [crypto.randomUUID(),crypto.randomUUID(),crypto.randomUUID(),crypto.randomUUID()];
   await pool.query(
     `insert into documents(document_id,lead_id,partner_id,company_id,category,audience,title,created_by)
      values ($1,$4,$5,null,'partner_source_material','partner_and_admin','Материалы клиента','partner-session'),
             ($2,$4,$5,$6,'company_estimate','company_and_admin','Утверждённая смета','company-session'),
-            ($3,null,null,$6,'company_registration','company_and_admin','Регистрационные документы','company-session')`,
-    [partnerDocumentId,companyDocumentId,profileDocumentId,leadId,activated.partnerId,companyId]
+            ($3,null,null,$6,'company_registration','company_and_admin','Регистрационные документы','company-session'),
+            ($7,null,null,$6,'platform_company_contract','company_and_admin','Договор с платформой','company-session')`,
+    [partnerDocumentId,companyDocumentId,profileDocumentId,leadId,activated.partnerId,companyId,platformAgreementDocumentId]
   );
-  for (const [index,documentId] of [partnerDocumentId,companyDocumentId,profileDocumentId].entries()) {
+  for (const [index,documentId] of [partnerDocumentId,companyDocumentId,profileDocumentId,platformAgreementDocumentId].entries()) {
     await pool.query(
       `insert into document_versions(document_version_id,document_id,version_number,storage_key,
         original_filename,detected_mime_type,byte_size,sha256_hex,uploaded_by)
@@ -224,13 +226,13 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(pendingCompanyDocuments.total,1);
   assert.equal(pendingCompanyDocuments.items[0].documentId,profileDocumentId);
   const verifiedCompanyDocuments = await repository.listCompanyDocuments(companyId,{includeLeadDocuments:true,limit:25,offset:0});
-  assert.equal(verifiedCompanyDocuments.total,2);
+  assert.equal(verifiedCompanyDocuments.total,3);
   assert.deepEqual(new Set(verifiedCompanyDocuments.items.map(item=>item.documentId)),
-    new Set([companyDocumentId,profileDocumentId]));
+    new Set([companyDocumentId,profileDocumentId,platformAgreementDocumentId]));
   assert.equal((await repository.listCompanyDocuments(crypto.randomUUID())).total,0);
 
   const adminDocumentQueue = await repository.listAdminDocuments({reviewStatus:"pending_review",limit:25,offset:0});
-  assert.equal(adminDocumentQueue.total,3);
+  assert.equal(adminDocumentQueue.total,4);
   assert.equal(adminDocumentQueue.items.some(item=>item.documentId===partnerDocumentId&&item.partnerId===activated.partnerId),true);
   for (const item of [...partnerDocuments.items,...verifiedCompanyDocuments.items,...adminDocumentQueue.items]) {
     const serialized=JSON.stringify(item);
