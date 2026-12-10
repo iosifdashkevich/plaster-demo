@@ -317,7 +317,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
                when $2='rejected' then 'Администратор изменил решение по заявке. Подробности доступны в защищённом кабинете.'
                else 'Администратор обновил статус вашей заявки. Откройте кабинет для подробностей.' end,
           'lead',$1::uuid,'/partner/leads','lead.reviewed:'||$1::text||':'||$2||':'||u.user_id::text,$3
-        from leads l join users u on u.partner_id=l.partner_id
+        from leads l join partners p on p.partner_id=l.partner_id and p.status='active'
+        join users u on u.partner_id=p.partner_id
         where l.lead_id=$1 and u.role='partner' and u.active=true
         on conflict (dedupe_key) do nothing`,[leadId,status,reviewedAt]);
       return { leadId: updated.rows[0].lead_id, previousStatus, status: updated.rows[0].status };
@@ -595,7 +596,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
                else 'Вам назначена новая заявка. Откройте список объектов в кабинете компании.' end,
           'lead',$1::uuid,case when u.role='partner' then '/partner/leads' else '/company/leads' end,
           'lead.company_assigned:'||$1::text||':'||u.user_id::text,$3
-        from users u where u.active=true and ((u.role='partner' and u.partner_id=$2) or (u.role='company' and u.company_id=$4))
+        from users u left join partners p on p.partner_id=u.partner_id
+        where u.active=true and ((u.role='partner' and u.partner_id=$2 and p.status='active') or (u.role='company' and u.company_id=$4))
         on conflict (dedupe_key) do nothing`,[leadId,row.partner_id,assignedAt,companyId]);
       return { leadId, companyId, status: "transferred" };
     });
@@ -643,7 +645,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
           'lead',$1::uuid,case when u.role='partner' then '/partner/leads' else '/admin/leads' end,
           'lead.status_changed:'||$1::text||':'||$2||':'||u.user_id::text,$3
         from users u join leads l on l.lead_id=$1
-        where u.active=true and ((u.role='partner' and u.partner_id=l.partner_id) or u.role='admin')
+        left join partners p on p.partner_id=l.partner_id and p.status='active'
+        where u.active=true and ((u.role='partner' and u.partner_id=l.partner_id and p.partner_id is not null) or u.role='admin')
         on conflict (dedupe_key) do nothing`,[leadId,status,updatedAt]);
       if(status==="paid"){
         const terms=await client.query("select partner_id,object_accepted_at from deal_commission_terms where lead_id=$1",[leadId]);
@@ -652,7 +655,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
           select u.user_id,'partner','commission.partner_second_payable','Доступна окончательная выплата комиссии',
             'Объект закрыт и полная оплата по основному договору подтверждена. Проверьте раздел комиссий в кабинете.',
             'commission',$1::uuid,'/partner/leads','commission.partner_second_payable:'||$1::text||':'||u.user_id::text,$2
-          from users u where u.partner_id=$3 and u.role='partner' and u.active=true
+          from users u join partners p on p.partner_id=u.partner_id and p.status='active'
+          where u.partner_id=$3 and u.role='partner' and u.active=true
           on conflict (dedupe_key) do nothing`,[leadId,updatedAt,terms.rows[0].partner_id]);
       }
       return { leadId, previousStatus, status };
@@ -925,7 +929,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
                  else 'В кабинете отражена окончательная выплата по вашей рекомендации.' end,
             'commission',$1::uuid,'/partner/leads',
             'commission.payment_recorded:'||$1::text||':'||$2||':'||u.user_id::text,$3
-          from users u where u.partner_id=$4 and u.role='partner' and u.active=true
+          from users u join partners p on p.partner_id=u.partner_id and p.status='active'
+          where u.partner_id=$4 and u.role='partner' and u.active=true
           on conflict (dedupe_key) do nothing`,[leadId,kind,recordedAt,terms.partner_id]);
       }
       return {paymentId:inserted.rows[0].commission_payment_id,leadId,paymentKind:kind,amount,paymentDate,recordedAt};
