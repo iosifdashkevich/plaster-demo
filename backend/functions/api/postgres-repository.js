@@ -1196,7 +1196,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
 
   async function getAccountByEmailHash(emailHash) {
     const result = await pool.query(
-      "select user_id,email_hash,email_verified_at from users where email_hash=$1 limit 1",
+      "select user_id,case when email_hash=$1 then email_hash else pending_email_hash end as email_hash,case when email_hash=$1 then email_verified_at else null end as email_verified_at from users where email_hash=$1 or pending_email_hash=$1 limit 1",
       [emailHash]
     );
     if (!result.rowCount) return null;
