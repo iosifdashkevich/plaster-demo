@@ -299,15 +299,30 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   async function listPartnerLeadEvents(partnerId, leadId, { limit = 100 } = {}) {
     // Partner sees only the lifecycle of their own referral. No client data,
     // internal notes, company identities, customer receipts or platform finance.
-    const rows = await pool.query(`select e.old_status,e.new_status,e.created_at
-      from lead_status_events e join leads l on l.lead_id=e.lead_id
-      where l.partner_id=$1 and e.lead_id=$2
-      order by e.created_at asc limit $3`, [partnerId, leadId, limit]);
-    return rows.rows.map(row => ({
-      eventType: "status",
-      title: row.old_status ? "Изменился этап рекомендации" : "Рекомендация создана",
-      oldStatus: row.old_status, newStatus: row.new_status, createdAt: iso(row.created_at)
-    }));
+    const [statuses, payouts] = await Promise.all([
+      pool.query(`select e.old_status,e.new_status,e.created_at
+        from lead_status_events e join leads l on l.lead_id=e.lead_id
+        where l.partner_id=$1 and e.lead_id=$2
+        order by e.created_at asc limit $3`, [partnerId, leadId, limit]),
+      pool.query(`select p.payment_kind,p.amount,p.payment_date,p.recorded_at
+        from commission_payments p join leads l on l.lead_id=p.lead_id and l.partner_id=p.partner_id
+        where l.partner_id=$1 and p.lead_id=$2
+        order by p.recorded_at asc limit $3`, [partnerId, leadId, limit])
+    ]);
+    const events = [
+      ...statuses.rows.map(row => ({
+        eventType: "status",
+        title: row.old_status ? "Изменился этап рекомендации" : "Рекомендация создана",
+        oldStatus: row.old_status, newStatus: row.new_status, createdAt: iso(row.created_at)
+      })),
+      ...payouts.rows.map(row => ({
+        eventType: "partner_payout",
+        title: row.payment_kind === "partner_first" ? "Первая выплата партнёру зафиксирована" : "Вторая выплата партнёру зафиксирована",
+        description: Number(row.amount).toLocaleString("ru-RU") + " ₽ · " + row.payment_date,
+        createdAt: iso(row.recorded_at)
+      }))
+    ];
+    return events.sort((a,b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()).slice(-limit);
   }
 
   async function listCompanyLeadEvents(companyId, leadId, { limit = 100 } = {}) {
