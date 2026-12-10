@@ -1173,3 +1173,97 @@ test("document metadata reads fail closed with a migration-required response", a
   assert.equal(res.statusCode,503);
   assert.equal(JSON.parse(res.body).error,"DOCUMENT_REGISTRY_MIGRATION_REQUIRED");
 });
+
+test("document upload intent fails closed when private storage is not configured", async () => {
+  let created = false;
+  const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x,
+    createDocumentUploadIntent: async () => { created = true; return { created: true }; } };
+  const auth = { requirePartner: async () => ({ partnerId: "partner-1", userId: "user-1", status: "active" }) };
+  const res = await createHandler({ repository, auth })(
+    event("POST", "/documents/upload-intents", {
+      category: "partner_source_material", leadId: "11111111-1111-4111-8111-111111111111",
+      filename: "scope.pdf", contentType: "application/pdf", contentLength: 1024
+    })
+  );
+  assert.equal(res.statusCode, 503);
+  assert.equal(JSON.parse(res.body).error, "DOCUMENT_STORAGE_NOT_CONFIGURED");
+  assert.equal(created, false);
+});
+
+test("partner upload intent derives tenant identity from session and stores only a quarantine target", async () => {
+  let saved, storageInput;
+  const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x,
+    createDocumentUploadIntent: async record => { saved = record; return { created: true }; } };
+  const auth = { requirePartner: async () => ({ partnerId: "partner-session", userId: "user-session", status: "active" }) };
+  const storage = { enabled: true, createQuarantineUpload: async input => {
+    storageInput = input;
+    return { objectKey: `quarantine/${input.documentId}/${input.versionId}`,
+      uploadUrl: "https://private.example/upload", expiresAt: "2026-12-11T12:02:00.000Z",
+      requiredHeaders: { "content-type": "application/pdf", "content-length": "1024" } };
+  }};
+  const res = await createHandler({ repository, auth, storage })(
+    event("POST", "/documents/upload-intents", {
+      category: "partner_source_material", leadId: "11111111-1111-4111-8111-111111111111",
+      partnerId: "attacker-partner", companyId: "attacker-company",
+      filename: "../../customer-scope.pdf", contentType: "application/pdf", contentLength: 1024
+    })
+  );
+  assert.equal(res.statusCode, 201);
+  assert.equal(saved.partnerId, "partner-session");
+  assert.equal(saved.companyId, null);
+  assert.equal(saved.actorUserId, "user-session");
+  assert.equal(saved.filename, "customer-scope.pdf");
+  assert.equal(saved.audience, "assigned_parties_and_admin");
+  assert.equal(storageInput.authorized, true);
+  assert.equal("storageKey" in JSON.parse(res.body), false);
+  assert.match(JSON.parse(res.body).uploadUrl, /^https:\/\//);
+});
+
+test("company representative can submit own profile evidence before verification but not deal files", async () => {
+  let storageCalls = 0, repositoryCalls = 0;
+  const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x,
+    getCompanyProfile: async () => ({ status: "active", representativeVerificationStatus: "pending" }),
+    createDocumentUploadIntent: async () => { repositoryCalls++; return { created: true }; } };
+  const auth = { requireRole: async () => ({ companyId: "company-session", userId: "company-user", status: "active" }) };
+  const storage = { enabled: true, createQuarantineUpload: async input => {
+    storageCalls++;
+    return { objectKey: `quarantine/${input.documentId}/${input.versionId}`, uploadUrl: "https://private.example/upload",
+      expiresAt: "2026-12-11T12:02:00.000Z", requiredHeaders: {} };
+  }};
+  const handler = createHandler({ repository, auth, storage });
+  const profile = await handler(event("POST", "/documents/upload-intents", {
+    category: "company_registration", filename: "registry.pdf", contentType: "application/pdf", contentLength: 2048
+  }));
+  assert.equal(profile.statusCode, 201);
+  const deal = await handler(event("POST", "/documents/upload-intents", {
+    category: "company_estimate", leadId: "11111111-1111-4111-8111-111111111111",
+    filename: "estimate.pdf", contentType: "application/pdf", contentLength: 2048
+  }));
+  assert.equal(deal.statusCode, 403);
+  assert.equal(storageCalls, 1);
+  assert.equal(repositoryCalls, 1);
+});
+
+test("document upload intent validates metadata and never trusts caller tenant IDs", async () => {
+  let storageCalls = 0;
+  const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x,
+    createDocumentUploadIntent: async () => ({ created: true }) };
+  const auth = { requirePartner: async () => ({ partnerId: "partner-session", userId: "user-session", status: "active" }) };
+  const storage = { enabled: true, createQuarantineUpload: async input => {
+    storageCalls++;
+    return { objectKey: `quarantine/${input.documentId}/${input.versionId}`, uploadUrl: "https://private.example/upload",
+      expiresAt: "2026-12-11T12:02:00.000Z", requiredHeaders: {} };
+  }};
+  const handler = createHandler({ repository, auth, storage });
+  const bad = await handler(event("POST", "/documents/upload-intents", {
+    category: "partner_source_material", leadId: "11111111-1111-4111-8111-111111111111",
+    filename: "file.exe", contentType: "application/x-msdownload", contentLength: 1024
+  }));
+  assert.equal(bad.statusCode, 400);
+  const forbidden = await handler(event("POST", "/documents/upload-intents", {
+    category: "customer_payment_confirmation", leadId: "11111111-1111-4111-8111-111111111111",
+    filename: "payment.pdf", contentType: "application/pdf", contentLength: 1024
+  }));
+  assert.equal(forbidden.statusCode, 401);
+  assert.equal(storageCalls, 0);
+});
