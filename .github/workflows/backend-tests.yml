@@ -21,6 +21,7 @@ on:
       - "partner.html"
       - "admin.html"
       - "company.html"
+      - "account.html"
       - "api-config.js"
       - "api-config.test.js"
       - "portal-smoke.test.js"
