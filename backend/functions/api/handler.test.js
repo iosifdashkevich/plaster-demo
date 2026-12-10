@@ -1267,3 +1267,22 @@ test("document upload intent validates metadata and never trusts caller tenant I
   assert.equal(forbidden.statusCode, 401);
   assert.equal(storageCalls, 0);
 });
+
+test("upload intent is withheld when a private bucket exists but scanner is disabled", async () => {
+  let uploadCalls = 0, insertCalls = 0;
+  const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x,
+    createDocumentUploadIntent: async () => { insertCalls++; return { created: true }; } };
+  const auth = { requirePartner: async () => ({ partnerId: "partner-1", userId: "user-1", status: "active" }) };
+  const storage = { enabled: true, createQuarantineUpload: async () => { uploadCalls++; return {}; } };
+  const security = { encrypt: x => x, contactHash: x => x, hashOpaque: x => x };
+  const res = await createHandler({ repository, auth, storage, security })(
+    event("POST", "/documents/upload-intents", {
+      category: "partner_source_material", leadId: "11111111-1111-4111-8111-111111111111",
+      filename: "scope.pdf", contentType: "application/pdf", contentLength: 1024
+    })
+  );
+  assert.equal(res.statusCode, 503);
+  assert.equal(JSON.parse(res.body).error, "DOCUMENT_SCANNER_NOT_CONFIGURED");
+  assert.equal(uploadCalls, 0);
+  assert.equal(insertCalls, 0);
+});
