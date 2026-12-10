@@ -49,3 +49,13 @@ test("platform remainder migration preflights legacy rows and guards constraints
   assert.match(migration, /admin_percent drop not null/i);
   assert.doesNotMatch(migration, /update public\\.deal_commission_terms/i);
 });
+
+test("notifications migration is role-scoped and stores no client contact data", async () => {
+  const migration = await readFile(new URL("../../migrations/20261210_user_notifications.sql", import.meta.url), "utf8");
+  assert.match(migration, /create table if not exists user_notifications/i);
+  assert.match(migration, /recipient_user_id uuid not null references users\\(user_id\\) on delete cascade/i);
+  assert.match(migration, /recipient_role text not null check \\(recipient_role in \\('admin','partner','company'\\)\\)/i);
+  assert.match(migration, /dedupe_key text unique/i);
+  assert.match(migration, /where read_at is null/i);
+  assert.doesNotMatch(migration, /client_phone|client_name|contact_cipher|email_cipher/i);
+});
