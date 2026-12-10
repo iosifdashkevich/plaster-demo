@@ -90,3 +90,14 @@ An administrator may review a submitted company report with `PATCH /admin/compan
 
 ## Verified payments
 Administrators register verified receipts with `POST /admin/verified-payments` using a confirmed company report, amount, payment date and a bank/payment reference. The reference is encrypted and HMAC-indexed; duplicate references within a company are rejected. The immutable payment ledger records the report, lead, company and partner attribution. Registration adds the amount to the lead's canonical `paid_amount`; if the lead is in `contract` and cumulative verified receipts reach the contract amount, the lead transitions to `paid` with a status event. This endpoint does not calculate or pay partner rewards. `GET /admin/verified-payments` returns the admin-only ledger.
+
+## Document registry metadata endpoints
+
+The following read-only endpoints are implemented against the additive document registry schema. The migration is not applied and these endpoints remain unavailable until the schema is deliberately deployed after the approved backup/restore and data-localization gates.
+
+- `GET /admin/documents?reviewStatus=pending_review|approved|rejected&limit=&offset=` — administrator-only document inventory/review queue.
+- `GET /partner/documents?limit=&offset=` — active partner's own shared lead documents only. Partner identity is derived from the authenticated session.
+- `GET /company/documents?limit=&offset=` — active company's own profile documents; lead documents are included only after representative verification and only for leads assigned to the authenticated company.
+- All responses are explicit metadata DTOs. They must not include storage keys, file hashes, encrypted review notes, provider credentials, signed URLs or file bytes.
+- These endpoints do not create document records or versions and do not upload, scan, approve, preview or download files. No public/local-storage fallback is permitted. Until a private storage adapter and malware scanner are approved, binary operations remain disabled.
+
