@@ -9,10 +9,10 @@ The commission feature is additive and uses the existing API and PostgreSQL data
 3. If the commission tables do not exist yet, run `backend/migrations/2026-12-08-commission-split.sql` first.
 4. Run `backend/migrations/2026-12-08-approved-estimate-contract-base.sql` to synchronize existing contract amounts with their approved commission estimates. Review the commented preview query first.
 5. Run `backend/migrations/20261209_commission_partner_1_3_admin_residual.sql` to migrate the historical commission formula and allocate the pool remainder to the platform.
-6. Run `backend/migrations/20261211_partner_commission_max_2.sql` to enforce the agreed 1–2% partner range. The migration stops if it finds existing terms above 2%; reconcile those records before proceeding.
-7. Run `backend/migrations/20261210_platform_remainder_commission.sql` if it has not already been applied.
-8. Run `backend/migrations/20261210_user_notifications.sql` if it has not already been applied.
-9. Run `backend/migrations/20261210_customer_advance_minimum_8_percent.sql` to raise any existing advance threshold below 8% and add the database constraint.
+6. Run `backend/migrations/20261210_platform_remainder_commission.sql` if it has not already been applied.
+7. Run `backend/migrations/20261210_user_notifications.sql` if it has not already been applied.
+8. Run `backend/migrations/20261210_customer_advance_minimum_8_percent.sql` to raise any existing advance threshold below 8% and add the database constraint.
+9. Run `backend/migrations/20261211_partner_commission_max_2.sql` to enforce the agreed 1–2% partner range. The migration stops if it finds existing terms above 2%; reconcile those records before proceeding.
 10. Confirm each statement completes successfully. Do not drop or recreate existing tables.
 11. Redeploy/restart the API service only as part of the approved release.
 
