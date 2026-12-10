@@ -882,9 +882,9 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       await client.query("update leads set contract_amount=$1,updated_at=$2 where lead_id=$3",
         [terms.estimateAmount,terms.confirmedAt,leadId]);
       await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values($1,'commission.terms_saved','lead',$2,$3::jsonb)",
-        [terms.actorSubject,leadId,JSON.stringify({estimateAmount:terms.estimateAmount,totalPoolPercent:terms.totalPoolPercent,adminPercent:terms.adminPercent,partnerPercent:terms.partnerPercent,adminAmount,partnerAmount})]);
+        [terms.actorSubject,leadId,JSON.stringify({estimateAmount:terms.estimateAmount,totalPoolPercent:terms.totalPoolPercent,platformPercent,partnerPercent:terms.partnerPercent,adminAmount,partnerAmount})]);
       return {leadId,estimateAmount:Number(saved.rows[0].estimate_amount),totalPoolPercent:Number(saved.rows[0].total_pool_percent),
-        adminPercent:Number(saved.rows[0].admin_percent),partnerPercent:Number(saved.rows[0].partner_percent),
+        platformPercent:Number(saved.rows[0].platform_percent),partnerPercent:Number(saved.rows[0].partner_percent),
         adminAmount:Number(saved.rows[0].admin_amount),partnerAmount:Number(saved.rows[0].partner_amount),
         customerAdvanceRequired:Number(saved.rows[0].customer_advance_required),contractSignedAt:iso(saved.rows[0].contract_signed_at),
         objectAcceptedAt:iso(saved.rows[0].object_accepted_at)};
