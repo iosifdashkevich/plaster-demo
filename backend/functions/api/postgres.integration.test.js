@@ -5,6 +5,8 @@ import crypto from "node:crypto";
 import pg from "pg";
 import { createPostgresRepository } from "./postgres-repository.js";
 import { createPostgresAuthStores } from "./postgres-auth-store.js";
+import { createAuthService } from "./auth.js";
+import { createOpaqueSessionToken, hashSessionToken } from "./security.js";
 
 const connectionString = process.env.TEST_DATABASE_URL;
 const integration = test("PostgreSQL integration: onboarding, lead dedupe, transitions and partner isolation", { skip: !connectionString }, async t => {
@@ -299,4 +301,49 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
 
   const reusedInvite = await repository.activateInvitation(security.hashOpaque(reviewed.invitation.token), "another-password-hash", now);
   assert.deepEqual(reusedInvite, { invalid: true });
+
+  // Archiving a partner or pausing a company must invalidate every already-issued session.
+  const authService = createAuthService({ users: authStores.users, sessions: authStores.sessions, security });
+  const partnerToken = createOpaqueSessionToken();
+  const partnerSession = await authStores.users.getById(partnerUserId);
+  await authStores.sessions.create({
+    sessionHash: hashSessionToken(partnerToken), userId: partnerUserId,
+    createdAt: now, expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    revoked: false, tokenVersion: partnerSession.tokenVersion
+  });
+  assert.equal((await authService.authenticate({ headers: { authorization: "Bearer " + partnerToken } })).partnerId, activated.partnerId);
+
+  const companyToken = createOpaqueSessionToken();
+  await authStores.sessions.create({
+    sessionHash: hashSessionToken(companyToken), userId: companyUser.userId,
+    createdAt: now, expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    revoked: false, tokenVersion: companyUser.tokenVersion
+  });
+  assert.equal((await authService.authenticate({ headers: { authorization: "Bearer " + companyToken } })).companyId, companyId);
+
+  const partnerArchived = await repository.setPartnerStatus({
+    partnerId: activated.partnerId, status: "archived",
+    actorSubject: "integration-admin", updatedAt: new Date().toISOString()
+  });
+  assert.equal(partnerArchived.status, "archived");
+  assert.equal(await authService.authenticate({ headers: { authorization: "Bearer " + partnerToken } }), null);
+  const partnerRestored = await repository.setPartnerStatus({
+    partnerId: activated.partnerId, status: "active",
+    actorSubject: "integration-admin", updatedAt: new Date().toISOString()
+  });
+  assert.equal(partnerRestored.status, "active");
+  assert.equal(await authService.authenticate({ headers: { authorization: "Bearer " + partnerToken } }), null);
+
+  const companyPaused = await repository.setCompanyStatus({
+    companyId, status: "paused",
+    actorSubject: "integration-admin", updatedAt: new Date().toISOString()
+  });
+  assert.equal(companyPaused.status, "paused");
+  assert.equal(await authService.authenticate({ headers: { authorization: "Bearer " + companyToken } }), null);
+  const companyRestored = await repository.setCompanyStatus({
+    companyId, status: "active",
+    actorSubject: "integration-admin", updatedAt: new Date().toISOString()
+  });
+  assert.equal(companyRestored.status, "active");
+  assert.equal(await authService.authenticate({ headers: { authorization: "Bearer " + companyToken } }), null);
 });
