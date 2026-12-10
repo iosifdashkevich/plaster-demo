@@ -106,7 +106,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         return { principal };
       };
       if (method === "POST" && path === "/admin/bootstrap") {
-        if (emailAuth && !emailAuth.ready) return response(503, { error: "EMAIL_DELIVERY_NOT_CONFIGURED" }, origin);
+        if (!emailAuth?.ready) return response(503, { error: "EMAIL_DELIVERY_NOT_CONFIGURED" }, origin);
         if (typeof bootstrapSecret !== "string" || bootstrapSecret.length < 32)
           return response(503, { error: "ADMIN_BOOTSTRAP_NOT_CONFIGURED" }, origin);
         const body = readBody(event);
@@ -140,7 +140,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           message: "Administrator created. Verify the email address before signing in." }, origin);
       }
       if (method === "POST" && path === "/partner-activation") {
-        if (emailAuth && !emailAuth.ready) return response(503, { error: "EMAIL_DELIVERY_NOT_CONFIGURED" }, origin);
+        if (!emailAuth?.ready) return response(503, { error: "EMAIL_DELIVERY_NOT_CONFIGURED" }, origin);
         const body = readBody(event);
         const token = cleanString(body.token, 100);
         const password = typeof body.password === "string" ? body.password : "";
@@ -322,7 +322,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         return response(200, { companies }, origin);
       }
       if (path === "/admin/companies" && method === "POST") {
-        if (emailAuth && !emailAuth.ready) return response(503, { error: "EMAIL_DELIVERY_NOT_CONFIGURED" }, origin);
+        if (!emailAuth?.ready) return response(503, { error: "EMAIL_DELIVERY_NOT_CONFIGURED" }, origin);
         const principal = await auth?.requireAdmin?.(event);
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
         const body = readBody(event);
@@ -372,7 +372,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (result.conflict) return response(409, { error: "ACCOUNT_EMAIL_ALREADY_EXISTS" }, origin);
         if (result.innConflict) return response(409, { error: "COMPANY_INN_ALREADY_REGISTERED" }, origin);
         let verificationEmailSent = false;
-        if (emailAuth) {
+        if (emailAuth?.ready) {
           try { await emailAuth.sendVerification({ userId: result.userId, email }); verificationEmailSent = true; }
           catch { verificationEmailSent = false; }
         }
