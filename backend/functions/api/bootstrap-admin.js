@@ -21,6 +21,17 @@ export async function bootstrapAdmin({ pool, security, email, phone, password })
       return { created: false, reason: "ADMIN_ALREADY_EXISTS" };
     }
     const emailHash = security.contactHash(normalizedEmail);
+    await client.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [emailHash]);
+    const emailConflict = await client.query(
+      "select user_id from users where login_hash=$1 or email_hash=$1 or pending_email_hash=$1 limit 1",
+      [emailHash]
+    );
+    if (emailConflict.rowCount) throw new Error("ADMIN_EMAIL_ALREADY_IN_USE");
+    const applicationConflict = await client.query(
+      "select application_id from partner_applications where email_hash=$1 and status in ('pending_review','approved') limit 1",
+      [emailHash]
+    );
+    if (applicationConflict.rowCount) throw new Error("ADMIN_EMAIL_RESERVED_BY_PARTNER_APPLICATION");
     const emailCipher = security.encrypt(normalizedEmail);
     const inserted = await client.query(
       `insert into users(login_hash,login_cipher,email_hash,email_cipher,phone_cipher,password_hash,role,partner_id,active,token_version)
