@@ -575,6 +575,9 @@ test("commission contract and acceptance dates reject backdating but allow today
   const past=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,contractSignedAt:shift(today,-1)}));
   assert.equal(past.statusCode,400);
   assert.equal(saved,3);
+  const acceptanceWithoutSigning=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,contractSignedAt:"",objectAcceptedAt:shift(today,1)}));
+  assert.equal(acceptanceWithoutSigning.statusCode,400);
+  assert.equal(saved,3);
   const acceptanceBeforeSigning=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,contractSignedAt:shift(today,2),objectAcceptedAt:shift(today,1)}));
   assert.equal(acceptanceBeforeSigning.statusCode,400);
   assert.equal(saved,3);
