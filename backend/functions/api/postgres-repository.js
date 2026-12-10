@@ -305,6 +305,17 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
          values ($1,$2,$3,$4,$5::jsonb)`,
         [reviewerSubject,"lead.status_changed","lead",leadId,JSON.stringify({ from: previousStatus, to: status })]
       );
+      await client.query(`insert into user_notifications
+        (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
+        select u.user_id,'partner','lead.reviewed',
+          case when $2='approved' then 'Заявка одобрена' when $2='rejected' then 'Заявка отклонена' else 'Обновлён статус заявки' end,
+          case when $2='approved' then 'Администратор одобрил вашу заявку. Следующий этап — подготовка к передаче компании.'
+               when $2='rejected' then 'Администратор изменил решение по заявке. Подробности доступны в защищённом кабинете.'
+               else 'Администратор обновил статус вашей заявки. Откройте кабинет для подробностей.' end,
+          'lead',$1,'/partner/leads','lead.reviewed:'||$1::text||':'||$2||':'||u.user_id::text,$3
+        from leads l join users u on u.partner_id=l.partner_id
+        where l.lead_id=$1 and u.role='partner' and u.active=true
+        on conflict (dedupe_key) do nothing`,[leadId,status,reviewedAt]);
       return { leadId: updated.rows[0].lead_id, previousStatus, status: updated.rows[0].status };
     });
   }
