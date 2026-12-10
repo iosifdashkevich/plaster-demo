@@ -338,6 +338,39 @@ test("company deal report is scoped to authenticated tenant and submitted for re
   assert.equal(JSON.parse(res.body).reviewStatus,"pending_review");
 });
 
+test("company lead and report lists are tenant-scoped to the authenticated company", async () => {
+  const calls=[];
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    listCompanyLeads:async(companyId,query)=>(calls.push(["leads",companyId,query]),{items:[],total:0}),
+    listCompanyDealReports:async(companyId,query)=>(calls.push(["reports",companyId,query]),{items:[],total:0})};
+  const auth={requireRole:async()=>({companyId:"company-authenticated",userId:"company-user",status:"active"})};
+  const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
+  const handler=createHandler({repository,auth,security});
+  for(const path of ["/company/leads?companyId=company-attacker","/company/reports?companyId=company-attacker"]){
+    const res=await handler(event("GET",path));
+    assert.equal(res.statusCode,200);
+  }
+  assert.deepEqual(calls.map(([scope,companyId])=>[scope,companyId]),[
+    ["leads","company-authenticated"],["reports","company-authenticated"]
+  ]);
+});
+
+test("company lead and report lists reject unauthenticated access before repository reads", async () => {
+  let reads=0;
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    listCompanyLeads:async()=>{reads++;return {items:[],total:0}},
+    listCompanyDealReports:async()=>{reads++;return {items:[],total:0}}};
+  const auth={requireRole:async()=>null};
+  const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
+  const handler=createHandler({repository,auth,security});
+  for(const path of ["/company/leads","/company/reports"]){
+    const res=await handler(event("GET",path));
+    assert.equal(res.statusCode,401);
+    assert.equal(JSON.parse(res.body).error,"COMPANY_AUTH_REQUIRED");
+  }
+  assert.equal(reads,0);
+});
+
 test("company deal report rejects fractions of a kopek before repository write", async () => {
   let called=false;
   const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
