@@ -282,7 +282,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   }), null);
 
   const dealReport = await repository.insertCompanyDealReport(leadId,companyId,{
-    contactedAt:new Date(Date.parse(now)+5000).toISOString(),estimateAmount:250000,
+    contactedAt:new Date(Date.parse(now)+5000).toISOString(),estimateAmount:100000,
     contractAmount:100000,paymentAmount:50000,paymentDate:"2026-12-08",
     noteCipher:security.encrypt("Synthetic payment reported; not yet reconciled")
   },{actorSubject:"synthetic-company-user",createdAt:new Date(Date.parse(now)+6000).toISOString()});
@@ -292,7 +292,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(ownCompanyReports.total,1);
   assert.equal(ownCompanyReports.items[0].reportId,dealReport.reportId);
   assert.equal(ownCompanyReports.items[0].reviewStatus,"pending_review");
-  assert.equal(ownCompanyReports.items[0].estimateAmount,250000);
+  assert.equal(ownCompanyReports.items[0].estimateAmount,100000);
   const isolatedCompanyReports=await repository.listCompanyDealReports(crypto.randomUUID(),{limit:20,offset:0});
   assert.equal(isolatedCompanyReports.total,0);
 
