@@ -1174,7 +1174,10 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
            '/partner/leads',
            d.lead_status='paid' and d.object_accepted_at is not null
              and (d.object_accepted_at at time zone 'Europe/Moscow')::date <= ($2::timestamptz at time zone 'Europe/Moscow')::date
-             and d.contract_amount>0 and d.customer_paid>=d.contract_amount)
+             and d.contract_amount>0 and d.customer_paid>=d.contract_amount
+             and exists(select 1 from commission_payments cp
+               where cp.lead_id=d.lead_id and cp.partner_id=d.partner_id
+                 and cp.payment_kind='partner_first'))
         ) n(event_type,title,body,action_path,ready)
         where n.ready
       )
