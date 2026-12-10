@@ -946,7 +946,7 @@ test("authenticated account email change requires a session and reserves the add
   const calls = [];
   const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x };
   const security = { encrypt: x => x, contactHash: x => x, hashOpaque: x => x };
-  const emailAuth = { requestEmailChange: async value => { calls.push(value); return { queued: true }; } };
+  const emailAuth = { ready: true, requestEmailChange: async value => { calls.push(value); return { queued: true }; } };
   const auth = { authenticate: async () => ({ userId: "partner-user", role: "partner" }) };
   const handler = createHandler({ repository, security, emailAuth, auth });
   const res = await handler(event("POST", "/auth/email/change", { email: "new@example.com" }, { authorization: "Bearer " + "A".repeat(43) }));
