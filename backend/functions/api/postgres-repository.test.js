@@ -397,11 +397,11 @@ test("commission payment ledger prevents duplicate installment records",async()=
 });
 
 test("administrator commission payment requires signed contract and advance, then exact admin amount",async()=>{
-  const blocked=commissionPaymentPool({customerPaid:1999,contractSignedAt:"2026-12-10T12:00:00.000Z"});
+  const blocked=commissionPaymentPool({customerPaid:799,contractSignedAt:"2026-12-10T12:00:00.000Z"});
   const repoBlocked=createPostgresRepository({pool:blocked,security});
   assert.deepEqual(await repoBlocked.recordCommissionPayment(paymentInput("admin_single",700)),
     {conflict:true,reason:"COMMISSION_PAYMENT_TRIGGER_NOT_MET"});
-  const ready=commissionPaymentPool({customerPaid:2000,contractSignedAt:"2026-12-10T12:00:00.000Z"});
+  const ready=commissionPaymentPool({customerPaid:800,contractSignedAt:"2026-12-10T12:00:00.000Z"});
   const repoReady=createPostgresRepository({pool:ready,security});
   const result=await repoReady.recordCommissionPayment(paymentInput("admin_single",700));
   assert.equal(result.paymentKind,"admin_single");
