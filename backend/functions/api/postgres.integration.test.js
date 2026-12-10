@@ -231,6 +231,33 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     new Set([companyDocumentId,profileDocumentId,platformAgreementDocumentId]));
   assert.equal((await repository.listCompanyDocuments(crypto.randomUUID())).total,0);
 
+  await assert.rejects(
+    pool.query("update documents set title='tampered title' where document_id=$1",[partnerDocumentId]),
+    /DOCUMENT_IDENTITY_IMMUTABLE/
+  );
+  await assert.rejects(
+    pool.query("update document_versions set storage_key='public/tampered' where document_version_id=$1",[documentVersionIds[0]]),
+    /DOCUMENT_VERSION_CONTENT_IMMUTABLE/
+  );
+  await assert.rejects(
+    pool.query("update document_versions set review_status='approved',reviewed_by='integration-admin',reviewed_at=$2 where document_version_id=$1",
+      [documentVersionIds[0],now]),
+    /DOCUMENT_REVIEW_REQUIRES_CLEAN_SCAN/
+  );
+  const documentAuditEventId=crypto.randomUUID();
+  await pool.query(
+    "insert into document_audit_events(event_id,document_id,actor_subject,action) values ($1,$2,'integration-admin','document.created')",
+    [documentAuditEventId,partnerDocumentId]
+  );
+  await assert.rejects(
+    pool.query("update document_audit_events set action='upload.failed' where event_id=$1",[documentAuditEventId]),
+    /DOCUMENT_AUDIT_APPEND_ONLY/
+  );
+  await assert.rejects(
+    pool.query("delete from document_audit_events where event_id=$1",[documentAuditEventId]),
+    /DOCUMENT_AUDIT_APPEND_ONLY/
+  );
+
   const adminDocumentQueue = await repository.listAdminDocuments({reviewStatus:"pending_review",limit:25,offset:0});
   assert.equal(adminDocumentQueue.total,4);
   assert.equal(adminDocumentQueue.items.some(item=>item.documentId===partnerDocumentId&&item.partnerId===activated.partnerId),true);
