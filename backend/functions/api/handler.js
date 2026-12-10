@@ -941,6 +941,56 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         return response(201, { leadId: result.leadId, status: result.status || "submitted", duplicateCandidate: Boolean(result.duplicateCandidate) }, origin);
       }
 
+      // Document registry endpoints expose metadata only. Binary upload/download remains
+      // disabled until a private storage adapter and malware scanner are approved.
+      if (method === "GET" && path === "/partner/documents") {
+        const principal = await auth?.requirePartner?.(event);
+        if (!principal?.partnerId || principal.status !== "active")
+          return response(401, { error: "PARTNER_AUTH_REQUIRED" }, origin);
+        if (typeof repository.listPartnerDocuments !== "function")
+          return response(503, { error: "DOCUMENT_REGISTRY_NOT_CONFIGURED" }, origin);
+        const query = event.queryStringParameters || {};
+        const limit = Math.min(Math.max(Number.parseInt(query.limit, 10) || 25, 1), 100);
+        const offset = Math.min(Math.max(Number.parseInt(query.offset, 10) || 0, 0), 1_000_000);
+        const result = await repository.listPartnerDocuments(principal.partnerId, { limit, offset });
+        return response(200, { documents: result.items, total: result.total, limit, offset }, origin);
+      }
+      if (method === "GET" && path === "/company/documents") {
+        const principal = await auth?.requireRole?.(event, ["company"]);
+        if (!principal?.companyId || principal.status !== "active")
+          return response(401, { error: "COMPANY_AUTH_REQUIRED" }, origin);
+        if (typeof repository.listCompanyDocuments !== "function" || typeof repository.getCompanyProfile !== "function")
+          return response(503, { error: "DOCUMENT_REGISTRY_NOT_CONFIGURED" }, origin);
+        let profile;
+        try { profile = await repository.getCompanyProfile(principal.companyId); }
+        catch (error) {
+          if (error?.code === "42703") return response(503, { error: "COMPANY_PROFILE_MIGRATION_REQUIRED" }, origin);
+          throw error;
+        }
+        if (!profile) return response(404, { error: "COMPANY_NOT_FOUND" }, origin);
+        if (profile.status !== "active") return response(403, { error: "COMPANY_INACTIVE" }, origin);
+        const includeLeadDocuments = (profile.representativeVerificationStatus || "unverified") === "verified";
+        const query = event.queryStringParameters || {};
+        const limit = Math.min(Math.max(Number.parseInt(query.limit, 10) || 25, 1), 100);
+        const offset = Math.min(Math.max(Number.parseInt(query.offset, 10) || 0, 0), 1_000_000);
+        const result = await repository.listCompanyDocuments(principal.companyId, { includeLeadDocuments, limit, offset });
+        return response(200, { documents: result.items, total: result.total, limit, offset }, origin);
+      }
+      if (method === "GET" && path === "/admin/documents") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        if (typeof repository.listAdminDocuments !== "function")
+          return response(503, { error: "DOCUMENT_REGISTRY_NOT_CONFIGURED" }, origin);
+        const query = event.queryStringParameters || {};
+        const reviewStatus = cleanString(query.reviewStatus, 24);
+        if (reviewStatus && !["pending_review", "approved", "rejected"].includes(reviewStatus))
+          return response(400, { error: "INVALID_DOCUMENT_REVIEW_FILTER" }, origin);
+        const limit = Math.min(Math.max(Number.parseInt(query.limit, 10) || 25, 1), 100);
+        const offset = Math.min(Math.max(Number.parseInt(query.offset, 10) || 0, 0), 1_000_000);
+        const result = await repository.listAdminDocuments({ reviewStatus: reviewStatus || null, limit, offset });
+        return response(200, { documents: result.items, total: result.total, limit, offset }, origin);
+      }
+
       if (path === "/notifications" && method === "GET") {
         const principal = await auth?.requireRole?.(event, ["admin","partner","company"]);
         if (!principal?.userId) return response(401, { error: "AUTH_REQUIRED" }, origin);
