@@ -1545,12 +1545,16 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     const leadClause=includeLeadDocuments
       ? "and (d.lead_id is null or exists(select 1 from leads l where l.lead_id=d.lead_id and l.company_id=$1))"
       : "and d.lead_id is null";
+    const platformContractClause=includeLeadDocuments
+      ? "or (d.category='platform_company_contract' and d.audience='company_and_admin')"
+      : "";
     const [rows,count]=await Promise.all([
       pool.query(`${documentSelect}
         where d.company_id=$1 and d.deleted_at is null
           and (
             (d.category in ('company_registration','representative_authority') and d.audience='company_and_admin')
-            or (d.category not in ('company_registration','representative_authority')
+            ${platformContractClause}
+            or (d.category not in ('company_registration','representative_authority','platform_company_contract')
               and d.audience in ('company_and_admin','assigned_parties_and_admin'))
           )
           ${leadClause}
@@ -1559,7 +1563,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         where d.company_id=$1 and d.deleted_at is null
           and (
             (d.category in ('company_registration','representative_authority') and d.audience='company_and_admin')
-            or (d.category not in ('company_registration','representative_authority')
+            ${platformContractClause}
+            or (d.category not in ('company_registration','representative_authority','platform_company_contract')
               and d.audience in ('company_and_admin','assigned_parties_and_admin'))
           )
           ${leadClause}`,[companyId])
