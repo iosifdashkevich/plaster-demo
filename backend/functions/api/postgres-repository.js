@@ -1599,7 +1599,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
 
   async function completeDocumentUpload({documentId,versionId,actorSubject,sha256Hex,scanStatus,detectedContentType,completedAt}={}) {
     if (!/^[0-9a-f]{64}$/.test(sha256Hex || "") || !["clean","rejected"].includes(scanStatus) ||
-        (scanStatus === "clean" && !["application/pdf","image/jpeg","image/png","image/webp"].includes(detectedContentType))) {
+        !["application/pdf","image/jpeg","image/png","image/webp"].includes(detectedContentType)) {
       throw new Error("DOCUMENT_SCAN_EVIDENCE_INVALID");
     }
     return withTransaction(async client => {
