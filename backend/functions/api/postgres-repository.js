@@ -1299,7 +1299,6 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if (!selected.rowCount) return { invalid: true };
       const row = selected.rows[0];
       if (purpose === "verify_email") {
-        await client.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [row.email_hash]);
         const isPending = row.pending_email_hash === row.email_hash;
         if (!isPending && row.current_email_hash !== row.email_hash) return { invalid: true };
         const cipher = isPending ? row.pending_email_cipher : row.email_cipher;
