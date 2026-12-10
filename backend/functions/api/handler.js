@@ -204,7 +204,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
               legalAddressCipher: registry.legalAddress ? security.encrypt(registry.legalAddress) : null,
               registryStatus: registry.registryStatus, registrationDate: registry.registrationDate,
               okved: registry.okved, registryCheckedAt: registry.registryCheckedAt, registrySource: registry.registrySource,
-              companyPhoneCipher: companyPhone ? security.encrypt(companyPhone) : null,
+              companyPhoneCipher: security.encrypt(companyPhone),
               representativeNameCipher: security.encrypt(representativeName),
               representativePositionCipher: representativePosition ? security.encrypt(representativePosition) : null
             }});
@@ -273,7 +273,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const email = cleanString(body.email, 180).toLowerCase();
         const companyPhone = cleanString(body.phone, 40);
         const password = typeof body.password === "string" ? body.password : "";
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 12 || password.length > 256 || (companyPhone && !validPhone(companyPhone)))
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !validPhone(companyPhone) || password.length < 12 || password.length > 256)
           return response(400, { error: "VALIDATION_FAILED" }, origin);
         let name = cleanString(body.name, 160);
         let companyProfile = null;
