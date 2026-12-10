@@ -67,7 +67,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       // colliding with an existing account's login or recovery address.
       await client.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [record.emailHash]);
       const account = await client.query(
-        "select user_id from users where login_hash=$1 or email_hash=$1 limit 1", [record.emailHash]
+        "select user_id from users where login_hash=$1 or email_hash=$1 or pending_email_hash=$1 limit 1", [record.emailHash]
       );
       if (account.rowCount) return { conflict: true };
       const pending = await client.query(
@@ -385,7 +385,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if (status === "approved") {
         // Serialize approval attempts for the same contact across separate applications.
         await client.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [row.contact_hash]);
-        const existingAccount = await client.query("select user_id from users where login_hash=$1 or email_hash=$1 limit 1", [row.contact_hash]);
+        const existingAccount = await client.query("select user_id from users where login_hash=$1 or email_hash=$1 or pending_email_hash=$1 limit 1", [row.contact_hash]);
         if (existingAccount.rowCount) return { conflict: true, currentStatus: row.status, reason: "CONTACT_ALREADY_REGISTERED" };
         const liveInvitation = await client.query(
           "select invitation_id from partner_invitations where contact_hash=$1 and consumed_at is null and expires_at>$2 limit 1",
@@ -412,7 +412,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const application = selected.rows[0];
       if (application.status !== "approved") return { conflict: true, currentStatus: application.status };
       await client.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [application.contact_hash]);
-      const existingAccount = await client.query("select user_id from users where login_hash=$1 or email_hash=$1 limit 1", [application.contact_hash]);
+      const existingAccount = await client.query("select user_id from users where login_hash=$1 or email_hash=$1 or pending_email_hash=$1 limit 1", [application.contact_hash]);
       if (existingAccount.rowCount) return { conflict: true, currentStatus: application.status, reason: "CONTACT_ALREADY_REGISTERED" };
       const otherLiveInvitation = await client.query(
         "select invitation_id from partner_invitations where contact_hash=$1 and application_id<>$2 and consumed_at is null and expires_at>$3 limit 1",
@@ -438,7 +438,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       await client.query("select pg_advisory_xact_lock(hashtextextended('plaster:first-admin-bootstrap', 0))");
       const admins = await client.query("select user_id from users where role='admin' limit 1");
       if (admins.rowCount) return { alreadyExists: true };
-      const existing = await client.query("select user_id from users where login_hash=$1 or email_hash=$1 limit 1", [emailHash]);
+      const existing = await client.query("select user_id from users where login_hash=$1 or email_hash=$1 or pending_email_hash=$1 limit 1", [emailHash]);
       if (existing.rowCount) return { emailConflict: true };
       const inserted = await client.query(
         "insert into users(login_hash,login_cipher,email_hash,email_cipher,phone_cipher,password_hash,role,active,created_at) values ($1,$2,$1,$2,$3,$4,'admin',true,$5) returning user_id",
@@ -451,7 +451,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   async function createCompany({ companyId, nameCipher, contactCipher, contactHash, passwordHash, createdAt, actorSubject, companyProfile = null, companyPhoneCipher = null }) {
     return withTransaction(async client => {
       await client.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [contactHash]);
-      const exists = await client.query("select user_id from users where login_hash=$1 or email_hash=$1 limit 1", [contactHash]);
+      const exists = await client.query("select user_id from users where login_hash=$1 or email_hash=$1 or pending_email_hash=$1 limit 1", [contactHash]);
       if (exists.rowCount) return { conflict: true };
       if (companyProfile?.inn) {
         await client.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", ["company-inn:"+companyProfile.inn]);
