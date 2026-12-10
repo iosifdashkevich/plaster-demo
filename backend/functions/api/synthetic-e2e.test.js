@@ -46,6 +46,7 @@ function integrationStore() {
       }
       if (sql.startsWith("update users set partner_id")) { users.get(p[1]).partner_id=p[0]; return { rowCount:1, rows:[] }; }
       if (sql.startsWith("update partner_invitations set consumed_at")) { const invite=[...invitations.values()].find(item=>item.invitation_id===p[1]); if(invite) invite.consumed_at=p[0]; return { rowCount:invite?1:0, rows:[] }; }
+      if (sql.startsWith("insert into user_notifications")) return { rowCount: 0, rows: [] };
       if (sql.startsWith("insert into audit_log")) { audits.push({ sql, params:p }); return { rowCount:1, rows:[] }; }
       if (sql.startsWith("select pg_advisory_xact_lock")) return { rowCount:0, rows:[] };
       if (sql.startsWith("select lead_id from leads")) {
