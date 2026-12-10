@@ -1075,3 +1075,54 @@ test("signed contract clearance accepts historical dates but rejects future and 
   assert.equal(invalidCalendarDate.statusCode, 400);
   assert.equal(saved, 1, "invalid dates must never reach the repository");
 });
+
+
+test("partner document metadata is scoped to the authenticated partner", async () => {
+  let scope;
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    listPartnerDocuments:async(partnerId,options)=>(scope={partnerId,options},{items:[{documentId:"doc-1"}],total:1})};
+  const auth={requirePartner:async()=>({partnerId:"partner-session",status:"active"})};
+  const res=await createHandler({repository,auth,security:{encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x}})(
+    {...event("GET","/partner/documents"),queryStringParameters:{partnerId:"partner-attacker",limit:"10"}});
+  assert.equal(res.statusCode,200);
+  assert.deepEqual(scope,{partnerId:"partner-session",options:{limit:10,offset:0}});
+  assert.equal(JSON.parse(res.body).documents[0].documentId,"doc-1");
+});
+
+test("pending company representatives can list only company profile documents", async () => {
+  let scope;
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    getCompanyProfile:async()=>({status:"active",representativeVerificationStatus:"pending"}),
+    listCompanyDocuments:async(companyId,options)=>(scope={companyId,options},{items:[],total:0})};
+  const auth={requireRole:async()=>({companyId:"company-session",status:"active",role:"company"})};
+  const res=await createHandler({repository,auth,security:{encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x}})(
+    {...event("GET","/company/documents"),queryStringParameters:{companyId:"company-attacker"}});
+  assert.equal(res.statusCode,200);
+  assert.deepEqual(scope,{companyId:"company-session",options:{includeLeadDocuments:false,limit:25,offset:0}});
+});
+
+test("verified company document listing enables only repository-scoped assigned lead documents", async () => {
+  let scope;
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    getCompanyProfile:async()=>({status:"active",representativeVerificationStatus:"verified"}),
+    listCompanyDocuments:async(companyId,options)=>(scope={companyId,options},{items:[],total:0})};
+  const auth={requireRole:async()=>({companyId:"company-session",status:"active",role:"company"})};
+  const res=await createHandler({repository,auth,security:{encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x}})(event("GET","/company/documents"));
+  assert.equal(res.statusCode,200);
+  assert.deepEqual(scope,{companyId:"company-session",options:{includeLeadDocuments:true,limit:25,offset:0}});
+});
+
+test("admin document queue is admin-only and validates review filters", async () => {
+  let filters;
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    listAdminDocuments:async options=>(filters=options,{items:[],total:0})};
+  const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
+  const denied=await createHandler({repository,auth:{requireAdmin:async()=>null},security})(event("GET","/admin/documents"));
+  assert.equal(denied.statusCode,401);
+  const handler=createHandler({repository,auth:{requireAdmin:async()=>({userId:"admin-docs"})},security});
+  const invalid=await handler({...event("GET","/admin/documents"),queryStringParameters:{reviewStatus:"available"}});
+  assert.equal(invalid.statusCode,400);
+  const allowed=await handler({...event("GET","/admin/documents"),queryStringParameters:{reviewStatus:"pending_review",limit:"50"}});
+  assert.equal(allowed.statusCode,200);
+  assert.deepEqual(filters,{reviewStatus:"pending_review",limit:50,offset:0});
+});
