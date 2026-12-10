@@ -339,6 +339,22 @@ test("partner first commission installment is blocked until signed contract and 
   assert.equal(pool.calls.some(call=>call.sql.startsWith("insert into commission_payments")),false);
 });
 
+test("future contract and acceptance dates do not unlock commission payouts early",async()=>{
+  const fixedClock=()=>new Date("2026-12-10T09:00:00.000Z");
+  const futureContract=commissionPaymentPool({customerPaid:800,contractSignedAt:"2026-12-11T12:00:00.000Z"});
+  const contractRepo=createPostgresRepository({pool:futureContract,security,clock:fixedClock});
+  const first=await contractRepo.recordCommissionPayment(paymentInput("partner_first",500));
+  assert.deepEqual(first,{conflict:true,reason:"COMMISSION_PAYMENT_TRIGGER_NOT_MET"});
+  assert.equal(futureContract.calls.some(call=>call.sql.startsWith("insert into commission_payments")),false);
+
+  const futureAcceptance=commissionPaymentPool({customerPaid:10000,contractSignedAt:"2026-12-09T12:00:00.000Z",
+    objectAcceptedAt:"2026-12-11T12:00:00.000Z",leadStatus:"paid",contractAmount:10000});
+  const acceptanceRepo=createPostgresRepository({pool:futureAcceptance,security,clock:fixedClock});
+  const second=await acceptanceRepo.recordCommissionPayment(paymentInput("partner_second",500));
+  assert.deepEqual(second,{conflict:true,reason:"COMMISSION_PAYMENT_TRIGGER_NOT_MET"});
+  assert.equal(futureAcceptance.calls.some(call=>call.sql.startsWith("insert into commission_payments")),false);
+});
+
 test("partner first commission installment rejects an amount different from exactly 50 percent",async()=>{
   const pool=commissionPaymentPool({customerPaid:800,contractSignedAt:"2026-12-10T12:00:00.000Z"});
   const repo=createPostgresRepository({pool,security});
