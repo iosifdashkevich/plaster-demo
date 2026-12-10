@@ -59,7 +59,7 @@ import { isValidInn, normalizeInn, lookupEgrulByInn } from "./egrul.js";
  * Dependencies are injected so the function fails closed until the PostgreSQL repository
  * and persistent authentication implementation are configured. Never substitute localStorage.
  */
-export function createHandler({ repository = null, auth = null, limiter = null, security = null, bootstrapSecret = "", lookupCompanyByInn = inn => lookupEgrulByInn(inn) } = {}) {
+export function createHandler({ repository = null, auth = null, limiter = null, security = null, emailAuth = null, bootstrapSecret = "", lookupCompanyByInn = inn => lookupEgrulByInn(inn) } = {}) {
   return async function handler(event = {}) {
     const method = String(event.httpMethod || event.requestContext?.http?.method || "GET").toUpperCase();
     const path = String(event.path || event.rawPath || event.requestContext?.http?.path || "/").replace(/\/+$/, "") || "/";
@@ -106,6 +106,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         return { principal };
       };
       if (method === "POST" && path === "/admin/bootstrap") {
+        if (emailAuth && !emailAuth.ready) return response(503, { error: "EMAIL_DELIVERY_NOT_CONFIGURED" }, origin);
         if (typeof bootstrapSecret !== "string" || bootstrapSecret.length < 32)
           return response(503, { error: "ADMIN_BOOTSTRAP_NOT_CONFIGURED" }, origin);
         const body = readBody(event);
@@ -133,6 +134,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         return response(201, { status: "admin_created", message: "Administrator created. You can now sign in." }, origin);
       }
       if (method === "POST" && path === "/partner-activation") {
+        if (emailAuth && !emailAuth.ready) return response(503, { error: "EMAIL_DELIVERY_NOT_CONFIGURED" }, origin);
         const body = readBody(event);
         const token = cleanString(body.token, 100);
         const password = typeof body.password === "string" ? body.password : "";
@@ -143,7 +145,13 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const result = await repository.activateInvitation(security.hashOpaque(token), await hashPassword(password), new Date().toISOString());
         if (result.invalid) return response(400, { error: "INVITATION_INVALID_OR_EXPIRED" }, origin);
         if (result.emailConflict) return response(409, { error: "ACCOUNT_EMAIL_ALREADY_REGISTERED" }, origin);
-        return response(201, { status: "activated", login: result.email, contactPhone: result.contact, referralCode: result.referralCode, emailVerificationRequired: Boolean(result.userId) }, origin);
+        let verificationEmailSent = false;
+        if (emailAuth && result.userId) {
+          try { await emailAuth.sendVerification({ userId: result.userId, email: result.email }); verificationEmailSent = true; }
+          catch { verificationEmailSent = false; }
+        }
+        return response(201, { status: "activated", login: result.email, contactPhone: result.contact, referralCode: result.referralCode,
+          emailVerificationRequired: Boolean(result.userId), verificationEmailSent }, origin);
       }
       if (method === "POST" && (path === "/auth/login" || path === "/admin/login")) {
         const body = readBody(event);
@@ -154,6 +162,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         }
         const result = await auth.login(identifier, password);
         if (!result) return response(401, { error: "INVALID_CREDENTIALS" }, origin);
+        if (result.verificationRequired) return response(403, { error: "EMAIL_VERIFICATION_REQUIRED" }, origin);
         return response(200, result, origin);
       }
       if (method === "POST" && (path === "/auth/logout" || path === "/admin/logout")) {
@@ -162,6 +171,46 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         }
         return response(200, { status: "logged_out" }, origin);
       }
+
+      if (method === "POST" && path === "/auth/email/verification/resend") {
+        if (!emailAuth?.ready) return response(503, { error: "EMAIL_DELIVERY_NOT_CONFIGURED" }, origin);
+        const body = readBody(event);
+        await emailAuth.resendVerification(cleanString(body.email, 180));
+        return response(202, { status: "accepted", message: "Если аккаунт требует подтверждения, письмо будет отправлено." }, origin);
+      }
+      if (method === "POST" && path === "/auth/password/forgot") {
+        if (!emailAuth?.ready) return response(503, { error: "EMAIL_DELIVERY_NOT_CONFIGURED" }, origin);
+        const body = readBody(event);
+        await emailAuth.requestPasswordReset(cleanString(body.email, 180));
+        return response(202, { status: "accepted", message: "Если адрес зарегистрирован и подтверждён, инструкции будут отправлены." }, origin);
+      }
+      if (method === "POST" && path === "/auth/email/verify") {
+        if (!emailAuth) return response(503, { error: "EMAIL_AUTH_NOT_CONFIGURED" }, origin);
+        const body = readBody(event);
+        const result = await emailAuth.verifyEmail(cleanString(body.token, 120));
+        if (result?.conflict) return response(409, { error: "EMAIL_ALREADY_IN_USE" }, origin);
+        if (!result?.verified) return response(400, { error: "EMAIL_TOKEN_INVALID_OR_EXPIRED" }, origin);
+        return response(200, { status: "email_verified" }, origin);
+      }
+      if (method === "POST" && path === "/auth/password/reset") {
+        if (!emailAuth) return response(503, { error: "EMAIL_AUTH_NOT_CONFIGURED" }, origin);
+        const body = readBody(event);
+        const result = await emailAuth.resetPassword(body.token, body.password, body.confirmPassword);
+        if (result?.validationError) return response(400, { error: "PASSWORD_VALIDATION_FAILED" }, origin);
+        if (!result?.passwordReset) return response(400, { error: "PASSWORD_TOKEN_INVALID_OR_EXPIRED" }, origin);
+        return response(200, { status: "password_reset" }, origin);
+      }
+      if (method === "POST" && path === "/auth/email/change") {
+        if (!emailAuth) return response(503, { error: "EMAIL_AUTH_NOT_CONFIGURED" }, origin);
+        const principal = await auth?.authenticate?.(event);
+        if (!principal) return response(401, { error: "AUTH_REQUIRED" }, origin);
+        const body = readBody(event);
+        const result = await emailAuth.requestEmailChange({ userId: principal.userId, email: cleanString(body.email, 180) });
+        if (result.conflict) return response(409, { error: "EMAIL_ALREADY_IN_USE" }, origin);
+        if (result.notFound) return response(404, { error: "ACCOUNT_NOT_FOUND" }, origin);
+        return response(202, { status: "verification_sent" }, origin);
+      }
+
 
       if (path === "/admin/company-lookup" && method === "GET") {
         const principal = await auth?.requireAdmin?.(event);
@@ -267,6 +316,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         return response(200, { companies }, origin);
       }
       if (path === "/admin/companies" && method === "POST") {
+        if (emailAuth && !emailAuth.ready) return response(503, { error: "EMAIL_DELIVERY_NOT_CONFIGURED" }, origin);
         const principal = await auth?.requireAdmin?.(event);
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
         const body = readBody(event);
@@ -315,7 +365,13 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         }
         if (result.conflict) return response(409, { error: "ACCOUNT_EMAIL_ALREADY_EXISTS" }, origin);
         if (result.innConflict) return response(409, { error: "COMPANY_INN_ALREADY_REGISTERED" }, origin);
+        let verificationEmailSent = false;
+        if (emailAuth) {
+          try { await emailAuth.sendVerification({ userId: result.userId, email }); verificationEmailSent = true; }
+          catch { verificationEmailSent = false; }
+        }
         return response(201, { companyId: result.companyId, status: "active",
+          emailVerificationRequired: Boolean(emailAuth), verificationEmailSent,
           inn: companyProfile?.inn || null, representativeVerificationStatus: companyProfile ? "pending" : "unverified" }, origin);
       }
       if (path === "/admin/applications" && method === "GET") {
