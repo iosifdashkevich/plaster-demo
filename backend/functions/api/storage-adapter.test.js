@@ -2,10 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createDisabledDocumentStorageAdapter,createS3CompatibleDocumentStorageAdapter} from "./storage-adapter.js";
 const documentId="11111111-1111-4111-8111-111111111111",versionId="22222222-2222-4222-8222-222222222222",objectKey=`documents/${documentId}/${versionId}`;
-function makeAdapter() {
- const calls=[];
+function makeAdapter({destinationLength=1024}={}) {
+ const calls=[]; let headCount=0;
  class PutObjectCommand{constructor(input){this.input=input;}} class HeadObjectCommand{constructor(input){this.input=input;}} class GetObjectCommand{constructor(input){this.input=input;}} class DeleteObjectCommand{constructor(input){this.input=input;}} class CopyObjectCommand{constructor(input){this.input=input;}}
- const client={send:async command=>{calls.push(command);if(command instanceof HeadObjectCommand)return {ContentLength:1024,ContentType:"application/pdf",ChecksumSHA256:"checksum"};return {}; }};
+ const client={send:async command=>{calls.push(command);if(command instanceof HeadObjectCommand){headCount++;return {ContentLength:headCount===1?1024:destinationLength,ContentType:"application/pdf",ChecksumSHA256:"checksum"};}return {}; }};
  const adapter=createS3CompatibleDocumentStorageAdapter({client,bucket:"obektika-private-test",commands:{PutObjectCommand,HeadObjectCommand,GetObjectCommand,DeleteObjectCommand,CopyObjectCommand},presignPutObject:async(_c,command,options)=>{calls.push({type:"put-presign",command,options});return "https://storage.example/upload";},presignGetObject:async(_c,command,options)=>{calls.push({type:"get-presign",command,options});return "https://storage.example/download";},clock:()=>new Date("2026-12-11T12:00:00.000Z"),enabled:true});
  return {adapter,calls,classes:{PutObjectCommand,HeadObjectCommand,GetObjectCommand,DeleteObjectCommand,CopyObjectCommand}};
 }
@@ -31,6 +31,14 @@ test("promotion requires a clean approved version and matching private object id
  assert.ok(calls[2] instanceof classes.HeadObjectCommand);
  assert.ok(calls[3] instanceof classes.DeleteObjectCommand);
  assert.equal(calls[3].input.Key,sourceObjectKey);
+});
+test("promotion never deletes quarantine source when destination verification fails",async()=>{
+ const {adapter,calls,classes}=makeAdapter({destinationLength:2048});
+ await assert.rejects(adapter.promoteQuarantinedObject({
+  sourceObjectKey:`quarantine/${documentId}/${versionId}`,destinationObjectKey:objectKey,
+  authorized:true,scanStatus:"clean",reviewStatus:"approved",expectedContentLength:1024
+ }),/STORAGE_PROMOTION_VERIFICATION_FAILED/);
+ assert.equal(calls.some(command=>command instanceof classes.DeleteObjectCommand),false);
 });
 test("download requires authorization, clean scan, approved review and private prefix",async()=>{const {adapter,calls}=makeAdapter();await assert.rejects(adapter.createPrivateDownloadUrl({objectKey,authorized:false,scanStatus:"clean",reviewStatus:"approved"}),/STORAGE_DOWNLOAD_FORBIDDEN/);await assert.rejects(adapter.createPrivateDownloadUrl({objectKey,authorized:true,scanStatus:"pending",reviewStatus:"approved"}),/STORAGE_DOCUMENT_NOT_RELEASED/);await assert.rejects(adapter.createPrivateDownloadUrl({objectKey,authorized:true,scanStatus:"clean",reviewStatus:"pending_review"}),/STORAGE_DOCUMENT_NOT_RELEASED/);await assert.rejects(adapter.createPrivateDownloadUrl({objectKey:`quarantine/${documentId}/${versionId}`,authorized:true,scanStatus:"clean",reviewStatus:"approved"}),/STORAGE_OBJECT_KEY_INVALID/);assert.equal(calls.length,0);const r=await adapter.createPrivateDownloadUrl({objectKey,authorized:true,scanStatus:"clean",reviewStatus:"approved"});assert.equal(r.downloadUrl,"https://storage.example/download");assert.equal(r.expiresAt,"2026-12-11T12:01:00.000Z");});
 test("delete requires privilege and known private key prefixes",async()=>{const {adapter,calls,classes}=makeAdapter();await assert.rejects(adapter.deleteObject({objectKey,privileged:false}),/STORAGE_DELETE_FORBIDDEN/);await assert.rejects(adapter.deleteObject({objectKey:"public/anything",privileged:true}),/STORAGE_OBJECT_KEY_INVALID/);assert.equal(calls.length,0);assert.deepEqual(await adapter.deleteObject({objectKey:`quarantine/${documentId}/${versionId}`,privileged:true}),{deleted:true});assert.ok(calls[0] instanceof classes.DeleteObjectCommand);});
