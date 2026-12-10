@@ -56,7 +56,7 @@ test("partner can list only own leads; client cannot override partner scope", as
     ready: true, insertApplication: async x => x, insertLead: async x => x,
     listPartnerLeads: async (partnerId, options) => {
       scopedPartnerId = partnerId; page = options;
-      return { items: [{ leadId: "lead-1", partnerId: "partner-A", status: "submitted", clientNameCipher: "secret", clientPhoneCipher: "secret", phoneHash: "private" }], total: 1 };
+      return { items: [{ leadId: "lead-1", partnerId: "partner-A", status: "submitted", clientName: "Private Name", clientPhone: "+79990000000", clientEmail: "private@example.com", clientNameCipher: "secret", clientPhoneCipher: "secret", clientEmailCipher: "secret", phoneHash: "private" }], total: 1 };
     }
   };
   const auth = { requirePartner: async () => ({ partnerId: "partner-A", status: "active", userId: "user-A" }) };
@@ -72,6 +72,10 @@ test("partner can list only own leads; client cannot override partner scope", as
   assert.equal("clientNameCipher" in lead, false);
   assert.equal("clientPhoneCipher" in lead, false);
   assert.equal("phoneHash" in lead, false);
+  assert.equal("clientName" in lead, false);
+  assert.equal("clientPhone" in lead, false);
+  assert.equal("clientEmail" in lead, false);
+  assert.equal("clientEmailCipher" in lead, false);
 });
 
 test("partner lead list rejects inactive partner", async () => {
