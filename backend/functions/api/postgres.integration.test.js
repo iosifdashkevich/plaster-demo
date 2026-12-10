@@ -137,6 +137,15 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const partnerUserRow = await pool.query("select user_id from users where partner_id=$1 and role='partner' and active=true", [activated.partnerId]);
   assert.equal(partnerUserRow.rowCount, 1);
   const partnerUserId = partnerUserRow.rows[0].user_id;
+  // A partner may have multiple active staff accounts; archived/inactive accounts must never receive new notices.
+  const secondaryPartnerUserId = crypto.randomUUID();
+  const inactivePartnerUserId = crypto.randomUUID();
+  await pool.query(
+    `insert into users(user_id,email_hash,email_cipher,password_hash,role,partner_id,active)
+     values ($1,$2,$3,$4,'partner',$6,true),($5,$7,$8,$9,'partner',$6,false)`,
+    [secondaryPartnerUserId,"synthetic-secondary-partner-user","secondary@example.test","synthetic-password-hash",
+     inactivePartnerUserId,activated.partnerId,"synthetic-inactive-partner-user","inactive@example.test","synthetic-password-hash"]
+  );
   const notificationId = await repository.createNotification({
     recipientUserId: partnerUserId, recipientRole: "partner", eventType: "integration.test",
     title: "Synthetic notification", body: "PostgreSQL recipient isolation test",
@@ -154,6 +163,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.ok(unreadBeforeForeignBulkRead >= 1);
   assert.deepEqual(await repository.markAllNotificationsRead(companyUser.userId, now), { updated: 0 });
   assert.equal((await repository.listNotifications(partnerUserId, { limit: 10, offset: 0 })).unreadCount, unreadBeforeForeignBulkRead);
+  assert.equal((await repository.listNotifications(inactivePartnerUserId,{limit:10,offset:0})).total,0);
   const clearance = await repository.saveLeadContractClearance(leadId, {
     platformContractNumber: "PL-TEST-001", platformContractDate: now.slice(0,10),
     partnerContractNumber: "PT-TEST-001", partnerContractDate: now.slice(0,10),
@@ -262,6 +272,11 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     .filter(item=>item.eventType==="commission.partner_first_payable"&&item.entityId===leadId);
   assert.equal(firstPayableNotices.length,1);
   assert.match(firstPayableNotices[0].body,/первой выплат/i);
+  const secondaryFirstPayable=(await repository.listNotifications(secondaryPartnerUserId,{limit:100,offset:0})).items
+    .filter(item=>item.eventType==="commission.partner_first_payable"&&item.entityId===leadId);
+  assert.equal(secondaryFirstPayable.length,1);
+  assert.equal((await repository.listNotifications(inactivePartnerUserId,{limit:100,offset:0})).items
+    .some(item=>item.eventType==="commission.partner_first_payable"&&item.entityId===leadId),false);
   const overCumulativePayment=await repository.registerVerifiedPayment({reportId:dealReport.reportId,amount:1,paymentDate:"2026-12-08",
     referenceCipher:security.encrypt("synthetic-extra-reference"),referenceHash:security.hashOpaque("synthetic-extra-reference"),
     actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+10000).toISOString()});
@@ -356,6 +371,10 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const firstPayoutNotices = firstPayoutNotifications.items.filter(item => item.eventType === "commission.payment_recorded" && item.entityId === leadId);
   assert.equal(firstPayoutNotices.length, 1);
   assert.match(firstPayoutNotices[0].body, /первая выплата/i);
+  assert.equal((await repository.listNotifications(secondaryPartnerUserId,{limit:100,offset:0})).items
+    .filter(item=>item.eventType==="commission.payment_recorded"&&item.entityId===leadId).length,1);
+  assert.equal((await repository.listNotifications(inactivePartnerUserId,{limit:100,offset:0})).items
+    .some(item=>item.eventType==="commission.payment_recorded"&&item.entityId===leadId),false);
   assert.doesNotMatch(firstPayoutNotices[0].body, /администратор|общий пул|доля/i);
 
   // Complete the customer-payment ledger, close the object, and then release the partner's second tranche.
@@ -387,6 +406,10 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     .filter(item=>item.eventType==="commission.partner_second_payable"&&item.entityId===leadId);
   assert.equal(secondPayableNotices.length,1);
   assert.match(secondPayableNotices[0].body,/полная оплата/i);
+  assert.equal((await repository.listNotifications(secondaryPartnerUserId,{limit:100,offset:0})).items
+    .filter(item=>item.eventType==="commission.partner_second_payable"&&item.entityId===leadId).length,1);
+  assert.equal((await repository.listNotifications(inactivePartnerUserId,{limit:100,offset:0})).items
+    .some(item=>item.eventType==="commission.partner_second_payable"&&item.entityId===leadId),false);
   const partnerSecondPayout = await repository.recordCommissionPayment({
     leadId, kind: "partner_second", amount: 1000, paymentDate: "2026-12-10",
     referenceCipher: security.encrypt("synthetic-partner-second-payout"),
@@ -398,6 +421,10 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const payoutNotices = allPayoutNotifications.items.filter(item => item.eventType === "commission.payment_recorded" && item.entityId === leadId);
   assert.equal(payoutNotices.length, 2);
   assert.ok(payoutNotices.some(item => /окончательная выплата/i.test(item.body)));
+  assert.equal((await repository.listNotifications(secondaryPartnerUserId,{limit:100,offset:0})).items
+    .filter(item=>item.eventType==="commission.payment_recorded"&&item.entityId===leadId).length,2);
+  assert.equal((await repository.listNotifications(inactivePartnerUserId,{limit:100,offset:0})).items
+    .some(item=>item.eventType==="commission.payment_recorded"&&item.entityId===leadId),false);
   const reconciledPartnerCommission = await repository.getPartnerCommission(activated.partnerId);
   const reconciledLeadCommission = reconciledPartnerCommission.find(item => item.leadId === leadId);
   assert.equal(reconciledLeadCommission.paidAmount, 2000);
@@ -475,12 +502,17 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   });
   assert.equal(partnerArchived.status, "archived");
   assert.equal(await authService.authenticate({ headers: { authorization: "Bearer " + partnerToken } }), null);
+  const archivedUserStates=await pool.query("select user_id,active from users where user_id=any($1::uuid[])",[[partnerUserId,secondaryPartnerUserId,inactivePartnerUserId]]);
+  assert.equal(archivedUserStates.rows.filter(row=>row.active).length,0);
   const partnerRestored = await repository.setPartnerStatus({
     partnerId: activated.partnerId, status: "active",
     actorSubject: "integration-admin", updatedAt: new Date().toISOString()
   });
   assert.equal(partnerRestored.status, "active");
   assert.equal(await authService.authenticate({ headers: { authorization: "Bearer " + partnerToken } }), null);
+  const restoredUserStates=await pool.query("select user_id,active from users where user_id=any($1::uuid[])",[[partnerUserId,secondaryPartnerUserId,inactivePartnerUserId]]);
+  assert.equal(restoredUserStates.rows.filter(row=>row.active).length,2);
+  assert.equal(restoredUserStates.rows.find(row=>row.user_id===inactivePartnerUserId).active,false);
 
   const companyPaused = await repository.setCompanyStatus({
     companyId, status: "paused",
