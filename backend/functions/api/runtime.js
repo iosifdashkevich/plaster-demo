@@ -54,7 +54,8 @@ function createConfiguredHandler() {
   }
   const pool = new Pool({
     connectionString: env.DATABASE_URL,
-    // EthioDeploy internal Postgres connections use its private network and do not require TLS.\n    // If a CA is explicitly supplied for another host, verify the certificate.\n    ...(env.PGSSL_CA ? { ssl: { ca: env.PGSSL_CA, rejectUnauthorized: true } } : { ssl: false }),
+    // Require an explicit trusted CA and verify the PostgreSQL server certificate.
+    ssl: { ca: env.PGSSL_CA, rejectUnauthorized: true },
     max: 5,
     connectionTimeoutMillis: 5000,
     idleTimeoutMillis: 30000
