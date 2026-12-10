@@ -1126,3 +1126,14 @@ test("admin document queue is admin-only and validates review filters", async ()
   assert.equal(allowed.statusCode,200);
   assert.deepEqual(filters,{reviewStatus:"pending_review",limit:50,offset:0});
 });
+
+
+test("document metadata reads fail closed with a migration-required response", async () => {
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    listPartnerDocuments:async()=>{const error=new Error("relation documents does not exist");error.code="42P01";throw error;}};
+  const auth={requirePartner:async()=>({partnerId:"partner-session",status:"active"})};
+  const res=await createHandler({repository,auth,security:{encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x}})(
+    event("GET","/partner/documents"));
+  assert.equal(res.statusCode,503);
+  assert.equal(JSON.parse(res.body).error,"DOCUMENT_REGISTRY_MIGRATION_REQUIRED");
+});
