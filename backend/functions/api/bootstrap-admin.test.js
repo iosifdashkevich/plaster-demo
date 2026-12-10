@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bootstrapAdmin } from "./bootstrap-admin.js";
+import { bootstrapAdmin, createBootstrapEmailConfiguration } from "./bootstrap-admin.js";
 import { createSecurity, verifyPassword } from "./security.js";
 
 function fakePool({ adminExists = false, emailConflict = false, applicationConflict = false } = {}) {
@@ -75,4 +75,20 @@ test("CLI admin bootstrap refuses an email reserved by another account or partne
   const applicationConflict = fakePool({ applicationConflict: true });
   await assert.rejects(bootstrapAdmin({ pool: applicationConflict.pool, security: security(), email: "owner@example.com", phone: "+79991234567", password: "very-long-test-password-123" }), /ADMIN_EMAIL_RESERVED_BY_PARTNER_APPLICATION/);
   assert.ok(applicationConflict.calls.some(call => call.sql === "rollback"));
+});
+
+
+test("bootstrap email configuration validates provider and public HTTPS URL before account creation", () => {
+  const base = {
+    NOTISEND_API_TOKEN: "test-token",
+    NOTISEND_FROM_EMAIL: "security@obektika.ru",
+    NOTISEND_PAYMENT_MODE: "credit",
+    APP_PUBLIC_URL: "https://obektika.ru"
+  };
+  const configured = createBootstrapEmailConfiguration(base);
+  assert.equal(typeof configured.mailer.send, "function");
+  assert.equal(configured.publicUrl, "https://obektika.ru");
+  assert.throws(() => createBootstrapEmailConfiguration({ ...base, NOTISEND_API_TOKEN: "" }), /NOTISEND_API_TOKEN_INVALID/);
+  assert.throws(() => createBootstrapEmailConfiguration({ ...base, NOTISEND_PAYMENT_MODE: "unknown" }), /NOTISEND_PAYMENT_MODE_INVALID/);
+  assert.throws(() => createBootstrapEmailConfiguration({ ...base, APP_PUBLIC_URL: "http://obektika.ru" }), /BOOTSTRAP_PUBLIC_URL_INVALID/);
 });
