@@ -1194,6 +1194,126 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   }
 
 
+  async function getAccountByEmailHash(emailHash) {
+    const result = await pool.query(
+      "select user_id,email_hash,email_verified_at from users where email_hash=$1 limit 1",
+      [emailHash]
+    );
+    if (!result.rowCount) return null;
+    const row = result.rows[0];
+    return { userId: row.user_id, emailHash: row.email_hash, emailVerifiedAt: iso(row.email_verified_at) };
+  }
+
+  async function setPendingAccountEmail(userId, emailHash, emailCipher) {
+    return withTransaction(async client => {
+      await client.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [emailHash]);
+      const conflict = await client.query(
+        "select user_id from users where user_id<>$1 and (login_hash=$2 or email_hash=$2 or pending_email_hash=$2) limit 1",
+        [userId,emailHash]
+      );
+      if (conflict.rowCount) return { conflict: true };
+      const updated = await client.query(
+        "update users set pending_email_hash=$2,pending_email_cipher=$3 where user_id=$1 returning user_id",
+        [userId,emailHash,emailCipher]
+      );
+      return updated.rowCount ? { updated: true } : { notFound: true };
+    });
+  }
+
+  async function createAuthEmailToken(record) {
+    return withTransaction(async client => {
+      const account = await client.query(
+        "select email_hash,pending_email_hash from users where user_id=$1 for update",
+        [record.userId]
+      );
+      if (!account.rowCount) return { notFound: true };
+      const row = account.rows[0];
+      if (row.email_hash !== record.emailHash && row.pending_email_hash !== record.emailHash) return { emailMismatch: true };
+      await client.query(
+        "update auth_email_tokens set consumed_at=$3 where user_id=$1 and purpose=$2 and consumed_at is null",
+        [record.userId,record.purpose,record.createdAt]
+      );
+      const token = await client.query(
+        `insert into auth_email_tokens(user_id,email_hash,token_hash,purpose,created_at,expires_at)
+         values ($1,$2,$3,$4,$5,$6) returning token_id`,
+        [record.userId,record.emailHash,record.tokenHash,record.purpose,record.createdAt,record.expiresAt]
+      );
+      const outbox = await client.query(
+        `insert into transactional_email_outbox(user_id,recipient_cipher,subject_cipher,text_cipher,html_cipher,purpose,status,created_at)
+         values ($1,$2,$3,$4,$5,$6,'pending',$7) returning outbox_id`,
+        [record.userId,record.recipientCipher,record.subjectCipher,record.textCipher,record.htmlCipher || null,record.purpose,record.createdAt]
+      );
+      return { tokenId: token.rows[0].token_id, outboxId: outbox.rows[0].outbox_id };
+    });
+  }
+
+  async function markAuthEmailOutboxSent(outboxId, providerMessageId, sentAt=clock()) {
+    const result = await pool.query(
+      "update transactional_email_outbox set status='sent',attempts=attempts+1,provider_message_id=$2,sent_at=$3,last_error_code=null where outbox_id=$1 and status in ('pending','failed') returning outbox_id",
+      [outboxId,providerMessageId,sentAt]
+    );
+    return result.rowCount > 0;
+  }
+
+  async function markAuthEmailOutboxFailed(outboxId, errorCode) {
+    const safeCode = String(errorCode || "EMAIL_DELIVERY_FAILED").replace(/[^A-Z0-9_]/gi,"").slice(0,80) || "EMAIL_DELIVERY_FAILED";
+    const result = await pool.query(
+      "update transactional_email_outbox set status='failed',attempts=attempts+1,last_error_code=$2 where outbox_id=$1 and status in ('pending','failed') returning outbox_id",
+      [outboxId,safeCode]
+    );
+    return result.rowCount > 0;
+  }
+
+  async function consumeAuthEmailToken(tokenHash, purpose, consumedAt, passwordHash=null) {
+    return withTransaction(async client => {
+      const selected = await client.query(
+        `select t.token_id,t.user_id,t.email_hash,t.expires_at,u.email_hash as current_email_hash,
+          u.email_cipher,u.pending_email_hash,u.pending_email_cipher,u.email_verified_at
+         from auth_email_tokens t join users u on u.user_id=t.user_id
+         where t.token_hash=$1 and t.purpose=$2 and t.consumed_at is null and t.expires_at>$3
+         for update of t,u`,
+        [tokenHash,purpose,consumedAt]
+      );
+      if (!selected.rowCount) return { invalid: true };
+      const row = selected.rows[0];
+      if (purpose === "verify_email") {
+        const isPending = row.pending_email_hash === row.email_hash;
+        if (!isPending && row.current_email_hash !== row.email_hash) return { invalid: true };
+        const cipher = isPending ? row.pending_email_cipher : row.email_cipher;
+        const conflict = await client.query(
+          "select user_id from users where user_id<>$1 and (login_hash=$2 or email_hash=$2 or pending_email_hash=$2) limit 1",
+          [row.user_id,row.email_hash]
+        );
+        if (conflict.rowCount) return { conflict: true };
+        await client.query(
+          `update users set login_hash=$2,login_cipher=$3,email_hash=$2,email_cipher=$3,email_verified_at=$4,
+             pending_email_hash=null,pending_email_cipher=null
+           where user_id=$1`,
+          [row.user_id,row.email_hash,cipher,consumedAt]
+        );
+        await client.query(
+          "update auth_email_tokens set consumed_at=$2 where user_id=$1 and purpose='verify_email' and email_hash=$3 and consumed_at is null",
+          [row.user_id,consumedAt,row.email_hash]
+        );
+        return { verified: true, userId: row.user_id };
+      }
+      if (purpose === "password_reset") {
+        if (!row.current_email_hash || row.current_email_hash !== row.email_hash || !row.email_verified_at || !passwordHash) return { invalid: true };
+        await client.query(
+          "update users set password_hash=$2,token_version=token_version+1 where user_id=$1",
+          [row.user_id,passwordHash]
+        );
+        await client.query("update auth_sessions set revoked_at=$2 where user_id=$1 and revoked_at is null",[row.user_id,consumedAt]);
+        await client.query(
+          "update auth_email_tokens set consumed_at=$2 where user_id=$1 and purpose='password_reset' and consumed_at is null",
+          [row.user_id,consumedAt]
+        );
+        return { passwordReset: true, userId: row.user_id };
+      }
+      return { invalid: true };
+    });
+  }
+
   async function createNotification(record) {
     const result = await pool.query(
       `insert into user_notifications
@@ -1237,5 +1357,5 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return {deleted:Number(result.rowCount||0)};
   }
 
-  return { createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, deleteAllNotifications, reconcilePartnerCommissionNotifications, recordCommissionMilestones, ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
+  return { getAccountByEmailHash, setPendingAccountEmail, createAuthEmailToken, markAuthEmailOutboxSent, markAuthEmailOutboxFailed, consumeAuthEmailToken, createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, deleteAllNotifications, reconcilePartnerCommissionNotifications, recordCommissionMilestones, ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }
