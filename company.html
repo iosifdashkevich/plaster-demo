@@ -135,7 +135,7 @@ function createDealReportForm(leadId){
  fields.forEach(([name,label,type])=>{
   const wrap=el("label","report-field",label),input=document.createElement("input");
   input.name=name;input.type=type;input.required=false;
-  if(type==="number"){input.min="0";input.step="0.01";}if(name==="paymentDate"){const now=new Date(),today=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0")+"-"+String(now.getDate()).padStart(2,"0");input.min=today;input.value=today;input.setAttribute("aria-describedby","paymentDateRule");}
+  if(type==="number"){input.min="0";input.step="0.01";}if(name==="paymentDate"){const parts=new Intl.DateTimeFormat("en-US",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());const values=Object.fromEntries(parts.map(part=>[part.type,part.value]));const today=values.year+"-"+values.month+"-"+values.day;input.min=today;input.value=today;input.setAttribute("aria-describedby","paymentDateRule");}
   wrap.append(input);form.append(wrap);
  });
  const noteLabel=el("label","report-field","Комментарий"),note=document.createElement("textarea");

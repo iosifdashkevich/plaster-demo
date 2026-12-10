@@ -37,6 +37,8 @@ The three static cabinets load the shared root-level `api-config.js` before thei
 
 ## Runtime configuration
 
+The platform uses `Europe/Moscow` as its shared business calendar for all no-backdating checks. This is a single operational timezone for the nationwide service; it does not depend on the administrator's or company's device location.
+
 Required environment variables:
 
 - `DATABASE_URL`

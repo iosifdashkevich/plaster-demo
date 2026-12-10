@@ -1,6 +1,7 @@
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" };
 const MAX_BODY_BYTES = 16_384;
 const LEAD_CONSENT_VERSION = "partner-referral-consent-v2";
+const BUSINESS_TIME_ZONE = "Europe/Moscow";
 const ALLOWED_ORIGINS = new Set([
   "https://iosifdashkevich.github.io",
   "https://obektika.ru",
@@ -28,7 +29,7 @@ function cleanString(value, max) {
   if (typeof value !== "string") return "";
   return value.trim().replace(/[\u0000-\u001f\u007f]/g, "").slice(0, max);
 }
-export function currentDateInTimeZone(date = new Date(), timeZone = "Asia/Yekaterinburg") {
+export function currentDateInTimeZone(date = new Date(), timeZone = BUSINESS_TIME_ZONE) {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone, year: "numeric", month: "2-digit", day: "2-digit"
   }).formatToParts(date);
@@ -503,7 +504,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const partnerNumber = cleanString(body.partnerContractNumber, 100);
         const platformDate = cleanString(body.platformContractDate, 10);
         const partnerDate = cleanString(body.partnerContractDate, 10);
-        const dateParts = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Yekaterinburg", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+        const dateParts = new Intl.DateTimeFormat("en-US", { timeZone: BUSINESS_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
         const dateValues = Object.fromEntries(dateParts.map(part => [part.type, part.value]));
         const today = `${dateValues.year}-${dateValues.month}-${dateValues.day}`;
         const validDate = value => {
@@ -676,7 +677,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const advance = Number(body.customerAdvanceRequired);
         const signedAt = cleanString(body.contractSignedAt, 40);
         const acceptedAt = cleanString(body.objectAcceptedAt, 40);
-        const dateParts = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Yekaterinburg", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+        const dateParts = new Intl.DateTimeFormat("en-US", { timeZone: BUSINESS_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
         const dateValues = Object.fromEntries(dateParts.map(part => [part.type, part.value]));
         const today = `${dateValues.year}-${dateValues.month}-${dateValues.day}`;
         // No backdating: deal dates must be today or later.
