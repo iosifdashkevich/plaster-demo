@@ -1034,11 +1034,24 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     const rows=await pool.query(`select t.*,l.city,l.object_type,l.status as lead_status,l.contract_amount,p.name_cipher partner_name_cipher,c.name_cipher company_name_cipher,
       coalesce(v.total,0)::numeric(14,2) customer_paid,
       coalesce(r.reported_total,0)::numeric(14,2) reported_customer_payment,
-      coalesce(r.report_count,0)::int customer_report_count
+      coalesce(r.report_count,0)::int customer_report_count,
+      coalesce(r.pending_reported_total,0)::numeric(14,2) pending_reported_total,
+      coalesce(r.pending_report_count,0)::int pending_report_count,
+      coalesce(r.confirmed_reported_total,0)::numeric(14,2) confirmed_reported_total,
+      coalesce(r.confirmed_report_count,0)::int confirmed_report_count,
+      coalesce(r.disputed_reported_total,0)::numeric(14,2) disputed_reported_total,
+      coalesce(r.disputed_report_count,0)::int disputed_report_count
       from deal_commission_terms t join leads l on l.lead_id=t.lead_id join partners p on p.partner_id=t.partner_id
       left join companies c on c.company_id=t.company_id
       left join (select lead_id,sum(amount) total from verified_payments group by lead_id) v on v.lead_id=t.lead_id
-      left join (select lead_id,sum(coalesce(payment_amount,0)) reported_total,count(*)::int report_count
+      left join (select lead_id,
+        sum(coalesce(payment_amount,0)) reported_total,count(*)::int report_count,
+        sum(coalesce(payment_amount,0)) filter (where review_status='pending_review') pending_reported_total,
+        count(*) filter (where review_status='pending_review')::int pending_report_count,
+        sum(coalesce(payment_amount,0)) filter (where review_status='confirmed') confirmed_reported_total,
+        count(*) filter (where review_status='confirmed')::int confirmed_report_count,
+        sum(coalesce(payment_amount,0)) filter (where review_status='disputed') disputed_reported_total,
+        count(*) filter (where review_status='disputed')::int disputed_report_count
         from company_deal_reports group by lead_id) r on r.lead_id=t.lead_id
       order by t.updated_at desc`);
     const pays=await pool.query("select lead_id,payment_kind,amount,payment_date,reference_cipher,recorded_by,recorded_at from commission_payments order by recorded_at");
@@ -1073,6 +1086,11 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         leadStatus:t.lead_status,estimateAmount,totalPoolPercent,platformPercent:Number(t.platform_percent),partnerPercent:Number(t.partner_percent),
         adminAmount:adminExpected,partnerAmount:partnerExpected,customerAdvanceRequired:Number(t.customer_advance_required),
         customerPaid,reportedCustomerPaymentAmount,customerReportCount:Number(t.customer_report_count||0),
+        reportedByStatus:{
+          pendingReview:{amount:Number(t.pending_reported_total||0),count:Number(t.pending_report_count||0)},
+          confirmed:{amount:Number(t.confirmed_reported_total||0),count:Number(t.confirmed_report_count||0)},
+          disputed:{amount:Number(t.disputed_reported_total||0),count:Number(t.disputed_report_count||0)}
+        },
         unverifiedReportedCustomerPaymentAmount:Math.max(0,reportedCustomerPaymentAmount-customerPaid),contractAmount,
         contractSignedAt:iso(t.contract_signed_at),objectAcceptedAt:iso(t.object_accepted_at),
         eligibility:{admin_single:advanceReady,partner_first:advanceReady,partner_second:closeoutReady},
