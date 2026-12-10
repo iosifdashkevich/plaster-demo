@@ -7,6 +7,7 @@ const repository = await readFile(new URL("./postgres-repository.js", import.met
 const adminPage = await readFile(new URL("../../../admin.html", import.meta.url), "utf8");
 const contractMigration = await readFile(new URL("../../migrations/20261209_lead_contract_clearance.sql", import.meta.url), "utf8");
 const residualMigration = await readFile(new URL("../../migrations/20261209_commission_partner_1_3_admin_residual.sql", import.meta.url), "utf8");
+const termsLockMigration = await readFile(new URL("../../migrations/20261212_commission_terms_lock_after_customer_payment.sql", import.meta.url), "utf8");
 
 test("contract and commission migration has valid PostgreSQL DO block termination", () => {
   assert.match(contractMigration, /END;\s*\$commission_constraint_update\$;/);
@@ -56,6 +57,15 @@ test("first commission payouts require a signed contract and verified customer p
   assert.match(repository, /day <= businessDate\(clock\(\)\)/);
   assert.match(repository, /const customerAdvanceRequired\s*=\s*Math\.round\(Number\(terms\.estimateAmount\)\*8\)\/100/);
   assert.match(repository, /customer_advance_required/);
+});
+
+test("database guard locks commission terms after customer payments or milestones", () => {
+  for (const source of [migration, termsLockMigration]) {
+    assert.match(source, /exists\s*\(select 1 from verified_payments where lead_id=old\.lead_id\)/i);
+    assert.match(source, /COMMISSION_TERMS_LOCKED_AFTER_FINANCIAL_EVENT/);
+    assert.match(source, /COMMISSION_MILESTONE_IMMUTABLE/);
+  }
+  assert.match(termsLockMigration, /new\.company_id[\s\S]*new\.customer_advance_required/i);
 });
 
 test("commission form blocks past dates and does not ask for advance amount", () => {
