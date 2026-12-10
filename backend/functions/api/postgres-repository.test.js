@@ -549,9 +549,9 @@ test("partner commission response is scoped to the authenticated partner and omi
     if (sql.includes("from deal_commission_terms t join leads l")) {
       assert.match(sql, /where t\.partner_id=\$1/);
       assert.deepEqual(params, ["partner-A"]);
-      assert.doesNotMatch(sql, /platform_percent|admin_amount|total_pool_percent/);
+      assert.doesNotMatch(sql, /platform_percent|admin_amount|total_pool_percent|partner_percent/);
       return { rowCount: 1, rows: [{
-        lead_id: "lead-A", estimate_amount: "100000", partner_percent: "2",
+        lead_id: "lead-A", estimate_amount: "100000",
         partner_amount: "2000", customer_advance_required: "10000",
         contract_signed_at: new Date("2026-12-10T00:00:00Z"),
         object_accepted_at: null, city: "Москва", object_type: "Квартира",
