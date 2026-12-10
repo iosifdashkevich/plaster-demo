@@ -203,3 +203,72 @@ test("profiled company cannot receive a lead before representative verification"
   assert.equal(pool.calls.filter(call=>call.sql.startsWith("select company_id,inn,representative_verification_status from companies")).length,1);
   assert.equal(pool.calls.some(call=>call.sql.startsWith("select status,company_id,partner_id,consent_version,consent_at from leads")),false);
 });
+
+function commissionPaymentPool({ customerPaid=0, contractSignedAt=null, objectAcceptedAt=null, leadStatus="contract", contractAmount=10000, existing=false }={}) {
+  let inserted=false;
+  const pool=fakePool((sql,params)=>{
+    if(["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return {rowCount:0,rows:[]};
+    if(sql.startsWith("select * from deal_commission_terms")) return {rowCount:1,rows:[{
+      partner_id:"partner-1",admin_amount:"700",partner_amount:"1000",
+      contract_signed_at:contractSignedAt,object_accepted_at:objectAcceptedAt,
+      customer_advance_required:"2000"
+    }]};
+    if(sql.startsWith("select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments"))
+      return {rowCount:1,rows:[{total:String(customerPaid)}]};
+    if(sql.startsWith("select status,contract_amount from leads"))
+      return {rowCount:1,rows:[{status:leadStatus,contract_amount:String(contractAmount)}]};
+    if(sql.startsWith("insert into commission_payments")){
+      if(existing||inserted)return {rowCount:0,rows:[]};
+      inserted=true;return {rowCount:1,rows:[{commission_payment_id:"payment-1"}]};
+    }
+    return {rowCount:1,rows:[]};
+  });
+  return pool;
+}
+
+const paymentInput=(kind,amount=500)=>({leadId:"lead-1",kind,amount,paymentDate:"2026-12-10",
+  referenceCipher:"enc:transfer",referenceHash:"reference-hash",actorSubject:"admin-1",recordedAt:"2026-12-10T10:00:00.000Z"});
+
+test("partner first commission installment is blocked until signed contract and required customer advance",async()=>{
+  const pool=commissionPaymentPool({customerPaid:1999,contractSignedAt:"2026-12-10T12:00:00.000Z"});
+  const repo=createPostgresRepository({pool,security});
+  const result=await repo.recordCommissionPayment(paymentInput("partner_first"));
+  assert.deepEqual(result,{conflict:true,reason:"COMMISSION_PAYMENT_TRIGGER_NOT_MET"});
+  assert.equal(pool.calls.some(call=>call.sql.startsWith("insert into commission_payments")),false);
+});
+
+test("partner first commission installment rejects an amount different from exactly 50 percent",async()=>{
+  const pool=commissionPaymentPool({customerPaid:2000,contractSignedAt:"2026-12-10T12:00:00.000Z"});
+  const repo=createPostgresRepository({pool,security});
+  const result=await repo.recordCommissionPayment(paymentInput("partner_first",499));
+  assert.deepEqual(result,{conflict:true,reason:"COMMISSION_PAYMENT_AMOUNT_MISMATCH"});
+  assert.equal(pool.calls.some(call=>call.sql.startsWith("insert into commission_payments")),false);
+});
+
+test("partner first installment records only after advance threshold and exact amount",async()=>{
+  const pool=commissionPaymentPool({customerPaid:2000,contractSignedAt:"2026-12-10T12:00:00.000Z"});
+  const repo=createPostgresRepository({pool,security});
+  const result=await repo.recordCommissionPayment(paymentInput("partner_first",500));
+  assert.equal(result.paymentKind,"partner_first");
+  assert.equal(result.amount,500);
+  assert.ok(pool.calls.some(call=>call.sql.startsWith("insert into commission_payments")));
+});
+
+test("partner second installment requires accepted object, paid status and full approved contract payment",async()=>{
+  const blocked=commissionPaymentPool({customerPaid:9999,contractSignedAt:"2026-12-10T12:00:00.000Z",objectAcceptedAt:"2026-12-10T12:00:00.000Z",leadStatus:"paid",contractAmount:10000});
+  const repoBlocked=createPostgresRepository({pool:blocked,security});
+  assert.deepEqual(await repoBlocked.recordCommissionPayment(paymentInput("partner_second",500)),
+    {conflict:true,reason:"COMMISSION_PAYMENT_TRIGGER_NOT_MET"});
+  const ready=commissionPaymentPool({customerPaid:10000,contractSignedAt:"2026-12-10T12:00:00.000Z",objectAcceptedAt:"2026-12-10T12:00:00.000Z",leadStatus:"paid",contractAmount:10000});
+  const repoReady=createPostgresRepository({pool:ready,security});
+  const result=await repoReady.recordCommissionPayment(paymentInput("partner_second",500));
+  assert.equal(result.paymentKind,"partner_second");
+  assert.equal(result.amount,500);
+});
+
+test("commission payment ledger prevents duplicate installment records",async()=>{
+  const pool=commissionPaymentPool({customerPaid:2000,contractSignedAt:"2026-12-10T12:00:00.000Z",existing:true});
+  const repo=createPostgresRepository({pool,security});
+  assert.deepEqual(await repo.recordCommissionPayment(paymentInput("partner_first",500)),
+    {conflict:true,reason:"COMMISSION_PAYMENT_ALREADY_RECORDED"});
+});
