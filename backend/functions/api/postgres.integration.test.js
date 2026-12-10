@@ -629,7 +629,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     referenceHash: security.hashOpaque("synthetic-second-premature"),
     actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 16000).toISOString()
   });
-  assert.equal(prematureSecond.reason, "COMMISSION_PAYMENT_TRIGGER_NOT_MET");
+  assert.equal(prematureSecond.reason, "PARTNER_FIRST_INSTALLMENT_REQUIRED");
   const wrongAmount = await repository.recordCommissionPayment({
     leadId, kind: "admin_single", amount: 3999, paymentDate: "2026-12-10",
     referenceCipher: security.encrypt("synthetic-admin-wrong-amount"),
