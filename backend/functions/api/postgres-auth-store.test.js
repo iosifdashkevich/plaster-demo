@@ -26,8 +26,8 @@ test("user lookup returns only auth fields and partner activation status", async
   assert.deepEqual(user, { userId: "u1", passwordHash: "scrypt$...", role: "partner",
     partnerId: "p1", active: true, tokenVersion: 0, status: "active" });
   assert.match(pool.calls[0].sql, /left join partners/);
-  assert.match(pool.calls[0].sql, /where u\\.login_hash=\\$1/i);
-  assert.doesNotMatch(pool.calls[0].sql, /where u\\.email_hash=\\$1/i);
+  assert.match(pool.calls[0].sql, /where u\.login_hash=\$1/i);
+  assert.doesNotMatch(pool.calls[0].sql, /where u\.email_hash=\$1/i);
 });
 
 test("getById reflects blocked partner status so sessions are rejected", async () => {
