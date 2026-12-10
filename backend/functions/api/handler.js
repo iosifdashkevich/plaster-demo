@@ -952,7 +952,13 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const query = event.queryStringParameters || {};
         const limit = Math.min(Math.max(Number.parseInt(query.limit, 10) || 25, 1), 100);
         const offset = Math.min(Math.max(Number.parseInt(query.offset, 10) || 0, 0), 1_000_000);
-        const result = await repository.listPartnerDocuments(principal.partnerId, { limit, offset });
+        let result;
+        try { result = await repository.listPartnerDocuments(principal.partnerId, { limit, offset }); }
+        catch (error) {
+          if (error?.code === "42P01" || error?.code === "42703")
+            return response(503, { error: "DOCUMENT_REGISTRY_MIGRATION_REQUIRED" }, origin);
+          throw error;
+        }
         return response(200, { documents: result.items, total: result.total, limit, offset }, origin);
       }
       if (method === "GET" && path === "/company/documents") {
@@ -973,7 +979,13 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const query = event.queryStringParameters || {};
         const limit = Math.min(Math.max(Number.parseInt(query.limit, 10) || 25, 1), 100);
         const offset = Math.min(Math.max(Number.parseInt(query.offset, 10) || 0, 0), 1_000_000);
-        const result = await repository.listCompanyDocuments(principal.companyId, { includeLeadDocuments, limit, offset });
+        let result;
+        try { result = await repository.listCompanyDocuments(principal.companyId, { includeLeadDocuments, limit, offset }); }
+        catch (error) {
+          if (error?.code === "42P01" || error?.code === "42703")
+            return response(503, { error: "DOCUMENT_REGISTRY_MIGRATION_REQUIRED" }, origin);
+          throw error;
+        }
         return response(200, { documents: result.items, total: result.total, limit, offset }, origin);
       }
       if (method === "GET" && path === "/admin/documents") {
@@ -987,7 +999,13 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           return response(400, { error: "INVALID_DOCUMENT_REVIEW_FILTER" }, origin);
         const limit = Math.min(Math.max(Number.parseInt(query.limit, 10) || 25, 1), 100);
         const offset = Math.min(Math.max(Number.parseInt(query.offset, 10) || 0, 0), 1_000_000);
-        const result = await repository.listAdminDocuments({ reviewStatus: reviewStatus || null, limit, offset });
+        let result;
+        try { result = await repository.listAdminDocuments({ reviewStatus: reviewStatus || null, limit, offset }); }
+        catch (error) {
+          if (error?.code === "42P01" || error?.code === "42703")
+            return response(503, { error: "DOCUMENT_REGISTRY_MIGRATION_REQUIRED" }, origin);
+          throw error;
+        }
         return response(200, { documents: result.items, total: result.total, limit, offset }, origin);
       }
 
