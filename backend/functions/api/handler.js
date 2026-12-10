@@ -683,17 +683,20 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const body = readBody(event);
         const name = cleanString(body.name, 120);
         const contact = cleanString(body.contact, 120);
+        const email = cleanString(body.email, 180).toLowerCase();
         const city = cleanString(body.city, 100);
         const role = cleanString(body.role, 60);
-        if (name.length < 2 || !validPhone(contact) || city.length < 2 || role.length < 2 || body.consent !== true || body.consentVersion !== APPLICATION_CONSENT_VERSION) {
-          return response(400, { error: "VALIDATION_FAILED", fields: ["name", "contact", "city", "role", "consent"] }, origin);
+        if (name.length < 2 || !validPhone(contact) || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || city.length < 2 || role.length < 2 || body.consent !== true || body.consentVersion !== APPLICATION_CONSENT_VERSION) {
+          return response(400, { error: "VALIDATION_FAILED", fields: ["name", "contact", "email", "city", "role", "consent"] }, origin);
         }
         const result = await repository.insertApplication({
-          applicationId: crypto.randomUUID(), nameCipher: security.encrypt(name), contactCipher: security.encrypt(contact), contactHash: security.contactHash(contact), city, role,
+          applicationId: crypto.randomUUID(), nameCipher: security.encrypt(name), contactCipher: security.encrypt(contact), contactHash: security.contactHash(contact),
+          emailCipher: security.encrypt(email), emailHash: security.contactHash(email), city, role,
           companyCipher: body.company ? security.encrypt(cleanString(body.company, 120)) : null, commentCipher: body.comment ? security.encrypt(cleanString(body.comment, 500)) : null,
           consentAt: new Date().toISOString(), consentVersion: cleanString(body.consentVersion, 40),
           status: "pending_review", createdAt: new Date().toISOString()
         });
+        if (result.conflict) return response(409, { error: "APPLICATION_EMAIL_ALREADY_REGISTERED" }, origin);
         return response(201, { applicationId: result.applicationId, status: "pending_review" }, origin);
       }
 
