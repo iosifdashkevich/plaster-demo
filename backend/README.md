@@ -53,7 +53,7 @@ Required for account activation and transactional authentication email:
 - `NOTISEND_API_TOKEN` — NotiSend API token; backend secret only.
 - `NOTISEND_FROM_EMAIL` — verified sender address on the OBEKTIKA domain.
 - `NOTISEND_PAYMENT_MODE` — explicit provider billing mode: `subscriber_priority`, `credit_priority`, `subscriber` or `credit`. Never rely on the provider default.
-- `APP_PUBLIC_URL` — public HTTPS origin used to construct account links, normally `https://obektika.ru`.
+- `APP_PUBLIC_URL` — public HTTPS origin used to construct account links, currently `https://iosifdashkevich.github.io/plaster-demo`; switch to `https://obektika.ru` only after the custom domain is confirmed to serve this same GitHub Pages build.
 
 Optional email setting:
 - `NOTISEND_FROM_NAME` — sender display name; defaults to `OBEKTIKA`.
