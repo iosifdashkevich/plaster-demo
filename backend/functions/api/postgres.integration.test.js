@@ -319,9 +319,8 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const partnerCommission = await repository.getPartnerCommission(activated.partnerId);
   const partnerCommissionForLead = partnerCommission.find(item => item.leadId === leadId);
   assert.ok(partnerCommissionForLead);
-  assert.equal(partnerCommissionForLead.partnerPercent, 2);
   assert.equal(partnerCommissionForLead.partnerCommission, 2000);
-  for (const secretField of ["totalPoolPercent", "platformPercent", "adminPercent", "adminAmount", "adminCommission", "adminResidual"]) {
+  for (const secretField of ["totalPoolPercent", "platformPercent", "adminPercent", "adminAmount", "adminCommission", "adminResidual", "partnerPercent", "partner_percent"]) {
     assert.equal(Object.hasOwn(partnerCommissionForLead, secretField), false, "partner commission must not expose " + secretField);
   }
   assert.deepEqual(await repository.getPartnerCommission(crypto.randomUUID()), []);
