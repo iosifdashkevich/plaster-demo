@@ -17,6 +17,8 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   await pool.query(schema);
   const contractAmountGuardMigration = await readFile(new URL("../../migrations/20261215_lead_contract_amount_guard.sql", import.meta.url), "utf8");
   await pool.query(contractAmountGuardMigration);
+  const reportReviewGuardMigration = await readFile(new URL("../../migrations/20261216_company_report_review_guard.sql", import.meta.url), "utf8");
+  await pool.query(reportReviewGuardMigration);
   const platformRemainderMigration = await readFile(new URL("../../migrations/20261210_platform_remainder_commission.sql", import.meta.url), "utf8");
   await pool.query("TRUNCATE api_rate_limits, auth_sessions, partner_invitations, lead_status_events, rewards, audit_log, leads, partners, users, partner_applications RESTART IDENTITY CASCADE");
 
@@ -399,6 +401,14 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(reviewRow.rows[0].review_note_cipher,security.encrypt("Synthetic report review"));
   assert.equal(Number(reviewRow.rows[0].contract_amount),100000);
   assert.equal(Number(reviewRow.rows[0].payment_amount),50000);
+  await assert.rejects(
+    pool.query("update company_deal_reports set review_status='disputed' where report_id=$1",[dealReport.reportId]),
+    /COMPANY_DEAL_REPORT_REVIEW_IMMUTABLE/
+  );
+  await assert.rejects(
+    pool.query("update company_deal_reports set reviewed_by='tampered-admin' where report_id=$1",[dealReport.reportId]),
+    /COMPANY_DEAL_REPORT_REVIEW_IMMUTABLE/
+  );
   assert.equal(await repository.reviewCompanyDealReport(dealReport.reportId,{status:"disputed",note:"second review",reviewerSubject:"integration-admin",reviewedAt:now}).then(x=>x.conflict),true);
 
   await assert.rejects(pool.query(
