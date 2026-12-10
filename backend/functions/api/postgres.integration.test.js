@@ -323,20 +323,24 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 17000).toISOString()
   });
   assert.equal(wrongAmount.reason, "COMMISSION_PAYMENT_AMOUNT_MISMATCH");
-  const adminPayout = await repository.recordCommissionPayment({
+  const concurrentCommissionReference = "synthetic-concurrent-commission-bank-reference";
+  const concurrentAdminPayouts = await Promise.all([1,2].map(index => repository.recordCommissionPayment({
     leadId, kind: "admin_single", amount: 4000, paymentDate: "2026-12-10",
-    referenceCipher: security.encrypt("synthetic-admin-payout"),
-    referenceHash: security.hashOpaque("synthetic-admin-payout"),
-    actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 18000).toISOString()
+    referenceCipher: security.encrypt(concurrentCommissionReference),
+    referenceHash: security.hashOpaque(concurrentCommissionReference),
+    actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 18000 + index * 1000).toISOString()
+  })));
+  assert.equal(concurrentAdminPayouts.filter(result => result?.amount === 4000).length, 1);
+  assert.equal(concurrentAdminPayouts.filter(result => result?.reason === "COMMISSION_PAYMENT_ALREADY_RECORDED").length, 1);
+  const adminPayout = concurrentAdminPayouts.find(result => result?.amount === 4000);
+  assert.ok(adminPayout?.paymentId);
+  const reusedCommissionReference = await repository.recordCommissionPayment({
+    leadId, kind: "partner_first", amount: 1000, paymentDate: "2026-12-10",
+    referenceCipher: security.encrypt(concurrentCommissionReference),
+    referenceHash: security.hashOpaque(concurrentCommissionReference),
+    actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 19500).toISOString()
   });
-  assert.equal(adminPayout.amount, 4000);
-  const duplicateAdminPayout = await repository.recordCommissionPayment({
-    leadId, kind: "admin_single", amount: 4000, paymentDate: "2026-12-10",
-    referenceCipher: security.encrypt("synthetic-admin-payout-duplicate"),
-    referenceHash: security.hashOpaque("synthetic-admin-payout-duplicate"),
-    actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 19000).toISOString()
-  });
-  assert.equal(duplicateAdminPayout.reason, "COMMISSION_PAYMENT_ALREADY_RECORDED");
+  assert.equal(reusedCommissionReference.reason, "PAYMENT_REFERENCE_ALREADY_REGISTERED");
   const partnerFirstPayout = await repository.recordCommissionPayment({
     leadId, kind: "partner_first", amount: 1000, paymentDate: "2026-12-10",
     referenceCipher: security.encrypt("synthetic-partner-first-payout"),
