@@ -1207,11 +1207,20 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   async function setPendingAccountEmail(userId, emailHash, emailCipher) {
     return withTransaction(async client => {
       await client.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [emailHash]);
+      const current = await client.query("select email_hash from users where user_id=$1 for update", [userId]);
+      if (!current.rowCount) return { notFound: true };
       const conflict = await client.query(
         "select user_id from users where user_id<>$1 and (login_hash=$2 or email_hash=$2 or pending_email_hash=$2) limit 1",
         [userId,emailHash]
       );
       if (conflict.rowCount) return { conflict: true };
+      if (current.rows[0].email_hash !== emailHash) {
+        const applicationConflict = await client.query(
+          "select application_id from partner_applications where email_hash=$1 and status in ('pending_review','approved') limit 1",
+          [emailHash]
+        );
+        if (applicationConflict.rowCount) return { conflict: true };
+      }
       const updated = await client.query(
         "update users set pending_email_hash=$2,pending_email_cipher=$3 where user_id=$1 returning user_id",
         [userId,emailHash,emailCipher]
