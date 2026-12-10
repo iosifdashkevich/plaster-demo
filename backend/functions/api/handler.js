@@ -726,7 +726,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           !Number.isNaN(Date.parse(value)) && new Date(value).toISOString() === value && value.slice(0,10) >= today);
         if (!amountHasKopekPrecision(estimateRaw) || !Number.isFinite(estimate) || estimate <= 0 ||
             !Number.isFinite(poolRate) || poolRate < 5 || poolRate > 8 ||
-            !Number.isFinite(partnerRate) || partnerRate < 1 || partnerRate > 3 ||
+            !Number.isFinite(partnerRate) || partnerRate < 1 || partnerRate > 2 ||
             !/^[0-9a-f-]{36}$/i.test(companyId) ||
             partnerRate >= poolRate ||
             !Number.isFinite(advance) || advance < 0 || advance > estimate ||
