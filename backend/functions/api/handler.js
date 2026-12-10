@@ -60,7 +60,7 @@ import { canCreateDocument, canReadDocument } from "./document-access-policy.js"
  * Dependencies are injected so the function fails closed until the PostgreSQL repository
  * and persistent authentication implementation are configured. Never substitute localStorage.
  */
-export function createHandler({ repository = null, auth = null, limiter = null, security = null, emailAuth = null, storage = null, bootstrapSecret = "", lookupCompanyByInn = inn => lookupEgrulByInn(inn) } = {}) {
+export function createHandler({ repository = null, auth = null, limiter = null, security = null, emailAuth = null, storage = null, scanner = null, bootstrapSecret = "", lookupCompanyByInn = inn => lookupEgrulByInn(inn) } = {}) {
   return async function handler(event = {}) {
     const method = String(event.httpMethod || event.requestContext?.http?.method || "GET").toUpperCase();
     const path = String(event.path || event.rawPath || event.requestContext?.http?.path || "/").replace(/\/+$/, "") || "/";
@@ -942,8 +942,8 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         return response(201, { leadId: result.leadId, status: result.status || "submitted", duplicateCandidate: Boolean(result.duplicateCandidate) }, origin);
       }
 
-      // Document registry endpoints expose metadata only. Binary upload/download remains
-      // disabled until a private storage adapter and malware scanner are approved.
+      // Upload intents remain disabled unless both private storage and a real scanner are configured.
+      // This endpoint never accepts file bytes or exposes private object keys.
       if (method === "POST" && path === "/documents/upload-intents") {
         const body = readBody(event);
         const category = cleanString(body.category, 48);
@@ -959,6 +959,8 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         }
         if (storage?.enabled !== true || typeof storage.createQuarantineUpload !== "function")
           return response(503, { error: "DOCUMENT_STORAGE_NOT_CONFIGURED" }, origin);
+        if (scanner?.enabled !== true || typeof scanner.scanQuarantineObject !== "function")
+          return response(503, { error: "DOCUMENT_SCANNER_NOT_CONFIGURED" }, origin);
         if (typeof repository.createDocumentUploadIntent !== "function")
           return response(503, { error: "DOCUMENT_REGISTRY_NOT_CONFIGURED" }, origin);
 
