@@ -570,7 +570,7 @@ test("partner commission response is scoped to the authenticated partner and omi
   const items = await repository.getPartnerCommission("partner-A");
   assert.equal(items.length, 1);
   assert.equal(items[0].partnerCommission, 2000);
-  assert.equal(items[0].partnerPercent, 2);
+  assert.equal(Object.hasOwn(items[0], "partnerPercent"), false);
   assert.equal(items[0].installments[0].status, "payable");
   assert.equal("platformPercent" in items[0], false);
   assert.equal("adminAmount" in items[0], false);
