@@ -815,8 +815,9 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       [companyId,limit,offset]);
     const count=await pool.query("select count(*)::int as total from company_deal_reports where company_id=$1",[companyId]);
     const reportIds=rows.rows.map(row=>row.report_id);
-    const payments=reportIds.length?await pool.query("select payment_id,report_id,amount,payment_date,reference_cipher,created_by,created_at from verified_payments where report_id=any($1::uuid[]) order by payment_date,created_at",[reportIds]):{rows:[]};
-    const paymentsByReport={};for(const p of payments.rows){(paymentsByReport[p.report_id] ||= []).push({paymentId:p.payment_id,amount:Number(p.amount),paymentDate:p.payment_date,reference:decryptOrNull(p.reference_cipher),recordedBy:p.created_by,recordedAt:iso(p.created_at)});}
+    const payments=reportIds.length?await pool.query("select payment_id,report_id,amount,payment_date from verified_payments where report_id=any($1::uuid[]) order by payment_date,created_at",[reportIds]):{rows:[]};
+    // Company users can reconcile amounts and dates, but bank references and internal operator identities remain admin-only.
+    const paymentsByReport={};for(const p of payments.rows){(paymentsByReport[p.report_id] ||= []).push({paymentId:p.payment_id,amount:Number(p.amount),paymentDate:p.payment_date});}
     return {items:rows.rows.map(row=>({
       reportId:row.report_id,leadId:row.lead_id,city:row.city,objectType:row.object_type,
       contactedAt:iso(row.contacted_at),estimateAmount:row.estimate_amount==null?null:Number(row.estimate_amount),
