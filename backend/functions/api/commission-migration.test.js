@@ -161,6 +161,7 @@ test("partner commission second installment is guarded in schema and rollout mig
   for (const source of [schema, migration]) {
     assert.match(source, /enforce_partner_installment_sequence/i);
     assert.match(source, /PARTNER_FIRST_INSTALLMENT_REQUIRED/);
+    assert.match(source, /COMMISSION_PAYMENT_PARTNER_MISMATCH/);
     assert.match(source, /before insert on commission_payments/i);
     assert.match(source, /payment_kind\s*=\s*'partner_first'/i);
     assert.match(source, /for update/i);
