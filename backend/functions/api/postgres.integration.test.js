@@ -655,22 +655,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 19500).toISOString()
   });
   assert.equal(reusedCommissionReference.reason, "PAYMENT_REFERENCE_ALREADY_REGISTERED");
-  const partnerFirstPayout = await repository.recordCommissionPayment({
-    leadId, kind: "partner_first", amount: 1000, paymentDate: "2026-12-10",
-    referenceCipher: security.encrypt("synthetic-partner-first-payout"),
-    referenceHash: security.hashOpaque("synthetic-partner-first-payout"),
-    actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 20000).toISOString()
-  });
-  assert.equal(partnerFirstPayout.amount, 1000);
-  const firstPayoutNotifications = await repository.listNotifications(partnerUserId, { limit: 100, offset: 0 });
-  const firstPayoutNotices = firstPayoutNotifications.items.filter(item => item.eventType === "commission.payment_recorded" && item.entityId === leadId);
-  assert.equal(firstPayoutNotices.length, 1);
-  assert.match(firstPayoutNotices[0].body, /первая выплата/i);
-  assert.equal((await repository.listNotifications(secondaryPartnerUserId,{limit:100,offset:0})).items
-    .filter(item=>item.eventType==="commission.payment_recorded"&&item.entityId===leadId).length,1);
-  assert.equal((await repository.listNotifications(inactivePartnerUserId,{limit:100,offset:0})).items
-    .some(item=>item.eventType==="commission.payment_recorded"&&item.entityId===leadId),false);
-  assert.doesNotMatch(firstPayoutNotices[0].body, /администратор|общий пул|доля/i);
+
 
   // Complete the customer-payment ledger, close the object, and then release the partner's second tranche.
   const finalReport = await repository.insertCompanyDealReport(leadId, companyId, {
@@ -697,6 +682,31 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     actorSubject: "synthetic-company-user", updatedAt: new Date(Date.parse(now) + 24000).toISOString()
   });
   assert.equal(successfulCloseout.status, "paid");
+  const prematureSecondPayout=await repository.recordCommissionPayment({
+    leadId,kind:"partner_second",amount:1000,paymentDate:"2026-12-10",
+    referenceCipher:security.encrypt("synthetic-premature-second-payout"),
+    referenceHash:security.hashOpaque("synthetic-premature-second-payout"),
+    actorSubject:"integration-admin",recordedAt:new Date(Date.parse(now)+24050).toISOString()
+  });
+  assert.equal(prematureSecondPayout.reason,"PARTNER_FIRST_INSTALLMENT_REQUIRED");
+
+  const partnerFirstPayout = await repository.recordCommissionPayment({
+    leadId, kind: "partner_first", amount: 1000, paymentDate: "2026-12-10",
+    referenceCipher: security.encrypt("synthetic-partner-first-payout"),
+    referenceHash: security.hashOpaque("synthetic-partner-first-payout"),
+    actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 20000).toISOString()
+  });
+  assert.equal(partnerFirstPayout.amount, 1000);
+  const firstPayoutNotifications = await repository.listNotifications(partnerUserId, { limit: 100, offset: 0 });
+  const firstPayoutNotices = firstPayoutNotifications.items.filter(item => item.eventType === "commission.payment_recorded" && item.entityId === leadId);
+  assert.equal(firstPayoutNotices.length, 1);
+  assert.match(firstPayoutNotices[0].body, /первая выплата/i);
+  assert.equal((await repository.listNotifications(secondaryPartnerUserId,{limit:100,offset:0})).items
+    .filter(item=>item.eventType==="commission.payment_recorded"&&item.entityId===leadId).length,1);
+  assert.equal((await repository.listNotifications(inactivePartnerUserId,{limit:100,offset:0})).items
+    .some(item=>item.eventType==="commission.payment_recorded"&&item.entityId===leadId),false);
+  assert.doesNotMatch(firstPayoutNotices[0].body, /администратор|общий пул|доля/i);
+
   const secondPayableNotices=(await repository.listNotifications(partnerUserId,{limit:100,offset:0})).items
     .filter(item=>item.eventType==="commission.partner_second_payable"&&item.entityId===leadId);
   assert.equal(secondPayableNotices.length,1);
