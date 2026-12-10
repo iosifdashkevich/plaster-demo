@@ -188,8 +188,9 @@ async function setupCommission(leadId){
  const total=prompt("Общий комиссионный пул, 5–8%:","6");if(total===null)return;
  const partnerRate=prompt("Ставка партнёра, 1–3%:","2");if(partnerRate===null)return;
  const today=businessDateISO();
- const signed=await chooseDate("Дата подписания договора","Укажите дату подписания: сегодня или будущая дата. Прошедшие даты запрещены.",{min:today,optional:true});if(signed===null)return;
- const accepted=await chooseDate("Дата приёмки объекта","Укажите дату приёмки: сегодня или будущая дата. Прошедшие даты запрещены.",{min:today,optional:true});if(accepted===null)return;
+ const signed=await chooseDate("Дата подписания договора","Укажите дату подписания: сегодня или будущая дата. Прошедшие даты запрещены. Если договор ещё не подписан, пропустите этот шаг.",{min:today,optional:true});if(signed===null)return;
+ let accepted="";
+ if(signed){accepted=await chooseDate("Дата приёмки объекта","Приёмку можно зафиксировать только после подписания договора. Укажите дату: сегодня или будущая дата.",{min:today,optional:true});if(accepted===null)return;}
  const pool=Number(total),partner=Number(partnerRate);
  const toISO=v=>v?v+"T12:00:00.000Z":"";
  if(!Number.isFinite(Number(estimate))||Number(estimate)<=0||pool<5||pool>8||partner<1||partner>3||partner>=pool){notice("Проверьте смету: общий пул должен быть 5–8%, ставка партнёра — 1–3% и быть меньше пула.",true);return}
@@ -202,8 +203,8 @@ async function recordCommissionMilestones(t){
   signed=await chooseDate("Фактическая дата подписания договора","Зафиксируйте дату подписания. После сохранения изменить её будет нельзя.",{min:today,optional:true});
   if(signed===null)return;
  }
- if(!t.objectAcceptedAt){
-  accepted=await chooseDate("Фактическая дата приёмки объекта","Доступна после фиксации подписания договора. После сохранения изменить дату будет нельзя.",{min:today,optional:true});
+ if(!t.objectAcceptedAt&&(t.contractSignedAt||signed)){
+  accepted=await chooseDate("Фактическая дата приёмки объекта","Доступна только после фиксации подписания договора. После сохранения изменить дату будет нельзя.",{min:today,optional:true});
   if(accepted===null)return;
  }
  if(!signed&&!accepted){notice("Выберите хотя бы одно событие.",true);return}
