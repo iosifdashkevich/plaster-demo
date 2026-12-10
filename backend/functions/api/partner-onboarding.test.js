@@ -11,7 +11,7 @@ test("activation creates user and partner in FK-safe order, consumes invite and 
   const partnerInsert=queries.find(x=>x.sql.startsWith("insert into partners"));
   const userUpdate=queries.find(x=>x.sql.startsWith("update users set partner_id"));
   assert.ok(userInsert&&partnerInsert&&userUpdate);
-  assert.equal(userInsert.sql.includes("$5,null,true"),true);
+  assert.match(userInsert.sql,/login_hash,login_cipher,email_hash,email_cipher/);\n  assert.ok(userInsert.sql.includes("$4,$5,null,true"),"partner phone remains the login identifier and is not copied into recovery-email fields");
   assert.ok(queries.indexOf(userInsert)<queries.indexOf(partnerInsert));
   assert.ok(queries.indexOf(partnerInsert)<queries.indexOf(userUpdate));
   assert.ok(queries.some(x=>x.sql.startsWith("update partner_invitations set consumed_at")));
