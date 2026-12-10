@@ -186,15 +186,14 @@ async function setupCommission(leadId){
  const companyId=activeCompanies[companyIndex].companyId;
  const estimate=prompt("Согласованная смета (₽):","");if(estimate===null)return;
  const total=prompt("Общий комиссионный пул, 5–8%:","6");if(total===null)return;
- const adminRate=prompt("Базовая ставка администратора, 3–5% (остаток пула тоже вам):","4");if(adminRate===null)return;
  const partnerRate=prompt("Ставка партнёра, 1–3%:","2");if(partnerRate===null)return;
  const today=businessDateISO();
  const signed=await chooseDate("Дата подписания договора","Укажите дату подписания: сегодня или будущая дата. Прошедшие даты запрещены.",{min:today,optional:true});if(signed===null)return;
  const accepted=await chooseDate("Дата приёмки объекта","Укажите дату приёмки: сегодня или будущая дата. Прошедшие даты запрещены.",{min:today,optional:true});if(accepted===null)return;
- const pool=Number(total),mine=Number(adminRate),partner=Number(partnerRate);
+ const pool=Number(total),partner=Number(partnerRate);
  const toISO=v=>v?v+"T12:00:00.000Z":"";
- if(!Number.isFinite(Number(estimate))||Number(estimate)<=0||pool<5||pool>8||mine<3||mine>5||partner<1||partner>3||mine+partner>pool){notice("Проверьте смету: пул 5–8%, базовая ставка администратора 3–5%, партнёра 1–3%, сумма базовых ставок не выше пула.",true);return}
- try{await api("/admin/leads/"+leadId+"/commission",{method:"PUT",body:JSON.stringify({estimateAmount:Number(estimate),totalPoolPercent:pool,adminPercent:mine,partnerPercent:partner,companyId,customerAdvanceRequired:0,contractSignedAt:toISO(signed),objectAcceptedAt:toISO(accepted)})});toast("Комиссионные условия сохранены");await loadCommission()}catch(e){notice("Не удалось сохранить условия: "+e.message,true)}
+ if(!Number.isFinite(Number(estimate))||Number(estimate)<=0||pool<5||pool>8||partner<1||partner>3||partner>=pool){notice("Проверьте смету: общий пул должен быть 5–8%, ставка партнёра — 1–3% и быть меньше пула.",true);return}
+ try{await api("/admin/leads/"+leadId+"/commission",{method:"PUT",body:JSON.stringify({estimateAmount:Number(estimate),totalPoolPercent:pool,partnerPercent:partner,companyId,customerAdvanceRequired:0,contractSignedAt:toISO(signed),objectAcceptedAt:toISO(accepted)})});toast("Комиссионные условия сохранены");await loadCommission()}catch(e){notice("Не удалось сохранить условия: "+e.message,true)}
 }
 async function recordCommissionMilestones(t){
  const today=businessDateISO(),toISO=v=>v?v+"T12:00:00.000Z":"";
@@ -231,8 +230,7 @@ async function loadCommission(){
     partnerPaid=Number(paid.partner_first?.amount||0)+Number(paid.partner_second?.amount||0),
     adminAccrued=Number(t.accruedAmounts?.admin||0),partnerAccrued=Number(t.accruedAmounts?.partner||0),
     poolAmount=Number(t.estimateAmount||0)*Number(t.totalPoolPercent||0)/100,
-    adminBaseAmount=Math.round(Number(t.estimateAmount||0)*Number(t.adminPercent||0))/100,
-    adminResidual=Math.max(0,Number(t.adminAmount||0)-adminBaseAmount),
+    adminResidual=Number(t.adminAmount||0),
     name=t.companyName||"Компания не указана";
    totals.adminAccrued+=adminAccrued;totals.adminPaid+=adminPaid;
    totals.partnerAccrued+=partnerAccrued;totals.partnerPaid+=partnerPaid;
@@ -243,14 +241,14 @@ async function loadCommission(){
    g.partnerAccrued+=partnerAccrued;g.partnerPaid+=partnerPaid;g.leads++;
   });
   const metric=(title,accrued,paid)=>{const card=el("article","card");card.append(el("h3","",title),field("Начислено",money(accrued)),field("Выплачено",money(paid)),field("Остаток",money(Math.max(0,accrued-paid))));summary.append(card)};
-  metric("Комиссия администратора",totals.adminAccrued,totals.adminPaid);
+  metric("Доход площадки",totals.adminAccrued,totals.adminPaid);
   metric("Комиссия партнёров",totals.partnerAccrued,totals.partnerPaid);
-  const poolCard=el("article","card");poolCard.append(el("h3","","Комиссионный пул"),field("Всего по сметам",money(totals.poolAccrued)),field("Остаток пула админу",money(totals.adminResidual)),el("p","muted","Весь остаток после партнёрской комиссии автоматически включён в комиссию администратора."));summary.append(poolCard);
+  const poolCard=el("article","card");poolCard.append(el("h3","","Комиссионный пул"),field("Всего по сметам",money(totals.poolAccrued)),field("Доход площадки · остаток пула",money(totals.adminResidual)),el("p","muted","Весь остаток после партнёрской комиссии автоматически составляет доход площадки."));summary.append(poolCard);
   const companies=el("section","card");companies.append(el("h3","","Сводка по строительным компаниям"));
   if(!companiesByName.size)companies.append(el("p","muted","Пока нет сохранённых комиссионных условий."));
   [...companiesByName.values()].sort((a,b)=>a.name.localeCompare(b.name,"ru")).forEach(g=>{
    const block=el("div","event-row");block.append(el("strong","",g.name+" · "+g.leads+" заявок"),
-    field("Администратор · начислено / выплачено / остаток",money(g.adminAccrued)+" / "+money(g.adminPaid)+" / "+money(Math.max(0,g.adminAccrued-g.adminPaid))),
+    field("Площадка · начислено / выплачено / остаток",money(g.adminAccrued)+" / "+money(g.adminPaid)+" / "+money(Math.max(0,g.adminAccrued-g.adminPaid))),
     field("Партнёры · начислено / выплачено / остаток",money(g.partnerAccrued)+" / "+money(g.partnerPaid)+" / "+money(Math.max(0,g.partnerAccrued-g.partnerPaid))));companies.append(block)
   });summary.append(companies);
   root.replaceChildren();
@@ -261,10 +259,10 @@ async function loadCommission(){
    head.append(el("h3","","Сделка · "+(t.city||"город не указан")+" · "+(t.objectType||"объект")),el("span","status","Условия заданы"));
    card.append(head,field("Строительная компания",t.companyName||"Не указана"),field("Заявка",t.leadId),field("Партнёр",t.partnerName||t.partnerId),field("Утверждённая смета",money(t.estimateAmount)),
     field("Комиссионный пул",t.totalPoolPercent+"% · "+money(Number(t.estimateAmount)*Number(t.totalPoolPercent)/100)),
-    field("Нераспределённая часть пула",money(Math.max(0,Number(t.estimateAmount)*Number(t.totalPoolPercent)/100-Number(t.adminAmount)-Number(t.partnerAmount)))),
-    field("Администратор · начислено / выплачено / остаток",money(adminAccrued)+" / "+money(adminPaid)+" / "+money(Math.max(0,adminAccrued-adminPaid))),
+    field("Доля площадки · остаток пула",Number(t.platformPercent)+"% · "+money(t.adminAmount)),
+    field("Площадка · начислено / выплачено / остаток",money(adminAccrued)+" / "+money(adminPaid)+" / "+money(Math.max(0,adminAccrued-adminPaid))),
     field("Партнёр · начислено / выплачено / остаток",money(partnerAccrued)+" / "+money(partnerPaid)+" / "+money(Math.max(0,partnerAccrued-partnerPaid))),
-    field("Потенциальная комиссия по условиям",money(t.adminAmount)+" администратору · "+money(t.partnerAmount)+" партнёру"),
+    field("Потенциальная комиссия по условиям",money(t.adminAmount)+" площадке · "+money(t.partnerAmount)+" партнёру"),
     field("Подтверждённые поступления клиента",money(t.customerPaid)),
     field("Реестр поступлений клиента",(t.customerPayments||[]).length? (t.customerPayments||[]).map(p=>money(p.amount)+" · "+p.paymentDate+" · "+(p.reference||"референс не указан")+" · отчёт "+String(p.reportId||"").slice(0,8)).join("\\n"):"Подтверждённых записей нет"),
     field("Реестр фактических комиссионных выплат",(t.payments||[]).length? (t.payments||[]).map(p=>p.kind+" · "+money(p.amount)+" · "+p.paymentDate+" · "+(p.reference||"референс не указан")).join("\\n"):"Комиссия ещё не выплачивалась"),
@@ -283,7 +281,7 @@ async function loadCommission(){
    const compact=el("div","commission-compact");
    compact.append(field("Заявка",t.leadId),field("Компания",t.companyName||"Не указана"),
     field("Утверждённая смета",money(t.estimateAmount)),
-    field("Администратор · начислено",money(adminAccrued)),
+    field("Площадка · начислено",money(adminAccrued)),
     field("Партнёр · начислено",money(partnerAccrued)),
     field("Выплачено всего",money(adminPaid+partnerPaid)));
    const details=el("details","commission-details"),detailsSummary=el("summary","","Подробности договора, расчёта и выплат"),detailsBody=el("div","commission-details-body");
@@ -434,11 +432,11 @@ function partnerLeadFinance(l,t){
  if(t){
   const pool=section("Распределение комиссии · только администратор");
   pool.append(field("Общий комиссионный пул",t.totalPoolPercent+"% · "+money(t.adminAmount+t.partnerAmount)),
-   field("Администратор: базовая ставка "+t.adminPercent+"% + остаток пула",((Number(t.totalPoolPercent)-Number(t.partnerPercent))+"% · "+money(t.adminAmount))),
+   field("Площадка · остаток пула",Number(t.platformPercent)+"% · "+money(t.adminAmount)),
    field("Комиссия партнёра",t.partnerPercent+"% · "+money(t.partnerAmount)));
   const payments=section("Реестр выплат комиссии");
   const paid=Object.fromEntries((t.payments||[]).map(p=>[p.kind,p]));
-  const parts=[["admin_single","Выплата администратору · одним платежом",t.adminAmount],
+  const parts=[["admin_single","Выплата площадке · одним платежом",t.adminAmount],
    ["partner_first","Комиссия партнёра · 1-й транш (50%)",Math.round(t.partnerAmount*50)/100],
    ["partner_second","Комиссия партнёра · 2-й транш (50%)",t.partnerAmount-Math.round(t.partnerAmount*50)/100]];
   parts.forEach(([kind,label,amount])=>{
