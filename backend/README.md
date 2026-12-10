@@ -69,7 +69,7 @@ The runtime uses a PostgreSQL pool with bounded connections and a shared databas
 
 ## Create the first administrator
 
-Run only after the database schema is applied and runtime secrets are configured. This command is intentionally one-time: it takes a transaction-level advisory lock and refuses to create an admin if one already exists.
+Run only after the core schema and `20261214_account_email_identity.sql` migration are applied and runtime secrets are configured. This command is intentionally one-time: it takes a transaction-level advisory lock and refuses to create an admin if one already exists.
 
 ```sh
 cd backend/functions/api
@@ -99,7 +99,7 @@ Do not put credentials in Git, chat, logs or shell scripts committed to the repo
 8. Admin creates a company account and assigns an approved lead to that company.
 9. Company sees only assigned leads and can accept into work or decline with a reason. It can submit a report about contact, estimate, contract and actual payment claim. Attribution remains with the referring partner and cannot be changed by company users.
 
-The invitation token is placed in the URL fragment, not the query string. Transactional email is implemented through the backend-only NotiSend adapter. New partner, company and administrator email identities must be verified before email login is allowed. Existing partners can keep their legacy phone login during transition, then submit an email from the authenticated partner cabinet; only after verification does that email replace the phone as the login identifier. The account-identity migration is additive but must be applied before deploying code that reads `login_hash`/`login_cipher`; do not deploy the changed API against an unmigrated database.
+Partner invitation and email verification/reset tokens are placed in URL fragments, not query strings, and are removed from the address bar after successful use. Transactional email is implemented through the backend-only NotiSend adapter. New partner, company and administrator email identities must be verified before email login is allowed. Existing partners can keep their legacy phone login during transition, then submit an email from the authenticated partner cabinet; only after verification does that email replace the phone as the login identifier. The account-identity migration is additive but must be applied before deploying code that reads `login_hash`/`login_cipher`; do not deploy the changed API against an unmigrated database.
 
 ## Release blockers — real personal data remains disabled
 
