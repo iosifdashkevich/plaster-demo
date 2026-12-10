@@ -20,6 +20,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const reportReviewGuardMigration = await readFile(new URL("../../migrations/20261216_company_report_review_guard.sql", import.meta.url), "utf8");
   await pool.query(reportReviewGuardMigration);
   const platformRemainderMigration = await readFile(new URL("../../migrations/20261210_platform_remainder_commission.sql", import.meta.url), "utf8");
+  const partnerInstallmentSequenceMigration = await readFile(new URL("../../migrations/20261217_partner_installment_sequence_guard.sql", import.meta.url), "utf8");
   await pool.query("TRUNCATE api_rate_limits, auth_sessions, partner_invitations, lead_status_events, rewards, audit_log, leads, partners, users, partner_applications RESTART IDENTITY CASCADE");
 
   const security = {
@@ -255,6 +256,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(acceptanceBeforeSignature.reason,"OBJECT_ACCEPTANCE_CANNOT_PRECEDE_CONTRACT");
   // Execute the real production migration against PostgreSQL after an unpaid deal exists.
   await pool.query(platformRemainderMigration);
+  await pool.query(partnerInstallmentSequenceMigration);
   const migratedUnpaidTerms = await pool.query("select platform_percent,admin_amount,partner_amount from deal_commission_terms where lead_id=$1",[leadId]);
   assert.equal(Number(migratedUnpaidTerms.rows[0].platform_percent),4);
   assert.equal(Number(migratedUnpaidTerms.rows[0].admin_amount),4000);
@@ -630,6 +632,11 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 16000).toISOString()
   });
   assert.equal(prematureSecond.reason, "PARTNER_FIRST_INSTALLMENT_REQUIRED");
+  await assert.rejects(pool.query(
+    `insert into commission_payments(lead_id,partner_id,payment_kind,amount,payment_date,reference_cipher,reference_hash,recorded_by)
+     values($1,$2,'partner_second',1000,'2026-12-10',$3,$4,'integration-admin')`,
+    [leadId,activated.partnerId,security.encrypt("synthetic-direct-premature-second"),security.hashOpaque("synthetic-direct-premature-second")]
+  ),/PARTNER_FIRST_INSTALLMENT_REQUIRED/);
   const wrongAmount = await repository.recordCommissionPayment({
     leadId, kind: "admin_single", amount: 3999, paymentDate: "2026-12-10",
     referenceCipher: security.encrypt("synthetic-admin-wrong-amount"),
