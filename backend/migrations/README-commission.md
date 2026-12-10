@@ -8,19 +8,20 @@ The commission feature is additive and uses the existing API and PostgreSQL data
 2. Open its SQL/query console.
 3. If the commission tables do not exist yet, run `backend/migrations/2026-12-08-commission-split.sql` first.
 4. Run `backend/migrations/2026-12-08-approved-estimate-contract-base.sql` to synchronize existing contract amounts with their approved commission estimates. Review the commented preview query first.
-5. Run `backend/migrations/20261209_commission_partner_1_3_admin_residual.sql` to apply the 1–3% partner range and allocate the pool remainder to the platform. Existing paid historical records are preserved.
-6. Run `backend/migrations/20261210_platform_remainder_commission.sql` if it has not already been applied.
-7. Run `backend/migrations/20261210_user_notifications.sql` if it has not already been applied.
-8. Run `backend/migrations/20261210_customer_advance_minimum_8_percent.sql` to raise any existing advance threshold below 8% and add the database constraint.
-9. Confirm each statement completes successfully. Do not drop or recreate existing tables.
-10. Redeploy/restart the API service only as part of the approved release.
+5. Run `backend/migrations/20261209_commission_partner_1_3_admin_residual.sql` to migrate the historical commission formula and allocate the pool remainder to the platform.
+6. Run `backend/migrations/20261211_partner_commission_max_2.sql` to enforce the agreed 1–2% partner range. The migration stops if it finds existing terms above 2%; reconcile those records before proceeding.
+7. Run `backend/migrations/20261210_platform_remainder_commission.sql` if it has not already been applied.
+8. Run `backend/migrations/20261210_user_notifications.sql` if it has not already been applied.
+9. Run `backend/migrations/20261210_customer_advance_minimum_8_percent.sql` to raise any existing advance threshold below 8% and add the database constraint.
+10. Confirm each statement completes successfully. Do not drop or recreate existing tables.
+11. Redeploy/restart the API service only as part of the approved release.
 
 ## Commission and customer-payment rules
 
 - The administrator-approved estimate is the amount of the main contract and the sole commission base. Saving commission terms synchronizes `leads.contract_amount` to `deal_commission_terms.estimate_amount`.
 - The contract amount and approved estimate are equal in the OBEKTIKA model. Company reports that state another amount are rejected; reports cannot redefine the approved base.
 - Extra work requested outside the approved estimate/main contract is not commissionable and does not increase the commission base.
-- The total confidential commission pool is 5–8% of the approved estimate. The partner receives 1–3%; the platform receives the remainder of the pool. The total pool and platform share are visible only to the administrator.
+- The total confidential commission pool is 5–8% of the approved estimate. The partner receives 1–2%; the platform receives the remainder of the pool. The total pool and platform share are visible only to the administrator.
 - The minimum customer advance is always 8% of the approved estimate, rounded to kopecks. The API derives this value; the administrator cannot lower or override it. The database constraint independently enforces the same minimum.
 - The construction company submits the contract/payment report from its own cabinet, including the actual amount received and payment date. A report is a company declaration, not proof that the funds have been verified.
 - The administrator reviews the report and separately records the verified customer payment with its reference/date. Only administrator-verified payments count toward the 8% threshold and full-contract-payment condition.
