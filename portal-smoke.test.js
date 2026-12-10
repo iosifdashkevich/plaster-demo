@@ -61,6 +61,16 @@ test("admin panel has no first-admin setup UI or bootstrap client flow", () => {
 });
 
 
+test("admin commission setup sends the mandatory 8 percent advance threshold", () => {
+  const admin = fs.readFileSync(new URL("./admin.html", import.meta.url), "utf8");
+  const repository = fs.readFileSync(new URL("./backend/functions/api/postgres-repository.js", import.meta.url), "utf8");
+  assert.ok(admin.includes('customerAdvanceRequired:(Math.round(Number(estimate)*8)/100).toFixed(2)'),
+    "admin API payload must include the 8 percent threshold in kopeks");
+  assert.ok(repository.includes("const customerAdvanceRequired=Math.round(Number(terms.estimateAmount)*8)/100"),
+    "repository must enforce the threshold independently of client input");
+});
+
+
 test("admin login does not expose API origin or redundant success banner", () => {
   const html = fs.readFileSync(new URL("./admin.html", import.meta.url), "utf8");
   assert.ok(!html.includes('id="apiNotice"'), "API notice must not be shown on login");
