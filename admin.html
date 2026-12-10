@@ -272,6 +272,7 @@ async function loadCommission(){
     field("Заявлено компанией по поступлениям",money(t.reportedCustomerPaymentAmount||0)),
     field("Заявлено, но ещё не подтверждено",money(t.unverifiedReportedCustomerPaymentAmount||0)),
     field("Подтверждённые отчёты без полной сверки",money(t.confirmedReportedNotVerifiedAmount||0)),
+    field("Подтверждённые поступления сверх суммы подтверждённых отчётов",money(t.customerVerifiedAboveConfirmedReportsAmount||0)),
     field("Отчёты компании по статусам",(()=>{const s=t.reportedByStatus||{};const line=(label,v)=>label+": "+money(v?.amount||0)+" · "+Number(v?.count||0)+" отч.";return [line("Ожидают проверки",s.pendingReview),line("Подтверждены администратором",s.confirmed),line("Оспорены",s.disputed)].join("\\n")})()),
     field("Всего отчётов компании",Number(t.customerReportCount||0)),
     field("Подтверждено поступлений клиента",money(t.customerPaid)),
