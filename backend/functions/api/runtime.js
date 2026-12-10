@@ -19,6 +19,14 @@ export function createPostgresRateLimiter({ pool, security, clock = () => new Da
       const bucketStart = new Date(Math.floor(now.getTime() / 60_000) * 60_000);
       const key = security.hashOpaque(String(ip) + "|" + String(path));
       const limit = /login|activation|bootstrap/i.test(path) ? 10 : 60;
+      // Run bounded retention cleanup once per ten-minute boundary; keep one day
+      // of buckets for diagnostics while preventing unbounded table growth.
+      if (bucketStart.getUTCMinutes() % 10 === 0) {
+        await pool.query(
+          "delete from api_rate_limits where bucket_start < $1::timestamptz - interval '24 hours'",
+          [bucketStart.toISOString()]
+        );
+      }
       const result = await pool.query(
         `insert into api_rate_limits(bucket_key,bucket_start,hits)
          values ($1,$2,1)
