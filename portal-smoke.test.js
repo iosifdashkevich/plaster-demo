@@ -160,6 +160,27 @@ test("partner and company contact fields are present and encrypted schema migrat
 });
 
 
+test("notification actions open the correct role-specific workspace section", () => {
+  const partner = fs.readFileSync(new URL("./partner.html", import.meta.url), "utf8");
+  assert.ok(partner.includes('item.eventType?.startsWith("commission.")?"partner.html#partnerCommission":"partner.html#leadList"'));
+  assert.ok(partner.includes('id="partnerCommission"'));
+  assert.ok(partner.includes('id="leadList"'));
+
+  const company = fs.readFileSync(new URL("./company.html", import.meta.url), "utf8");
+  assert.ok(company.includes('"/company/leads":"company.html#leads"'));
+  assert.ok(company.includes('"/company/reports":"company.html#companyReportHistoryPanel"'));
+  assert.ok(company.includes('id="leads"'));
+  assert.ok(company.includes('id="companyReportHistoryPanel"'));
+
+  const admin = fs.readFileSync(new URL("./admin.html", import.meta.url), "utf8");
+  assert.ok(admin.includes('"/admin/leads":"admin.html?section=leads"'));
+  assert.ok(admin.includes('"/admin/company-reports":"admin.html?section=reports"'));
+  assert.ok(admin.includes('new URLSearchParams(location.search).get("section")'));
+  assert.ok(admin.includes('document.querySelector(\'[data-tab="\'+requestedSection+\'"]\')?.click()'));
+  assert.ok(admin.includes('data-tab="leads"'));
+  assert.ok(admin.includes('data-tab="reports"'));
+});
+
 for (const portal of ["admin.html","partner.html","company.html"]) {
   test(portal+" prevents overlapping notification refresh requests",()=>{
     const html=fs.readFileSync(new URL("./"+portal,import.meta.url),"utf8");
