@@ -1507,6 +1507,14 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   async function createDocumentUploadIntent(record) {
     return withTransaction(async client => {
       let partnerId = record.partnerId || null;
+      const partnerCategories = new Set(["partner_source_material"]);
+      const companyCategories = new Set([
+        "company_estimate","customer_company_contract","partner_company_contract",
+        "customer_payment_confirmation","acceptance_act","company_registration","representative_authority"
+      ]);
+      if (record.actorRole === "partner" && !partnerCategories.has(record.category)) return { forbidden: true };
+      if (record.actorRole === "company" && !companyCategories.has(record.category)) return { forbidden: true };
+      if (!["partner","company"].includes(record.actorRole)) return { forbidden: true };
       // Lock company before lead, matching lead-assignment transaction lock order.
       // This closes the verification-status TOCTOU gap without introducing a lock cycle.
       if (record.actorRole === "company") {
