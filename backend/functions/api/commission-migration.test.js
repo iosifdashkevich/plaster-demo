@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const migration = await readFile(new URL("../../migrations/2026-12-08-commission-split.sql", import.meta.url), "utf8");
+const schema = await readFile(new URL("../../schema.sql", import.meta.url), "utf8");
 const repository = await readFile(new URL("./postgres-repository.js", import.meta.url), "utf8");
 const adminPage = await readFile(new URL("../../../admin.html", import.meta.url), "utf8");
 const contractMigration = await readFile(new URL("../../migrations/20261209_lead_contract_clearance.sql", import.meta.url), "utf8");
@@ -60,7 +61,7 @@ test("first commission payouts require a signed contract and verified customer p
 });
 
 test("database guard locks commission terms after customer payments or milestones", () => {
-  for (const source of [migration, termsLockMigration]) {
+  for (const source of [schema, termsLockMigration]) {
     assert.match(source, /exists\s*\(select 1 from verified_payments where lead_id=old\.lead_id\)/i);
     assert.match(source, /COMMISSION_TERMS_LOCKED_AFTER_FINANCIAL_EVENT/);
     assert.match(source, /COMMISSION_MILESTONE_IMMUTABLE/);
