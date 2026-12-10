@@ -307,3 +307,27 @@ test("partner cabinet can progressively load beyond the first 100 recommendation
  assert.ok(html.includes('"Загружено "+cachedLeads.length+" из "+leadTotal+" рекомендаций.'));
  assert.ok(html.includes('$("#loadMoreLeads").hidden=cachedLeads.length>=leadTotal'));
 });
+
+
+for (const portal of [
+  {file:"partner.html",panel:'id="partnerDocumentsPanel"',endpoint:'/partner/documents',refresh:'id="refreshPartnerDocuments"'},
+  {file:"company.html",panel:'id="companyDocumentsPanel"',endpoint:'/company/documents',refresh:'id="refreshCompanyDocuments"'},
+  {file:"admin.html",panel:'id="documentsTab"',endpoint:'/admin/documents',refresh:'id="reloadDocuments"'}
+]) {
+  test(portal.file+" exposes a read-only tenant-scoped document registry panel",()=>{
+    const html=fs.readFileSync(new URL("./"+portal.file,import.meta.url),"utf8");
+    assert.ok(html.includes(portal.panel),"document panel must exist");
+    assert.ok(html.includes(portal.endpoint),"panel must call its role-scoped metadata endpoint");
+    assert.ok(html.includes(portal.refresh),"panel must provide a refresh control");
+    assert.ok(html.includes("DOCUMENT_REGISTRY_MIGRATION_REQUIRED"),"missing-migration state must be handled clearly");
+    assert.ok(html.includes("Загрузка и скачивание")||html.includes("Загрузка, скачивание"),"UI must state that binary actions remain disabled");
+  });
+}
+
+test("admin document registry exposes review filtering without premature approval actions",()=>{
+  const html=fs.readFileSync(new URL("./admin.html",import.meta.url),"utf8");
+  assert.ok(html.includes('data-tab="documents"'));
+  assert.ok(html.includes('id="documentReviewFilter"'));
+  assert.ok(html.includes('reviewStatus:$("documentReviewFilter").value'));
+  assert.ok(!html.includes("Одобрить документ"),"review action must stay unavailable until scan and storage flow are integrated");
+});
