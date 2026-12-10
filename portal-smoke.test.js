@@ -99,6 +99,9 @@ test("company deal report accepts today or future payment dates and refreshes af
   assert.ok(!paymentDateRule.includes("input.max=today"), "future payment dates must remain selectable");
   assert.ok(html.includes('await Promise.all([loadLeads(),loadCompanyReports()]);status("Отчёт отправлен и ожидает проверки администратора.")'), "after submitting a report the company must see refreshed lead and report history");
   assert.ok(html.includes("Даты договора, приёмки и оплаты указываются только сегодняшние или будущие"), "company UI must explain the no-backdating rule");
+  assert.ok(html.includes("Фактически полученная предоплата / оплата, ₽"), "company UI must clearly identify the customer advance field");
+  assert.ok(html.includes("Минимальный порог для открытия первой выплаты партнёру — 8%"), "company UI must explain the minimum advance threshold");
+  assert.ok(html.includes("body.paymentAmount>0&&body.contractAmount===undefined"), "a payment report must include the main contract amount");
 });
 
 
