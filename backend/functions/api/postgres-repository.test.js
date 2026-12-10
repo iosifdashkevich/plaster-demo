@@ -261,13 +261,15 @@ test("approved estimate becomes contract amount and commission base", async () =
     if (sql.startsWith("BEGIN") || sql.startsWith("COMMIT") || sql.startsWith("ROLLBACK")) return { rowCount: 0, rows: [] };
     if (sql.startsWith("select partner_id,company_id,status from leads")) return { rowCount: 1, rows: [{ partner_id: "partner-1", company_id: "company-1", status: "approved" }] };
     if (sql.startsWith("select 1 from commission_payments")) return { rowCount: 0, rows: [] };
-    if (sql.startsWith("insert into deal_commission_terms")) return { rowCount: 1, rows: [{ estimate_amount: "568933", total_pool_percent: "8", admin_percent: "3", partner_percent: "1", admin_amount: "39825.31", partner_amount: "5689.33", customer_advance_required: "0", contract_signed_at: null, object_accepted_at: null }] };
+    if (sql.startsWith("insert into deal_commission_terms")) return { rowCount: 1, rows: [{ estimate_amount: "568933", total_pool_percent: "8", platform_percent: "7", partner_percent: "1", admin_amount: "39825.31", partner_amount: "5689.33", customer_advance_required: "0", contract_signed_at: null, object_accepted_at: null }] };
     return { rowCount: 1, rows: [] };
   });
   const repository = createPostgresRepository({ pool, security });
-  await repository.saveCommissionTerms("lead-1", { estimateAmount: 568933, totalPoolPercent: 8, adminPercent: 3, partnerPercent: 1, companyId: "company-1", customerAdvanceRequired: 0, contractSignedAt: null, objectAcceptedAt: null, actorSubject: "admin-1", confirmedAt: "2026-12-08T00:00:00.000Z" });
+  await repository.saveCommissionTerms("lead-1", { estimateAmount: 568933, totalPoolPercent: 8, partnerPercent: 1, companyId: "company-1", customerAdvanceRequired: 0, contractSignedAt: null, objectAcceptedAt: null, actorSubject: "admin-1", confirmedAt: "2026-12-08T00:00:00.000Z" });
   const termsInsert = pool.calls.find(call => call.sql.startsWith("insert into deal_commission_terms"));
-  assert.equal(termsInsert.params[7], 39825.31, "admin receives the pool remainder after the partner share");
+  assert.equal(termsInsert.params[5], 7, "platform percentage is derived from pool minus partner share");
+  assert.equal(termsInsert.params[6], 1, "partner percentage is persisted independently");
+  assert.equal(termsInsert.params[7], 39825.31, "platform receives the pool remainder after the partner share");
   assert.equal(termsInsert.params[8], 5689.33, "partner receives 1% of the approved estimate");
   const update = pool.calls.find(call => call.sql.startsWith("update leads set contract_amount"));
   assert.ok(update, "approved estimate must update contract_amount");
@@ -441,10 +443,11 @@ test("notification repository reads and updates are always scoped to recipient u
 
 test("commission allocation uses the confidential pool remainder across supported rate combinations", async () => {
   const cases = [
-    { pool: 5, adminBase: 3, partner: 1, adminShare: 4 },
-    { pool: 6, adminBase: 4, partner: 2, adminShare: 4 },
-    { pool: 7, adminBase: 3, partner: 2, adminShare: 5 },
-    { pool: 8, adminBase: 5, partner: 3, adminShare: 5 }
+    { pool: 5, partner: 1, platform: 4 },
+    { pool: 6, partner: 2, platform: 4 },
+    { pool: 8, partner: 1, platform: 7 },
+    { pool: 8, partner: 2, platform: 6 },
+    { pool: 8, partner: 3, platform: 5 }
   ];
   for (const scenario of cases) {
     const pool = fakePool(sql => {
@@ -457,22 +460,22 @@ test("commission allocation uses the confidential pool remainder across supporte
         return { rowCount: 0, rows: [] };
       if (sql.startsWith("insert into deal_commission_terms"))
         return { rowCount: 1, rows: [{ estimate_amount: "100000", total_pool_percent: String(scenario.pool),
-          admin_percent: String(scenario.adminBase), partner_percent: String(scenario.partner),
-          admin_amount: String(scenario.adminShare * 1000), partner_amount: String(scenario.partner * 1000),
+          platform_percent: String(scenario.platform), partner_percent: String(scenario.partner),
+          admin_amount: String(scenario.platform * 1000), partner_amount: String(scenario.partner * 1000),
           customer_advance_required: "0", contract_signed_at: null, object_accepted_at: null }] };
       return { rowCount: 1, rows: [] };
     });
     const repository = createPostgresRepository({ pool, security });
     await repository.saveCommissionTerms("lead-1", {
-      estimateAmount: 100000, totalPoolPercent: scenario.pool, adminPercent: scenario.adminBase,
+      estimateAmount: 100000, totalPoolPercent: scenario.pool,
       partnerPercent: scenario.partner, companyId: "company-1", customerAdvanceRequired: 0,
       contractSignedAt: null, objectAcceptedAt: null, actorSubject: "admin-1",
       confirmedAt: "2026-12-10T00:00:00.000Z"
     });
     const insert = pool.calls.find(call => call.sql.startsWith("insert into deal_commission_terms"));
-    assert.equal(insert.params[5], scenario.adminBase, "persist the administrator's confidential base rate");
+    assert.equal(insert.params[5], scenario.platform, "platform percentage is always the pool remainder");
     assert.equal(insert.params[6], scenario.partner, "persist the partner rate");
-    assert.equal(insert.params[7], scenario.adminShare * 1000, "administrator receives pool remainder after partner share");
+    assert.equal(insert.params[7], scenario.platform * 1000, "platform receives pool remainder after partner share");
     assert.equal(insert.params[8], scenario.partner * 1000, "partner receives only the partner rate");
   }
 });
