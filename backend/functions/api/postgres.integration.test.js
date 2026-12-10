@@ -185,8 +185,8 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const secondaryPartnerUserId = crypto.randomUUID();
   const inactivePartnerUserId = crypto.randomUUID();
   await pool.query(
-    `insert into users(user_id,email_hash,email_cipher,password_hash,role,partner_id,active)
-     values ($1,$2,$3,$4,'partner',$6,true),($5,$7,$8,$9,'partner',$6,false)`,
+    `insert into users(user_id,login_hash,login_cipher,email_hash,email_cipher,password_hash,role,partner_id,active)
+     values ($1,$2,$3,null,null,$4,'partner',$6,true),($5,$7,$8,null,null,$9,'partner',$6,false)`,
     [secondaryPartnerUserId,"synthetic-secondary-partner-user","secondary@example.test","synthetic-password-hash",
      inactivePartnerUserId,activated.partnerId,"synthetic-inactive-partner-user","inactive@example.test","synthetic-password-hash"]
   );
