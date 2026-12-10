@@ -791,6 +791,33 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         });
         return response(201, { leadId: result.leadId, status: result.status || "submitted", duplicateCandidate: Boolean(result.duplicateCandidate) }, origin);
       }
+
+      if (path === "/notifications" && method === "GET") {
+        const principal = await auth?.requireRole?.(event, ["admin","partner","company"]);
+        if (!principal?.userId) return response(401, { error: "AUTH_REQUIRED" }, origin);
+        if (typeof repository.listNotifications !== "function") return response(503, { error: "NOTIFICATIONS_NOT_CONFIGURED" }, origin);
+        const query = event.queryStringParameters || {};
+        const limit = Math.min(Math.max(Number.parseInt(query.limit,10) || 25,1),100);
+        const offset = Math.max(Number.parseInt(query.offset,10) || 0,0);
+        const result = await repository.listNotifications(principal.userId,{limit,offset});
+        return response(200,{notifications:result.items,total:result.total,unreadCount:result.unreadCount,limit,offset},origin);
+      }
+      if (path === "/notifications/read-all" && method === "POST") {
+        const principal = await auth?.requireRole?.(event, ["admin","partner","company"]);
+        if (!principal?.userId) return response(401, { error: "AUTH_REQUIRED" }, origin);
+        if (typeof repository.markAllNotificationsRead !== "function") return response(503, { error: "NOTIFICATIONS_NOT_CONFIGURED" }, origin);
+        const result = await repository.markAllNotificationsRead(principal.userId,new Date().toISOString());
+        return response(200,result,origin);
+      }
+      const notificationRead = /^\\/notifications\\/([0-9a-f-]{36})\\/read$/.exec(path);
+      if (notificationRead && method === "PATCH") {
+        const principal = await auth?.requireRole?.(event, ["admin","partner","company"]);
+        if (!principal?.userId) return response(401, { error: "AUTH_REQUIRED" }, origin);
+        if (typeof repository.markNotificationRead !== "function") return response(503, { error: "NOTIFICATIONS_NOT_CONFIGURED" }, origin);
+        const result = await repository.markNotificationRead(principal.userId,notificationRead[1],new Date().toISOString());
+        if (!result) return response(404,{error:"NOTIFICATION_NOT_FOUND"},origin);
+        return response(200,{notification:result},origin);
+      }
       return response(404, { error: "NOT_FOUND" }, origin);
     } catch (error) {
       if (error?.message === "BODY_TOO_LARGE") return response(413, { error: "BODY_TOO_LARGE" }, origin);
