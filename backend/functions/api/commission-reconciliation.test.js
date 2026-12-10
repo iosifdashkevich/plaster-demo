@@ -144,3 +144,51 @@ test("partner commission projection is tenant-scoped and excludes platform and b
     assert.equal(Object.hasOwn(result[0],key),false);
   assert.equal(Object.hasOwn(result[0].installments[0],"reference"),false);
 });
+
+
+test("administrator commission ledger reconciles accrued, paid, remaining and unverified customer amounts", async () => {
+  const calls=[];
+  const pool={
+    connect:async()=>({query:async()=>({rows:[]}),release(){}}),
+    query:async(sql,params=[])=>{
+      calls.push({sql:String(sql),params});
+      if(String(sql).includes("from deal_commission_terms t join leads l")) return {rows:[{
+        lead_id:"lead-ledger",partner_id:"partner-ledger",partner_name_cipher:"enc:Partner",
+        company_id:"company-ledger",company_name_cipher:"enc:Company",city:"Москва",object_type:"Квартира",
+        lead_status:"paid",contract_amount:"100000",estimate_amount:"100000",total_pool_percent:"6",
+        platform_percent:"4",partner_percent:"2",admin_amount:"4000",partner_amount:"2000",
+        customer_advance_required:"8000",customer_paid:"50000",reported_customer_payment:"60000",
+        customer_report_count:2,contract_signed_at:"2026-12-09T12:00:00.000Z",
+        object_accepted_at:"2026-12-11T12:00:00.000Z"
+      }]};
+      if(String(sql).startsWith("select lead_id,payment_kind")) return {rows:[
+        {lead_id:"lead-ledger",payment_kind:"admin_single",amount:"4500",payment_date:"2026-12-10",reference_cipher:"enc:admin-ref",recorded_by:"admin",recorded_at:"2026-12-10T12:00:00.000Z"},
+        {lead_id:"lead-ledger",payment_kind:"partner_first",amount:"1100",payment_date:"2026-12-10",reference_cipher:"enc:partner-ref",recorded_by:"admin",recorded_at:"2026-12-10T12:00:00.000Z"}
+      ]};
+      if(String(sql).startsWith("select payment_id,report_id")) return {rows:[
+        {payment_id:"customer-payment",report_id:"report-ledger",lead_id:"lead-ledger",company_id:"company-ledger",
+          amount:"50000",payment_date:"2026-12-10",reference_cipher:"enc:customer-ref",created_by:"admin",created_at:"2026-12-10T12:00:00.000Z"}
+      ]};
+      return {rows:[]};
+    }
+  };
+  const security={decrypt:value=>String(value).replace(/^enc:/,"")};
+  const repo=createPostgresRepository({pool,security,clock:()=>new Date("2026-12-10T09:00:00.000Z")});
+  const result=await repo.listAdminCommission();
+  assert.equal(result.items.length,1);
+  const item=result.items[0];
+  assert.deepEqual(item.accruedAmounts,{admin:4000,partner:1000});
+  assert.deepEqual(item.paidAmounts,{admin:4500,partner:1100});
+  assert.deepEqual(item.remainingPayableAmounts,{admin:0,partner:0});
+  assert.deepEqual(item.notYetAccruedAmounts,{admin:0,partner:1000});
+  assert.equal(item.reportedCustomerPaymentAmount,60000);
+  assert.equal(item.customerPaid,50000);
+  assert.equal(item.unverifiedReportedCustomerPaymentAmount,10000);
+  assert.equal(item.customerReportCount,2);
+  assert.equal(item.reconciliation.adminPayoutAboveAccrued,true);
+  assert.equal(item.reconciliation.adminPayoutAboveTerms,true);
+  assert.equal(item.reconciliation.partnerPayoutAboveAccrued,true);
+  assert.equal(item.reconciliation.customerVerifiedAboveReported,false);
+  assert.equal(item.reconciliation.hasDiscrepancy,true);
+  assert.equal(calls.length,3);
+});
