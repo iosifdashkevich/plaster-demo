@@ -15,6 +15,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
 
   const schema = await readFile(new URL("../../schema.sql", import.meta.url), "utf8");
   await pool.query(schema);
+  const platformRemainderMigration = await readFile(new URL("../../migrations/20261210_platform_remainder_commission.sql", import.meta.url), "utf8");
   await pool.query("TRUNCATE api_rate_limits, auth_sessions, partner_invitations, lead_status_events, rewards, audit_log, leads, partners, users, partner_applications RESTART IDENTITY CASCADE");
 
   const security = {
@@ -189,6 +190,12 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     actorSubject: "integration-admin", confirmedAt: new Date(Date.parse(now) + 1600).toISOString()
   });
   assert.equal(commissionTerms.partnerAmount, 2000);
+  // Execute the real production migration against PostgreSQL after an unpaid deal exists.
+  await pool.query(platformRemainderMigration);
+  const migratedUnpaidTerms = await pool.query("select platform_percent,admin_amount,partner_amount from deal_commission_terms where lead_id=$1",[leadId]);
+  assert.equal(Number(migratedUnpaidTerms.rows[0].platform_percent),4);
+  assert.equal(Number(migratedUnpaidTerms.rows[0].admin_amount),4000);
+  assert.equal(Number(migratedUnpaidTerms.rows[0].partner_amount),2000);
   const recordedMilestones=await repository.recordCommissionMilestones(leadId,{
     contractSignedAt:signedAt,objectAcceptedAt:acceptedAt,actorSubject:"integration-admin",
     recordedAt:new Date(Date.parse(now)+1700).toISOString()
@@ -494,6 +501,12 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 24500).toISOString()
   });
   assert.equal(partnerSecondPayout.amount, 1000);
+  // Re-run the migration after payouts exist: it must be idempotent and preserve the paid ledger terms.
+  await pool.query(platformRemainderMigration);
+  const migratedPaidTerms = await pool.query("select platform_percent,admin_amount,partner_amount from deal_commission_terms where lead_id=$1",[leadId]);
+  assert.equal(Number(migratedPaidTerms.rows[0].platform_percent),4);
+  assert.equal(Number(migratedPaidTerms.rows[0].admin_amount),4000);
+  assert.equal(Number(migratedPaidTerms.rows[0].partner_amount),2000);
   const allPayoutNotifications = await repository.listNotifications(partnerUserId, { limit: 100, offset: 0 });
   const payoutNotices = allPayoutNotifications.items.filter(item => item.eventType === "commission.payment_recorded" && item.entityId === leadId);
   assert.equal(payoutNotices.length, 2);
