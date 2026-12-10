@@ -862,7 +862,6 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return withTransaction(async client => {
       const lead = await client.query("select partner_id,company_id,status from leads where lead_id=$1 for update",[leadId]);
       if (!lead.rowCount) return null;
-      if (lead.rows[0].status !== "approved") return {conflict:true,reason:"COMMISSION_TERMS_MUST_BE_LOCKED_BEFORE_TRANSFER"};
       const partnerId=lead.rows[0].partner_id, companyId=terms.companyId;
       if (terms.objectAcceptedAt && !terms.contractSignedAt)
         return {conflict:true,reason:"CONTRACT_SIGNATURE_REQUIRED_BEFORE_ACCEPTANCE"};
@@ -878,6 +877,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
            and (contract_signed_at is not null or object_accepted_at is not null)
          limit 1`,[leadId]);
       if(locked.rowCount)return {conflict:true,reason:"COMMISSION_TERMS_LOCKED_AFTER_PAYMENT_OR_MILESTONE"};
+      if (lead.rows[0].status !== "approved") return {conflict:true,reason:"COMMISSION_TERMS_MUST_BE_LOCKED_BEFORE_TRANSFER"};
       if (!companyId) return {conflict:true,reason:"COMMISSION_COMPANY_REQUIRED"};
       const company=await client.query("select company_id from companies where company_id=$1 and status='active'",[companyId]);
       if (!company.rowCount) return {conflict:true,reason:"ACTIVE_COMPANY_NOT_FOUND"};
