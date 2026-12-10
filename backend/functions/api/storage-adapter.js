@@ -30,10 +30,10 @@ export function createS3CompatibleDocumentStorageAdapter({client,bucket,commands
     if(!ALLOWED_CONTENT_TYPES.has(contentType)) throw storageError("STORAGE_CONTENT_TYPE_UNSUPPORTED");
     if(!Number.isSafeInteger(contentLength)||contentLength<1||contentLength>MAX_DOCUMENT_BYTES) throw storageError("STORAGE_CONTENT_LENGTH_INVALID");
     const ttl=validateTtl(expiresInSeconds), objectKey=`quarantine/${documentId}/${versionId}`;
-    const command=new commands.PutObjectCommand({Bucket:bucket,Key:objectKey,ContentType:contentType,ContentLength:contentLength,ServerSideEncryption:"AES256"});
+    const command=new commands.PutObjectCommand({Bucket:bucket,Key:objectKey,ContentType:contentType,ContentLength:contentLength,IfNoneMatch:"*",ServerSideEncryption:"AES256"});
     const url=await presignPutObject(client,command,{expiresIn:ttl});
     if(typeof url!=="string"||!url.startsWith("https://")) throw storageError("STORAGE_PRESIGN_FAILED");
-    return Object.freeze({objectKey,uploadUrl:url,expiresAt:new Date(clock().getTime()+ttl*1000).toISOString(),requiredHeaders:Object.freeze({"content-type":contentType,"content-length":String(contentLength)})});
+    return Object.freeze({objectKey,uploadUrl:url,expiresAt:new Date(clock().getTime()+ttl*1000).toISOString(),requiredHeaders:Object.freeze({"content-type":contentType,"content-length":String(contentLength),"if-none-match":"*"})});
   }
   async function inspectQuarantineObject({objectKey,expectedContentLength}={}) {
     if(!validObjectKey(objectKey,"quarantine")) throw storageError("STORAGE_OBJECT_KEY_INVALID");
