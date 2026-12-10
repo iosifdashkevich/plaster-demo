@@ -187,6 +187,9 @@ test("administrator commission ledger reconciles accrued, paid, remaining and un
   assert.equal(item.reportedCustomerPaymentAmount,60000);
   assert.equal(item.customerPaid,50000);
   assert.equal(item.unverifiedReportedCustomerPaymentAmount,20000);
+  assert.equal(item.customerVerifiedAboveConfirmedReportsAmount,10000);
+  assert.equal(item.reportedByStatus.pendingReview.amount+item.reportedByStatus.confirmed.amount+item.reportedByStatus.disputed.amount,item.reportedCustomerPaymentAmount);
+  assert.equal(item.reportedByStatus.pendingReview.count+item.reportedByStatus.confirmed.count+item.reportedByStatus.disputed.count,item.customerReportCount);
   assert.equal(item.confirmedReportedNotVerifiedAmount,0);
   assert.equal(item.customerReportCount,3);
   assert.deepEqual(item.reportedByStatus,{
