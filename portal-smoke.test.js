@@ -136,6 +136,18 @@ test("partner payout explanation states the fixed 8 percent advance trigger",()=
     "partner must see that the second installment requires full payment under the main contract");
 });
 
+test("company closeout checkboxes and monetary report inputs are mobile accessible", () => {
+  const html = fs.readFileSync(new URL("./company.html", import.meta.url), "utf8");
+  assert.ok(html.includes('el("label","report-field report-check")'),
+    "closeout confirmations must render as compact horizontal checkbox rows");
+  assert.ok(html.includes(".report-check input{width:20px;min-width:20px;min-height:20px;"),
+    "checkboxes must not expand to full-width text inputs on mobile");
+  assert.ok(html.includes('input.setAttribute("aria-label","Дата оплаты — сегодня или будущая дата")'),
+    "payment date must have a valid accessible name without a dangling describedby reference");
+  assert.ok(html.includes('input.inputMode="decimal"'),
+    "monetary report fields must request a decimal keypad on mobile");
+});
+
 test("company object closure requires completed work and full final payment", () => {
   const html = fs.readFileSync(new URL("./company.html", import.meta.url), "utf8");
   assert.ok(html.includes("function createClosureForm(lead)"));
