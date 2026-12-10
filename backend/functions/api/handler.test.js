@@ -338,6 +338,7 @@ test("partner logout revokes bearer session through auth logout route", async ()
 test("company deal report is scoped to authenticated tenant and submitted for reconciliation", async () => {
   let captured;
   const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    getCompanyProfile:async()=>({status:"active",representativeVerificationStatus:"verified"}),
     insertCompanyDealReport:async (leadId,companyId,report,meta)=>(captured={leadId,companyId,report,meta},{reportId:"report-1",reviewStatus:"pending_review"})};
   const security={encrypt:x=>"encrypted:"+x,contactHash:x=>x,hashOpaque:x=>x};
   const auth={requireRole:async()=>({companyId:"company-authenticated",userId:"company-user",status:"active"})};
@@ -357,6 +358,7 @@ test("company deal report is scoped to authenticated tenant and submitted for re
 test("company lead and report lists are tenant-scoped to the authenticated company", async () => {
   const calls=[];
   const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    getCompanyProfile:async()=>({status:"active",representativeVerificationStatus:"verified"}),
     listCompanyLeads:async(companyId,query)=>(calls.push(["leads",companyId,query]),{items:[],total:0}),
     listCompanyDealReports:async(companyId,query)=>(calls.push(["reports",companyId,query]),{items:[],total:0})};
   const auth={requireRole:async()=>({companyId:"company-authenticated",userId:"company-user",status:"active"})};
@@ -376,6 +378,7 @@ test("company lead and report lists are tenant-scoped to the authenticated compa
 test("company lead and report lists reject unauthenticated access before repository reads", async () => {
   let reads=0;
   const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    getCompanyProfile:async()=>({status:"active",representativeVerificationStatus:"verified"}),
     listCompanyLeads:async()=>{reads++;return {items:[],total:0}},
     listCompanyDealReports:async()=>{reads++;return {items:[],total:0}}};
   const auth={requireRole:async()=>null};
@@ -392,6 +395,7 @@ test("company lead and report lists reject unauthenticated access before reposit
 test("company deal report rejects fractions of a kopek before repository write", async () => {
   let called=false;
   const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    getCompanyProfile:async()=>({status:"active",representativeVerificationStatus:"verified"}),
     insertCompanyDealReport:async()=>{called=true;return {reportId:"report-valid",reviewStatus:"pending_review"}}};
   const auth={requireRole:async()=>({companyId:"company-1",userId:"user-1",status:"active"})};
   const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
@@ -412,6 +416,7 @@ test("company deal report rejects fractions of a kopek before repository write",
 test("company deal report requires payment date for reported payment", async () => {
   let called=false;
   const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    getCompanyProfile:async()=>({status:"active",representativeVerificationStatus:"verified"}),
     insertCompanyDealReport:async()=>{called=true}};
   const auth={requireRole:async()=>({companyId:"company-1",userId:"user-1",status:"active"})};
   const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
@@ -479,6 +484,7 @@ test("admin registers verified payments only with valid fields and authenticated
 test("company closeout requires explicit completion and final-payment confirmations", async () => {
   const calls=[];
   const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    getCompanyProfile:async()=>({status:"active",representativeVerificationStatus:"verified"}),
     updateCompanyLead:async (id,companyId,input)=>(calls.push({id,companyId,input}),{leadId:id,status:input.status})};
   const auth={requireRole:async()=>({companyId:"tenant-1",userId:"company-user",status:"active"})};
   const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
@@ -782,6 +788,7 @@ test("notification read operations always use the authenticated user scope", asy
 test("company lead and report lists are scoped only to the authenticated company", async () => {
   const calls=[];
   const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    getCompanyProfile:async()=>({status:"active",representativeVerificationStatus:"verified"}),
     listCompanyLeads:async(companyId,options)=>(calls.push({kind:"leads",companyId,options}),{items:[{leadId:"lead-owned"}],total:1}),
     listCompanyDealReports:async(companyId,options)=>(calls.push({kind:"reports",companyId,options}),{items:[{reportId:"report-owned"}],total:1})};
   const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
@@ -798,6 +805,7 @@ test("company lead and report lists are scoped only to the authenticated company
 test("company lead and report lists reject inactive company sessions", async () => {
   let called=false;
   const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    getCompanyProfile:async()=>({status:"active",representativeVerificationStatus:"verified"}),
     listCompanyLeads:async()=>{called=true;return {items:[],total:0};},
     listCompanyDealReports:async()=>{called=true;return {items:[],total:0};}};
   const auth={requireRole:async()=>({companyId:"company-suspended",userId:"company-user",status:"suspended"})};
@@ -808,4 +816,42 @@ test("company lead and report lists reject inactive company sessions", async () 
     assert.equal(res.statusCode,401);
   }
   assert.equal(called,false);
+});
+
+
+test("company client-data and object operations stay blocked until representative verification", async () => {
+  let repositoryCalls=0;
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    getCompanyProfile:async()=>({status:"active",representativeVerificationStatus:"pending"}),
+    listCompanyLeads:async()=>{repositoryCalls++;return {items:[],total:0};},
+    listCompanyDealReports:async()=>{repositoryCalls++;return {items:[],total:0};},
+    insertCompanyDealReport:async()=>{repositoryCalls++;return {reportId:"unexpected"};},
+    updateCompanyLead:async()=>{repositoryCalls++;return {leadId:"unexpected"};}};
+  const auth={requireRole:async()=>({companyId:"company-pending",userId:"company-user",status:"active"})};
+  const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
+  const handler=createHandler({repository,auth,security});
+  const leadId="123e4567-e89b-12d3-a456-426614174000";
+  const requests=[
+    event("GET","/company/leads"),
+    event("GET","/company/reports"),
+    event("POST","/company/leads/"+leadId+"/report",{note:"Попытка отправить отчёт"}),
+    event("PATCH","/company/leads/"+leadId,{status:"contract"})
+  ];
+  for(const request of requests){
+    const res=await handler(request);
+    assert.equal(res.statusCode,403);
+    assert.equal(JSON.parse(res.body).error,"COMPANY_REPRESENTATIVE_NOT_VERIFIED");
+    assert.equal(JSON.parse(res.body).verificationStatus,"pending");
+  }
+  assert.equal(repositoryCalls,0,"protected company data and mutation methods must not be called");
+});
+
+test("company can read its own profile before representative verification", async () => {
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    getCompanyProfile:async companyId=>({companyId,status:"active",representativeVerificationStatus:"pending"})};
+  const auth={requireRole:async()=>({companyId:"company-pending",userId:"company-user",status:"active"})};
+  const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
+  const res=await createHandler({repository,auth,security})(event("GET","/company/profile"));
+  assert.equal(res.statusCode,200);
+  assert.equal(JSON.parse(res.body).profile.representativeVerificationStatus,"pending");
 });
