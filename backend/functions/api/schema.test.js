@@ -62,3 +62,13 @@ test("notifications migration is role-scoped and stores no client contact data",
   assert.ok(migration.includes("where read_at is null"));
   assert.doesNotMatch(migration, /client_phone|client_name|contact_cipher|email_cipher/i);
 });
+
+
+test("account schema separates login identifier from verified recovery email", () => {
+  assert.match(schema, /login_hash text not null unique/i);
+  assert.match(schema, /login_cipher text not null/i);
+  assert.match(schema, /email_hash text unique/i);
+  assert.match(schema, /email_verified_at timestamptz/i);
+  assert.match(schema, /create table if not exists auth_email_tokens/i);
+  assert.match(schema, /create table if not exists transactional_email_outbox/i);
+});
