@@ -732,9 +732,9 @@ test("admin deal timeline merges status, contract, report, customer payment and 
     if (sql.startsWith("select action,actor_subject,details,created_at from audit_log")) return { rowCount:1, rows:[
       {action:"lead.contracts_recorded",actor_subject:"admin-1",details:{platformContractNumber:"OB-1"},created_at:"2026-12-02T10:00:00.000Z"}
     ]};
-    if (sql.startsWith("select report_id,review_status")) return { rowCount:1, rows:[
+    if (sql.startsWith("select r.report_id,r.review_status")) return { rowCount:1, rows:[
       {report_id:"report-1",review_status:"confirmed",reviewed_by:"admin-1",reviewed_at:"2026-12-04T10:00:00.000Z",
-       review_note_cipher:"enc:checked",payment_amount:"800",payment_date:"2026-12-03",created_at:"2026-12-03T10:00:00.000Z"}
+       review_note_cipher:"enc:checked",note_cipher:"enc:report-note",estimate_amount:"1000",contract_amount:"1000",payment_amount:"800",payment_date:"2026-12-03",created_at:"2026-12-03T10:00:00.000Z",submitted_by:"company-1"}
     ]};
     if (sql.startsWith("select payment_id,amount,payment_date,created_by")) return { rowCount:1, rows:[
       {payment_id:"customer-payment-1",amount:"800",payment_date:"2026-12-03",created_by:"admin-1",created_at:"2026-12-05T10:00:00.000Z"}
