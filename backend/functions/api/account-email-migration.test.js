@@ -7,6 +7,7 @@ const migration = await readFile(new URL("../../migrations/20261214_account_emai
 test("account email identity migration preserves all current login identifiers before separating partner recovery email", () => {
   assert.match(migration, /add column if not exists login_hash text/i);
   assert.match(migration, /add column if not exists login_cipher text/i);
+  assert.match(migration, /add column if not exists phone_cipher text/i);
   assert.match(migration, /set login_hash = coalesce\(login_hash, email_hash\)/i);
   assert.match(migration, /set email_hash = null,[\s\S]*where role = 'partner'/i);
   assert.match(migration, /alter column login_hash set not null/i);
