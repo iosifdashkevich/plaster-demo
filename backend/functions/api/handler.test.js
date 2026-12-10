@@ -51,6 +51,17 @@ test("valid application is stored only through injected repository", async () =>
   assert.equal(saved.name, undefined);
 });
 
+test("partner application rejects malformed email before persistence", async () => {
+  let inserted = false;
+  const repository = { ready: true, insertApplication: async value => { inserted = true; return value; }, insertLead: async value => value };
+  const security = { encrypt: value => value, contactHash: value => value, hashOpaque: value => value };
+  const res = await createHandler({ repository, security })(
+    event("POST", "/partner-applications", { name: "Test User", contact: "+79991234567", email: "not-an-email", city: "Moscow", role: "agent", consent: true, consentVersion: "partner-application-consent-v1" })
+  );
+  assert.equal(res.statusCode, 400);
+  assert.equal(inserted, false);
+});
+
 test("partner application rejects unrecognized consent versions", async () => {
   let inserted = false;
   const repository = { ready: true, insertApplication: async value => { inserted = true; return value; }, insertLead: async value => value };
