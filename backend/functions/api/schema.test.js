@@ -69,6 +69,7 @@ test("account schema separates login identifier from verified recovery email", (
   assert.match(schema, /login_cipher text not null/i);
   assert.match(schema, /email_hash text unique/i);
   assert.match(schema, /email_verified_at timestamptz/i);
+  assert.match(schema, /phone_cipher text/i);
   assert.match(schema, /create table if not exists auth_email_tokens/i);
   assert.match(schema, /create table if not exists transactional_email_outbox/i);
 });
