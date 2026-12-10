@@ -1504,6 +1504,57 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     });
   }
 
+  async function createDocumentUploadIntent(record) {
+    return withTransaction(async client => {
+      let partnerId = record.partnerId || null;
+      if (record.leadId) {
+        const leadResult = await client.query(
+          "select lead_id,partner_id,company_id from leads where lead_id=$1 for share",
+          [record.leadId]
+        );
+        const lead = leadResult.rows[0];
+        if (!lead) return { notFound: true };
+        if (record.actorRole === "partner" && lead.partner_id !== record.partnerId) return { forbidden: true };
+        if (record.actorRole === "company" && lead.company_id !== record.companyId) return { forbidden: true };
+        partnerId = lead.partner_id;
+      } else {
+        if (!["company_registration","representative_authority"].includes(record.category) || !record.companyId)
+          return { forbidden: true };
+        const company = await client.query(
+          "select company_id from companies where company_id=$1 and status='active' for share",
+          [record.companyId]
+        );
+        if (!company.rowCount) return { notFound: true };
+      }
+
+      if (record.actorRole === "partner" && (!record.leadId || record.category !== "partner_source_material"))
+        return { forbidden: true };
+      if (record.actorRole === "company" && !record.companyId) return { forbidden: true };
+
+      await client.query(
+        `insert into documents(document_id,lead_id,partner_id,company_id,category,audience,title,created_by,created_at)
+         values($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+        [record.documentId,record.leadId || null,partnerId,record.companyId || null,record.category,
+         record.audience,record.title || null,record.actorUserId,record.createdAt]
+      );
+      await client.query(
+        `insert into document_versions(document_version_id,document_id,version_number,storage_key,
+          original_filename,detected_mime_type,byte_size,upload_status,scan_status,review_status,uploaded_by,created_at)
+         values($1,$2,1,$3,$4,$5,$6,'pending_upload','pending','pending_review',$7,$8)`,
+        [record.versionId,record.documentId,record.storageKey,record.filename,record.contentType,
+         record.contentLength,record.actorUserId,record.createdAt]
+      );
+      const details = JSON.stringify({ category: record.category, audience: record.audience, versionNumber: 1 });
+      await client.query(
+        `insert into document_audit_events(document_id,document_version_id,actor_subject,action,details,created_at)
+         values($1,null,$2,'document.created',$3::jsonb,$4),
+               ($1,$5,$2,'upload.intent_created',$3::jsonb,$4)`,
+        [record.documentId,record.actorUserId,details,record.createdAt,record.versionId]
+      );
+      return { created: true, documentId: record.documentId, versionId: record.versionId };
+    });
+  }
+
   // Metadata-only document registry reads. Private storage keys, hashes and review notes
   // are intentionally excluded from every DTO returned to browser clients.
   const documentSelect = `
@@ -1633,5 +1684,5 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return {deleted:Number(result.rowCount||0)};
   }
 
-  return { getAccountByEmailHash, setPendingAccountEmail, createAuthEmailToken, markAuthEmailOutboxSent, markAuthEmailOutboxFailed, consumeAuthEmailToken, listPartnerDocuments, listCompanyDocuments, listAdminDocuments, createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, deleteAllNotifications, reconcilePartnerCommissionNotifications, recordCommissionMilestones, ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, listCompanyLeadEvents, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listPartnerLeadEvents, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
+  return { getAccountByEmailHash, setPendingAccountEmail, createAuthEmailToken, markAuthEmailOutboxSent, markAuthEmailOutboxFailed, consumeAuthEmailToken, createDocumentUploadIntent, listPartnerDocuments, listCompanyDocuments, listAdminDocuments, createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, deleteAllNotifications, reconcilePartnerCommissionNotifications, recordCommissionMilestones, ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, listCompanyLeadEvents, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listPartnerLeadEvents, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }
