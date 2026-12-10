@@ -83,8 +83,8 @@ The invitation token is placed in the URL fragment, not the query string. Email/
 
 ## Release blockers — real personal data remains disabled
 
-Current infrastructure status (verified 2026-12-08):
-- Backend is deployed at `https://plaster-demo.ethiodeploy.app`; read-only `GET /health` returned `{"status":"ready"}`.
+Historical infrastructure checks (performed 2026-12-08; these are not proof of current deployment state):
+- At that time, `https://plaster-demo.ethiodeploy.app` returned `{"status":"ready"}` from read-only `GET /health`. Re-check the live service before relying on it.
 - PostgreSQL is connected to the backend; the deployed health endpoint checks database connectivity and required core tables.
 - `api-config.js` currently points the public partner, admin and company cabinets to the deployed HTTPS API origin. The latest GitHub Pages deployment succeeded.
 - Read-only smoke checks confirmed role-protected partner/company routes reject requests without a session (HTTP 401). The admin overview route is `/admin/overview`; do not use `/admin/summary`.
