@@ -672,7 +672,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
         const body = readBody(event);
         const estimate = Number(body.estimateAmount), poolRate = Number(body.totalPoolPercent);
-        const adminRate = Number(body.adminPercent), partnerRate = Number(body.partnerPercent);
+        const partnerRate = Number(body.partnerPercent);
         const companyId = cleanString(body.companyId, 36);
         const advance = Number(body.customerAdvanceRequired);
         const signedAt = cleanString(body.contractSignedAt, 40);
@@ -685,15 +685,14 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           !Number.isNaN(Date.parse(value)) && new Date(value).toISOString() === value && value.slice(0,10) >= today);
         if (!Number.isFinite(estimate) || estimate <= 0 || Math.round(estimate*100)!==estimate*100 ||
             !Number.isFinite(poolRate) || poolRate < 5 || poolRate > 8 ||
-            !Number.isFinite(adminRate) || adminRate < 3 || adminRate > 5 ||
             !Number.isFinite(partnerRate) || partnerRate < 1 || partnerRate > 3 ||
             !/^[0-9a-f-]{36}$/i.test(companyId) ||
-            Math.round((adminRate+partnerRate)*100)>Math.round(poolRate*100) ||
+            partnerRate >= poolRate ||
             !Number.isFinite(advance) || advance < 0 || advance > estimate || Math.round(advance*100)!==advance*100 ||
             !validDate(signedAt) || !validDate(acceptedAt))
           return response(400, { error: "INVALID_COMMISSION_TERMS" }, origin);
         const result = await repository.saveCommissionTerms(commissionTermsRoute[1], {
-          estimateAmount: estimate, totalPoolPercent: poolRate, adminPercent: adminRate,
+          estimateAmount: estimate, totalPoolPercent: poolRate, platformPercent: poolRate-partnerRate,
           partnerPercent: partnerRate, companyId, customerAdvanceRequired: advance,
           contractSignedAt: signedAt || null, objectAcceptedAt: acceptedAt || null,
           actorSubject: principal.userId, confirmedAt: new Date().toISOString()
