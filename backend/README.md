@@ -17,6 +17,7 @@ This repository contains the API core and static partner/admin interfaces for PL
 - `schema.sql` — PostgreSQL reference schema. It is not deployed.
 - `migrations/20261208_partner_archive_status.sql` — required for an existing database before using partner archive/restore; adds the distinct `archived` status without changing existing partner rows.
 - `migrations/20261210_user_notifications.sql` — required for an existing database before deploying in-app notifications; creates per-user notification storage and unread indexes. Apply it once to the production PostgreSQL database before releasing the API version that uses these routes.
+- `migrations/20261210_platform_remainder_commission.sql` — adds a generated `platform_percent = total_pool_percent - partner_percent` column. The legacy `admin_percent` field is retained as nullable history and is no longer used for calculations. Apply only after database backup and review, before deploying the matching API version; do not run it automatically.
 - `schema.yql` — earlier YDB schema for the paused Yandex Cloud approach.
 
 The API encrypts direct identifiers before persistence and uses keyed HMAC values for duplicate lookup. Session tokens are opaque and only their hashes are stored. Partner access is scoped to the authenticated partner ID. Admin review and lead status changes use transactional repository operations and audit/status events. The `/health` endpoint now checks database connectivity and the presence of required core tables instead of reporting ready merely because environment variables exist.
