@@ -7,6 +7,9 @@ alter table users add column if not exists login_hash text;
 alter table users add column if not exists login_cipher text;
 alter table users add column if not exists email_verified_at timestamptz;
 alter table users add column if not exists phone_cipher text;
+alter table users add column if not exists pending_email_hash text;
+alter table users add column if not exists pending_email_cipher text;
+create unique index if not exists users_pending_email_hash_unique_idx on users(pending_email_hash) where pending_email_hash is not null;
 
 -- Existing email_hash/email_cipher values are the current login identifier for
 -- every role. For partners that identifier is a phone; for admins/companies it
