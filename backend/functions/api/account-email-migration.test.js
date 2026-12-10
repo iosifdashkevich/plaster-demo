@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 
 const migration = await readFile(new URL("../../migrations/20261214_account_email_identity.sql", import.meta.url), "utf8");
 
-test("account email identity migration preserves all current login identifiers before separating partner recovery email", () => {
+test("account email identity migration makes email the login and preserves encrypted phone contacts", () => {
   assert.match(migration, /add column if not exists login_hash text/i);
   assert.match(migration, /add column if not exists login_cipher text/i);
   assert.match(migration, /add column if not exists phone_cipher text/i);
