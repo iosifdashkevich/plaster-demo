@@ -1098,6 +1098,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
           disputed:{amount:disputedReported,count:Number(t.disputed_report_count||0)}
         },
         confirmedReportedNotVerifiedAmount:confirmedNotVerified,
+        customerVerifiedAboveConfirmedReportsAmount:Math.max(0,customerPaid-confirmedReported),
         unverifiedReportedCustomerPaymentAmount:unverifiedReported,contractAmount,
         contractSignedAt:iso(t.contract_signed_at),objectAcceptedAt:iso(t.object_accepted_at),
         eligibility:{admin_single:advanceReady,partner_first:advanceReady,partner_second:closeoutReady},
