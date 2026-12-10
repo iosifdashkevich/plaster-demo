@@ -753,3 +753,43 @@ test("admin deal timeline merges status, contract, report, customer payment and 
   assert.equal(events[5].title,"Зафиксирована первая выплата партнёру");
   for (const call of pool.calls) assert.deepEqual(call.params,["lead-1",100]);
 });
+
+
+test("partner deal timeline is scoped to the authenticated partner and exposes lifecycle only", async () => {
+  const pool=fakePool(sql=>{
+    if(sql.startsWith("select e.old_status"))return {rowCount:1,rows:[{old_status:"submitted",new_status:"approved",created_at:"2026-12-10T10:00:00.000Z"}]};
+    return {rowCount:0,rows:[]};
+  });
+  const repository=createPostgresRepository({pool,security});
+  const events=await repository.listPartnerLeadEvents("partner-own","lead-own");
+  assert.equal(events.length,1);
+  assert.equal(events[0].newStatus,"approved");
+  assert.equal("description" in events[0],false);
+  assert.equal("actorSubject" in events[0],false);
+  assert.match(pool.calls[0].sql,/l\.partner_id=\$1 and e\.lead_id=\$2/);
+  assert.deepEqual(pool.calls[0].params,["partner-own","lead-own",100]);
+});
+
+test("company deal timeline includes only its report and verified payment history, never commission payouts", async () => {
+  const pool=fakePool(sql=>{
+    if(sql.startsWith("select e.old_status"))return {rowCount:1,rows:[{old_status:"transferred",new_status:"in_progress",created_at:"2026-12-10T10:00:00.000Z"}]};
+    if(sql.startsWith("select report_id,review_status"))return {rowCount:1,rows:[{
+      report_id:"report-own",review_status:"confirmed",reviewed_at:"2026-12-11T10:00:00.000Z",
+      review_note_cipher:"enc:accepted",estimate_amount:"100000",contract_amount:"100000",
+      payment_amount:"8000",payment_date:"2026-12-10",note_cipher:"enc:advance",created_at:"2026-12-10T11:00:00.000Z"
+    }]};
+    if(sql.startsWith("select payment_id,amount,payment_date"))return {rowCount:1,rows:[{
+      payment_id:"payment-own",amount:"8000",payment_date:"2026-12-10",created_at:"2026-12-11T11:00:00.000Z"
+    }]};
+    return {rowCount:0,rows:[]};
+  });
+  const repository=createPostgresRepository({pool,security});
+  const events=await repository.listCompanyLeadEvents("company-own","lead-own");
+  assert.deepEqual(events.map(event=>event.eventType),["status","company_report","report_review","customer_payment"]);
+  assert.equal(events[1].description.includes("advance"),true);
+  assert.equal(events[2].description,"plain:enc:accepted");
+  assert.equal(events[3].details.amount,8000);
+  assert.equal(events.some(event=>event.eventType==="commission_payment"),false);
+  for(const call of pool.calls)assert.deepEqual(call.params,["company-own","lead-own",100]);
+  assert.ok(pool.calls.every(call=>/company_id=\$1/.test(call.sql)||/company_id=\$1/.test(call.sql)===false));
+});
