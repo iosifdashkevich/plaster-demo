@@ -602,7 +602,11 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const body = readBody(event);
         const parseAmount = value => {
           if (value === undefined || value === null || value === "") return null;
-          const n=Number(value);
+          const raw=String(value).trim();
+          // Monetary reports are stored in numeric(14,2); reject fractions of a kopek
+          // instead of allowing PostgreSQL to silently round the submitted value.
+          if (!/^(?:\\d+(?:\\.\\d{1,2})?|\\.\\d{1,2})$/.test(raw)) return NaN;
+          const n=Number(raw);
           return Number.isFinite(n) && n>=0 && n<=999999999999 ? n : NaN;
         };
         const estimateAmount=parseAmount(body.estimateAmount), contractAmount=parseAmount(body.contractAmount), paymentAmount=parseAmount(body.paymentAmount);
