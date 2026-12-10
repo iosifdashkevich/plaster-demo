@@ -277,6 +277,25 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(secondaryFirstPayable.length,1);
   assert.equal((await repository.listNotifications(inactivePartnerUserId,{limit:100,offset:0})).items
     .some(item=>item.eventType==="commission.partner_first_payable"&&item.entityId===leadId),false);
+  // Further verified customer payments after the threshold must not create another eligibility notice.
+  const followupReport=await repository.insertCompanyDealReport(leadId,companyId,{
+    contactedAt:new Date(Date.parse(now)+9200).toISOString(),estimateAmount:100000,
+    contractAmount:100000,paymentAmount:1000,paymentDate:"2026-12-08",
+    noteCipher:security.encrypt("Synthetic follow-up installment")
+  },{actorSubject:"synthetic-company-user",createdAt:new Date(Date.parse(now)+9300).toISOString()});
+  const followupReview=await repository.reviewCompanyDealReport(followupReport.reportId,{
+    status:"confirmed",note:"Synthetic follow-up approved",reviewerSubject:"integration-admin",
+    reviewedAt:new Date(Date.parse(now)+9400).toISOString()
+  });
+  assert.equal(followupReview.status,"confirmed");
+  const followupPayment=await repository.registerVerifiedPayment({reportId:followupReport.reportId,amount:1000,paymentDate:"2026-12-08",
+    referenceCipher:security.encrypt("synthetic-followup-bank-reference"),referenceHash:security.hashOpaque("synthetic-followup-bank-reference"),
+    actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+9450).toISOString()});
+  assert.equal(followupPayment.totalPaid,51000);
+  assert.equal((await repository.listNotifications(partnerUserId,{limit:100,offset:0})).items
+    .filter(item=>item.eventType==="commission.partner_first_payable"&&item.entityId===leadId).length,1);
+  assert.equal((await repository.listNotifications(secondaryPartnerUserId,{limit:100,offset:0})).items
+    .filter(item=>item.eventType==="commission.partner_first_payable"&&item.entityId===leadId).length,1);
   const overCumulativePayment=await repository.registerVerifiedPayment({reportId:dealReport.reportId,amount:1,paymentDate:"2026-12-08",
     referenceCipher:security.encrypt("synthetic-extra-reference"),referenceHash:security.hashOpaque("synthetic-extra-reference"),
     actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+10000).toISOString()});
@@ -380,7 +399,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   // Complete the customer-payment ledger, close the object, and then release the partner's second tranche.
   const finalReport = await repository.insertCompanyDealReport(leadId, companyId, {
     contactedAt: new Date(Date.parse(now) + 22000).toISOString(),
-    estimateAmount: 100000, contractAmount: 100000, paymentAmount: 49300,
+    estimateAmount: 100000, contractAmount: 100000, paymentAmount: 49000,
     paymentDate: "2026-12-10", noteCipher: security.encrypt("Synthetic final customer installment")
   }, { actorSubject: "synthetic-company-user", createdAt: new Date(Date.parse(now) + 22500).toISOString() });
   assert.ok(finalReport.reportId);
