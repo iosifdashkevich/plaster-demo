@@ -687,7 +687,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const email = cleanString(body.email, 180).toLowerCase();
         const city = cleanString(body.city, 100);
         const role = cleanString(body.role, 60);
-        if (name.length < 2 || !validPhone(contact) || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || city.length < 2 || role.length < 2 || body.consent !== true || body.consentVersion !== APPLICATION_CONSENT_VERSION) {
+        if (name.length < 2 || !validPhone(contact) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || city.length < 2 || role.length < 2 || body.consent !== true || body.consentVersion !== APPLICATION_CONSENT_VERSION) {
           return response(400, { error: "VALIDATION_FAILED", fields: ["name", "contact", "email", "city", "role", "consent"] }, origin);
         }
         const result = await repository.insertApplication({
