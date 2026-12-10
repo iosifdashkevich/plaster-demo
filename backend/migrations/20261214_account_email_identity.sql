@@ -33,38 +33,32 @@ where p.user_id = u.user_id and u.role = 'partner';
 -- Only backfill addresses belonging to exactly one partner and not already used
 -- by another account. Ambiguous records remain phone-contact-only and require
 -- an administrator-assisted correction; they are never guessed.
-with ranked as (
+with unique_partner_emails as (
+  select a.email_hash
+  from partner_applications a
+  join partner_invitations i on i.application_id = a.application_id and i.consumed_at is not null
+  join partners p on p.user_id is not null
+  where a.email_hash is not null and a.email_cipher is not null
+  group by a.email_hash
+  having count(distinct p.user_id) = 1
+),
+ranked as (
   select p.user_id, a.email_hash, a.email_cipher,
          row_number() over (partition by p.user_id order by i.consumed_at desc, a.created_at desc nulls last) as rn
   from partners p
-  join partner_invitations i on i.application_id = (
-    select pi.application_id from partner_invitations pi
-    where pi.consumed_at is not null
-      and pi.application_id in (select pa.application_id from partner_applications pa where pa.email_hash is not null and pa.email_cipher is not null)
-    order by pi.consumed_at desc limit 1
-  )
+  join partner_invitations i on i.consumed_at is not null
   join partner_applications a on a.application_id = i.application_id
-  where p.user_id is not null and i.consumed_at is not null
-    and a.email_hash is not null and a.email_cipher is not null
-),
-unique_partner_emails as (
-  select r.user_id, r.email_hash, r.email_cipher
-  from ranked r
-  where r.rn = 1
-    and (select count(distinct p2.user_id)
-         from partners p2
-         join partner_invitations i2 on i2.application_id in (
-           select a2.application_id from partner_applications a2 where a2.email_hash = r.email_hash
-         )
-         where p2.user_id is not null and i2.consumed_at is not null) = 1
+  join unique_partner_emails ue on ue.email_hash = a.email_hash
+  where p.user_id is not null and a.email_hash is not null and a.email_cipher is not null
 )
 update users u
 set login_hash = e.email_hash,
     login_cipher = e.email_cipher,
     email_hash = e.email_hash,
     email_cipher = e.email_cipher
-from unique_partner_emails e
+from ranked e
 where u.user_id = e.user_id
+  and e.rn = 1
   and not exists (
     select 1 from users other
     where other.user_id <> u.user_id
