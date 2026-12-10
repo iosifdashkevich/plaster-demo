@@ -1173,7 +1173,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return {created:Number(result.rowCount||0)};
   }
   async function getPartnerCommission(partnerId) {
-    const rows=await pool.query(`select t.lead_id,t.estimate_amount,t.partner_percent,t.partner_amount,t.customer_advance_required,
+    const rows=await pool.query(`select t.lead_id,t.estimate_amount,t.partner_amount,t.customer_advance_required,
       t.contract_signed_at,t.object_accepted_at,l.city,l.object_type,l.contract_amount,l.status as lead_status,
       coalesce(v.total,0)::numeric(14,2) customer_paid
       from deal_commission_terms t join leads l on l.lead_id=t.lead_id
