@@ -440,11 +440,11 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if (admins.rowCount) return { alreadyExists: true };
       const existing = await client.query("select user_id from users where login_hash=$1 or email_hash=$1 limit 1", [emailHash]);
       if (existing.rowCount) return { emailConflict: true };
-      await client.query(
-        "insert into users(login_hash,login_cipher,email_hash,email_cipher,phone_cipher,password_hash,role,active,created_at) values ($1,$2,$1,$2,$3,$4,'admin',true,$5)",
+      const inserted = await client.query(
+        "insert into users(login_hash,login_cipher,email_hash,email_cipher,phone_cipher,password_hash,role,active,created_at) values ($1,$2,$1,$2,$3,$4,'admin',true,$5) returning user_id",
         [emailHash,emailCipher,phoneCipher,passwordHash,createdAt]
       );
-      return { created: true };
+      return { created: true, userId: inserted.rows[0].user_id };
     });
   }
 
@@ -470,11 +470,11 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
           [companyId,nameCipher,contactCipher,contactHash,createdAt]);
       }
       if (companyPhoneCipher) await client.query("update companies set company_phone_cipher=$1 where company_id=$2",[companyPhoneCipher,companyId]);
-      await client.query("insert into users(login_hash,login_cipher,email_hash,email_cipher,password_hash,role,company_id,active,created_at) values ($1,$2,$1,$2,$3,'company',$4,true,$5)",
+      const userInsert = await client.query("insert into users(login_hash,login_cipher,email_hash,email_cipher,password_hash,role,company_id,active,created_at) values ($1,$2,$1,$2,$3,'company',$4,true,$5) returning user_id",
         [contactHash,contactCipher,passwordHash,companyId,createdAt]);
       await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values ($1,'company.created','company',$2,$3::jsonb)",
         [actorSubject,companyId,JSON.stringify({ createdAt, inn: companyProfile?.inn || null, representativeVerificationStatus: companyProfile ? "pending" : "unverified" })]);
-      return { companyId };
+      return { companyId, userId: userInsert.rows[0].user_id };
     });
   }
 
