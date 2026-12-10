@@ -61,6 +61,16 @@ test("admin panel has no first-admin setup UI or bootstrap client flow", () => {
 });
 
 
+test("all role notification panels fit dynamic mobile viewport height", () => {
+  for (const file of ["partner.html", "company.html", "admin.html"]) {
+    const html = fs.readFileSync(new URL("./" + file, import.meta.url), "utf8");
+    assert.ok(html.includes("@supports (height: 1dvh){.ob-notify-panel{max-height:min(70dvh,560px)}}"),
+      file + " notification panel must use dynamic viewport height where supported");
+    assert.ok(html.includes("env(safe-area-inset-bottom)"),
+      file + " must keep notification controls clear of the mobile safe area");
+  }
+});
+
 test("admin partner finance card handles leads without commission terms", () => {
   const admin = fs.readFileSync(new URL("./admin.html", import.meta.url), "utf8");
   assert.ok(admin.includes('Number(t?.estimateAmount)>0?money(t.estimateAmount):"Не утверждена"'),
