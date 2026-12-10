@@ -273,3 +273,13 @@ test("shared account page supports email verification and password recovery", ()
   assert.ok(html.includes("Все прежние сессии завершены"), "the user must be told that password reset ends old sessions");
   assert.ok(html.includes('action==="verify"') && html.includes('action==="reset"'), "the page must distinguish one-time verification and reset links");
 });
+
+
+test("existing partner can migrate from phone login to verified email without losing the session", () => {
+  const html = fs.readFileSync(new URL("./partner.html", import.meta.url), "utf8");
+  assert.ok(html.includes('id="partnerEmailForm"'));
+  assert.ok(html.includes('id="partnerAccountEmail" type="email"'));
+  assert.ok(html.includes('api("/auth/email/change"'));
+  assert.ok(html.includes("После подтверждения email станет единственным логином"));
+  assert.ok(html.includes("Текущая сессия сохранится"));
+});
