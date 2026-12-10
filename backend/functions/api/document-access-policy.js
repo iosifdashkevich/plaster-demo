@@ -9,7 +9,6 @@ export const DOCUMENT_CATEGORIES = Object.freeze([
   "partner_source_material",
   "company_estimate",
   "customer_company_contract",
-  "partner_company_contract",
   "platform_company_contract",
   "partner_company_contract",
   "customer_payment_confirmation",
