@@ -172,7 +172,7 @@ test("administrator commission ledger reconciles accrued, paid, remaining and un
       return {rows:[]};
     }
   };
-  const security={decrypt:value=>String(value).replace(/^enc:/,"")};
+  const security={encrypt:value=>"enc:"+value,decrypt:value=>String(value).replace(/^enc:/,"")};
   const repo=createPostgresRepository({pool,security,clock:()=>new Date("2026-12-10T09:00:00.000Z")});
   const result=await repo.listAdminCommission();
   assert.equal(result.items.length,1);
