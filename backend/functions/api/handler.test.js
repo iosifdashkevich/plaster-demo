@@ -304,7 +304,7 @@ test("partner activation consumes a valid invitation through repository", async 
     activateInvitation: async (hash, passwordHash, activatedAt) => (activation = { hash, passwordHash, activatedAt, invalid: false, email: "partner@example.com", contact: "+79990000000", referralCode: "PL-TEST" }) };
   const security = { encrypt: x => x, contactHash: x => x, hashOpaque: x => "hashed:" + x };
   const token = "A".repeat(43);
-  const res = await createHandler({ repository, security })(
+  const res = await createHandler({ repository, security, emailAuth: { ready: true, sendVerification: async () => true } })(
     event("POST", "/partner-activation", { token, password: "a-very-long-password", confirmPassword: "a-very-long-password" })
   );
   assert.equal(res.statusCode, 201);
@@ -736,7 +736,7 @@ test("company creation stores a fresh registry profile and pending representativ
     createCompany:async input=>(created=input,{companyId:input.companyId})};
   const security={encrypt:x=>"encrypted:"+x,contactHash:x=>"hash:"+x,hashOpaque:x=>"opaque:"+x};
   const response=await createHandler({repository,auth:{requireAdmin:async()=>({userId:"admin-1"})},security,
-    lookupCompanyByInn:async inn=>({...registry,inn})})(
+    emailAuth:{ready:true,sendVerification:async()=>true},lookupCompanyByInn:async inn=>({...registry,inn})})(
     event("POST","/admin/companies",{inn:"7707083893",email:"company@example.com",phone:"+79991234567",password:"long-company-password",
       representativeName:"Иван Иванов",representativePosition:"Директор"})
   );
@@ -752,7 +752,7 @@ test("company account creation requires a valid contact phone number", async () 
   let created=false;
   const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,createCompany:async()=>{created=true;return {companyId:"company-1"}}};
   const security={encrypt:x=>"encrypted:"+x,contactHash:x=>"hash:"+x,hashOpaque:x=>"opaque:"+x};
-  const handler=createHandler({repository,auth:{requireAdmin:async()=>({userId:"admin-1"})},security});
+  const handler=createHandler({repository,auth:{requireAdmin:async()=>({userId:"admin-1"})},security,emailAuth:{ready:true,sendVerification:async()=>true}});
   const missing=await handler(event("POST","/admin/companies",{name:"ООО Тест",email:"company@example.com",password:"long-company-password"}));
   assert.equal(missing.statusCode,400);
   const invalid=await handler(event("POST","/admin/companies",{name:"ООО Тест",email:"company@example.com",phone:"not-a-phone",password:"long-company-password"}));
@@ -969,3 +969,32 @@ test("authenticated account email change requires a session and reserves the add
   assert.equal(res.statusCode, 202);
   assert.deepEqual(calls[0], { userId: "partner-user", email: "new@example.com" });
 });
+
+test("account-creation flows fail closed when email delivery is absent or not ready", async () => {
+  let bootstrapped = 0, activated = 0, companiesCreated = 0;
+  const repository = {
+    ready: true, insertApplication: async x => x, insertLead: async x => x,
+    bootstrapAdmin: async () => { bootstrapped++; return { userId: "admin-1" }; },
+    activateInvitation: async () => { activated++; return { userId: "partner-1", email: "partner@example.com", contact: "+79990000000" }; },
+    createCompany: async () => { companiesCreated++; return { companyId: "company-1", userId: "company-user" }; }
+  };
+  const security = { encrypt: x => x, contactHash: x => x, hashOpaque: x => x };
+  const auth = { requireAdmin: async () => ({ userId: "admin-1" }) };
+  const requests = [
+    ["/admin/bootstrap", { email: "admin@example.com", phone: "+79991234567", password: "A-long-admin-password", confirmPassword: "A-long-admin-password", bootstrapToken: "B".repeat(40) }],
+    ["/partner-activation", { token: "A".repeat(43), password: "A-long-partner-password", confirmPassword: "A-long-partner-password" }],
+    ["/admin/companies", { name: "ООО Тест", email: "company@example.com", phone: "+79991234567", password: "A-long-company-password" }]
+  ];
+  for (const [path, body] of requests) {
+    for (const emailAuth of [null, { ready: false }]) {
+      const handler = createHandler({ repository, security, auth, emailAuth, bootstrapSecret: "S".repeat(40) });
+      const result = await handler(event("POST", path, body));
+      assert.equal(result.statusCode, 503, path + " must fail closed without a ready email delivery service");
+      assert.equal(JSON.parse(result.body).error, "EMAIL_DELIVERY_NOT_CONFIGURED");
+    }
+  }
+  assert.equal(bootstrapped, 0);
+  assert.equal(activated, 0);
+  assert.equal(companiesCreated, 0);
+});
+
