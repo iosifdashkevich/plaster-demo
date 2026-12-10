@@ -207,7 +207,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         return response(200, { status: "password_reset" }, origin);
       }
       if (method === "POST" && path === "/auth/email/change") {
-        if (!emailAuth) return response(503, { error: "EMAIL_AUTH_NOT_CONFIGURED" }, origin);
+        if (!emailAuth?.ready) return response(503, { error: "EMAIL_DELIVERY_NOT_CONFIGURED" }, origin);
         const principal = await auth?.authenticate?.(event);
         if (!principal) return response(401, { error: "AUTH_REQUIRED" }, origin);
         const body = readBody(event);
