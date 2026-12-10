@@ -23,7 +23,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   await pool.query(reportReviewGuardMigration);
   const platformRemainderMigration = await readFile(new URL("../../migrations/20261210_platform_remainder_commission.sql", import.meta.url), "utf8");
   const partnerInstallmentSequenceMigration = await readFile(new URL("../../migrations/20261217_partner_installment_sequence_guard.sql", import.meta.url), "utf8");
-  await pool.query("TRUNCATE api_rate_limits, auth_sessions, partner_invitations, lead_status_events, rewards, audit_log, leads, partners, users, partner_applications RESTART IDENTITY CASCADE");
+  await pool.query("TRUNCATE document_audit_events, document_versions, documents, api_rate_limits, auth_sessions, partner_invitations, lead_status_events, rewards, audit_log, leads, partners, users, partner_applications RESTART IDENTITY CASCADE");
 
   const security = {
     encrypt: value => value == null ? null : "enc:" + Buffer.from(String(value)).toString("base64"),
