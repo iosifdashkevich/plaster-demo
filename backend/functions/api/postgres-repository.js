@@ -863,6 +863,9 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
 
   async function recordCommissionPayment({leadId,kind,amount,paymentDate,referenceCipher,referenceHash,actorSubject,recordedAt}) {
     return withTransaction(async client=>{
+      // Serialize term edits and payouts on the same lead row, always locking lead before terms.
+      const leadLock=await client.query("select lead_id from leads where lead_id=$1 for update",[leadId]);
+      if(!leadLock.rowCount)return null;
       const t=await client.query("select * from deal_commission_terms where lead_id=$1 for update",[leadId]);
       if(!t.rowCount)return null;
       const terms=t.rows[0];
