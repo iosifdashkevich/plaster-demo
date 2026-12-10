@@ -54,20 +54,26 @@ export function createRuntime({ pool, env = process.env } = {}) {
   return createHandler({ repository, auth, limiter, security, bootstrapSecret: env.ADMIN_BOOTSTRAP_TOKEN || "" });
 }
 
-function createConfiguredHandler() {
-  const env = process.env;
-  const required = ["DATABASE_URL", "PGSSL_CA", "PII_ENCRYPTION_KEY", "PII_LOOKUP_HMAC_KEY"];
-  if (required.some(key => !env[key])) {
-    return createHandler(); // fail-closed /health and API response; no storage fallback
-  }
-  const pool = new Pool({
+export function createPostgresPoolOptions(env = process.env) {
+  return {
     connectionString: env.DATABASE_URL,
-    // Require an explicit trusted CA and verify the PostgreSQL server certificate.
-    ssl: { ca: env.PGSSL_CA, rejectUnauthorized: true },
+    // EthioDeploy's injected internal DATABASE_URL uses its private network and
+    // needs no SSL override. External URLs can carry sslmode=require; when a
+    // trusted CA is supplied, verify the server certificate explicitly.
+    ...(env.PGSSL_CA ? { ssl: { ca: env.PGSSL_CA, rejectUnauthorized: true } } : {}),
     max: 5,
     connectionTimeoutMillis: 5000,
     idleTimeoutMillis: 30000
-  });
+  };
+}
+
+function createConfiguredHandler() {
+  const env = process.env;
+  const required = ["DATABASE_URL", "PII_ENCRYPTION_KEY", "PII_LOOKUP_HMAC_KEY"];
+  if (required.some(key => !env[key])) {
+    return createHandler(); // fail-closed /health and API response; no storage fallback
+  }
+  const pool = new Pool(createPostgresPoolOptions(env));
   return createRuntime({ pool, env });
 }
 
