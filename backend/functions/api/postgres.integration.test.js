@@ -143,6 +143,39 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   });
   assert.equal(verification.status, "verified");
 
+  // A verified company must lose access immediately when its legal or representative
+  // profile changes. Exercise the real PostgreSQL transaction, not only a mocked route.
+  const profileUpdate = await repository.updateCompanyProfile({
+    companyId,
+    companyProfile: {
+      inn: "7700000001", ogrn: "1027700000000", kpp: "770001001",
+      fullNameCipher: security.encrypt("Synthetic Updated Construction Company"),
+      legalAddressCipher: security.encrypt("Synthetic legal address"),
+      registryStatus: "active", registrationDate: "2020-01-01",
+      okved: "43.39", registryCheckedAt: new Date(Date.parse(now) + 1960).toISOString(),
+      registrySource: "synthetic-integration",
+      representativeNameCipher: security.encrypt("Synthetic New Representative"),
+      representativePositionCipher: security.encrypt("Director"),
+      companyPhoneCipher: security.encrypt("+70000000002")
+    },
+    actorSubject: "integration-admin",
+    updatedAt: new Date(Date.parse(now) + 1960).toISOString()
+  });
+  assert.equal(profileUpdate.companyId, companyId);
+  const updatedProfile = await repository.getCompanyProfile(companyId);
+  assert.equal(updatedProfile.representativeVerificationStatus, "pending");
+  assert.equal(updatedProfile.representativeVerifiedAt, null);
+  const assignmentAfterProfileChange = await repository.assignLeadToCompany(leadId, companyId, {
+    actorSubject: "integration-admin", assignedAt: new Date(Date.parse(now) + 1970).toISOString()
+  });
+  assert.deepEqual(assignmentAfterProfileChange, { representativeUnverified: true });
+
+  const reVerification = await repository.updateCompanyRepresentativeVerification({
+    companyId, status: "verified", noteCipher: security.encrypt("Synthetic re-verification after profile change"),
+    actorSubject: "integration-admin", verifiedAt: new Date(Date.parse(now) + 1980).toISOString()
+  });
+  assert.equal(reVerification.status, "verified");
+
   // Real PostgreSQL notification isolation: one account cannot list or mark another
   // account's notification, even when it knows the notification UUID.
   const partnerUserRow = await pool.query("select user_id from users where partner_id=$1 and role='partner' and active=true", [activated.partnerId]);
