@@ -719,14 +719,27 @@ test("company creation stores a fresh registry profile and pending representativ
   const security={encrypt:x=>"encrypted:"+x,contactHash:x=>"hash:"+x,hashOpaque:x=>"opaque:"+x};
   const response=await createHandler({repository,auth:{requireAdmin:async()=>({userId:"admin-1"})},security,
     lookupCompanyByInn:async inn=>({...registry,inn})})(
-    event("POST","/admin/companies",{inn:"7707083893",email:"company@example.com",password:"long-company-password",
+    event("POST","/admin/companies",{inn:"7707083893",email:"company@example.com",phone:"+79991234567",password:"long-company-password",
       representativeName:"Иван Иванов",representativePosition:"Директор"})
   );
   assert.equal(response.statusCode,201);
   assert.equal(created.companyProfile.inn,"7707083893");
   assert.equal(created.companyProfile.fullNameCipher,"encrypted:Полное ООО");
   assert.equal(created.companyProfile.representativeNameCipher,"encrypted:Иван Иванов");
+  assert.equal(created.companyPhoneCipher,"encrypted:+79991234567");
   assert.equal(JSON.parse(response.body).representativeVerificationStatus,"pending");
+});
+
+test("company account creation requires a valid contact phone number", async () => {
+  let created=false;
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,createCompany:async()=>{created=true;return {companyId:"company-1"}}};
+  const security={encrypt:x=>"encrypted:"+x,contactHash:x=>"hash:"+x,hashOpaque:x=>"opaque:"+x};
+  const handler=createHandler({repository,auth:{requireAdmin:async()=>({userId:"admin-1"})},security});
+  const missing=await handler(event("POST","/admin/companies",{name:"ООО Тест",email:"company@example.com",password:"long-company-password"}));
+  assert.equal(missing.statusCode,400);
+  const invalid=await handler(event("POST","/admin/companies",{name:"ООО Тест",email:"company@example.com",phone:"not-a-phone",password:"long-company-password"}));
+  assert.equal(invalid.statusCode,400);
+  assert.equal(created,false);
 });
 
 test("admin representative verification requires an explicit decision and audit note", async () => {
