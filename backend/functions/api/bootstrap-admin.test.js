@@ -29,15 +29,16 @@ function security() {
 test("creates first admin with encrypted email and scrypt password, atomically audited", async () => {
   const { pool, calls } = fakePool();
   const sec = security();
-  const result = await bootstrapAdmin({ pool, security: sec, email: " OWNER@EXAMPLE.COM ", password: "very-long-test-password-123" });
+  const result = await bootstrapAdmin({ pool, security: sec, email: " OWNER@EXAMPLE.COM ", phone: "+7 (999) 123-45-67", password: "very-long-test-password-123" });
   assert.deepEqual(result, { created: true });
   assert.equal(calls[0].sql, "begin");
   assert.match(calls[1].sql, /pg_advisory_xact_lock/);
   const insert = calls.find(call => call.sql.includes("returning user_id"));
   assert.equal(sec.decrypt(insert.params[1]), "owner@example.com");
+  assert.equal(sec.decrypt(insert.params[2]), "+79991234567");
   assert.equal(insert.params[0], sec.contactHash("owner@example.com"));
-  assert.match(insert.params[2], /^scrypt\$/);
-  assert.equal(await verifyPassword("very-long-test-password-123", insert.params[2]), true);
+  assert.match(insert.params[3], /^scrypt\$/);
+  assert.equal(await verifyPassword("very-long-test-password-123", insert.params[3]), true);
   assert.ok(calls.some(call => call.sql.includes("insert into audit_log")));
   assert.equal(calls.at(-2).sql, "commit");
   assert.equal(calls.at(-1).sql, "release");
@@ -45,7 +46,7 @@ test("creates first admin with encrypted email and scrypt password, atomically a
 
 test("does not create another admin when one already exists", async () => {
   const { pool, calls } = fakePool({ adminExists: true });
-  const result = await bootstrapAdmin({ pool, security: security(), email: "owner@example.com", password: "very-long-test-password-123" });
+  const result = await bootstrapAdmin({ pool, security: security(), email: "owner@example.com", phone: "+79991234567", password: "very-long-test-password-123" });
   assert.deepEqual(result, { created: false, reason: "ADMIN_ALREADY_EXISTS" });
   assert.ok(!calls.some(call => call.sql.includes("returning user_id")));
   assert.equal(calls.at(-2).sql, "rollback");
@@ -53,6 +54,13 @@ test("does not create another admin when one already exists", async () => {
 
 test("rejects weak passwords and malformed email before opening a transaction", async () => {
   const { pool, calls } = fakePool();
-  await assert.rejects(bootstrapAdmin({ pool, security: security(), email: "not-an-email", password: "short" }));
+  await assert.rejects(bootstrapAdmin({ pool, security: security(), email: "not-an-email", phone: "+79991234567", password: "short" }));
+  assert.equal(calls.length, 0);
+});
+
+
+test("requires a valid admin phone before opening a transaction", async () => {
+  const { pool, calls } = fakePool();
+  await assert.rejects(bootstrapAdmin({ pool, security: security(), email: "owner@example.com", phone: "invalid", password: "very-long-test-password-123" }), /VALID_ADMIN_PHONE_REQUIRED/);
   assert.equal(calls.length, 0);
 });
