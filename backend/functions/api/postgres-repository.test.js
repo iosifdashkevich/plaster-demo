@@ -272,3 +272,48 @@ test("commission payment ledger prevents duplicate installment records",async()=
   assert.deepEqual(await repo.recordCommissionPayment(paymentInput("partner_first",500)),
     {conflict:true,reason:"COMMISSION_PAYMENT_ALREADY_RECORDED"});
 });
+
+test("administrator commission payment requires signed contract and advance, then exact admin amount",async()=>{
+  const blocked=commissionPaymentPool({customerPaid:1999,contractSignedAt:"2026-12-10T12:00:00.000Z"});
+  const repoBlocked=createPostgresRepository({pool:blocked,security});
+  assert.deepEqual(await repoBlocked.recordCommissionPayment(paymentInput("admin_single",700)),
+    {conflict:true,reason:"COMMISSION_PAYMENT_TRIGGER_NOT_MET"});
+  const ready=commissionPaymentPool({customerPaid:2000,contractSignedAt:"2026-12-10T12:00:00.000Z"});
+  const repoReady=createPostgresRepository({pool:ready,security});
+  const result=await repoReady.recordCommissionPayment(paymentInput("admin_single",700));
+  assert.equal(result.paymentKind,"admin_single");
+  assert.equal(result.amount,700);
+});
+
+test("notification repository reads and updates are always scoped to recipient user",async()=>{
+  const pool=fakePool((sql,params)=>{
+    if(sql.startsWith("select notification_id,event_type")) {
+      assert.match(sql,/where recipient_user_id=\$1/);
+      assert.deepEqual(params,["user-A",25,0]);
+      return {rowCount:1,rows:[{notification_id:"notice-A",event_type:"lead",title:"A",body:"B",created_at:new Date("2026-12-10T00:00:00Z"),read_at:null}]};
+    }
+    if(sql.startsWith("select count(*)::int total")) {
+      assert.match(sql,/where recipient_user_id=\$1/);
+      assert.deepEqual(params,["user-A"]);
+      return {rowCount:1,rows:[{total:1,unread:1}]};
+    }
+    if(sql.startsWith("update user_notifications set read_at=coalesce")) {
+      assert.match(sql,/where recipient_user_id=\$1 and notification_id=\$2/);
+      assert.deepEqual(params.slice(0,2),["user-A","notice-B"]);
+      return {rowCount:0,rows:[]};
+    }
+    if(sql.startsWith("update user_notifications set read_at=")) {
+      assert.match(sql,/where recipient_user_id=\$1 and read_at is null/);
+      assert.equal(params[0],"user-A");
+      return {rowCount:1,rows:[{notification_id:"notice-A"}]};
+    }
+    return {rowCount:0,rows:[]};
+  });
+  const repo=createPostgresRepository({pool,security});
+  const page=await repo.listNotifications("user-A",{limit:25,offset:0});
+  assert.equal(page.unreadCount,1);
+  assert.equal(page.items[0].notificationId,"notice-A");
+  assert.equal(await repo.markNotificationRead("user-A","notice-B"),null,
+    "a notification owned by another user must not be updated");
+  assert.deepEqual(await repo.markAllNotificationsRead("user-A"),{updated:1});
+});
