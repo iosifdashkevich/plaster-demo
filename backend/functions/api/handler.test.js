@@ -39,7 +39,7 @@ test("valid application is stored only through injected repository", async () =>
   const repository = { ready: true, insertApplication: async value => (saved = value), insertLead: async value => value };
   const security = { encrypt: value => "enc:" + value, contactHash: value => "hmac:" + value, hashOpaque: value => "token-hash:" + value };
   const res = await createHandler({ repository, security })(
-    event("POST", "/partner-applications", { name: "Test User", contact: "+79991234567", city: "Moscow", role: "agent", consent: true, consentVersion: "v1" })
+    event("POST", "/partner-applications", { name: "Test User", contact: "+79991234567", city: "Moscow", role: "agent", consent: true, consentVersion: "partner-application-consent-v1" })
   );
   assert.equal(res.statusCode, 201);
   assert.equal(saved.status, "pending_review");
