@@ -422,7 +422,7 @@ function partnerLeadFinance(l,t){
  box.append(summary);
  const section=(title)=>{const s=el("div","partner-finance-section");s.append(el("h4","",title));box.append(s);return s};
  const deal=section("Договор и деньги клиента");
- deal.append(field("Сумма договора / утверждённая смета",Number(t.estimateAmount)>0?money(t.estimateAmount):"Не утверждена"),field("Компания отчиталась об оплате",money(l.paidAmount)));
+ deal.append(field("Сумма договора / утверждённая смета",Number(t?.estimateAmount)>0?money(t.estimateAmount):"Не утверждена"),field("Компания отчиталась об оплате",money(l.paidAmount)));
  if(t)deal.append(field("Поступило от клиента — подтверждено администратором",money(t.customerPaid)),
   field("Комиссионная база (утверждённая смета; дополнительные работы не учитываются)",money(t.estimateAmount)),
   field("Дата подписания договора",t.contractSignedAt||"Не отмечена"),
