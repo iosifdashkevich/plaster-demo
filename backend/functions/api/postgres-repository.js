@@ -296,6 +296,69 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     })), total: count.rows[0].total };
   }
 
+  async function listPartnerLeadEvents(partnerId, leadId, { limit = 100 } = {}) {
+    // Partner sees only the lifecycle of their own referral. No client data,
+    // internal notes, company identities, customer receipts or platform finance.
+    const rows = await pool.query(`select e.old_status,e.new_status,e.created_at
+      from lead_status_events e join leads l on l.lead_id=e.lead_id
+      where l.partner_id=$1 and e.lead_id=$2
+      order by e.created_at asc limit $3`, [partnerId, leadId, limit]);
+    return rows.rows.map(row => ({
+      eventType: "status",
+      title: row.old_status ? "Изменился этап рекомендации" : "Рекомендация создана",
+      oldStatus: row.old_status, newStatus: row.new_status, createdAt: iso(row.created_at)
+    }));
+  }
+
+  async function listCompanyLeadEvents(companyId, leadId, { limit = 100 } = {}) {
+    // Company history is strictly scoped to its assigned lead and own reports.
+    // Bank references, internal operator identities and commission transfers are excluded.
+    const [statuses, reports, payments] = await Promise.all([
+      pool.query(`select e.old_status,e.new_status,e.created_at
+        from lead_status_events e join leads l on l.lead_id=e.lead_id
+        where l.company_id=$1 and e.lead_id=$2
+        order by e.created_at asc limit $3`, [companyId, leadId, limit]),
+      pool.query(`select report_id,review_status,reviewed_at,review_note_cipher,
+          estimate_amount,contract_amount,payment_amount,payment_date,note_cipher,created_at
+        from company_deal_reports where company_id=$1 and lead_id=$2
+        order by created_at asc limit $3`, [companyId, leadId, limit]),
+      pool.query(`select payment_id,amount,payment_date,created_at
+        from verified_payments where company_id=$1 and lead_id=$2
+        order by created_at asc limit $3`, [companyId, leadId, limit])
+    ]);
+    const events = [
+      ...statuses.rows.map(row => ({
+        eventType: "status", title: row.old_status ? "Изменился этап объекта" : "Объект передан компании",
+        oldStatus: row.old_status, newStatus: row.new_status, createdAt: iso(row.created_at)
+      })),
+      ...reports.rows.flatMap(row => {
+        const items = [{
+          eventType: "company_report", title: "Отчёт отправлен",
+          description: ["смета " + (row.estimate_amount == null ? "—" : Number(row.estimate_amount).toLocaleString("ru-RU") + " ₽"),
+            "договор " + (row.contract_amount == null ? "—" : Number(row.contract_amount).toLocaleString("ru-RU") + " ₽"),
+            row.payment_amount == null ? null : "заявленная оплата " + Number(row.payment_amount).toLocaleString("ru-RU") + " ₽",
+            row.payment_date || null, decryptOrNull(row.note_cipher)].filter(Boolean).join(" · "),
+          details: { reportId: row.report_id, reviewStatus: row.review_status }, createdAt: iso(row.created_at)
+        }];
+        if (row.reviewed_at) items.push({
+          eventType: "report_review",
+          title: row.review_status === "confirmed" ? "Отчёт подтверждён администратором" : "Администратор запросил уточнение",
+          description: decryptOrNull(row.review_note_cipher),
+          details: { reportId: row.report_id, reviewStatus: row.review_status },
+          createdAt: iso(row.reviewed_at)
+        });
+        return items;
+      }),
+      ...payments.rows.map(row => ({
+        eventType: "customer_payment", title: "Поступление оплаты подтверждено",
+        description: Number(row.amount).toLocaleString("ru-RU") + " ₽ · " + row.payment_date,
+        details: { paymentId: row.payment_id, amount: Number(row.amount), paymentDate: row.payment_date },
+        createdAt: iso(row.created_at)
+      }))
+    ];
+    return events.sort((a,b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()).slice(-limit);
+  }
+
   async function listAdminLeadEvents(leadId, { limit = 100 } = {}) {
     // One admin-only deal timeline combines workflow transitions with the existing
     // immutable audit, company-report, customer-payment and commission ledgers.
@@ -1469,5 +1532,5 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return {deleted:Number(result.rowCount||0)};
   }
 
-  return { getAccountByEmailHash, setPendingAccountEmail, createAuthEmailToken, markAuthEmailOutboxSent, markAuthEmailOutboxFailed, consumeAuthEmailToken, createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, deleteAllNotifications, reconcilePartnerCommissionNotifications, recordCommissionMilestones, ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
+  return { getAccountByEmailHash, setPendingAccountEmail, createAuthEmailToken, markAuthEmailOutboxSent, markAuthEmailOutboxFailed, consumeAuthEmailToken, createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, deleteAllNotifications, reconcilePartnerCommissionNotifications, recordCommissionMilestones, ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, listCompanyLeadEvents, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listPartnerLeadEvents, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }
