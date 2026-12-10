@@ -76,3 +76,50 @@ test("unknown and inactive accounts fail closed without creating sessions", asyn
   assert.equal(await service.login("inactive", "InactiveAccountPassword#2026"), null);
   assert.equal(createdSessions, 0);
 });
+
+
+test("email-based accounts cannot sign in or keep sessions before email verification", async () => {
+  const passwordHash = await hashPassword("UnverifiedAccountPassword#2026");
+  let createdSessions = 0;
+  const user = {
+    userId: "u-unverified", role: "admin", active: true, tokenVersion: 0,
+    loginHash: "same-email-hash", emailHash: "same-email-hash",
+    emailVerifiedAt: null, passwordHash
+  };
+  const sessions = {
+    create: async () => { createdSessions += 1; },
+    getByHash: async () => ({ sessionHash: "session", userId: user.userId,
+      expiresAt: new Date(Date.now() + 60_000).toISOString(), revoked: false, tokenVersion: 0 }),
+    revoke: async () => true
+  };
+  const service = createAuthService({
+    users: { findByEmailHash: async () => user, getById: async () => user },
+    sessions, security: { contactHash: () => "same-email-hash" }
+  });
+  assert.deepEqual(await service.login("admin@example.com", "UnverifiedAccountPassword#2026"), { verificationRequired: true });
+  assert.equal(createdSessions, 0);
+  const crypto = await import("node:crypto");
+  const { hashSessionToken } = await import("./security.js");
+  const bearer = crypto.randomBytes(32).toString("base64url");
+  sessions.getByHash = async () => ({ sessionHash: hashSessionToken(bearer), userId: user.userId,
+    expiresAt: new Date(Date.now() + 60_000).toISOString(), revoked: false, tokenVersion: 0 });
+  assert.equal(await service.authenticate(tokenHeader(bearer)), null);
+});
+
+test("legacy partner can retain phone login while an email is pending verification", async () => {
+  const passwordHash = await hashPassword("LegacyPartnerPassword#2026");
+  const user = {
+    userId: "u-legacy", role: "partner", partnerId: "p-legacy", status: "active",
+    active: true, tokenVersion: 0, loginHash: "phone-login-hash",
+    emailHash: null, emailVerifiedAt: null, passwordHash
+  };
+  let created = false;
+  const service = createAuthService({
+    users: { findByEmailHash: async () => user, getById: async () => user },
+    sessions: { create: async () => { created = true; }, getByHash: async () => null, revoke: async () => false },
+    security: { contactHash: () => "phone-login-hash" }
+  });
+  const result = await service.login("+79990000000", "LegacyPartnerPassword#2026");
+  assert.ok(result.token);
+  assert.equal(created, true);
+});
