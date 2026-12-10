@@ -1613,11 +1613,10 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if(current.rows[0].upload_status!=="pending_upload")return {conflict:true};
       const updated=await client.query(
         `update document_versions
-         set sha256_hex=$3,upload_status='quarantined',scan_status=$4,uploaded_at=$5,scan_completed_at=$5,
-             detected_mime_type=$6
+         set sha256_hex=$3,upload_status='quarantined',scan_status=$4,uploaded_at=$5,scan_completed_at=$5
          where document_version_id=$2 and document_id=$1 and upload_status='pending_upload'
          returning document_version_id`,
-        [documentId,versionId,sha256Hex,scanStatus,completedAt,detectedContentType]
+        [documentId,versionId,sha256Hex,scanStatus,completedAt]
       );
       if(!updated.rowCount)return {conflict:true};
       const details=JSON.stringify({scanStatus,detectedContentType,sha256Hex});
