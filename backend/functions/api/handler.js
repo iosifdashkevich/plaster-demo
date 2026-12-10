@@ -809,7 +809,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const result = await repository.markAllNotificationsRead(principal.userId,new Date().toISOString());
         return response(200,result,origin);
       }
-      const notificationRead = /^\\/notifications\\/([0-9a-f-]{36})\\/read$/.exec(path);
+      const notificationRead = /^\/notifications\/([0-9a-f-]{36})\/read$/.exec(path);
       if (notificationRead && method === "PATCH") {
         const principal = await auth?.requireRole?.(event, ["admin","partner","company"]);
         if (!principal?.userId) return response(401, { error: "AUTH_REQUIRED" }, origin);
