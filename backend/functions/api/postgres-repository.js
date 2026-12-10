@@ -825,6 +825,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return withTransaction(async client => {
       const lead = await client.query("select partner_id,company_id,status from leads where lead_id=$1 for update",[leadId]);
       if (!lead.rowCount) return null;
+      const locked=await client.query("select 1 from commission_payments where lead_id=$1 limit 1",[leadId]);
+      if(locked.rowCount)return {conflict:true,reason:"COMMISSION_TERMS_LOCKED_AFTER_PAYMENT"};
       if (lead.rows[0].status !== "approved") return {conflict:true,reason:"COMMISSION_TERMS_MUST_BE_LOCKED_BEFORE_TRANSFER"};
       const partnerId=lead.rows[0].partner_id, companyId=terms.companyId;
       if (!companyId) return {conflict:true,reason:"COMMISSION_COMPANY_REQUIRED"};
@@ -833,8 +835,6 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if (lead.rows[0].company_id && lead.rows[0].company_id !== companyId) return {conflict:true,reason:"COMMISSION_COMPANY_MISMATCH"};
       const adminAmount=Math.round(terms.estimateAmount*(terms.totalPoolPercent-terms.partnerPercent))/100;
       const partnerAmount=Math.round(terms.estimateAmount*terms.partnerPercent)/100;
-      const locked=await client.query("select 1 from commission_payments where lead_id=$1 limit 1",[leadId]);
-      if(locked.rowCount)return {conflict:true,reason:"COMMISSION_TERMS_LOCKED_AFTER_PAYMENT"};
       const saved=await client.query(
         `insert into deal_commission_terms
          (lead_id,partner_id,company_id,estimate_amount,total_pool_percent,admin_percent,partner_percent,admin_amount,partner_amount,customer_advance_required,contract_signed_at,object_accepted_at,confirmed_by,confirmed_at,updated_at)
