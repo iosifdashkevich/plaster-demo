@@ -6,6 +6,7 @@ begin;
 alter table users add column if not exists login_hash text;
 alter table users add column if not exists login_cipher text;
 alter table users add column if not exists email_verified_at timestamptz;
+alter table users add column if not exists phone_cipher text;
 
 -- Existing email_hash/email_cipher values are the current login identifier for
 -- every role. For partners that identifier is a phone; for admins/companies it
