@@ -1,3 +1,14 @@
+test("partner commission second installment is guarded in schema and rollout migration", async () => {
+  const migration = await readFile(new URL("../../migrations/20261217_partner_installment_sequence_guard.sql", import.meta.url), "utf8");
+  for (const source of [schema, migration]) {
+    assert.match(source, /enforce_partner_installment_sequence/i);
+    assert.match(source, /PARTNER_FIRST_INSTALLMENT_REQUIRED/);
+    assert.match(source, /before insert on commission_payments/i);
+    assert.match(source, /payment_kind\s*=\s*'partner_first'/i);
+    assert.match(source, /for update/i);
+  }
+});
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
