@@ -97,7 +97,7 @@ The following read-only endpoints are implemented against the additive document 
 
 - `GET /admin/documents?reviewStatus=pending_review|approved|rejected&limit=&offset=` — administrator-only document inventory/review queue.
 - `GET /partner/documents?limit=&offset=` — active partner's own shared lead documents only. Partner identity is derived from the authenticated session.
-- `GET /company/documents?limit=&offset=` — active company's own profile documents; lead documents are included only after representative verification and only for leads assigned to the authenticated company.
+- `GET /company/documents?limit=&offset=` — active company's own registration/authority documents; after representative verification, also its OBEKTIKA agency agreement and documents only for leads assigned to the authenticated company.
 - All responses are explicit metadata DTOs. They must not include storage keys, file hashes, encrypted review notes, provider credentials, signed URLs or file bytes.
 - These endpoints do not create document records or versions and do not upload, scan, approve, preview or download files. No public/local-storage fallback is permitted. Until a private storage adapter and malware scanner are approved, binary operations remain disabled.
 
