@@ -297,11 +297,68 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   }
 
   async function listAdminLeadEvents(leadId, { limit = 100 } = {}) {
-    const rows = await pool.query(
-      `select old_status,new_status,actor_subject,note_cipher,created_at from lead_status_events
-       where lead_id=$1 order by created_at asc limit $2`, [leadId, limit]);
-    return rows.rows.map(row => ({ oldStatus: row.old_status, newStatus: row.new_status,
-      actorSubject: row.actor_subject, note: decryptOrNull(row.note_cipher), createdAt: iso(row.created_at) }));
+    // One admin-only deal timeline combines workflow transitions with the existing
+    // immutable audit, company-report, customer-payment and commission ledgers.
+    // These records remain authoritative in their own tables; this is a read model only.
+    const [statuses, audit, reports, customerPayments, commissionPayments] = await Promise.all([
+      pool.query(`select old_status,new_status,actor_subject,note_cipher,created_at
+        from lead_status_events where lead_id=$1 order by created_at asc limit $2`, [leadId, limit]),
+      pool.query(`select action,actor_subject,details,created_at from audit_log
+        where entity_type='lead' and entity_id=$1
+          and action not in ('lead.status_changed','company.lead_status_changed')
+        order by created_at asc limit $2`, [leadId, limit]),
+      pool.query(`select report_id,review_status,reviewed_by,reviewed_at,review_note_cipher,
+          payment_amount,payment_date,created_at
+        from company_deal_reports where lead_id=$1 order by created_at asc limit $2`, [leadId, limit]),
+      pool.query(`select payment_id,amount,payment_date,created_by,created_at
+        from verified_payments where lead_id=$1 order by created_at asc limit $2`, [leadId, limit]),
+      pool.query(`select commission_payment_id,payment_kind,amount,payment_date,recorded_by,recorded_at
+        from commission_payments where lead_id=$1 order by recorded_at asc limit $2`, [leadId, limit])
+    ]);
+    const events = [
+      ...statuses.rows.map(row => ({
+        eventType: "status", title: row.old_status ? "Изменён статус заявки" : "Заявка создана",
+        oldStatus: row.old_status, newStatus: row.new_status, actorSubject: row.actor_subject,
+        description: decryptOrNull(row.note_cipher), createdAt: iso(row.created_at)
+      })),
+      ...audit.rows.map(row => ({
+        eventType: "audit", action: row.action, title: ({
+          "lead.contracts_recorded": "Зафиксированы договоры",
+          "lead.company_assigned": "Заявка передана строительной компании"
+        })[row.action] || "Событие сделки",
+        actorSubject: row.actor_subject, details: row.details || {}, createdAt: iso(row.created_at)
+      })),
+      ...reports.rows.flatMap(row => {
+        const items = [{
+          eventType: "company_report", title: "Компания отправила отчёт",
+          description: "Отчёт №" + row.report_id + " · " + row.review_status,
+          actorSubject: null, details: { reportId: row.report_id, reviewStatus: row.review_status },
+          createdAt: iso(row.created_at)
+        }];
+        if (row.reviewed_at) items.push({
+          eventType: "report_review", title: row.review_status === "confirmed" ? "Отчёт компании подтверждён" : "В отчёте компании выявлены расхождения",
+          description: decryptOrNull(row.review_note_cipher), actorSubject: row.reviewed_by,
+          details: { reportId: row.report_id, reviewStatus: row.review_status },
+          createdAt: iso(row.reviewed_at)
+        });
+        return items;
+      }),
+      ...customerPayments.rows.map(row => ({
+        eventType: "customer_payment", title: "Подтверждена оплата клиента",
+        description: Number(row.amount).toLocaleString("ru-RU") + " ₽ · " + row.payment_date,
+        actorSubject: row.created_by, details: { paymentId: row.payment_id, amount: Number(row.amount), paymentDate: row.payment_date },
+        createdAt: iso(row.created_at)
+      })),
+      ...commissionPayments.rows.map(row => ({
+        eventType: "commission_payment",
+        title: ({ admin_single: "Зафиксирована выплата платформе", partner_first: "Зафиксирована первая выплата партнёру", partner_second: "Зафиксирована вторая выплата партнёру" })[row.payment_kind] || "Зафиксирована выплата по комиссии",
+        description: Number(row.amount).toLocaleString("ru-RU") + " ₽ · " + row.payment_date,
+        actorSubject: row.recorded_by,
+        details: { paymentId: row.commission_payment_id, paymentKind: row.payment_kind, amount: Number(row.amount), paymentDate: row.payment_date },
+        createdAt: iso(row.recorded_at)
+      }))
+    ];
+    return events.sort((a,b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()).slice(-limit);
   }
 
   async function reviewLead(leadId, { status, note, reviewerSubject, reviewedAt, allowedPreviousStatuses }) {
