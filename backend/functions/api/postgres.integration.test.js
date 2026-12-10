@@ -360,6 +360,15 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     referenceCipher:security.encrypt("synthetic-bank-reference-threshold"),referenceHash:security.hashOpaque("synthetic-bank-reference-threshold"),
     actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+9075).toISOString()});
   assert.equal(thresholdPayment.amount,0.01);assert.equal(thresholdPayment.totalPaid,8000);
+  const changedTermsAfterCustomerPayment=await repository.saveCommissionTerms(leadId,{
+    estimateAmount:110000,totalPoolPercent:6,partnerPercent:2,companyId,
+    customerAdvanceRequired:8800,contractSignedAt:signedAt,objectAcceptedAt:acceptedAt,
+    actorSubject:"integration-admin",confirmedAt:new Date(Date.parse(now)+9080).toISOString()
+  });
+  assert.equal(changedTermsAfterCustomerPayment.reason,"COMMISSION_TERMS_LOCKED_AFTER_PAYMENT_OR_MILESTONE");
+  const termsAfterCustomerPayment=await pool.query("select estimate_amount,partner_amount from deal_commission_terms where lead_id=$1",[leadId]);
+  assert.equal(Number(termsAfterCustomerPayment.rows[0].estimate_amount),100000);
+  assert.equal(Number(termsAfterCustomerPayment.rows[0].partner_amount),2000);
   const firstPayableAtThreshold=(await repository.listNotifications(partnerUserId,{limit:100,offset:0})).items
     .filter(item=>item.eventType==="commission.partner_first_payable"&&item.entityId===leadId);
   assert.equal(firstPayableAtThreshold.length,1);
@@ -587,7 +596,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     companyId, customerAdvanceRequired: 0, contractSignedAt: signedAt, objectAcceptedAt: acceptedAt,
     actorSubject: "integration-admin", confirmedAt: new Date(Date.parse(now) + 21000).toISOString()
   });
-  assert.equal(changedTermsAfterPayout.reason, "COMMISSION_TERMS_LOCKED_AFTER_PAYMENT");
+  assert.equal(changedTermsAfterPayout.reason, "COMMISSION_TERMS_LOCKED_AFTER_PAYMENT_OR_MILESTONE");
   const persistedTerms = await pool.query("select estimate_amount,admin_amount,partner_amount from deal_commission_terms where lead_id=$1", [leadId]);
   assert.equal(Number(persistedTerms.rows[0].estimate_amount), 100000);
   assert.equal(Number(persistedTerms.rows[0].admin_amount), 4000);
