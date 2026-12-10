@@ -564,7 +564,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (!result) return response(404, { error: "LEAD_NOT_FOUND" }, origin);
         if (result.invalidCompany) return response(404, { error: "ACTIVE_COMPANY_NOT_FOUND" }, origin);
         if (result.representativeUnverified) return response(409, { error: "COMPANY_REPRESENTATIVE_NOT_VERIFIED", message: "Подтвердите представителя компании перед передачей клиентских данных." }, origin);
-        if (result.contractsMissing) return response(409, { error: "SIGNED_CONTRACTS_REQUIRED", message: "Передача заблокирована: сначала зафиксируйте оба подписанных договора — PLASTER–строительная компания и партнёр–строительная компания." }, origin);
+        if (result.contractsMissing) return response(409, { error: "SIGNED_CONTRACTS_REQUIRED", message: "Передача заблокирована: сначала зафиксируйте оба подписанных договора — OBEKTIKA–строительная компания и партнёр–строительная компания." }, origin);
         if (result.commissionTermsMissing) return response(409, { error: "COMMISSION_TERMS_REQUIRED", message: "Сначала согласуйте и сохраните комиссионные условия по заявке." }, origin);
         if (result.consentInvalid) return response(409, { error: "CLIENT_CONSENT_REQUIRED", message: "This lead was submitted under an earlier consent version and cannot be transferred to a company." }, origin);
         if (result.conflict) return response(409, { error: "LEAD_NOT_ASSIGNABLE", currentStatus: result.currentStatus }, origin);
