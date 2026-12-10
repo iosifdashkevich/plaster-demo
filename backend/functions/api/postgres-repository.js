@@ -666,12 +666,19 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   async function insertCompanyDealReport(leadId, companyId, report, { actorSubject, createdAt }) {
     return withTransaction(async client => {
       const locked = await client.query(
-        "select partner_id,status from leads where lead_id=$1 and company_id=$2 for update",
+        "select partner_id,status,contract_amount from leads where lead_id=$1 and company_id=$2 for update",
         [leadId,companyId]
       );
       if (!locked.rowCount) return null;
       if (!["in_progress","contract","paid","reward_due"].includes(locked.rows[0].status))
         return { conflict: true, currentStatus: locked.rows[0].status };
+      const approvedContract=Number(locked.rows[0].contract_amount||0);
+      if (report.contractAmount!==null && Number(report.contractAmount)!==approvedContract)
+        return { conflict:true,reason:"REPORT_CONTRACT_AMOUNT_MISMATCH" };
+      if (report.estimateAmount!==null && Number(report.estimateAmount)!==approvedContract)
+        return { conflict:true,reason:"REPORT_ESTIMATE_AMOUNT_MISMATCH" };
+      if (Number(report.paymentAmount||0)>0 && (approvedContract<=0 || Number(report.contractAmount)!==approvedContract))
+        return { conflict:true,reason:"APPROVED_CONTRACT_REQUIRED_BEFORE_PAYMENT_REPORT" };
       const inserted = await client.query(
         `insert into company_deal_reports
          (lead_id,company_id,partner_id,contacted_at,estimate_amount,contract_amount,payment_amount,payment_date,note_cipher,created_at)
