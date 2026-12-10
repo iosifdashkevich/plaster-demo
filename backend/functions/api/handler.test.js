@@ -346,8 +346,10 @@ test("company lead and report lists are tenant-scoped to the authenticated compa
   const auth={requireRole:async()=>({companyId:"company-authenticated",userId:"company-user",status:"active"})};
   const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
   const handler=createHandler({repository,auth,security});
-  for(const path of ["/company/leads?companyId=company-attacker","/company/reports?companyId=company-attacker"]){
-    const res=await handler(event("GET",path));
+  for(const path of ["/company/leads","/company/reports"]){
+    const request=event("GET",path);
+    request.queryStringParameters={companyId:"company-attacker"};
+    const res=await handler(request);
     assert.equal(res.statusCode,200);
   }
   assert.deepEqual(calls.map(([scope,companyId])=>[scope,companyId]),[
