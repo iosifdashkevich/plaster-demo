@@ -343,10 +343,17 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const noticesBeforeAdvance=(await repository.listNotifications(partnerUserId,{limit:100,offset:0})).items
     .filter(item=>item.eventType==="commission.partner_first_payable"&&item.entityId===leadId);
   assert.equal(noticesBeforeAdvance.length,0);
-  const verified=await repository.registerVerifiedPayment({reportId:dealReport.reportId,amount:42000.01,paymentDate:"2026-12-08",
+  const thresholdPayment=await repository.registerVerifiedPayment({reportId:dealReport.reportId,amount:0.01,paymentDate:"2026-12-08",
+    referenceCipher:security.encrypt("synthetic-bank-reference-threshold"),referenceHash:security.hashOpaque("synthetic-bank-reference-threshold"),
+    actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+9075).toISOString()});
+  assert.equal(thresholdPayment.amount,0.01);assert.equal(thresholdPayment.totalPaid,8000);
+  const firstPayableAtThreshold=(await repository.listNotifications(partnerUserId,{limit:100,offset:0})).items
+    .filter(item=>item.eventType==="commission.partner_first_payable"&&item.entityId===leadId);
+  assert.equal(firstPayableAtThreshold.length,1);
+  const verified=await repository.registerVerifiedPayment({reportId:dealReport.reportId,amount:42000,paymentDate:"2026-12-08",
     referenceCipher:security.encrypt("synthetic-bank-reference-002"),referenceHash:security.hashOpaque("synthetic-bank-reference-002"),
     actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+9100).toISOString()});
-  assert.equal(verified.amount,42000.01);assert.equal(verified.totalPaid,50000);
+  assert.equal(verified.amount,42000);assert.equal(verified.totalPaid,50000);
   const firstPayableNotices=(await repository.listNotifications(partnerUserId,{limit:100,offset:0})).items
     .filter(item=>item.eventType==="commission.partner_first_payable"&&item.entityId===leadId);
   assert.equal(firstPayableNotices.length,1);
