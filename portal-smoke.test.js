@@ -128,6 +128,14 @@ test("partner dashboard distinguishes paid deals from partner payouts and summar
 });
 
 
+test("partner payout explanation states the fixed 8 percent advance trigger",()=>{
+  const html=fs.readFileSync(new URL("./partner.html",import.meta.url),"utf8");
+  assert.ok(html.includes("аванса не менее 8% от утверждённой сметы"),
+    "partner must see the exact minimum customer advance that unlocks the first 50 percent installment");
+  assert.ok(html.includes("полной оплаты по основному договору"),
+    "partner must see that the second installment requires full payment under the main contract");
+});
+
 test("company object closure requires completed work and full final payment", () => {
   const html = fs.readFileSync(new URL("./company.html", import.meta.url), "utf8");
   assert.ok(html.includes("function createClosureForm(lead)"));
