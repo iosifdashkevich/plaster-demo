@@ -285,7 +285,7 @@ test("admin lead status update uses allowed previous statuses and audit actor", 
 test("partner activation consumes a valid invitation through repository", async () => {
   let activation;
   const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x,
-    activateInvitation: async (hash, passwordHash, activatedAt) => (activation = { hash, passwordHash, activatedAt, invalid: false, contact: "+79990000000", referralCode: "PL-TEST" }) };
+    activateInvitation: async (hash, passwordHash, activatedAt) => (activation = { hash, passwordHash, activatedAt, invalid: false, email: "partner@example.com", contact: "+79990000000", referralCode: "PL-TEST" }) };
   const security = { encrypt: x => x, contactHash: x => x, hashOpaque: x => "hashed:" + x };
   const token = "A".repeat(43);
   const res = await createHandler({ repository, security })(
@@ -295,6 +295,8 @@ test("partner activation consumes a valid invitation through repository", async 
   assert.equal(activation.hash, "hashed:" + token);
   assert.equal(activation.passwordHash.startsWith("scrypt$"), true);
   assert.equal(JSON.parse(res.body).status, "activated");
+  assert.equal(JSON.parse(res.body).login, "partner@example.com");
+  assert.equal(JSON.parse(res.body).contactPhone, "+79990000000");
 });
 
 test("admin can reissue an invitation only through approved application repository", async () => {
