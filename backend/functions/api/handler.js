@@ -1039,7 +1039,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
 
         const documentId = completeUploadMatch[1], versionId = completeUploadMatch[2];
         const partnerPrincipal = await auth?.requirePartner?.(event);
-        let upload, actorRole, tenantId, userId;
+        let upload, actorRole, tenantId, userId, companyVerified = false;
         if (partnerPrincipal?.partnerId && partnerPrincipal?.userId && partnerPrincipal.status === "active") {
           actorRole = "partner"; tenantId = partnerPrincipal.partnerId; userId = partnerPrincipal.userId;
         } else {
@@ -1054,11 +1054,12 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           }
           if (!profile || profile.status !== "active") return response(403, { error: "COMPANY_INACTIVE" }, origin);
           actorRole = "company"; tenantId = principal.companyId; userId = principal.userId;
+          companyVerified = profile.representativeVerificationStatus === "verified";
         }
 
         upload = await repository.getDocumentUploadIntent({ documentId, versionId, actorRole, tenantId, userId });
         if (!upload) return response(404, { error: "DOCUMENT_UPLOAD_NOT_FOUND" }, origin);
-        if (actorRole === "company" && upload.leadId && profileVerificationPending(upload)) {
+        if (actorRole === "company" && upload.leadId && !companyVerified) {
           return response(403, { error: "COMPANY_REPRESENTATIVE_NOT_VERIFIED" }, origin);
         }
         let object, scan;
