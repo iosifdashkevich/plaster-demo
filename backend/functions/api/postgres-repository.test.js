@@ -1,3 +1,28 @@
+test("verified payment synchronizes lead paid total from immutable ledger, not cached counter", async () => {
+  const pool = fakePool(sql => {
+    if (["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return { rowCount:0,rows:[] };
+    if (sql.startsWith("select report_id,lead_id,company_id,partner_id,payment_amount,contract_amount,review_status"))
+      return { rowCount:1,rows:[{report_id:"report-1",lead_id:"lead-1",company_id:"company-1",partner_id:"partner-1",
+        payment_amount:"1000",contract_amount:"10000",review_status:"confirmed"}] };
+    if (sql.startsWith("select 1 from verified_payments where company_id")) return {rowCount:0,rows:[]};
+    if (sql.startsWith("select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where report_id"))
+      return {rowCount:1,rows:[{total:"0"}]};
+    if (sql.startsWith("select status,contract_amount,paid_amount from leads"))
+      return {rowCount:1,rows:[{status:"contract",contract_amount:"10000",paid_amount:"123"}]};
+    if (sql.startsWith("select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where lead_id"))
+      return {rowCount:1,rows:[{total:"9500"}]};
+    if (sql.startsWith("insert into verified_payments"))
+      return {rowCount:1,rows:[{payment_id:"payment-1"}]};
+    return {rowCount:1,rows:[]};
+  });
+  const repo=createPostgresRepository({pool,security});
+  const result=await repo.registerVerifiedPayment({reportId:"report-1",amount:500,paymentDate:"2026-12-10",
+    referenceCipher:"enc:ref",referenceHash:"ref-hash",actorSubject:"admin-1",createdAt:"2026-12-10T10:00:00.000Z"});
+  assert.equal(result.totalPaid,10000);
+  const update=pool.calls.find(call=>call.sql.startsWith("update leads set paid_amount"));
+  assert.equal(Number(update.params[0]),10000);
+});
+
 test("verified payment cannot exceed the immutable approved estimate even when company reports a larger amount", async () => {
   const pool = fakePool(sql => {
     if (["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return { rowCount: 0, rows: [] };
