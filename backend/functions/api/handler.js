@@ -1057,7 +1057,12 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           companyVerified = profile.representativeVerificationStatus === "verified";
         }
 
-        upload = await repository.getDocumentUploadIntent({ documentId, versionId, actorRole, tenantId, userId });
+        try { upload = await repository.getDocumentUploadIntent({ documentId, versionId, actorRole, tenantId, userId }); }
+        catch (error) {
+          if (error?.code === "42P01" || error?.code === "42703")
+            return response(503, { error: "DOCUMENT_REGISTRY_MIGRATION_REQUIRED" }, origin);
+          throw error;
+        }
         if (!upload) return response(404, { error: "DOCUMENT_UPLOAD_NOT_FOUND" }, origin);
         if (actorRole === "company" && upload.leadId && !companyVerified) {
           return response(403, { error: "COMPANY_REPRESENTATIVE_NOT_VERIFIED" }, origin);
@@ -1083,11 +1088,18 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           return response(503, { error: "DOCUMENT_SCAN_EVIDENCE_INVALID" }, origin);
         if (scan.status === "error")
           return response(503, { error: "DOCUMENT_SCAN_UNAVAILABLE" }, origin);
-        const result = await repository.completeDocumentUpload({
-          documentId, versionId, actorSubject: userId, sha256Hex: scan.sha256Hex,
-          scanStatus: scan.status === "clean" ? "clean" : "rejected",
-          detectedContentType: scan.detectedContentType, completedAt: new Date().toISOString()
-        });
+        let result;
+        try {
+          result = await repository.completeDocumentUpload({
+            documentId, versionId, actorSubject: userId, sha256Hex: scan.sha256Hex,
+            scanStatus: scan.status === "clean" ? "clean" : "rejected",
+            detectedContentType: scan.detectedContentType, completedAt: new Date().toISOString()
+          });
+        } catch (error) {
+          if (error?.code === "42P01" || error?.code === "42703")
+            return response(503, { error: "DOCUMENT_REGISTRY_MIGRATION_REQUIRED" }, origin);
+          throw error;
+        }
         if (result?.notFound) return response(404, { error: "DOCUMENT_UPLOAD_NOT_FOUND" }, origin);
         if (result?.conflict) return response(409, { error: "DOCUMENT_UPLOAD_ALREADY_FINALIZED" }, origin);
         if (!result?.completed) return response(503, { error: "DOCUMENT_UPLOAD_FINALIZATION_FAILED" }, origin);
