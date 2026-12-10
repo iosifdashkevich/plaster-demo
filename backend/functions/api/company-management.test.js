@@ -12,6 +12,7 @@ const event = (method, path, body = {}) => ({
 test("company report history is scoped to the authenticated company", async () => {
   const calls = [];
   const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x,
+    getCompanyProfile: async () => ({ status: "active", representativeVerificationStatus: "verified" }),
     listCompanyDealReports: async (scope, options) => {
       calls.push({ scope, options });
       return { items: [{ reportId: "report-1", reviewStatus: "pending_review" }], total: 1 };
