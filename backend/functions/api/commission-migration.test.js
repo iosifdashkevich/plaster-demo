@@ -67,3 +67,12 @@ test("approved estimate contract-base migration synchronizes contract amount wit
   assert.match(migration, /l\.contract_amount is distinct from t\.estimate_amount/i);
   assert.doesNotMatch(migration, /delete from|update commission_payments|insert into commission_payments/i);
 });
+
+
+test("8 percent customer advance migration raises lower existing thresholds and adds a database constraint", async () => {
+  const migration = await readFile(new URL("../../migrations/20261210_customer_advance_minimum_8_percent.sql", import.meta.url), "utf8");
+  assert.match(migration, /greatest\s*\([\s\S]*round\s*\(estimate_amount\s*\*\s*0\.08\s*,\s*2\)/i);
+  assert.match(migration, /deal_commission_terms_min_advance_8pct/i);
+  assert.match(migration, /check\s*\(customer_advance_required\s*>=\s*round\(estimate_amount\s*\*\s*0\.08\s*,\s*2\)\)/i);
+  assert.match(migration, /begin;[\s\S]*commit;/i);
+});
