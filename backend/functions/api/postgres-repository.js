@@ -1570,7 +1570,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     });
   }
 
-  async function getDocumentUploadIntent({documentId,versionId,actorRole,actorId}={}) {
+  async function getDocumentUploadIntent({documentId,versionId,actorRole,tenantId,userId}={}) {
     if (!["partner","company"].includes(actorRole)) return null;
     const tenantColumn = actorRole === "partner" ? "d.partner_id" : "d.company_id";
     const categoryClause = actorRole === "partner"
@@ -1585,7 +1585,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
          and v.uploaded_by=$4 and v.upload_status='pending_upload'
          and d.deleted_at is null and ${categoryClause}
        limit 1`,
-      [documentId,versionId,actorId,actorId]
+      [documentId,versionId,tenantId,userId]
     );
     const row=result.rows[0];
     if(!row)return null;
