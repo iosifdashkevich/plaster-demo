@@ -598,11 +598,11 @@ test("notifications are scoped to authenticated user and return unread count", a
     };}};
   const auth={requireRole:async (_event,roles)=>{assert.deepEqual(roles,["admin","partner","company"]);return {userId:"user-1",role:"partner"};}};
   const res=await createHandler({repository,auth,security:{encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x}})({
-    ...event("GET","/notifications"),queryStringParameters:{userId:"user-2",limit:"500",offset:"-3"}
+    ...event("GET","/notifications"),queryStringParameters:{userId:"user-2",limit:"500",offset:"999999999"}
   });
   assert.equal(res.statusCode,200);
   assert.equal(requestedUser,"user-1");
-  assert.deepEqual(requestedPage,{limit:100,offset:0});
+  assert.deepEqual(requestedPage,{limit:100,offset:1_000_000});
   assert.equal(JSON.parse(res.body).unreadCount,2);
 });
 
