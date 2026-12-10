@@ -899,12 +899,10 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const terms=termsResult.rows[0];
       if (!["approved","transferred","in_progress","contract","closed","paid","reward_due"].includes(lead.rows[0].status))
         return { conflict:true, reason:"COMMISSION_MILESTONE_STATUS_INVALID" };
-      const nextSigned=contractSignedAt || null, nextAccepted=objectAcceptedAt || null;
+      const nextSigned=contractSignedAt || terms.contract_signed_at, nextAccepted=objectAcceptedAt || terms.object_accepted_at;
       if ((terms.contract_signed_at && nextSigned && iso(terms.contract_signed_at)!==iso(nextSigned)) ||
           (terms.object_accepted_at && nextAccepted && iso(terms.object_accepted_at)!==iso(nextAccepted)))
         return { conflict:true, reason:"COMMISSION_MILESTONE_ALREADY_RECORDED" };
-      if (terms.contract_signed_at && nextSigned===null) return { conflict:true, reason:"COMMISSION_MILESTONE_ALREADY_RECORDED" };
-      if (terms.object_accepted_at && nextAccepted===null) return { conflict:true, reason:"COMMISSION_MILESTONE_ALREADY_RECORDED" };
       if (nextAccepted && !terms.contract_signed_at && !nextSigned)
         return { conflict:true, reason:"CONTRACT_SIGNATURE_REQUIRED_BEFORE_ACCEPTANCE" };
       if (nextSigned && !terms.contract_signed_at) {
