@@ -884,5 +884,44 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     });
   }
 
-  return { ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
+
+  async function createNotification(record) {
+    const result = await pool.query(
+      `insert into user_notifications
+       (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+       on conflict (dedupe_key) do nothing returning notification_id`,
+      [record.recipientUserId,record.recipientRole,record.eventType,record.title,record.body,
+       record.entityType,record.entityId || null,record.actionPath,record.dedupeKey || null,record.createdAt || clock()]
+    );
+    return result.rows[0]?.notification_id || null;
+  }
+
+  async function listNotifications(userId, {limit=25,offset=0}={}) {
+    const [items,count] = await Promise.all([
+      pool.query(`select notification_id,event_type,title,body,entity_type,entity_id,action_path,created_at,read_at
+        from user_notifications where recipient_user_id=$1
+        order by created_at desc,notification_id desc limit $2 offset $3`,[userId,limit,offset]),
+      pool.query(`select count(*)::int total,count(*) filter(where read_at is null)::int unread
+        from user_notifications where recipient_user_id=$1`,[userId])
+    ]);
+    return {items:items.rows.map(row=>({notificationId:row.notification_id,eventType:row.event_type,title:row.title,
+      body:row.body,entityType:row.entity_type,entityId:row.entity_id,actionPath:row.action_path,
+      createdAt:iso(row.created_at),readAt:iso(row.read_at)})),
+      total:count.rows[0].total,unreadCount:count.rows[0].unread};
+  }
+
+  async function markNotificationRead(userId, notificationId, readAt=clock()) {
+    const result=await pool.query(`update user_notifications set read_at=coalesce(read_at,$3)
+      where recipient_user_id=$1 and notification_id=$2 returning notification_id,read_at`,[userId,notificationId,readAt]);
+    return result.rowCount ? {notificationId:result.rows[0].notification_id,readAt:iso(result.rows[0].read_at)} : null;
+  }
+
+  async function markAllNotificationsRead(userId, readAt=clock()) {
+    const result=await pool.query(`update user_notifications set read_at=$2
+      where recipient_user_id=$1 and read_at is null returning notification_id`,[userId,readAt]);
+    return {updated:result.rowCount};
+  }
+
+  return { createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }
