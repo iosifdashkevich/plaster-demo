@@ -6,6 +6,24 @@ import { createEmailAuthService } from "./email-auth.js";
 
 const ADMIN_LOCK_ID = 741923601;
 
+export function createBootstrapEmailConfiguration(env = {}) {
+  const mailer = createNotiSendMailer({
+    apiToken: env.NOTISEND_API_TOKEN,
+    fromEmail: env.NOTISEND_FROM_EMAIL,
+    fromName: env.NOTISEND_FROM_NAME || "OBEKTIKA",
+    payment: env.NOTISEND_PAYMENT_MODE
+  });
+  let publicUrl;
+  try {
+    const parsed = new URL(String(env.APP_PUBLIC_URL || "").trim());
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password) throw new Error();
+    publicUrl = parsed.toString().replace(/\/$/, "");
+  } catch {
+    throw new Error("BOOTSTRAP_PUBLIC_URL_INVALID");
+  }
+  return { mailer, publicUrl };
+}
+
 export async function bootstrapAdmin({ pool, security, email, phone, password }) {
   const normalizedEmail = String(email ?? "").trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) throw new Error("VALID_ADMIN_EMAIL_REQUIRED");
@@ -70,14 +88,15 @@ async function main() {
   });
   try {
     const security = createSecurity({ encryptionKey: env.PII_ENCRYPTION_KEY, hmacKey: env.PII_LOOKUP_HMAC_KEY });
+    // Validate provider credentials, billing mode and public HTTPS URL before
+    // committing the first admin account; never leave an unverified orphan admin
+    // because of a local mail configuration error.
+    const { mailer, publicUrl } = createBootstrapEmailConfiguration(env);
+    const repository = createPostgresRepository({ pool, security });
+    const emailAuth = createEmailAuthService({ repository, security, mailer, publicUrl });
+    if (!emailAuth.ready) throw new Error("BOOTSTRAP_EMAIL_DELIVERY_NOT_CONFIGURED");
     const result = await bootstrapAdmin({ pool, security, email: env.BOOTSTRAP_ADMIN_EMAIL, phone: env.BOOTSTRAP_ADMIN_PHONE, password: env.BOOTSTRAP_ADMIN_PASSWORD });
     if (result.created) {
-      const repository = createPostgresRepository({ pool, security });
-      const mailer = createNotiSendMailer({
-        apiToken: env.NOTISEND_API_TOKEN, fromEmail: env.NOTISEND_FROM_EMAIL,
-        fromName: env.NOTISEND_FROM_NAME || "OBEKTIKA", payment: env.NOTISEND_PAYMENT_MODE
-      });
-      const emailAuth = createEmailAuthService({ repository, security, mailer, publicUrl: env.APP_PUBLIC_URL });
       try {
         await emailAuth.sendVerification({ userId: result.userId, email: env.BOOTSTRAP_ADMIN_EMAIL });
         process.stdout.write("Initial admin created and verification email sent. Remove bootstrap credentials from the environment.\\n");
