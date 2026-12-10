@@ -13,7 +13,7 @@ This repository contains the API core and static partner, administrator and cons
 - `functions/api/auth.js` — login, opaque bearer sessions, role guards and logout/revocation.
 - `functions/api/security.js` — AES-256-GCM field encryption, keyed HMAC contact lookup, scrypt password hashes and opaque session token utilities.
 - `functions/api/runtime.js` — Node.js serverless runtime wiring, PostgreSQL connection and database-backed rate limiter.
-- `functions/api/bootstrap-admin.js` — one-time CLI bootstrap for the first admin; credentials are supplied through environment variables and are never committed.
+- `functions/api/bootstrap-admin.js` — one-time CLI bootstrap for the first admin; requires the administrator email and phone, plus configured NotiSend delivery, and sends the initial email-verification link. Credentials and provider secrets are supplied through environment variables and are never committed.
 - `schema.sql` — PostgreSQL reference schema. It is not deployed.
 - `migrations/20261208_partner_archive_status.sql` — required for an existing database before using partner archive/restore; adds the distinct `archived` status without changing existing partner rows.
 - `migrations/20261210_user_notifications.sql` — required for an existing database before deploying in-app notifications; creates per-user notification storage and unread indexes. Apply it once to the production PostgreSQL database before releasing the API version that uses these routes.
