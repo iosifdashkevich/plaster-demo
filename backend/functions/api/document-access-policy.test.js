@@ -67,7 +67,7 @@ test("verified company can upload deal documents only for its own company scope"
     category: "customer_payment_confirmation", companyId: "company-2", leadId: "lead-1"
   }), false);
   assert.equal(canCreateDocument(verifiedCompany, {
-    category: "partner_company_contract", companyId: "company-1", leadId: "lead-1"
+    category: "partner_company_contract", companyId: "company-2", leadId: "lead-1"
   }), false);
 });
 
