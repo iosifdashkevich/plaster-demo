@@ -67,7 +67,7 @@
 <link rel="icon" type="image/svg+xml" href="./assets/obektika-icon.svg?v=2"><style id="obektika-notifications-style">
 .ob-notify{position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:10020;font:inherit}.ob-notify-toggle{border:1px solid #dce7df;background:#fff;color:#183d2b;border-radius:999px;padding:10px 14px;box-shadow:0 6px 24px #17251e18;cursor:pointer;font-weight:650}.ob-notify-count{display:inline-grid;place-items:center;min-width:19px;height:19px;margin-left:6px;border-radius:99px;background:#1f7a4d;color:#fff;font-size:11px}.ob-notify-panel{position:absolute;right:0;bottom:48px;top:auto;width:min(360px,calc(100vw - 32px));max-height:min(70vh,560px);overflow:auto;background:#fff;border:1px solid #dce7df;border-radius:18px;box-shadow:0 18px 50px #10271d30;padding:14px;color:#183d2b}
 @supports (height: 1dvh){.ob-notify-panel{max-height:min(70dvh,560px)}}.ob-notify-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}.ob-notify-head button,.ob-notify-item button{border:0;background:transparent;color:#28744a;cursor:pointer;font:inherit}.ob-notify-item{padding:12px 4px;border-top:1px solid #edf1ed}.ob-notify-item.unread{background:#f4faf5;margin:0 -6px;padding:12px 10px;border-radius:10px}.ob-notify-item strong{display:block;font-size:14px}.ob-notify-item p{margin:5px 0;color:#627267;font-size:13px;line-height:1.4}.ob-notify-item small{color:#87948b;font-size:11px}.ob-notify-empty{padding:24px 8px;text-align:center;color:#718077;font-size:13px}
-</style></head><body><div class="ob-notify" id="obNotifyRoot"><button class="ob-notify-toggle" id="obNotifyToggle" type="button" aria-expanded="false" aria-controls="obNotifyPanel">Уведомления <span class="ob-notify-count" id="obNotifyCount" hidden>0</span></button><section class="ob-notify-panel" id="obNotifyPanel" aria-label="Центр уведомлений" hidden><div class="ob-notify-head"><strong>Уведомления</strong><button id="obNotifyReadAll" type="button">Прочитать все</button></div><div id="obNotifyList"><div class="ob-notify-empty">Загрузка…</div></div></section></div><main class="app">
+</style></head><body><div class="ob-notify" id="obNotifyRoot"><button class="ob-notify-toggle" id="obNotifyToggle" type="button" aria-expanded="false" aria-controls="obNotifyPanel">Уведомления <span class="ob-notify-count" id="obNotifyCount" hidden>0</span></button><section class="ob-notify-panel" id="obNotifyPanel" aria-label="Центр уведомлений" hidden><div class="ob-notify-head"><strong>Уведомления</strong><button id="obNotifyReadAll" type="button">Прочитать все</button><button id="obNotifyDeleteAll" type="button" hidden>Удалить все</button></div><div id="obNotifyList"><div class="ob-notify-empty">Загрузка…</div></div></section></div><main class="app">
 <div class="brand"><img src="./assets/obektika-logo.svg" alt="OBEKTIKA"><small>ПАРТНЁРСКАЯ ПЛАТФОРМА · ADMIN</small></div>
 <section id="loginPanel" class="panel login"><div class="head"><h1>Вход администратора</h1></div><p class="muted">Авторизация через защищённый сервер. Демо-аккаунтов и локальных тестовых записей нет.</p><form id="loginForm"><div class="field"><label for="email">Администратор (email)</label><input id="email" type="email" autocomplete="username" required></div><div class="field"><label for="password">Пароль</label><input id="password" type="password" autocomplete="current-password" required></div><button class="btn" type="submit" id="loginBtn">Войти</button></form>
 </section>
@@ -528,6 +528,7 @@ async function obNotifyLoad(){
   obNotifyCount.textContent=String(data.unreadCount||0);
   obNotifyCount.hidden=!(data.unreadCount>0);
   document.getElementById("obNotifyReadAll").hidden=!(data.unreadCount>0);
+  document.getElementById("obNotifyDeleteAll").hidden=!(data.total>0);
   obNotifyList.replaceChildren();
   if(!data.notifications?.length){
    const empty=document.createElement("div");empty.className="ob-notify-empty";
@@ -563,6 +564,11 @@ async function obNotifyLoad(){
 obNotifyToggle.addEventListener("click",()=>{const open=obNotifyPanel.hidden;obNotifyPanel.hidden=!open;obNotifyToggle.setAttribute("aria-expanded",String(open));if(open)obNotifyLoad()});
 document.addEventListener("keydown",event=>{if(event.key==="Escape"&&!obNotifyPanel.hidden){obNotifyPanel.hidden=true;obNotifyToggle.setAttribute("aria-expanded","false");obNotifyToggle.focus()}});
 document.getElementById("obNotifyReadAll").addEventListener("click",async()=>{try{await api("/notifications/read-all",{method:"POST",body:"{}"});await obNotifyLoad()}catch(error){obNotifyList.textContent="Не удалось обновить уведомления"}});
+document.getElementById("obNotifyDeleteAll").addEventListener("click",async()=>{
+ if(!confirm("Удалить все уведомления этого аккаунта? Это действие нельзя отменить."))return;
+ try{await api("/notifications",{method:"DELETE"});await obNotifyLoad();}
+ catch(error){obNotifyList.textContent="Не удалось удалить уведомления";}
+});
 
 if(!API){$("loginBtn").disabled=true;$("loginBtn").textContent="Сначала подключить API"}if(token){signedIn();loadCompanies().then(()=>Promise.all([loadOverview(),loadApplications(),loadPartnerApplications(),loadLeads(),loadCompanyReports(),loadVerifiedPayments(),loadCommission()])).then(()=>obNotifyLoad()).catch(()=>signedOut())}const requestedSection=new URLSearchParams(location.search).get("section");if(token&&["leads","reports"].includes(requestedSection))document.querySelector('[data-tab="'+requestedSection+'"]')?.click();window.addEventListener("focus",obNotifyLoad);document.addEventListener("visibilitychange",()=>{if(!document.hidden)obNotifyLoad()});window.setInterval(()=>{if(!document.hidden)obNotifyLoad()},60000);
 })();
