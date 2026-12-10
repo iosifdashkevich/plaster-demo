@@ -3,9 +3,13 @@ import { createSecurity, hashPassword } from "./security.js";
 
 const ADMIN_LOCK_ID = 741923601;
 
-export async function bootstrapAdmin({ pool, security, email, password }) {
+export async function bootstrapAdmin({ pool, security, email, phone, password }) {
   const normalizedEmail = String(email ?? "").trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) throw new Error("VALID_ADMIN_EMAIL_REQUIRED");
+  const phoneDigits = String(phone ?? "").replace(/\D/g, "");
+  const normalizedPhone = phoneDigits.length === 11 && phoneDigits[0] === "8" ? "+7" + phoneDigits.slice(1)
+    : phoneDigits.length === 11 && phoneDigits[0] === "7" ? "+" + phoneDigits : "+" + phoneDigits;
+  if (!/^\+[1-9]\d{7,14}$/.test(normalizedPhone)) throw new Error("VALID_ADMIN_PHONE_REQUIRED");
   const passwordHash = await hashPassword(password);
   const client = await pool.connect();
   try {
@@ -19,9 +23,9 @@ export async function bootstrapAdmin({ pool, security, email, password }) {
     const emailHash = security.contactHash(normalizedEmail);
     const emailCipher = security.encrypt(normalizedEmail);
     const inserted = await client.query(
-      `insert into users(login_hash,login_cipher,email_hash,email_cipher,password_hash,role,partner_id,active,token_version)
-       values ($1,$2,$1,$2,$3,'admin',null,true,0) returning user_id`,
-      [emailHash, emailCipher, passwordHash]
+      `insert into users(login_hash,login_cipher,email_hash,email_cipher,phone_cipher,password_hash,role,partner_id,active,token_version)
+       values ($1,$2,$1,$2,$3,$4,'admin',null,true,0) returning user_id`,
+      [emailHash, emailCipher, security.encrypt(normalizedPhone), passwordHash]
     );
     await client.query(
       `insert into audit_log(actor_subject,action,entity_type,entity_id,details)
@@ -40,9 +44,9 @@ export async function bootstrapAdmin({ pool, security, email, password }) {
 
 async function main() {
   const env = process.env;
-  const required = ["DATABASE_URL", "PGSSL_CA", "PII_ENCRYPTION_KEY", "PII_LOOKUP_HMAC_KEY", "BOOTSTRAP_ADMIN_EMAIL", "BOOTSTRAP_ADMIN_PASSWORD"];
+  const required = ["DATABASE_URL", "PGSSL_CA", "PII_ENCRYPTION_KEY", "PII_LOOKUP_HMAC_KEY", "BOOTSTRAP_ADMIN_EMAIL", "BOOTSTRAP_ADMIN_PHONE", "BOOTSTRAP_ADMIN_PASSWORD"];
   if (required.some(key => !env[key])) {
-    throw new Error("Set DATABASE_URL, PGSSL_CA, PII_ENCRYPTION_KEY, PII_LOOKUP_HMAC_KEY, BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD");
+    throw new Error("Set DATABASE_URL, PGSSL_CA, PII_ENCRYPTION_KEY, PII_LOOKUP_HMAC_KEY, BOOTSTRAP_ADMIN_EMAIL, BOOTSTRAP_ADMIN_PHONE and BOOTSTRAP_ADMIN_PASSWORD");
   }
   const pool = new Pool({
     connectionString: env.DATABASE_URL,
@@ -52,7 +56,7 @@ async function main() {
   });
   try {
     const security = createSecurity({ encryptionKey: env.PII_ENCRYPTION_KEY, hmacKey: env.PII_LOOKUP_HMAC_KEY });
-    const result = await bootstrapAdmin({ pool, security, email: env.BOOTSTRAP_ADMIN_EMAIL, password: env.BOOTSTRAP_ADMIN_PASSWORD });
+    const result = await bootstrapAdmin({ pool, security, email: env.BOOTSTRAP_ADMIN_EMAIL, phone: env.BOOTSTRAP_ADMIN_PHONE, password: env.BOOTSTRAP_ADMIN_PASSWORD });
     if (result.created) process.stdout.write("Initial admin created. Remove bootstrap credentials from the environment.\n");
     else process.stdout.write("An admin already exists; no account was changed.\n");
   } finally {
