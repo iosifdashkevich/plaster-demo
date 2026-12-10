@@ -13,6 +13,7 @@ export async function activatePartnerInvitation(client, { tokenHash, passwordHas
   const invitation = selected.rows[0];
   if (invitation.consumed_at || new Date(invitation.expires_at).getTime() <= new Date(activatedAt).getTime() || !invitation.email_hash || !invitation.email_cipher) return { invalid: true };
   if (invitation.email_hash) {
+    await client.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [invitation.email_hash]);
     const existingEmail = await client.query("select user_id from users where login_hash=$1 or email_hash=$1 or pending_email_hash=$1 limit 1", [invitation.email_hash]);
     if (existingEmail.rowCount) return { emailConflict: true };
   }
