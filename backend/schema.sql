@@ -345,7 +345,7 @@ create table if not exists deal_commission_terms (
   platform_percent numeric(5,2) generated always as (total_pool_percent - partner_percent) stored,
   admin_amount numeric(14,2) not null check (admin_amount >= 0),
   partner_amount numeric(14,2) not null check (partner_amount >= 0),
-  customer_advance_required numeric(14,2) not null check (customer_advance_required >= 0),
+  customer_advance_required numeric(14,2) not null check (customer_advance_required >= round(estimate_amount * 0.08, 2)),
   contract_signed_at timestamptz,
   object_accepted_at timestamptz,
   terms_version text not null default 'commission-split-v1',
