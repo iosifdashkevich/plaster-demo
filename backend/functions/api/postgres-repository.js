@@ -1504,6 +1504,75 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     });
   }
 
+  // Metadata-only document registry reads. Private storage keys, hashes and review notes
+  // are intentionally excluded from every DTO returned to browser clients.
+  const documentSelect = `
+    select d.document_id,d.lead_id,d.partner_id,d.company_id,d.category,d.audience,d.title,d.created_by,d.created_at,
+      v.document_version_id,v.version_number,v.original_filename,v.detected_mime_type,v.byte_size,
+      v.upload_status,v.scan_status,v.review_status,v.uploaded_at,v.scan_completed_at,v.reviewed_at,v.created_at as version_created_at
+    from documents d
+    left join lateral (
+      select document_version_id,version_number,original_filename,detected_mime_type,byte_size,
+        upload_status,scan_status,review_status,uploaded_at,scan_completed_at,reviewed_at,created_at
+      from document_versions where document_id=d.document_id
+      order by version_number desc limit 1
+    ) v on true`;
+  const documentDto = row => ({
+    documentId:row.document_id,leadId:row.lead_id,category:row.category,audience:row.audience,
+    title:row.title,createdBy:row.created_by,createdAt:iso(row.created_at),
+    currentVersion:row.document_version_id ? {
+      versionId:row.document_version_id,versionNumber:row.version_number,filename:row.original_filename,
+      mimeType:row.detected_mime_type,byteSize:Number(row.byte_size),uploadStatus:row.upload_status,
+      scanStatus:row.scan_status,reviewStatus:row.review_status,uploadedAt:iso(row.uploaded_at),
+      scanCompletedAt:iso(row.scan_completed_at),reviewedAt:iso(row.reviewed_at),
+      createdAt:iso(row.version_created_at)
+    } : null
+  });
+  async function listPartnerDocuments(partnerId,{limit=25,offset=0}={}) {
+    const [rows,count]=await Promise.all([
+      pool.query(`${documentSelect}
+        where d.partner_id=$1 and d.lead_id is not null and d.deleted_at is null
+          and d.audience in ('partner_and_admin','assigned_parties_and_admin')
+        order by d.created_at desc,d.document_id desc limit $2 offset $3`,[partnerId,limit,offset]),
+      pool.query(`select count(*)::int total from documents
+        where partner_id=$1 and lead_id is not null and deleted_at is null
+          and audience in ('partner_and_admin','assigned_parties_and_admin')`,[partnerId])
+    ]);
+    return {items:rows.rows.map(documentDto),total:count.rows[0].total};
+  }
+  async function listCompanyDocuments(companyId,{includeLeadDocuments=true,limit=25,offset=0}={}) {
+    const leadClause=includeLeadDocuments
+      ? "and (d.lead_id is null or exists(select 1 from leads l where l.lead_id=d.lead_id and l.company_id=$1))"
+      : "and d.lead_id is null";
+    const [rows,count]=await Promise.all([
+      pool.query(`${documentSelect}
+        where d.company_id=$1 and d.deleted_at is null
+          and d.audience in ('company_and_admin','assigned_parties_and_admin')
+          ${leadClause}
+        order by d.created_at desc,d.document_id desc limit $2 offset $3`,[companyId,limit,offset]),
+      pool.query(`select count(*)::int total from documents d
+        where d.company_id=$1 and d.deleted_at is null
+          and d.audience in ('company_and_admin','assigned_parties_and_admin')
+          ${leadClause}`,[companyId])
+    ]);
+    return {items:rows.rows.map(documentDto),total:count.rows[0].total};
+  }
+  async function listAdminDocuments({reviewStatus=null,limit=25,offset=0}={}) {
+    const statusClause=reviewStatus ? "and coalesce(v.review_status,'pending_review')=$1" : "";
+    const args=reviewStatus ? [reviewStatus,limit,offset] : [limit,offset];
+    const lim=reviewStatus ? "$2" : "$1", off=reviewStatus ? "$3" : "$2";
+    const [rows,count]=await Promise.all([
+      pool.query(`${documentSelect}
+        where d.deleted_at is null ${statusClause}
+        order by d.created_at desc,d.document_id desc limit ${lim} offset ${off}`,args),
+      pool.query(`select count(*)::int total from documents d
+        left join lateral (select review_status from document_versions where document_id=d.document_id
+          order by version_number desc limit 1) v on true
+        where d.deleted_at is null ${statusClause}`,reviewStatus?[reviewStatus]:[])
+    ]);
+    return {items:rows.rows.map(documentDto),total:count.rows[0].total};
+  }
+
   async function createNotification(record) {
     const result = await pool.query(
       `insert into user_notifications
