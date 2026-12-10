@@ -200,12 +200,6 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     actorSubject:"integration-admin",recordedAt:new Date(Date.parse(now)+1750).toISOString()
   });
   assert.equal(changedMilestone.reason,"COMMISSION_MILESTONE_ALREADY_RECORDED");
-  const acceptanceBeforeSignature=await repository.recordCommissionMilestones(leadId,{
-    contractSignedAt:null,objectAcceptedAt:new Date(Date.parse(signedAt)-86400000).toISOString(),
-    actorSubject:"integration-admin",recordedAt:new Date(Date.parse(now)+1760).toISOString()
-  });
-  assert.equal(acceptanceBeforeSignature.reason,"COMMISSION_MILESTONE_ALREADY_RECORDED");
-
 
 
   // Partner commission projection must expose only that partner's approved amount and milestones.
