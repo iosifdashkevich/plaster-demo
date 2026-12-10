@@ -751,7 +751,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
          on conflict(company_id,reference_hash) do nothing returning payment_id`,
         [r.report_id,r.lead_id,r.company_id,r.partner_id,amount,paymentDate,referenceCipher,referenceHash,actorSubject,createdAt]);
       if(!inserted.rowCount)return {conflict:true,reason:"PAYMENT_REFERENCE_ALREADY_REGISTERED"};
-      const total=Number(lead.rows[0].paid_amount||0)+Number(amount);
+      const total=leadPaid+Number(amount);
       const contract=Number(lead.rows[0].contract_amount||0);
       await client.query("update leads set paid_amount=$1,updated_at=$2 where lead_id=$3",
         [total,createdAt,r.lead_id]);
