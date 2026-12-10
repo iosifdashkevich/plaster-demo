@@ -1276,6 +1276,18 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
 
   async function consumeAuthEmailToken(tokenHash, purpose, consumedAt, passwordHash=null) {
     return withTransaction(async client => {
+      // Keep the global lock order consistent with setPendingAccountEmail:
+      // acquire the email advisory lock before locking the token/user rows.
+      // Reading the immutable token email hash first is intentionally non-locking;
+      // the token is revalidated under row locks immediately after the advisory lock.
+      const candidate = await client.query(
+        `select email_hash from auth_email_tokens
+         where token_hash=$1 and purpose=$2 and consumed_at is null and expires_at>$3
+         limit 1`,
+        [tokenHash,purpose,consumedAt]
+      );
+      if (!candidate.rowCount) return { invalid: true };
+      await client.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [candidate.rows[0].email_hash]);
       const selected = await client.query(
         `select t.token_id,t.user_id,t.email_hash,t.expires_at,u.email_hash as current_email_hash,
           u.email_cipher,u.pending_email_hash,u.pending_email_cipher,u.email_verified_at
