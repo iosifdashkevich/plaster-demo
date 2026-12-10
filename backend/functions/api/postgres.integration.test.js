@@ -763,6 +763,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.deepEqual(reusedInvite, { invalid: true });
 
   // Archiving a partner or pausing a company must invalidate every already-issued session.
+  await pool.query("update users set email_verified_at=$2 where user_id in ($1,$3)", [partnerUserId, now, companyUser.userId]);
   const authService = createAuthService({ users: authStores.users, sessions: authStores.sessions, security });
   const partnerToken = createOpaqueSessionToken();
   const partnerSession = await authStores.users.getById(partnerUserId);
