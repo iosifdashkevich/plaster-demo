@@ -591,7 +591,10 @@ test("commission contract and acceptance dates reject backdating but allow today
   const advanceFractionalKopek=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,customerAdvanceRequired:0.155}));
   assert.equal(advanceFractionalKopek.statusCode,200,"client-supplied advance overrides are ignored; the server derives 8%");
   assert.equal(savedTerms.customerAdvanceRequired,8000);
-  const aboveRange=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,partnerPercent:2.01}));
+  const upperBound=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,partnerPercent:3}));
+  assert.equal(upperBound.statusCode,200,"partner commission may be set to the agreed 3% maximum");
+  assert.equal(saved,3);
+  const aboveRange=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,partnerPercent:3.01}));
   assert.equal(aboveRange.statusCode,400);
   assert.equal(saved,3);
   const partnerFractionalKopek=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,partnerPercent:1.001}));
