@@ -94,12 +94,25 @@ function expireCompanySession(){token="";removeSessionToken();obNotifyClear();sh
 function request(path,options={}){const requestToken=token;return fetch(API+path,{...options,headers:{"content-type":"application/json",...(requestToken?{authorization:"Bearer "+requestToken}:{}),...(options.headers||{})}}).then(async r=>{let data={};try{data=await r.json()}catch{}if(requestToken&&token!==requestToken)throw new Error("SESSION_CHANGED");if(r.status===401&&requestToken)expireCompanySession();if(!r.ok)throw new Error(data.error||"REQUEST_FAILED");return data})}
 function showApp(){ $("loginPanel").classList.toggle("hidden",!!token);$("appPanel").classList.toggle("hidden",!token); }
 function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n}
+function attachCompanyTimeline(container,leadId){
+ const details=el("details","deal-timeline"),summary=el("summary","","История объекта"),body=el("div","timeline-items");
+ body.append(el("p","statusline","Откройте, чтобы загрузить историю объекта."));
+ details.append(summary,body);let loaded=false;
+ details.addEventListener("toggle",async()=>{if(!details.open||loaded)return;loaded=true;body.replaceChildren(el("p","statusline","Загружаем историю…"));
+  try{const data=await request("/company/leads/"+encodeURIComponent(leadId)+"/events");const events=data.events||[];body.replaceChildren();
+   if(!events.length){body.append(el("p","statusline","Событий пока нет."));return;}
+   events.forEach(event=>{const row=el("div","timeline-event"),title=el("strong","",event.title||"Событие"),meta=el("p","statusline",[event.oldStatus||event.newStatus?((labels[event.oldStatus]||event.oldStatus||"Создано")+" → "+(labels[event.newStatus]||event.newStatus)):null,event.createdAt?displayDate(event.createdAt,{withTime:true}):null].filter(Boolean).join(" · "));row.append(title);if(meta.textContent)row.append(meta);if(event.description)row.append(el("p","statusline",event.description));body.append(row)});
+  }catch(error){loaded=false;body.replaceChildren(el("p","statusline","Не удалось загрузить историю. Откройте раздел повторно: "+error.message));}
+ });
+ container.append(details);
+}
 function card(lead){
  const article=el("article","lead"),head=el("div","lead-head"),title=el("h3","",lead.clientName||"Клиент"),tag=el("span","tag",labels[lead.status]||lead.status);
  head.append(title,tag);article.append(head);
  const meta=el("div","meta");
  [["Телефон",lead.clientPhone],["Email",lead.clientEmail],["Город",lead.city],["Объект",lead.objectType],["Услуга",lead.requestedService],["Дата передачи",lead.createdAt?new Date(lead.createdAt).toLocaleDateString("ru-RU"):"—"],["Согласие клиента",lead.consentVersion||"Не указано"],["Согласие получено",lead.consentAt?new Date(lead.consentAt).toLocaleString("ru-RU"):"—"]].forEach(([k,v])=>{const box=el("div"),small=el("small","",k),strong=el("strong","",v||"—");box.append(small,strong);meta.append(box)});
  article.append(meta);
+ attachCompanyTimeline(article,lead.leadId);
  if(lead.status==="transferred"){
   const actions=el("div","actions"),accept=el("button","","Принять в работу"),decline=el("button","secondary","Отклонить");
   accept.addEventListener("click",()=>changeLead(lead.leadId,"in_progress",""));decline.addEventListener("click",()=>{const reason=prompt("Укажите причину отклонения заявки");if(reason&&reason.trim().length>=3)changeLead(lead.leadId,"rejected",reason.trim());});
