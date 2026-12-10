@@ -88,6 +88,17 @@ test("partner and company read only documents explicitly shared with their role 
   assert.equal(canReadDocument(pendingCompany, sharedDealFile), false);
 });
 
+test("verified company can read its own platform agreement without a lead scope", () => {
+  const agreement = {
+    category: "platform_company_contract", companyId: "company-1",
+    leadId: null, audience: "company_and_admin"
+  };
+  assert.equal(canReadDocument(verifiedCompany, agreement), true);
+  assert.equal(canReadDocument(pendingCompany, agreement), false);
+  assert.equal(canReadDocument({ ...verifiedCompany, companyId: "company-2" }, agreement), false);
+  assert.equal(canReadDocument(verifiedCompany, { ...agreement, audience: "admin_only" }), false);
+});
+
 test("company verification files remain visible to their own pending company and admin only", () => {
   const verificationFile = {
     category: "company_registration", companyId: "company-1",
