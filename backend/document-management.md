@@ -56,7 +56,7 @@ Rejected or failed versions remain in the audit history and are not served. The 
 - All three views show latest version, filename, category, size, upload/scan/review states and date. They do not expose object keys, checksums, storage URLs or private repository fields.
 - Missing document-registry migration has a dedicated explanatory empty/error state. The views do not offer upload, download, preview or approval controls because the storage provider and scanner are not enabled.
 
-## Required API/storage sequence (not yet implemented)
+## Remaining API/storage sequence
 
 1. Authenticated caller requests an upload intent. The API validates category, lead ownership/assignment, audience, file limits and current account status.
 2. API creates the logical document/version and a random private object key server-side. The object key is never client-selected.
