@@ -43,7 +43,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     if (!value) return false;
     const date = iso(value);
     const day = typeof date === "string" ? date.slice(0, 10) : businessDate(date);
-    return /^\\d{4}-\\d{2}-\\d{2}$/.test(day) && day <= businessDate(clock());
+    return /^\d{4}-\d{2}-\d{2}$/.test(day) && day <= businessDate(clock());
   };
 
   async function withTransaction(fn) {
