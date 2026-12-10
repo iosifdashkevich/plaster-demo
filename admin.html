@@ -259,7 +259,7 @@ async function loadCommission(){
    head.append(el("h3","","Сделка · "+(t.city||"город не указан")+" · "+(t.objectType||"объект")),el("span","status","Условия заданы"));
    card.append(head,field("Строительная компания",t.companyName||"Не указана"),field("Заявка",t.leadId),field("Партнёр",t.partnerName||t.partnerId),field("Утверждённая смета",money(t.estimateAmount)),
     field("Комиссионный пул",t.totalPoolPercent+"% · "+money(Number(t.estimateAmount)*Number(t.totalPoolPercent)/100)),
-    field("Нераспределённая часть пула",money(Math.max(0,Number(t.estimateAmount)*Number(t.totalPoolPercent)/100-Number(t.adminAmount)-Number(t.partnerAmount)))),
+    field("Доля площадки · остаток пула",Number(t.platformPercent)+"% · "+money(t.adminAmount)),
     field("Администратор · начислено / выплачено / остаток",money(adminAccrued)+" / "+money(adminPaid)+" / "+money(Math.max(0,adminAccrued-adminPaid))),
     field("Партнёр · начислено / выплачено / остаток",money(partnerAccrued)+" / "+money(partnerPaid)+" / "+money(Math.max(0,partnerAccrued-partnerPaid))),
     field("Потенциальная комиссия по условиям",money(t.adminAmount)+" администратору · "+money(t.partnerAmount)+" партнёру"),
