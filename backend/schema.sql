@@ -307,10 +307,10 @@ create index if not exists company_deal_reports_company_date_idx on company_deal
 create index if not exists company_deal_reports_lead_date_idx on company_deal_reports(lead_id,created_at desc);
 create index if not exists company_deal_reports_review_idx on company_deal_reports(review_status,created_at);
 
--- Submitted company report facts cannot be edited or deleted. Reconciliation metadata
--- (review_status/reviewed_by/reviewed_at) may be updated by a future admin-only route.
+-- Submitted company report facts cannot be edited or deleted. Review is a one-way
+-- administrator decision: pending_review -> confirmed/disputed, then immutable.
 create or replace function protect_company_deal_report_facts() returns trigger
-language plpgsql as $$
+language plpgsql as $company_report_guard$
 begin
   if tg_op = 'DELETE' then
     raise exception 'COMPANY_DEAL_REPORT_DELETE_FORBIDDEN';
@@ -322,9 +322,26 @@ begin
          old.contract_amount,old.payment_amount,old.payment_date,old.note_cipher,old.created_at) then
     raise exception 'COMPANY_DEAL_REPORT_FACTS_IMMUTABLE';
   end if;
+  if old.review_status <> 'pending_review' then
+    if row(new.review_status,new.reviewed_by,new.reviewed_at,new.review_note_cipher)
+       is distinct from
+       row(old.review_status,old.reviewed_by,old.reviewed_at,old.review_note_cipher) then
+      raise exception 'COMPANY_DEAL_REPORT_REVIEW_IMMUTABLE';
+    end if;
+  elsif new.review_status = 'pending_review' then
+    if new.reviewed_by is not null or new.reviewed_at is not null or new.review_note_cipher is not null then
+      raise exception 'COMPANY_DEAL_REPORT_REVIEW_METADATA_INVALID';
+    end if;
+  elsif new.review_status in ('confirmed','disputed') then
+    if new.reviewed_by is null or new.reviewed_at is null then
+      raise exception 'COMPANY_DEAL_REPORT_REVIEWER_REQUIRED';
+    end if;
+  else
+    raise exception 'COMPANY_DEAL_REPORT_REVIEW_TRANSITION_INVALID';
+  end if;
   return new;
 end;
-$$;
+$company_report_guard$;
 drop trigger if exists company_deal_report_facts_immutable on company_deal_reports;
 create trigger company_deal_report_facts_immutable
 before update or delete on company_deal_reports
