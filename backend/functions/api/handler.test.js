@@ -998,3 +998,32 @@ test("account-creation flows fail closed when email delivery is absent or not re
   assert.equal(companiesCreated, 0);
 });
 
+
+
+test("partner timeline endpoint scopes the lead to the authenticated partner", async () => {
+  let scope;
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    listPartnerLeadEvents:async(partnerId,leadId,options)=>(scope={partnerId,leadId,options},[{eventType:"status",newStatus:"approved"}])};
+  const auth={requirePartner:async()=>({partnerId:"partner-session",status:"active",userId:"partner-user"})};
+  const leadId="123e4567-e89b-12d3-a456-426614174000";
+  const res=await createHandler({repository,auth})({...event("GET","/partner/leads/"+leadId+"/events"),queryStringParameters:{partnerId:"partner-attacker"}});
+  assert.equal(res.statusCode,200);
+  assert.deepEqual(scope,{partnerId:"partner-session",leadId,options:{limit:100}});
+  assert.deepEqual(JSON.parse(res.body).events,[{eventType:"status",newStatus:"approved"}]);
+});
+
+test("company timeline endpoint requires verified representative and scopes by session company", async () => {
+  let scope;
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    getCompanyProfile:async()=>({status:"active",representativeVerificationStatus:"verified"}),
+    listCompanyLeadEvents:async(companyId,leadId,options)=>(scope={companyId,leadId,options},[])};
+  const auth={requireRole:async()=>({companyId:"company-session",userId:"company-user",status:"active",role:"company"})};
+  const leadId="123e4567-e89b-12d3-a456-426614174000";
+  const res=await createHandler({repository,auth})({...event("GET","/company/leads/"+leadId+"/events"),queryStringParameters:{companyId:"company-attacker"}});
+  assert.equal(res.statusCode,200);
+  assert.deepEqual(scope,{companyId:"company-session",leadId,options:{limit:100}});
+  const denied=await createHandler({repository:{...repository,getCompanyProfile:async()=>({status:"active",representativeVerificationStatus:"pending"})},auth})(
+    event("GET","/company/leads/"+leadId+"/events")
+  );
+  assert.equal(denied.statusCode,403);
+});
