@@ -7,9 +7,10 @@ const event = (method, path, body = {}, headers = {}) => ({
   httpMethod: method, path, headers: { origin, ...headers }, body: JSON.stringify(body)
 });
 
-test("no-backdating date uses Yekaterinburg calendar day at UTC rollover", () => {
-  assert.equal(currentDateInTimeZone(new Date("2026-12-08T19:30:00.000Z")), "2026-12-09");
-  assert.equal(currentDateInTimeZone(new Date("2026-12-09T18:59:59.000Z")), "2026-12-09");
+test("no-backdating date uses the platform business timezone and supports regional overrides", () => {
+  assert.equal(currentDateInTimeZone(new Date("2026-12-08T20:30:00.000Z")), "2026-12-08");
+  assert.equal(currentDateInTimeZone(new Date("2026-12-08T21:00:00.000Z")), "2026-12-09");
+  assert.equal(currentDateInTimeZone(new Date("2026-12-08T15:30:00.000Z"), "Asia/Vladivostok"), "2026-12-09");
 });
 
 test("health reports unconfigured until persistence is connected", async () => {
