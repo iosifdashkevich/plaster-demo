@@ -190,6 +190,19 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     actorSubject: "integration-admin", confirmedAt: new Date(Date.parse(now) + 1600).toISOString()
   });
   assert.equal(commissionTerms.partnerAmount, 2000);
+  const acceptanceWithoutSignature=await repository.saveCommissionTerms(leadId,{
+    estimateAmount:100000,totalPoolPercent:6,partnerPercent:2,companyId,
+    customerAdvanceRequired:8000,contractSignedAt:null,objectAcceptedAt:acceptedAt,
+    actorSubject:"integration-admin",confirmedAt:new Date(Date.parse(now)+1650).toISOString()
+  });
+  assert.equal(acceptanceWithoutSignature.reason,"CONTRACT_SIGNATURE_REQUIRED_BEFORE_ACCEPTANCE");
+  const acceptanceBeforeSignature=await repository.saveCommissionTerms(leadId,{
+    estimateAmount:100000,totalPoolPercent:6,partnerPercent:2,companyId,
+    customerAdvanceRequired:8000,contractSignedAt:acceptedAt,
+    objectAcceptedAt:signedAt,actorSubject:"integration-admin",
+    confirmedAt:new Date(Date.parse(now)+1660).toISOString()
+  });
+  assert.equal(acceptanceBeforeSignature.reason,"OBJECT_ACCEPTANCE_CANNOT_PRECEDE_CONTRACT");
   // Execute the real production migration against PostgreSQL after an unpaid deal exists.
   await pool.query(platformRemainderMigration);
   const migratedUnpaidTerms = await pool.query("select platform_percent,admin_amount,partner_amount from deal_commission_terms where lead_id=$1",[leadId]);
