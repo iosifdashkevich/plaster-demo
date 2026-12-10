@@ -893,6 +893,17 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       }
       await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values($1,'commission.payment_recorded','commission_payment',$2,$3::jsonb)",
         [actorSubject,inserted.rows[0].commission_payment_id,JSON.stringify({leadId,kind,amount,paymentDate})]);
+      if (kind === "partner_first" || kind === "partner_second") {
+        await client.query(`insert into user_notifications
+          (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
+          select u.user_id,'partner','commission.payment_recorded','Выплата комиссии зафиксирована',
+            case when $2='partner_first' then 'В кабинете отражена первая выплата по вашей рекомендации.'
+                 else 'В кабинете отражена окончательная выплата по вашей рекомендации.' end,
+            'commission',$1::uuid,'/partner/leads',
+            'commission.payment_recorded:'||$1::text||':'||$2||':'||u.user_id::text,$3
+          from users u where u.partner_id=$4 and u.role='partner' and u.active=true
+          on conflict (dedupe_key) do nothing`,[leadId,kind,recordedAt,terms.partner_id]);
+      }
       return {paymentId:inserted.rows[0].commission_payment_id,leadId,paymentKind:kind,amount,paymentDate,recordedAt};
     });
   }
