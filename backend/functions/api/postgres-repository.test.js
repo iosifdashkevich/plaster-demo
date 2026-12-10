@@ -620,7 +620,9 @@ test("company without an INN is also blocked from receiving a lead until its rep
 
 test("email identity repository reserves pending addresses without replacing the current login", async () => {
   const pool = fakePool(sql => {
+    if (sql.startsWith("select email_hash from users where user_id=")) return { rowCount: 1, rows: [{ email_hash: null }] };
     if (sql.startsWith("select user_id from users where user_id<>")) return { rowCount: 0, rows: [] };
+    if (sql.startsWith("select application_id from partner_applications where email_hash=")) return { rowCount: 0, rows: [] };
     if (sql.startsWith("update users set pending_email_hash")) return { rowCount: 1, rows: [{ user_id: "user-1" }] };
     return { rowCount: 0, rows: [] };
   });
