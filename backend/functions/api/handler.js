@@ -1078,6 +1078,9 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         }
         if (object.contentLength !== upload.contentLength)
           return response(409, { error: "DOCUMENT_UPLOAD_LENGTH_MISMATCH" }, origin);
+        if (!scan || !["clean","infected","error"].includes(scan.status) ||
+            !/^[0-9a-f]{64}$/.test(scan.sha256Hex || ""))
+          return response(503, { error: "DOCUMENT_SCAN_EVIDENCE_INVALID" }, origin);
         if (scan.status === "error")
           return response(503, { error: "DOCUMENT_SCAN_UNAVAILABLE" }, origin);
         const result = await repository.completeDocumentUpload({
