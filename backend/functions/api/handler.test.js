@@ -507,6 +507,12 @@ test("commission contract and acceptance dates reject backdating but allow today
   assert.equal(saved,1);
   assert.equal(savedTerms.platformPercent,5);
   assert.equal(Object.hasOwn(savedTerms,"adminPercent"),false);
+  const fractional=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,estimateAmount:1.15,customerAdvanceRequired:0.15}));
+  assert.equal(fractional.statusCode,200);
+  const fractionalKopek=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,estimateAmount:1.155}));
+  assert.equal(fractionalKopek.statusCode,400);
+  const advanceFractionalKopek=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,customerAdvanceRequired:0.155}));
+  assert.equal(advanceFractionalKopek.statusCode,400);
   const aboveRange=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,partnerPercent:3.01}));
   assert.equal(aboveRange.statusCode,400);
   assert.equal(saved,1);
