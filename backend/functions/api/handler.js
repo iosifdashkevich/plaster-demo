@@ -621,7 +621,8 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
             (body.contactedAt && (!contactedAt||Number.isNaN(contactedAt.getTime()))) ||
             (!paymentDateValid) ||
             (estimateAmount===null&&contractAmount===null&&paymentAmount===null&&!contactedAt&&!note) ||
-            (paymentAmount!==null&&!paymentDate)) return response(400,{error:"INVALID_DEAL_REPORT"},origin);
+            (paymentAmount!==null&&!paymentDate) ||
+            (paymentAmount!==null&&paymentAmount>0&&contractAmount===null)) return response(400,{error:"INVALID_DEAL_REPORT"},origin);
         const result=await repository.insertCompanyDealReport(companyReport[1],principal.companyId,{
           contactedAt:contactedAt?contactedAt.toISOString():null,estimateAmount,contractAmount,paymentAmount,paymentDate,
           noteCipher:note?security.encrypt(note):null
