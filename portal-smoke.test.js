@@ -173,6 +173,20 @@ test("partner and company contact fields are present and encrypted schema migrat
 
 
 for (const portal of ["admin.html", "partner.html", "company.html"]) {
+for (const portal of ["admin.html", "partner.html", "company.html"]) {
+  test(portal + " notification panel is keyboard accessible", () => {
+    const html = fs.readFileSync(new URL("./" + portal, import.meta.url), "utf8");
+    assert.ok(html.includes('aria-controls="obNotifyPanel"'),
+      "notification toggle must identify the panel it controls");
+    assert.ok(html.includes('id="obNotifyPanel" aria-label="Центр уведомлений"'),
+      "notification panel must have an accessible name");
+    assert.ok(html.includes('event.key==="Escape"&&!obNotifyPanel.hidden'),
+      "Escape must close the open notification panel");
+    assert.ok(html.includes('obNotifyToggle.focus()'),
+      "focus must return to the notification toggle after closing with Escape");
+  });
+}
+
   test(portal + " anchors notifications above the mobile safe-area and opens the panel upward", () => {
     const html = fs.readFileSync(new URL("./" + portal, import.meta.url), "utf8");
     assert.ok(html.includes("bottom:calc(14px + env(safe-area-inset-bottom))"),
