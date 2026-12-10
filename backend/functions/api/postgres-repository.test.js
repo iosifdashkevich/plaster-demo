@@ -275,7 +275,7 @@ test("profiled company cannot receive a lead before representative verification"
 });
 
 function commissionPaymentPool({ customerPaid=0, contractSignedAt=null, objectAcceptedAt=null, leadStatus="contract", contractAmount=10000, partnerAmount=1000, existing=false }={}) {
-  let inserted=false;
+  const insertedKinds=new Set();
   const pool=fakePool((sql,params)=>{
     if(["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return {rowCount:0,rows:[]};
     if(sql.startsWith("select * from deal_commission_terms")) return {rowCount:1,rows:[{
@@ -288,8 +288,9 @@ function commissionPaymentPool({ customerPaid=0, contractSignedAt=null, objectAc
     if(sql.startsWith("select status,contract_amount from leads"))
       return {rowCount:1,rows:[{status:leadStatus,contract_amount:String(contractAmount)}]};
     if(sql.startsWith("insert into commission_payments")){
-      if(existing||inserted)return {rowCount:0,rows:[]};
-      inserted=true;return {rowCount:1,rows:[{commission_payment_id:"payment-1"}]};
+      const kind=params[1];
+      if(existing||insertedKinds.has(kind))return {rowCount:0,rows:[]};
+      insertedKinds.add(kind);return {rowCount:1,rows:[{commission_payment_id:"payment-"+kind}]};
     }
     return {rowCount:1,rows:[]};
   });
