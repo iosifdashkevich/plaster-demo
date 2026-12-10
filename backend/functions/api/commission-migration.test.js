@@ -51,7 +51,9 @@ test("terms retain locked financial amounts while milestones remain editable", (
 });
 
 test("first commission payouts require a signed contract and verified customer payments of at least the enforced 8% advance", () => {
-  assert.match(repository, /const advanceReady\s*=\s*Boolean\(terms\.contract_signed_at\)&&customerPaid>0&&customerPaid>=Number\(terms\.customer_advance_required\|\|0\)/);
+  assert.match(repository, /const advanceReady\s*=\s*milestoneReached\(terms\.contract_signed_at\)&&customerPaid>0&&customerPaid>=Number\(terms\.customer_advance_required\|\|0\)/);
+  assert.match(repository, /const milestoneReached\s*=\s*value\s*=>/);
+  assert.match(repository, /day <= businessDate\(clock\(\)\)/);
   assert.match(repository, /const customerAdvanceRequired\s*=\s*Math\.round\(Number\(terms\.estimateAmount\)\*8\)\/100/);
   assert.match(repository, /customer_advance_required/);
 });
