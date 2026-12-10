@@ -142,7 +142,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const result = await repository.activateInvitation(security.hashOpaque(token), await hashPassword(password), new Date().toISOString());
         if (result.invalid) return response(400, { error: "INVITATION_INVALID_OR_EXPIRED" }, origin);
         if (result.emailConflict) return response(409, { error: "ACCOUNT_EMAIL_ALREADY_REGISTERED" }, origin);
-        return response(201, { status: "activated", login: result.contact, referralCode: result.referralCode, emailVerificationRequired: Boolean(result.userId) }, origin);
+        return response(201, { status: "activated", login: result.email, contactPhone: result.contact, referralCode: result.referralCode, emailVerificationRequired: Boolean(result.userId) }, origin);
       }
       if (method === "POST" && (path === "/auth/login" || path === "/admin/login")) {
         const body = readBody(event);
