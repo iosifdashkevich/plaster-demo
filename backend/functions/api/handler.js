@@ -605,7 +605,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           const raw=String(value).trim();
           // Monetary reports are stored in numeric(14,2); reject fractions of a kopek
           // instead of allowing PostgreSQL to silently round the submitted value.
-          if (!/^(?:\\d+(?:\\.\\d{1,2})?|\\.\\d{1,2})$/.test(raw)) return NaN;
+          if (!/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(raw)) return NaN;
           const n=Number(raw);
           return Number.isFinite(n) && n>=0 && n<=999999999999 ? n : NaN;
         };
