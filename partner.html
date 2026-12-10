@@ -89,7 +89,7 @@ function attachPartnerTimeline(container,leadId){
  details.addEventListener("toggle",async()=>{if(!details.open||loaded)return;loaded=true;body.textContent="Загружаем историю…";
   try{const data=await api("/partner/leads/"+encodeURIComponent(leadId)+"/events");const events=data.events||[];body.replaceChildren();
    if(!events.length){body.textContent="Событий пока нет.";return;}
-   events.forEach(event=>{const row=document.createElement("p");row.className="form-note";const transition=event.oldStatus?(statusNames[event.oldStatus]||event.oldStatus)+" → "+(statusNames[event.newStatus]||event.newStatus):(statusNames[event.newStatus]||event.newStatus);const date=event.createdAt?new Date(event.createdAt).toLocaleString("ru-RU"):"";row.textContent=[event.title,transition,date].filter(Boolean).join(" · ");body.append(row)});
+   events.forEach(event=>{const row=document.createElement("p");row.className="form-note";const transition=event.oldStatus?(statusNames[event.oldStatus]||event.oldStatus)+" → "+(statusNames[event.newStatus]||event.newStatus):(statusNames[event.newStatus]||event.newStatus);const date=event.createdAt?new Date(event.createdAt).toLocaleString("ru-RU"):"";row.textContent=[event.title,transition,event.description,date].filter(Boolean).join(" · ");body.append(row)});
   }catch(error){loaded=false;body.textContent="Не удалось загрузить историю. Откройте раздел повторно: "+error.message;}
  });
  container.append(details);
