@@ -1507,6 +1507,18 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   async function createDocumentUploadIntent(record) {
     return withTransaction(async client => {
       let partnerId = record.partnerId || null;
+      // Lock company before lead, matching lead-assignment transaction lock order.
+      // This closes the verification-status TOCTOU gap without introducing a lock cycle.
+      if (record.actorRole === "company") {
+        const company = await client.query(
+          "select company_id,status,representative_verification_status from companies where company_id=$1 for share",
+          [record.companyId]
+        );
+        if (!company.rowCount || company.rows[0].status !== "active") return { notFound: true };
+        if (record.leadId && company.rows[0].representative_verification_status !== "verified")
+          return { forbidden: true };
+      }
+
       if (record.leadId) {
         const leadResult = await client.query(
           "select lead_id,partner_id,company_id from leads where lead_id=$1 for share",
@@ -1517,14 +1529,9 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         if (record.actorRole === "partner" && lead.partner_id !== record.partnerId) return { forbidden: true };
         if (record.actorRole === "company" && lead.company_id !== record.companyId) return { forbidden: true };
         partnerId = lead.partner_id;
-      } else {
-        if (!["company_registration","representative_authority"].includes(record.category) || !record.companyId)
-          return { forbidden: true };
-        const company = await client.query(
-          "select company_id from companies where company_id=$1 and status='active' for share",
-          [record.companyId]
-        );
-        if (!company.rowCount) return { notFound: true };
+      } else if (record.actorRole !== "company" ||
+          !["company_registration","representative_authority"].includes(record.category) || !record.companyId) {
+        return { forbidden: true };
       }
 
       if (record.actorRole === "partner" && (!record.leadId || record.category !== "partner_source_material"))
