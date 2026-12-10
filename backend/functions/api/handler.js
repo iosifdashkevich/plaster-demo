@@ -365,7 +365,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const reportId=cleanString(body.reportId,36);
         const amountRaw=String(body.amount ?? "").trim();
         const amount=Number(amountRaw);
-        const amountHasKopekPrecision=/^(?:\\d+(?:\\.\\d{1,2})?|\\.\\d{1,2})$/.test(amountRaw);
+        const amountHasKopekPrecision=/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(amountRaw);
         const paymentDate=cleanString(body.paymentDate,10);
         const reference=cleanString(body.reference,100).trim();
         const dateMatch=/^\d{4}-\d{2}-\d{2}$/.test(paymentDate);
@@ -734,7 +734,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const body = readBody(event), leadId = cleanString(body.leadId, 36);
         const kind = cleanString(body.paymentKind, 30), date = cleanString(body.paymentDate, 10);
         const amountRaw = String(body.amount ?? "").trim(), amount = Number(amountRaw);
-        const amountHasKopekPrecision = /^(?:\\d+(?:\\.\\d{1,2})?|\\.\\d{1,2})$/.test(amountRaw);
+        const amountHasKopekPrecision = /^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(amountRaw);
         const reference = cleanString(body.reference, 180);
         const today = currentDateInTimeZone();
         // No backdating: payment dates must be today or later.
