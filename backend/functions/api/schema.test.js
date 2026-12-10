@@ -39,3 +39,13 @@ test("notifications are user-scoped and separate from client PII and ledger even
   assert.match(schema, /dedupe_key text unique/i);
   assert.doesNotMatch(schema.slice(schema.indexOf("create table if not exists user_notifications"), schema.indexOf("create table if not exists audit_log")), /client_phone|client_name|contact_cipher|email_cipher/i);
 });
+
+test("platform remainder migration preflights legacy rows and guards constraints idempotently", async () => {
+  const migration = await readFile(new URL("../../migrations/20261210_platform_remainder_commission.sql", import.meta.url), "utf8");
+  assert.match(migration, /add column if not exists platform_percent[\\s\\S]*generated always as \\(total_pool_percent - partner_percent\\) stored/i);
+  assert.match(migration, /PLATFORM_REMAINDER_MIGRATION_REQUIRES_RECONCILIATION/);
+  assert.match(migration, /select count\\(\\*\\) into invalid_rows[\\s\\S]*platform_percent not between 2 and 7/i);
+  assert.match(migration, /if not exists\\(select 1 from pg_constraint[\\s\\S]*deal_commission_platform_amount_match/i);
+  assert.match(migration, /admin_percent drop not null/i);
+  assert.doesNotMatch(migration, /update public\\.deal_commission_terms/i);
+});
