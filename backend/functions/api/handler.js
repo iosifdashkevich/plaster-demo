@@ -600,12 +600,12 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const dateValues = Object.fromEntries(dateParts.map(part => [part.type, part.value]));
         const today = `${dateValues.year}-${dateValues.month}-${dateValues.day}`;
         const validDate = value => {
-          if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value < today) return false;
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value > today) return false;
           const parsed = new Date(value + "T00:00:00Z");
           return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
         };
         if (!platformNumber || !partnerNumber || !validDate(platformDate) || !validDate(partnerDate))
-          return response(400, { error: "CONTRACTS_REQUIRED", message: "Укажите номера и даты обоих подписанных договоров. Даты задним числом не принимаются." }, origin);
+          return response(400, { error: "CONTRACTS_REQUIRED", message: "Укажите номера и фактические даты обоих подписанных договоров. Дата не может быть позже сегодняшнего дня." }, origin);
         const result = await repository.saveLeadContractClearance(leadContractsRoute[1], {
           platformContractNumber: platformNumber, platformContractDate: platformDate,
           partnerContractNumber: partnerNumber, partnerContractDate: partnerDate,
