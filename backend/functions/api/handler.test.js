@@ -1179,7 +1179,7 @@ test("document upload intent fails closed when private storage is not configured
   const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x,
     createDocumentUploadIntent: async () => { created = true; return { created: true }; } };
   const auth = { requirePartner: async () => ({ partnerId: "partner-1", userId: "user-1", status: "active" }) };
-  const res = await createHandler({ repository, auth })(
+  const res = await createHandler({ repository, auth, security: { encrypt: x => x, contactHash: x => x, hashOpaque: x => x } })(
     event("POST", "/documents/upload-intents", {
       category: "partner_source_material", leadId: "11111111-1111-4111-8111-111111111111",
       filename: "scope.pdf", contentType: "application/pdf", contentLength: 1024
@@ -1201,7 +1201,7 @@ test("partner upload intent derives tenant identity from session and stores only
       uploadUrl: "https://private.example/upload", expiresAt: "2026-12-11T12:02:00.000Z",
       requiredHeaders: { "content-type": "application/pdf", "content-length": "1024" } };
   }};
-  const res = await createHandler({ repository, auth, storage, scanner: { enabled: true, scanQuarantineObject: async () => ({ status: "clean" }) } })(
+  const res = await createHandler({ repository, auth, storage, security: { encrypt: x => x, contactHash: x => x, hashOpaque: x => x }, scanner: { enabled: true, scanQuarantineObject: async () => ({ status: "clean" }) } })(
     event("POST", "/documents/upload-intents", {
       category: "partner_source_material", leadId: "11111111-1111-4111-8111-111111111111",
       partnerId: "attacker-partner", companyId: "attacker-company",
@@ -1230,7 +1230,7 @@ test("company representative can submit own profile evidence before verification
     return { objectKey: `quarantine/${input.documentId}/${input.versionId}`, uploadUrl: "https://private.example/upload",
       expiresAt: "2026-12-11T12:02:00.000Z", requiredHeaders: {} };
   }};
-  const handler = createHandler({ repository, auth, storage, scanner: { enabled: true, scanQuarantineObject: async () => ({ status: "clean" }) } });
+  const handler = createHandler({ repository, auth, storage, security: { encrypt: x => x, contactHash: x => x, hashOpaque: x => x }, scanner: { enabled: true, scanQuarantineObject: async () => ({ status: "clean" }) } });
   const profile = await handler(event("POST", "/documents/upload-intents", {
     category: "company_registration", filename: "registry.pdf", contentType: "application/pdf", contentLength: 2048
   }));
