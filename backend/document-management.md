@@ -1,0 +1,63 @@
+# OBEKTIKA document management
+
+## Current implementation boundary
+
+The document registry migration and role policy are a private foundation only. This release candidate does not configure a storage provider, issue upload/download URLs, accept binary uploads, or expose document endpoints. Do not send real personal data or production files to this branch.
+
+## Document categories
+
+- `partner_source_material`: photos, scope notes and initial customer/object information supplied by the referring partner.
+- `company_estimate`: the construction company's estimate for the approved scope.
+- `customer_company_contract`: the customer–construction company works contract.
+- `platform_company_contract`: the OBEKTIKA–construction company agency agreement.
+- `partner_company_contract`: the partner–construction company agreement.
+- `customer_payment_confirmation`: supporting evidence for customer payments; the evidence is not itself a verified receipt.
+- `acceptance_act`: work completion and acceptance evidence.
+- `company_registration`: company registration and legal profile evidence.
+- `representative_authority`: representative identity/authority and power-of-attorney evidence.
+
+## Access model
+
+- Administrators can review every document.
+- Partners can submit source material only for their own lead and can read only documents explicitly shared with their partner scope.
+- A company representative whose verification is pending may submit and read only their own company's registration/authority documents. They cannot access lead documents.
+- A verified, active company can submit deal documents only for leads assigned to that company and can read only its own explicitly shared documents.
+- Client/customer documents must not be exposed to unrelated partners or companies. The authenticated API must tenant-scope the database query before applying the document access predicate.
+- The internal storage key, provider credentials, signed URLs and raw private metadata must never be returned as ordinary document metadata.
+
+## Version and review lifecycle
+
+Each logical document has immutable numbered versions. Replacing a file creates a new version; it never overwrites an earlier binary. Review applies to an exact version and does not carry forward to a replacement.
+
+Expected lifecycle:
+
+1. `pending_upload`: server has created a private upload intent; binary is not yet trusted.
+2. `uploaded` / `quarantined`: upload is present but not available to users.
+3. `scan_status=clean`: a configured malware/content scanner has explicitly cleared the version.
+4. `review_status=approved`: an administrator approved that exact clean version.
+5. `upload_status=available`: only then may the API issue a short-lived, authenticated download/view grant.
+
+Rejected or failed versions remain in the audit history and are not served. The current schema intentionally has no scanner implementation; a missing scanner must fail closed.
+
+## Required API/storage sequence (not yet implemented)
+
+1. Authenticated caller requests an upload intent. The API validates category, lead ownership/assignment, audience, file limits and current account status.
+2. API creates the logical document/version and a random private object key server-side. The object key is never client-selected.
+3. Configured storage adapter issues a short-lived upload URL for that exact key and required headers. If no approved adapter exists, return `DOCUMENT_STORAGE_NOT_CONFIGURED` without creating a public fallback.
+4. Client uploads directly to private object storage.
+5. API verifies the object with provider-side HEAD/checksum and expected size/type, then moves it to quarantine.
+6. Malware/content scanning runs. Only a clean result can proceed to administrator review.
+7. Administrator approves/rejects the exact version with a timestamp and audit event.
+8. Download requests repeat role/tenant checks and issue a short-lived signed URL only for an available version. Record the grant in the audit trail.
+
+## Data protection and rollout blockers
+
+Before storage provisioning or real document processing, explicitly approve:
+- a Russian-data-localized storage region and contractual data-processing terms;
+- provider pricing, egress/request charges, billing limits and account ownership;
+- private bucket/container policy, encryption and key management;
+- tested backup, restore and retention/deletion procedures;
+- malware scanning and incident response;
+- maximum file sizes, allowed MIME types/extensions and retention periods.
+
+The PostgreSQL migration is additive and has not been applied to any database. Do not merge or deploy this draft without explicit approval and a verified backup/restore plan.
