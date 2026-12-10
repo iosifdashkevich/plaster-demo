@@ -28,6 +28,11 @@ export function createAuthService({ users, sessions, security, now = () => Date.
     // not create a cheap timing distinction from an incorrect password.
     const passwordMatches = await verifyPassword(password, user?.passwordHash || DUMMY_PASSWORD_HASH);
     if (!user || !user.active || (["partner","company"].includes(user.role) && user.status !== "active") || !user.passwordHash || !passwordMatches) return null;
+    // A verified email is mandatory whenever the account's login identifier is an email.
+    // Legacy partners may temporarily authenticate with their existing phone login
+    // while they add and verify an email address.
+    if (user.emailHash && user.loginHash === user.emailHash && !user.emailVerifiedAt)
+      return { verificationRequired: true };
 
     const token = createOpaqueSessionToken();
     const tokenHash = hashSessionToken(token);
@@ -47,6 +52,7 @@ export function createAuthService({ users, sessions, security, now = () => Date.
     if (!session || session.revoked || Date.parse(session.expiresAt) <= now()) return null;
     const user = await users.getById(session.userId);
     if (!user || !user.active || (["partner","company"].includes(user.role) && user.status !== "active") || user.tokenVersion !== session.tokenVersion) return null;
+    if (user.emailHash && user.loginHash === user.emailHash && !user.emailVerifiedAt) return null;
     return { userId: user.userId, role: user.role, partnerId: user.partnerId ?? null, companyId: user.companyId ?? null, status: user.status ?? (user.active ? "active" : "inactive") };
   }
 
