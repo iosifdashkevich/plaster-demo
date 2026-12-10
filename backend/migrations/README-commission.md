@@ -12,6 +12,7 @@ The commission feature is additive and uses the existing API and PostgreSQL data
 6. Run `backend/migrations/20261210_platform_remainder_commission.sql` if it has not already been applied.
 7. Run `backend/migrations/20261210_user_notifications.sql` if it has not already been applied.
 8. Run `backend/migrations/20261210_customer_advance_minimum_8_percent.sql` to raise any existing advance threshold below 8% and add the database constraint.
+9. Run `backend/migrations/20261212_commission_terms_lock_after_customer_payment.sql` to enforce database-level immutability after customer payments or recorded milestones. It does not rewrite existing financial data.
 10. Confirm each statement completes successfully. Do not drop or recreate existing tables.
 11. Redeploy/restart the API service only as part of the approved release.
 
@@ -28,6 +29,6 @@ The commission feature is additive and uses the existing API and PostgreSQL data
 - The second half becomes payable only after object acceptance and cumulative verified customer payments reach the full approved contract amount.
 - The administrator records a commission transfer only after it has actually been sent, using its bank reference/date. Customer payments to the construction company and commission transfers are separate ledgers.
 - Partner API returns only the partner's own rate, total, installments, paid and remaining amounts. It does not expose the confidential pool or platform share.
-- Commission terms become immutable after the first commission payout. Recorded contract and acceptance milestone dates cannot be silently rewritten.
+- Commission terms become immutable after the first verified customer payment or recorded contract/acceptance milestone; payout records are append-only. PostgreSQL independently blocks changes to locked financial terms and already-recorded milestone dates.
 
 The migrations do not create real payments, confirm company reports, or mark any existing lead as paid.
