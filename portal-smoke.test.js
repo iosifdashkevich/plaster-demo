@@ -35,6 +35,16 @@ test("partner portal hides the stale API setup notice when the shared API origin
 
 
 for (const portal of ["admin.html","partner.html","company.html"]) {
+  test(portal+" refreshes notifications while visible and on returning to the tab",()=>{
+    const html=fs.readFileSync(new URL("./"+portal,import.meta.url),"utf8");
+    assert.ok(html.includes('document.addEventListener("visibilitychange",()=>{if(!document.hidden)obNotifyLoad()})'),
+      "notifications must refresh when the user returns to a visible tab");
+    assert.ok(html.includes('window.setInterval(()=>{if(!document.hidden)obNotifyLoad()},60000)'),
+      "notifications must refresh every 60 seconds only while the page is visible");
+  });
+}
+
+for (const portal of ["admin.html","partner.html","company.html"]) {
   test(portal+" hides mark-all-read when there are no unread notifications",()=>{
     const html=fs.readFileSync(new URL("./"+portal,import.meta.url),"utf8");
     assert.ok(html.includes('id="obNotifyReadAll"'),"notification inbox must expose a mark-all-read action");
