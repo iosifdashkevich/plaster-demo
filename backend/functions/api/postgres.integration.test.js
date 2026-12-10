@@ -445,6 +445,25 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     referenceCipher:security.encrypt("synthetic-bank-reference-002"),referenceHash:security.hashOpaque("synthetic-bank-reference-002"),
     actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+9100).toISOString()});
   assert.equal(verified.amount,42000);assert.equal(verified.totalPaid,50000);
+  const duplicateReferenceReport=await repository.insertCompanyDealReport(leadId,companyId,{
+    contactedAt:null,estimateAmount:100000,contractAmount:100000,paymentAmount:50000,paymentDate:"2026-12-08",
+    noteCipher:security.encrypt("Synthetic second report for duplicate-reference protection")
+  },{actorSubject:"integration-company",createdAt:new Date(Date.parse(now)+9200).toISOString()});
+  assert.ok(duplicateReferenceReport.reportId);
+  const duplicateReportReview=await repository.reviewCompanyDealReport(duplicateReferenceReport.reportId,{
+    status:"confirmed",note:"Synthetic duplicate-reference test report",reviewerSubject:"integration-admin",
+    reviewedAt:new Date(Date.parse(now)+9300).toISOString()
+  });
+  assert.equal(duplicateReportReview.status,"confirmed");
+  const duplicateAcrossReports=await repository.registerVerifiedPayment({reportId:duplicateReferenceReport.reportId,amount:1,paymentDate:"2026-12-08",
+    referenceCipher:security.encrypt("synthetic-bank-reference-002"),referenceHash:security.hashOpaque("synthetic-bank-reference-002"),
+    actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+9400).toISOString()});
+  assert.deepEqual(duplicateAcrossReports,{conflict:true,reason:"PAYMENT_REFERENCE_ALREADY_REGISTERED"});
+  await assert.rejects(pool.query(
+    `insert into verified_payments(report_id,lead_id,company_id,partner_id,amount,payment_date,reference_cipher,reference_hash,created_by)
+     values($1,$2,$3,$4,1,'2026-12-08',$5,$6,'integration-admin')`,
+    [duplicateReferenceReport.reportId,leadId,companyId,activated.partnerId,security.encrypt("duplicate-reference-direct-insert"),security.hashOpaque("synthetic-bank-reference-002")]
+  ),/duplicate key value violates unique constraint/);
   const companyPaymentView=await repository.listCompanyDealReports(companyId,{limit:20,offset:0});
   const companyPaymentReport=companyPaymentView.items.find(item=>item.reportId===dealReport.reportId);
   assert.ok(companyPaymentReport);
