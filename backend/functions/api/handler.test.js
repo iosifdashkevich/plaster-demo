@@ -1106,14 +1106,22 @@ test("pending company representatives can list only company profile documents", 
     listCompanyDocuments:async(companyId,options)=>(scope={companyId,options},{items:[{
       documentId:"company-doc",companyId:"company-session",leadId:null,
       category:"company_registration",audience:"company_and_admin"
+    },{
+      documentId:"pending-deal-doc",companyId:"company-session",leadId:"lead-1",
+      category:"company_estimate",audience:"assigned_parties_and_admin"
+    },{
+      documentId:"other-company-doc",companyId:"company-other",leadId:"lead-other",
+      category:"company_estimate",audience:"assigned_parties_and_admin"
     }],total:1})};
   const auth={requireRole:async()=>({companyId:"company-session",status:"active",role:"company"})};
   const res=await createHandler({repository,auth,security:{encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x}})(
     {...event("GET","/company/documents"),queryStringParameters:{companyId:"company-attacker"}});
   assert.equal(res.statusCode,200);
   assert.deepEqual(scope,{companyId:"company-session",options:{includeLeadDocuments:false,limit:25,offset:0}});
-  assert.equal(JSON.parse(res.body).documents[0].documentId,"company-doc");
-  assert.equal("companyId" in JSON.parse(res.body).documents[0],false,"tenant IDs stay internal to company responses");
+  const documents=JSON.parse(res.body).documents;
+  assert.equal(documents.length,1,"pending representatives must never see deal documents");
+  assert.equal(documents[0].documentId,"company-doc");
+  assert.equal("companyId" in documents[0],false,"tenant IDs stay internal to company responses");
 });
 
 test("verified company document listing enables only repository-scoped assigned lead documents", async () => {
@@ -1128,7 +1136,10 @@ test("verified company document listing enables only repository-scoped assigned 
   const res=await createHandler({repository,auth,security:{encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x}})(event("GET","/company/documents"));
   assert.equal(res.statusCode,200);
   assert.deepEqual(scope,{companyId:"company-session",options:{includeLeadDocuments:true,limit:25,offset:0}});
-  assert.equal(JSON.parse(res.body).documents[0].documentId,"deal-doc");
+  const documents=JSON.parse(res.body).documents;
+  assert.equal(documents.length,1,"verified company can see only documents in its own tenant");
+  assert.equal(documents[0].documentId,"deal-doc");
+  assert.equal("companyId" in documents[0],false);
 });
 
 test("admin document queue is admin-only and validates review filters", async () => {
