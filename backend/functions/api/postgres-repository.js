@@ -15,9 +15,10 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         to_regclass('public.partner_applications') as applications,
         to_regclass('public.leads') as leads,
         to_regclass('public.users') as users,
-        to_regclass('public.auth_sessions') as sessions`);
+        to_regclass('public.auth_sessions') as sessions,
+        to_regclass('public.user_notifications') as notifications`);
       const row = result.rows[0];
-      return Boolean(row?.applications && row?.leads && row?.users && row?.sessions);
+      return Boolean(row?.applications && row?.leads && row?.users && row?.sessions && row?.notifications);
     } catch {
       return false;
     }
