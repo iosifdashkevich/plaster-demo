@@ -281,6 +281,63 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(prematureCloseout.closeoutNotVerified,true);
   await assert.rejects(pool.query("update verified_payments set amount=1 where payment_id=$1",[verified.paymentId]),/VERIFIED_PAYMENT_IMMUTABLE/);
 
+  // Commission payout gates, exact tranche amounts, idempotency and post-payout locking.
+  const signedAt = new Date(Date.parse(now) + 13000).toISOString();
+  const acceptedAt = new Date(Date.parse(now) + 14000).toISOString();
+  const payoutTerms = await repository.saveCommissionTerms(leadId, {
+    estimateAmount: 100000, totalPoolPercent: 6, adminPercent: 4, partnerPercent: 2,
+    companyId, customerAdvanceRequired: 0, contractSignedAt: signedAt, objectAcceptedAt: acceptedAt,
+    actorSubject: "integration-admin", confirmedAt: new Date(Date.parse(now) + 15000).toISOString()
+  });
+  assert.equal(payoutTerms.adminAmount, 4000);
+  assert.equal(payoutTerms.partnerAmount, 2000);
+  const prematureSecond = await repository.recordCommissionPayment({
+    leadId, kind: "partner_second", amount: 1000, paymentDate: "2026-12-10",
+    referenceCipher: security.encrypt("synthetic-second-premature"),
+    referenceHash: security.hashOpaque("synthetic-second-premature"),
+    actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 16000).toISOString()
+  });
+  assert.equal(prematureSecond.reason, "COMMISSION_PAYMENT_TRIGGER_NOT_MET");
+  const wrongAmount = await repository.recordCommissionPayment({
+    leadId, kind: "admin_single", amount: 3999, paymentDate: "2026-12-10",
+    referenceCipher: security.encrypt("synthetic-admin-wrong-amount"),
+    referenceHash: security.hashOpaque("synthetic-admin-wrong-amount"),
+    actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 17000).toISOString()
+  });
+  assert.equal(wrongAmount.reason, "COMMISSION_PAYMENT_AMOUNT_MISMATCH");
+  const adminPayout = await repository.recordCommissionPayment({
+    leadId, kind: "admin_single", amount: 4000, paymentDate: "2026-12-10",
+    referenceCipher: security.encrypt("synthetic-admin-payout"),
+    referenceHash: security.hashOpaque("synthetic-admin-payout"),
+    actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 18000).toISOString()
+  });
+  assert.equal(adminPayout.amount, 4000);
+  const duplicateAdminPayout = await repository.recordCommissionPayment({
+    leadId, kind: "admin_single", amount: 4000, paymentDate: "2026-12-10",
+    referenceCipher: security.encrypt("synthetic-admin-payout-duplicate"),
+    referenceHash: security.hashOpaque("synthetic-admin-payout-duplicate"),
+    actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 19000).toISOString()
+  });
+  assert.equal(duplicateAdminPayout.reason, "COMMISSION_PAYMENT_ALREADY_RECORDED");
+  const partnerFirstPayout = await repository.recordCommissionPayment({
+    leadId, kind: "partner_first", amount: 1000, paymentDate: "2026-12-10",
+    referenceCipher: security.encrypt("synthetic-partner-first-payout"),
+    referenceHash: security.hashOpaque("synthetic-partner-first-payout"),
+    actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 20000).toISOString()
+  });
+  assert.equal(partnerFirstPayout.amount, 1000);
+  const changedTermsAfterPayout = await repository.saveCommissionTerms(leadId, {
+    estimateAmount: 110000, totalPoolPercent: 6, adminPercent: 4, partnerPercent: 2,
+    companyId, customerAdvanceRequired: 0, contractSignedAt: signedAt, objectAcceptedAt: acceptedAt,
+    actorSubject: "integration-admin", confirmedAt: new Date(Date.parse(now) + 21000).toISOString()
+  });
+  assert.equal(changedTermsAfterPayout.reason, "COMMISSION_TERMS_LOCKED_AFTER_PAYMENT");
+  const persistedTerms = await pool.query("select estimate_amount,admin_amount,partner_amount from deal_commission_terms where lead_id=$1", [leadId]);
+  assert.equal(Number(persistedTerms.rows[0].estimate_amount), 100000);
+  assert.equal(Number(persistedTerms.rows[0].admin_amount), 4000);
+  assert.equal(Number(persistedTerms.rows[0].partner_amount), 2000);
+
+
   const duplicate = await repository.insertLead({ ...leadRecord, leadId: crypto.randomUUID(), createdAt: new Date(Date.now()+1).toISOString() });
   assert.equal(duplicate.status, "duplicate_check");
   assert.equal(duplicate.duplicateCandidate, true);
