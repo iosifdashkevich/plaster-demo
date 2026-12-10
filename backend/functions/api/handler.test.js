@@ -754,18 +754,20 @@ test("admin can attach an INN registry profile to an existing company without re
 });
 
 test("notifications are scoped to authenticated user and return unread count", async () => {
-  let requestedUser, requestedPage;
+  let requestedUser, requestedPage, reconciledPartner;
   const repository = { ready:true, insertApplication:async x=>x, insertLead:async x=>x,
+    reconcilePartnerCommissionNotifications:async partnerId=>{reconciledPartner=partnerId;return {created:1};},
     listNotifications:async (userId,options)=>{requestedUser=userId;requestedPage=options;return {
       items:[{notificationId:"00000000-0000-4000-8000-000000000001",title:"Новая заявка",body:"Поступила новая заявка",actionPath:"/admin/leads",readAt:null}],
       total:4,unreadCount:2
     };}};
-  const auth={requireRole:async (_event,roles)=>{assert.deepEqual(roles,["admin","partner","company"]);return {userId:"user-1",role:"partner"};}};
+  const auth={requireRole:async (_event,roles)=>{assert.deepEqual(roles,["admin","partner","company"]);return {userId:"user-1",partnerId:"partner-1",role:"partner"};}};
   const res=await createHandler({repository,auth,security:{encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x}})({
     ...event("GET","/notifications"),queryStringParameters:{userId:"user-2",limit:"500",offset:"999999999"}
   });
   assert.equal(res.statusCode,200);
   assert.equal(requestedUser,"user-1");
+  assert.equal(reconciledPartner,"partner-1");
   assert.deepEqual(requestedPage,{limit:100,offset:1_000_000});
   assert.equal(JSON.parse(res.body).unreadCount,2);
 });
