@@ -33,3 +33,8 @@ The commission feature is additive and uses the existing API and PostgreSQL data
 - Commission terms become immutable after the first verified customer payment or recorded contract/acceptance milestone; payout records are append-only. PostgreSQL independently blocks changes to locked financial terms and already-recorded milestone dates.
 
 The migrations do not create real payments, confirm company reports, or mark any existing lead as paid.
+
+
+## Company report and payment reconciliation
+
+The administrator finance ledger groups each immutable company report by its review status (pending_review, confirmed, disputed). Reported amounts are claims, not receipts. Only verified payment rows attached to confirmed reports count as customer cash received. The outstanding unverified claim amount is calculated as pending claims + disputed claims + any confirmed claim balance not yet covered by verified receipts; it is not calculated by subtracting all verified receipts from every report indiscriminately. Verified receipts are separately checked against confirmed report totals and the approved contract cap. The unique company_id/reference_hash constraint prevents the same bank reference from being registered under a second report for the same company.
