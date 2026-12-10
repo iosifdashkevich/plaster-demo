@@ -14,6 +14,10 @@ function integrationStore() {
       sql = String(sql).trim();
       if (/^(BEGIN|COMMIT|ROLLBACK)$/i.test(sql) || sql.includes("pg_advisory_xact_lock")) return { rowCount: 0, rows: [] };
       if (sql.startsWith("select application_id from partner_applications where email_hash=")) { const row=[...apps.values()].find(app=>app.email_hash===p[0] && ["pending_review","approved"].includes(app.status)); return { rowCount:row?1:0, rows:row?[{application_id:row.application_id}]:[] }; }
+      if (sql.startsWith("insert into partner_applications")) {
+        apps.set(p[0],{application_id:p[0],name_cipher:p[1],contact_cipher:p[2],contact_hash:p[3],email_cipher:p[4],email_hash:p[5],city:p[6],role:p[7],company_cipher:p[8],comment_cipher:p[9],consent_at:p[10],consent_version:p[11],status:p[12],created_at:p[13]});
+        return { rowCount: 1, rows: [{ application_id: p[0] }] };
+      }
       if (sql.startsWith("select * from partner_applications")) {
         const row = apps.get(p[0]); return { rowCount: row ? 1 : 0, rows: row ? [{ ...row }] : [] };
       }
