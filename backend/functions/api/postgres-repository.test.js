@@ -446,6 +446,11 @@ test("notification repository reads and updates are always scoped to recipient u
       assert.equal(params[0],"user-A");
       return {rowCount:1,rows:[{notification_id:"notice-A"}]};
     }
+    if(sql.startsWith("delete from user_notifications")) {
+      assert.ok(sql.includes("where recipient_user_id=$1"));
+      assert.deepEqual(params,["user-A"]);
+      return {rowCount:3,rows:[]};
+    }
     return {rowCount:0,rows:[]};
   });
   const repo=createPostgresRepository({pool,security});
@@ -455,6 +460,7 @@ test("notification repository reads and updates are always scoped to recipient u
   assert.equal(await repo.markNotificationRead("user-A","notice-B"),null,
     "a notification owned by another user must not be updated");
   assert.deepEqual(await repo.markAllNotificationsRead("user-A"),{updated:1});
+  assert.deepEqual(await repo.deleteAllNotifications("user-A"),{deleted:3});
 });
 
 test("commission allocation uses the confidential pool remainder across supported rate combinations", async () => {
