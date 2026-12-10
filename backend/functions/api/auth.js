@@ -27,7 +27,7 @@ export function createAuthService({ users, sessions, security, now = () => Date.
     // Always perform one scrypt verification so account existence/active state does
     // not create a cheap timing distinction from an incorrect password.
     const passwordMatches = await verifyPassword(password, user?.passwordHash || DUMMY_PASSWORD_HASH);
-    if (!user || !user.active || !user.passwordHash || !passwordMatches) return null;
+    if (!user || !user.active || (["partner","company"].includes(user.role) && user.status !== "active") || !user.passwordHash || !passwordMatches) return null;
 
     const token = createOpaqueSessionToken();
     const tokenHash = hashSessionToken(token);
@@ -46,7 +46,7 @@ export function createAuthService({ users, sessions, security, now = () => Date.
     const session = await sessions.getByHash(hashSessionToken(token));
     if (!session || session.revoked || Date.parse(session.expiresAt) <= now()) return null;
     const user = await users.getById(session.userId);
-    if (!user || !user.active || user.tokenVersion !== session.tokenVersion) return null;
+    if (!user || !user.active || (["partner","company"].includes(user.role) && user.status !== "active") || user.tokenVersion !== session.tokenVersion) return null;
     return { userId: user.userId, role: user.role, partnerId: user.partnerId ?? null, companyId: user.companyId ?? null, status: user.status ?? (user.active ? "active" : "inactive") };
   }
 
