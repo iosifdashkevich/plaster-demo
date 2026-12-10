@@ -729,7 +729,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (!amountHasKopekPrecision(estimateRaw) || !amountHasKopekPrecision(poolRaw) || !amountHasKopekPrecision(partnerRaw) ||
             !Number.isFinite(estimate) || estimate <= 0 ||
             !Number.isFinite(poolRate) || poolRate < 5 || poolRate > 8 ||
-            !Number.isFinite(partnerRate) || partnerRate < 1 || partnerRate > 2 ||
+            !Number.isFinite(partnerRate) || partnerRate < 1 || partnerRate > 3 ||
             !/^[0-9a-f-]{36}$/i.test(companyId) ||
             partnerRate >= poolRate ||
             !Number.isFinite(advance) || advance < 0 || advance > estimate ||
