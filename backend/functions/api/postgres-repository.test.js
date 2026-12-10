@@ -289,7 +289,7 @@ test("confirming a company report does not replace the approved contract amount"
 });
 
 
-test("profiled company cannot receive a lead before representative verification", async () => {
+test("company cannot receive a lead before representative verification", async () => {
   const pool=fakePool(sql=>{
     if(["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return {rowCount:0,rows:[]};
     if(sql.startsWith("select company_id,inn,representative_verification_status from companies"))
