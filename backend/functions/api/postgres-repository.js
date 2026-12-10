@@ -31,6 +31,20 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     catch { return { value: null, unavailable: true }; }
   };
   const iso = value => value instanceof Date ? value.toISOString() : value;
+  const businessDate = value => {
+    const parts = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit" })
+      .formatToParts(new Date(value));
+    const date = Object.fromEntries(parts.map(part => [part.type, part.value]));
+    return `${date.year}-${date.month}-${date.day}`;
+  };
+  // Date fields represent calendar dates in Moscow, encoded at noon UTC to avoid
+  // timezone drift. A future planned date must never unlock an actual payout early.
+  const milestoneReached = value => {
+    if (!value) return false;
+    const date = iso(value);
+    const day = typeof date === "string" ? date.slice(0, 10) : businessDate(date);
+    return /^\\d{4}-\\d{2}-\\d{2}$/.test(day) && day <= businessDate(clock());
+  };
 
   async function withTransaction(fn) {
     const client = await pool.connect();
@@ -782,8 +796,9 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const commissionTerms=await client.query("select partner_id,contract_signed_at,customer_advance_required from deal_commission_terms where lead_id=$1",[r.lead_id]);
       if(commissionTerms.rowCount){
         const terms=commissionTerms.rows[0], required=Number(terms.customer_advance_required||0);
-        const wasReady=Boolean(terms.contract_signed_at)&&leadPaid>0&&leadPaid>=required;
-        const isReady=Boolean(terms.contract_signed_at)&&total>0&&total>=required;
+        const contractReached=milestoneReached(terms.contract_signed_at);
+        const wasReady=contractReached&&leadPaid>0&&leadPaid>=required;
+        const isReady=contractReached&&total>0&&total>=required;
         if(!wasReady&&isReady) await client.query(`insert into user_notifications
           (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
           select u.user_id,'partner','commission.partner_first_payable','Доступна первая выплата комиссии',
@@ -936,8 +951,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if (nextAccepted && !terms.object_accepted_at) {
         await client.query("update deal_commission_terms set object_accepted_at=$1,updated_at=$2 where lead_id=$3",[nextAccepted,recordedAt,leadId]);
       }
-      const signed=Boolean(terms.contract_signed_at || nextSigned);
-      const accepted=Boolean(terms.object_accepted_at || nextAccepted);
+      const signed=milestoneReached(terms.contract_signed_at || nextSigned);
+      const accepted=milestoneReached(terms.object_accepted_at || nextAccepted);
       const paidResult=await client.query("select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where lead_id=$1",[leadId]);
       const customerPaid=Number(paidResult.rows[0].total||0), required=Number(terms.customer_advance_required||0);
       if (signed && customerPaid>0 && customerPaid>=required) {
@@ -977,7 +992,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const terms=t.rows[0];
       const verified=await client.query("select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where lead_id=$1",[leadId]);
       const customerPaid=Number(verified.rows[0].total||0);
-      const advanceReady=Boolean(terms.contract_signed_at)&&customerPaid>0&&customerPaid>=Number(terms.customer_advance_required||0);
+      const advanceReady=milestoneReached(terms.contract_signed_at)&&customerPaid>0&&customerPaid>=Number(terms.customer_advance_required||0);
       const lead=await client.query("select status,contract_amount from leads where lead_id=$1",[leadId]);
       const contract=Number(lead.rows[0]?.contract_amount||0);
       const closeoutReady=lead.rows[0]?.status==="paid"&&contract>0&&customerPaid>=contract;
@@ -985,7 +1000,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if(kind==="admin_single"){expected=Number(terms.admin_amount);eligible=advanceReady;}
       if(kind==="partner_first"){expected=Math.round(Number(terms.partner_amount)*50)/100;eligible=advanceReady;}
       if(kind==="partner_second"){expected=Number(terms.partner_amount)-Math.round(Number(terms.partner_amount)*50)/100;
-        eligible=Boolean(terms.object_accepted_at)&&closeoutReady;}
+        eligible=milestoneReached(terms.object_accepted_at)&&closeoutReady;}
       if(!eligible)return {conflict:true,reason:"COMMISSION_PAYMENT_TRIGGER_NOT_MET"};
       if(Math.round(amount*100)!==Math.round(expected*100))return {conflict:true,reason:"COMMISSION_PAYMENT_AMOUNT_MISMATCH"};
       const inserted=await client.query(
@@ -1027,20 +1042,21 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     const byLead={},customerByLead={};
     for(const p of pays.rows){(byLead[p.lead_id] ||= []).push({kind:p.payment_kind,amount:Number(p.amount),paymentDate:p.payment_date,reference:decryptOrNull(p.reference_cipher),recordedBy:p.recorded_by,recordedAt:iso(p.recorded_at)});}
     for(const p of customerPays.rows){(customerByLead[p.lead_id] ||= []).push({paymentId:p.payment_id,reportId:p.report_id,companyId:p.company_id,amount:Number(p.amount),paymentDate:p.payment_date,reference:decryptOrNull(p.reference_cipher),recordedBy:p.created_by,recordedAt:iso(p.created_at)});}
-    return {items:rows.rows.map(t=>({leadId:t.lead_id,partnerId:t.partner_id,partnerName:decryptOrNull(t.partner_name_cipher),companyId:t.company_id,companyName:decryptOrNull(t.company_name_cipher)||"Компания не указана",city:t.city,objectType:t.object_type,
-      leadStatus:t.lead_status,estimateAmount:Number(t.estimate_amount),totalPoolPercent:Number(t.total_pool_percent),platformPercent:Number(t.platform_percent),
-      partnerPercent:Number(t.partner_percent),adminAmount:Number(t.admin_amount),partnerAmount:Number(t.partner_amount),
-      customerAdvanceRequired:Number(t.customer_advance_required),customerPaid:Number(t.customer_paid),contractAmount:Number(t.contract_amount||0),
-      contractSignedAt:iso(t.contract_signed_at),objectAcceptedAt:iso(t.object_accepted_at),
-      eligibility:{admin_single:Boolean(t.contract_signed_at)&&Number(t.customer_paid)>0&&Number(t.customer_paid)>=Number(t.customer_advance_required||0),
-        partner_first:Boolean(t.contract_signed_at)&&Number(t.customer_paid)>0&&Number(t.customer_paid)>=Number(t.customer_advance_required||0),
-        partner_second:t.lead_status==="paid"&&Boolean(t.object_accepted_at)&&Number(t.contract_amount)>0&&Number(t.customer_paid)>=Number(t.contract_amount)},
-      accruedAmounts:{admin:Boolean(t.contract_signed_at)&&Number(t.customer_paid)>0&&Number(t.customer_paid)>=Number(t.customer_advance_required||0)?Number(t.admin_amount):0,
-        partner:(Boolean(t.contract_signed_at)&&Number(t.customer_paid)>0&&Number(t.customer_paid)>=Number(t.customer_advance_required||0)?Math.round(Number(t.partner_amount)*50)/100:0)
-          +(t.lead_status==="paid"&&Boolean(t.object_accepted_at)&&Number(t.contract_amount)>0&&Number(t.customer_paid)>=Number(t.contract_amount)
-            ?Number(t.partner_amount)-Math.round(Number(t.partner_amount)*50)/100:0)},
-      expectedAmounts:{admin:Number(t.admin_amount),partner:Number(t.partner_amount)},
-      customerPayments:customerByLead[t.lead_id]||[],payments:byLead[t.lead_id]||[]}))};
+    return {items:rows.rows.map(t=>{
+      const advanceReady=milestoneReached(t.contract_signed_at)&&Number(t.customer_paid)>0&&Number(t.customer_paid)>=Number(t.customer_advance_required||0);
+      const closeoutReady=t.lead_status==="paid"&&milestoneReached(t.object_accepted_at)&&Number(t.contract_amount)>0&&Number(t.customer_paid)>=Number(t.contract_amount);
+      return {leadId:t.lead_id,partnerId:t.partner_id,partnerName:decryptOrNull(t.partner_name_cipher),companyId:t.company_id,companyName:decryptOrNull(t.company_name_cipher)||"Компания не указана",city:t.city,objectType:t.object_type,
+        leadStatus:t.lead_status,estimateAmount:Number(t.estimate_amount),totalPoolPercent:Number(t.total_pool_percent),platformPercent:Number(t.platform_percent),
+        partnerPercent:Number(t.partner_percent),adminAmount:Number(t.admin_amount),partnerAmount:Number(t.partner_amount),
+        customerAdvanceRequired:Number(t.customer_advance_required),customerPaid:Number(t.customer_paid),contractAmount:Number(t.contract_amount||0),
+        contractSignedAt:iso(t.contract_signed_at),objectAcceptedAt:iso(t.object_accepted_at),
+        eligibility:{admin_single:advanceReady,partner_first:advanceReady,partner_second:closeoutReady},
+        accruedAmounts:{admin:advanceReady?Number(t.admin_amount):0,
+          partner:(advanceReady?Math.round(Number(t.partner_amount)*50)/100:0)
+            +(closeoutReady?Number(t.partner_amount)-Math.round(Number(t.partner_amount)*50)/100:0)},
+        expectedAmounts:{admin:Number(t.admin_amount),partner:Number(t.partner_amount)},
+        customerPayments:customerByLead[t.lead_id]||[],payments:byLead[t.lead_id]||[]};
+    })};
   }
 
   async function getPartnerCommission(partnerId) {
@@ -1055,8 +1071,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return rows.rows.map(t=>{
       const paid=byLead[t.lead_id]||{}, first=paid.partner_first||null, second=paid.partner_second||null;
       const firstExpected=Math.round(Number(t.partner_amount)*50)/100, secondExpected=Number(t.partner_amount)-firstExpected;
-      const advanceReady=Boolean(t.contract_signed_at)&&Number(t.customer_paid)>0&&Number(t.customer_paid)>=Number(t.customer_advance_required||0);
-      const secondReady=t.lead_status==="paid"&&Boolean(t.object_accepted_at)&&Number(t.contract_amount)>0&&Number(t.customer_paid)>=Number(t.contract_amount);
+      const advanceReady=milestoneReached(t.contract_signed_at)&&Number(t.customer_paid)>0&&Number(t.customer_paid)>=Number(t.customer_advance_required||0);
+      const secondReady=t.lead_status==="paid"&&milestoneReached(t.object_accepted_at)&&Number(t.contract_amount)>0&&Number(t.customer_paid)>=Number(t.contract_amount);
       return {leadId:t.lead_id,city:t.city,objectType:t.object_type,estimateAmount:Number(t.estimate_amount),
         partnerPercent:Number(t.partner_percent),partnerCommission:Number(t.partner_amount),paidAmount:(first?.amount||0)+(second?.amount||0),
         remainingAmount:Number(t.partner_amount)-(first?.amount||0)-(second?.amount||0),
