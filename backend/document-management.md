@@ -45,7 +45,9 @@ Rejected or failed versions remain in the audit history and are not served. The 
 - `GET /partner/documents?limit=&offset=`: active partner session; query is scoped to the authenticated partner and returns only partner-shared lead documents.
 - `GET /company/documents?limit=&offset=`: active company session. A pending representative sees only that company's registration/authority documents. After representative verification, the company also sees its own OBEKTIKA agency agreement and documents for leads assigned to that company.
 - Responses contain document identity, category/audience, title, creator/time and latest-version display metadata/status. The repository applies tenant-scoped SQL first; the API then applies `canReadDocument` as a second authorization layer. Partner/company responses strip internal tenant IDs. Responses deliberately omit storage keys, SHA-256 hashes, encrypted review notes, provider details and signed URLs.
-- The API does not yet create documents or versions, accept file bytes, serve/download files, approve versions or perform malware scanning. The registry schema now permits a pending upload intent without a pre-known digest and permits the trusted digest to be written once when the upload is accepted. A missing migration will cause these reads to fail closed rather than fall back to local or public storage.
+- `POST /documents/upload-intents` defines the authenticated upload-intent boundary. It accepts metadata only, derives partner/company ownership from the session, applies `canCreateDocument`, and writes the document, first pending version and audit events in one PostgreSQL transaction. Lead ownership/assignment is rechecked under a row lock; company verification is rechecked under a company row lock using the same lock order as lead assignment. Caller-supplied tenant IDs are ignored. The response returns only a short-lived upload URL, required headers, expiry and opaque document/version IDs — never the storage key.
+- Upload intents require both an enabled private storage adapter and an enabled scanner. The runtime currently injects disabled adapters for both, so the endpoint deliberately returns `DOCUMENT_STORAGE_NOT_CONFIGURED` and does not create database rows. No production upload is enabled.
+- The API still does not accept file bytes, complete uploads, run scanning, approve versions or serve/download files. The registry schema permits a pending upload intent without a pre-known digest and permits the trusted digest to be written once after server-side inspection. Missing storage or scanner configuration fails closed; there is no local/public fallback.
 
 
 ## Cabinet UI integration
@@ -58,9 +60,9 @@ Rejected or failed versions remain in the audit history and are not served. The 
 
 ## Remaining API/storage sequence
 
-1. Authenticated caller requests an upload intent. The API validates category, lead ownership/assignment, audience, file limits and current account status.
-2. API creates the logical document/version and a random private object key server-side. The object key is never client-selected.
-3. Configured storage adapter issues a short-lived upload URL for that exact key and required headers. If no approved adapter exists, return `DOCUMENT_STORAGE_NOT_CONFIGURED` without creating a public fallback.
+1. Authenticated caller requests an upload intent. The API validates category, lead ownership/assignment, audience, file limits and current account status. **Implemented, but disabled in runtime until storage and scanner are configured.**
+2. API creates the logical document/version and a random private object key server-side. The object key is never client-selected. **Transactional repository implementation added.**
+3. Configured storage adapter issues a short-lived upload URL for that exact key and required headers. If no approved adapter exists, return `DOCUMENT_STORAGE_NOT_CONFIGURED` without creating a public fallback. **Adapter contract exists; provider remains unconfigured.**
 4. Client uploads directly to private object storage.
 5. API verifies the quarantine object with provider-side HEAD and expected size. A trusted scanner reads the object, validates its actual file signature/content type, computes SHA-256 and reports a definitive clean/infected result. Provider HEAD metadata or a browser-supplied checksum alone is not proof of file content.
 6. Only a clean scan can proceed to administrator review. The administrator approves/rejects the exact version with a timestamp and audit event.
