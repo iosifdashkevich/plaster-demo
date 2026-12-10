@@ -694,3 +694,35 @@ test("notification read operations always use the authenticated user scope", asy
   assert.equal(all.statusCode,200);
   assert.equal(allArgs[0],"user-A");
 });
+
+
+test("company lead and report lists are scoped only to the authenticated company", async () => {
+  const calls=[];
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    listCompanyLeads:async(companyId,options)=>(calls.push({kind:"leads",companyId,options}),{items:[{leadId:"lead-owned"}],total:1}),
+    listCompanyDealReports:async(companyId,options)=>(calls.push({kind:"reports",companyId,options}),{items:[{reportId:"report-owned"}],total:1})};
+  const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
+  const auth={requireRole:async(_event,roles)=>{assert.deepEqual(roles,["company"]);return {companyId:"company-authenticated",userId:"company-user",status:"active"};}};
+  const handler=createHandler({repository,auth,security});
+  const leads=await handler({...event("GET","/company/leads"),queryStringParameters:{companyId:"company-attacker",limit:"500",offset:"-4"}});
+  assert.equal(leads.statusCode,200);
+  assert.deepEqual(calls[0],{kind:"leads",companyId:"company-authenticated",options:{status:null,limit:100,offset:0}});
+  const reports=await handler({...event("GET","/company/reports"),queryStringParameters:{companyId:"company-attacker",limit:"500",offset:"-4"}});
+  assert.equal(reports.statusCode,200);
+  assert.deepEqual(calls[1],{kind:"reports",companyId:"company-authenticated",options:{limit:100,offset:0}});
+});
+
+test("company lead and report lists reject inactive company sessions", async () => {
+  let called=false;
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    listCompanyLeads:async()=>{called=true;return {items:[],total:0};},
+    listCompanyDealReports:async()=>{called=true;return {items:[],total:0};}};
+  const auth={requireRole:async()=>({companyId:"company-suspended",userId:"company-user",status:"suspended"})};
+  const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
+  const handler=createHandler({repository,auth,security});
+  for(const path of ["/company/leads","/company/reports"]){
+    const res=await handler(event("GET",path));
+    assert.equal(res.statusCode,401);
+  }
+  assert.equal(called,false);
+});
