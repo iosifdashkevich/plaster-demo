@@ -193,8 +193,9 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const previousStatus = current.rows[0].status;
       if (previousStatus === status) return { partnerId, status, unchanged: true };
       await client.query("update partners set status=$1,updated_at=$2 where partner_id=$3",[status,updatedAt,partnerId]);
-      // Disable the partner account and revoke existing sessions while archived; restore it on reactivation.
-      await client.query("update users set active=$1,token_version=token_version+1 where partner_id=$2 and role='partner'",[status==="active",partnerId]);
+      // Preserve each staff account's own active flag. Partner status gates login/access,
+      // while token_version invalidates every session issued before archive or restoration.
+      await client.query("update users set token_version=token_version+1 where partner_id=$1 and role='partner'",[partnerId]);
       await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values ($1,$2,'partner',$3,$4::jsonb)",
         [actorSubject,status==="archived"?"partner.archived":"partner.restored",partnerId,JSON.stringify({previousStatus,status,updatedAt})]);
       return { partnerId, status, previousStatus };
