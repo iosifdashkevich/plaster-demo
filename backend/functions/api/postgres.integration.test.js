@@ -160,9 +160,11 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 1500).toISOString()
   });
   assert.equal(clearance.contractsRecorded, true);
+  const signedAt = new Date(Date.parse(now) + 13000).toISOString();
+  const acceptedAt = new Date(Date.parse(now) + 14000).toISOString();
   const commissionTerms = await repository.saveCommissionTerms(leadId, {
     estimateAmount: 100000, totalPoolPercent: 6, adminPercent: 4, partnerPercent: 2,
-    companyId, customerAdvanceRequired: 0, contractSignedAt: null, objectAcceptedAt: null,
+    companyId, customerAdvanceRequired: 0, contractSignedAt: signedAt, objectAcceptedAt: acceptedAt,
     actorSubject: "integration-admin", confirmedAt: new Date(Date.parse(now) + 1600).toISOString()
   });
   assert.equal(commissionTerms.partnerAmount, 2000);
@@ -282,15 +284,8 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   await assert.rejects(pool.query("update verified_payments set amount=1 where payment_id=$1",[verified.paymentId]),/VERIFIED_PAYMENT_IMMUTABLE/);
 
   // Commission payout gates, exact tranche amounts, idempotency and post-payout locking.
-  const signedAt = new Date(Date.parse(now) + 13000).toISOString();
-  const acceptedAt = new Date(Date.parse(now) + 14000).toISOString();
-  const payoutTerms = await repository.saveCommissionTerms(leadId, {
-    estimateAmount: 100000, totalPoolPercent: 6, adminPercent: 4, partnerPercent: 2,
-    companyId, customerAdvanceRequired: 0, contractSignedAt: signedAt, objectAcceptedAt: acceptedAt,
-    actorSubject: "integration-admin", confirmedAt: new Date(Date.parse(now) + 15000).toISOString()
-  });
-  assert.equal(payoutTerms.adminAmount, 4000);
-  assert.equal(payoutTerms.partnerAmount, 2000);
+  assert.equal(commissionTerms.adminAmount, 4000);
+  assert.equal(commissionTerms.partnerAmount, 2000);
   const prematureSecond = await repository.recordCommissionPayment({
     leadId, kind: "partner_second", amount: 1000, paymentDate: "2026-12-10",
     referenceCipher: security.encrypt("synthetic-second-premature"),
