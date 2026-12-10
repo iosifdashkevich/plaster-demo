@@ -153,9 +153,20 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     dedupeKey: "integration.notification:" + partnerUserId, createdAt: now
   });
   assert.ok(notificationId);
+  const duplicateNotificationId=await repository.createNotification({
+    recipientUserId:partnerUserId,recipientRole:"partner",eventType:"integration.test",
+    title:"Duplicate must be ignored",body:"This duplicate must not create another row",
+    entityType:"lead",entityId:leadId,actionPath:"/partner/leads",
+    dedupeKey:"integration.notification:"+partnerUserId,createdAt:now
+  });
+  assert.equal(duplicateNotificationId,null);
   const partnerNotifications = await repository.listNotifications(partnerUserId, { limit: 10, offset: 0 });
   assert.ok(partnerNotifications.total >= 1);
   assert.equal(partnerNotifications.items.some(item => item.notificationId === notificationId), true);
+  assert.equal(partnerNotifications.items.filter(item=>item.eventType==="integration.test").length,1);
+  const ownRead=await repository.markNotificationRead(partnerUserId,notificationId,now);
+  assert.ok(ownRead?.readAt);
+  assert.equal((await repository.markNotificationRead(partnerUserId,notificationId,new Date(Date.parse(now)+5000).toISOString())).readAt,ownRead.readAt);
   const companyNotifications = await repository.listNotifications(companyUser.userId, { limit: 10, offset: 0 });
   assert.equal(companyNotifications.total, 0);
   assert.equal(await repository.markNotificationRead(companyUser.userId, notificationId, now), null);
