@@ -89,7 +89,7 @@
 <div class="field full"><label for="companyAddress">Юридический адрес</label><input id="companyAddress" readonly></div>
 <div class="field"><label for="companyRepresentative">Представитель компании (ФИО)</label><input id="companyRepresentative" required maxlength="160" placeholder="ФИО представителя"></div>
 <div class="field"><label for="companyRepresentativePosition">Должность</label><input id="companyRepresentativePosition" maxlength="120" placeholder="Например, генеральный директор"></div>
-<div id="companyAccountFields" class="grid full"><div class="field"><label for="companyEmail">Email для входа</label><input id="companyEmail" type="email" required maxlength="180"></div><div class="field"><label for="companyPhone">Телефон строительной компании</label><input id="companyPhone" type="tel" required maxlength="40" placeholder="+7…"></div>
+<div id="companyAccountFields" class="grid full"><div class="field"><label for="companyEmail">Email для входа</label><input id="companyEmail" type="email" required maxlength="180"></div><div class="field"><label for="companyPhone">Контактный телефон компании (обязательно)</label><input id="companyPhone" type="tel" autocomplete="tel" required maxlength="40" placeholder="+7…"></div>
 <div class="field"><label for="companyPassword">Пароль (минимум 12 символов)</label><input id="companyPassword" type="password" required minlength="12" maxlength="256" autocomplete="new-password"></div></div>
 <div class="field full" style="align-self:end"><button class="btn" type="submit" id="createCompanyBtn" disabled>Создать профиль и учётную запись</button></div>
 </form><p id="companyArchivePager" class="muted"></p><div id="companies" class="list"></div></section>
