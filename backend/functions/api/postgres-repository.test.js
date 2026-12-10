@@ -649,11 +649,6 @@ test("email token creation invalidates older tokens and writes encrypted deliver
   });
   assert.deepEqual(result, { tokenId: "token-1", outboxId: "outbox-1" });
   assert.ok(pool.calls.some(call => call.sql.startsWith("update auth_email_tokens set consumed_at")));
-  const candidateRead = pool.calls.findIndex(call => call.sql.startsWith("select email_hash from auth_email_tokens"));
-  const advisoryLock = pool.calls.findIndex(call => call.sql.includes("pg_advisory_xact_lock(hashtextextended"));
-  const rowLock = pool.calls.findIndex(call => call.sql.startsWith("select t.token_id"));
-  assert.ok(candidateRead >= 0 && candidateRead < advisoryLock && advisoryLock < rowLock,
-    "email advisory lock must be acquired before locking token and user rows");
   const outbox = pool.calls.find(call => call.sql.startsWith("insert into transactional_email_outbox"));
   assert.deepEqual(outbox.params.slice(1, 6), ["cipher:recipient", "cipher:subject", "cipher:body", null, "verify_email"]);
 });
@@ -675,6 +670,11 @@ test("email verification promotes the pending email to the sole login and consum
   const promote = pool.calls.find(call => call.sql.startsWith("update users set login_hash"));
   assert.deepEqual(promote.params, ["user-1", "email-hash:new", "cipher:new", "2026-12-11T10:00:00.000Z"]);
   assert.ok(pool.calls.some(call => call.sql.startsWith("update auth_email_tokens set consumed_at")));
+  const candidateRead = pool.calls.findIndex(call => call.sql.startsWith("select email_hash from auth_email_tokens"));
+  const advisoryLock = pool.calls.findIndex(call => call.sql.includes("pg_advisory_xact_lock(hashtextextended"));
+  const rowLock = pool.calls.findIndex(call => call.sql.startsWith("select t.token_id"));
+  assert.ok(candidateRead >= 0 && candidateRead < advisoryLock && advisoryLock < rowLock,
+    "email advisory lock must be acquired before locking token and user rows");
 });
 
 test("password reset updates the password, increments token version and revokes every session", async () => {
