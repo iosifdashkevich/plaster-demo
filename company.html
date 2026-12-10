@@ -192,6 +192,7 @@ $("loginForm").addEventListener("submit",async e=>{e.preventDefault();if(!API){s
 $("refreshButton").addEventListener("click",()=>Promise.all([loadCompanyProfile(),loadLeads(),loadCompanyReports()]));$("refreshReportsButton").addEventListener("click",loadCompanyReports);$("logoutButton").addEventListener("click",async()=>{if(!await plasterConfirm("Вы сможете войти снова.",{title:"Выйти из кабинета компании?",confirmText:"Выйти"}))return;try{await request("/auth/logout",{method:"POST",body:"{}"});}catch{}token="";sessionStorage.removeItem("plaster_company_token");obNotifyClear();showApp();status("","loginStatus");});
 
 const obNotifyRoot=document.getElementById("obNotifyRoot"),obNotifyToggle=document.getElementById("obNotifyToggle"),obNotifyPanel=document.getElementById("obNotifyPanel"),obNotifyCount=document.getElementById("obNotifyCount"),obNotifyList=document.getElementById("obNotifyList");
+obNotifyRoot.hidden=true;
 function obNotifyDestination(path){return ({"/company/leads":"company.html#leads","/company/reports":"company.html#companyReportHistoryPanel"})[path]||null}
 function obNotifyClear(){obNotifyRoot.hidden=true;obNotifyPanel.hidden=true;obNotifyCount.hidden=true;obNotifyCount.textContent="0";obNotifyList.replaceChildren()}
 function obNotifyDate(value){try{return new Intl.DateTimeFormat("ru-RU",{dateStyle:"short",timeStyle:"short"}).format(new Date(value))}catch{return""}}
