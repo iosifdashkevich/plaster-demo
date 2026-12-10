@@ -129,6 +129,28 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(companyUser.role, "company");
   assert.equal(companyUser.companyId, companyId);
   assert.equal(companyUser.status, "active");
+
+  // Real PostgreSQL notification isolation: one account cannot list or mark another
+  // account's notification, even when it knows the notification UUID.
+  const partnerUserRow = await pool.query("select user_id from users where partner_id=$1 and role='partner' and active=true", [activated.partnerId]);
+  assert.equal(partnerUserRow.rowCount, 1);
+  const partnerUserId = partnerUserRow.rows[0].user_id;
+  const notificationId = await repository.createNotification({
+    recipientUserId: partnerUserId, recipientRole: "partner", eventType: "integration.test",
+    title: "Synthetic notification", body: "PostgreSQL recipient isolation test",
+    entityType: "lead", entityId: leadId, actionPath: "/partner/leads",
+    dedupeKey: "integration.notification:" + partnerUserId, createdAt: now
+  });
+  assert.ok(notificationId);
+  const partnerNotifications = await repository.listNotifications(partnerUserId, { limit: 10, offset: 0 });
+  assert.equal(partnerNotifications.total, 1);
+  assert.equal(partnerNotifications.items[0].notificationId, notificationId);
+  const companyNotifications = await repository.listNotifications(companyUser.userId, { limit: 10, offset: 0 });
+  assert.equal(companyNotifications.total, 0);
+  assert.equal(await repository.markNotificationRead(companyUser.userId, notificationId, now), null);
+  assert.equal((await repository.listNotifications(partnerUserId, { limit: 10, offset: 0 })).unreadCount, 1);
+  assert.deepEqual(await repository.markAllNotificationsRead(companyUser.userId, now), { updated: 0 });
+  assert.equal((await repository.listNotifications(partnerUserId, { limit: 10, offset: 0 })).unreadCount, 1);
   const clearance = await repository.saveLeadContractClearance(leadId, {
     platformContractNumber: "PL-TEST-001", platformContractDate: now.slice(0,10),
     partnerContractNumber: "PT-TEST-001", partnerContractDate: now.slice(0,10),
