@@ -12,7 +12,7 @@ function validateTtl(value, fallback=DEFAULT_UPLOAD_TTL_SECONDS) { const ttl=val
 /** Fail-closed adapter used until a private bucket, credentials and scanner are configured. */
 export function createDisabledDocumentStorageAdapter(reason="STORAGE_NOT_CONFIGURED") {
   const unavailable=async()=>{throw storageError(reason);};
-  return Object.freeze({enabled:false,createQuarantineUpload:unavailable,inspectQuarantineObject:unavailable,createPrivateDownloadUrl:unavailable,deleteObject:unavailable});
+  return Object.freeze({enabled:false,createQuarantineUpload:unavailable,inspectQuarantineObject:unavailable,promoteQuarantinedObject:unavailable,createPrivateDownloadUrl:unavailable,deleteObject:unavailable});
 }
 
 /**
@@ -22,7 +22,7 @@ export function createDisabledDocumentStorageAdapter(reason="STORAGE_NOT_CONFIGU
  */
 export function createS3CompatibleDocumentStorageAdapter({client,bucket,commands,presignPutObject,presignGetObject,clock=()=>new Date(),enabled=false}={}) {
   if(!enabled) return createDisabledDocumentStorageAdapter();
-  if(!client?.send||typeof bucket!=="string"||!bucket.trim()||typeof commands?.PutObjectCommand!=="function"||typeof commands?.HeadObjectCommand!=="function"||typeof commands?.GetObjectCommand!=="function"||typeof commands?.DeleteObjectCommand!=="function"||typeof presignPutObject!=="function"||typeof presignGetObject!=="function") throw storageError("STORAGE_ADAPTER_DEPENDENCIES_REQUIRED");
+  if(!client?.send||typeof bucket!=="string"||!bucket.trim()||typeof commands?.PutObjectCommand!=="function"||typeof commands?.HeadObjectCommand!=="function"||typeof commands?.GetObjectCommand!=="function"||typeof commands?.DeleteObjectCommand!=="function"||typeof commands?.CopyObjectCommand!=="function"||typeof presignPutObject!=="function"||typeof presignGetObject!=="function") throw storageError("STORAGE_ADAPTER_DEPENDENCIES_REQUIRED");
 
   async function createQuarantineUpload({documentId,versionId,contentType,contentLength,authorized,expiresInSeconds}={}) {
     if(authorized!==true) throw storageError("STORAGE_UPLOAD_FORBIDDEN");
@@ -41,6 +41,27 @@ export function createS3CompatibleDocumentStorageAdapter({client,bucket,commands
     if(!Number.isSafeInteger(result?.ContentLength)||result.ContentLength<1||result.ContentLength>MAX_DOCUMENT_BYTES||(expectedContentLength!=null&&result.ContentLength!==expectedContentLength)) throw storageError("STORAGE_OBJECT_LENGTH_MISMATCH");
     return Object.freeze({contentLength:result.ContentLength,contentType:typeof result.ContentType==="string"?result.ContentType:null,checksumSha256:typeof result.ChecksumSHA256==="string"?result.ChecksumSHA256:null});
   }
+  async function promoteQuarantinedObject({sourceObjectKey,destinationObjectKey,authorized,scanStatus,reviewStatus,expectedContentLength}={}) {
+    if(authorized!==true) throw storageError("STORAGE_PROMOTION_FORBIDDEN");
+    if(scanStatus!=="clean"||reviewStatus!=="approved") throw storageError("STORAGE_DOCUMENT_NOT_RELEASED");
+    if(!validObjectKey(sourceObjectKey,"quarantine")||!validObjectKey(destinationObjectKey,"documents")) throw storageError("STORAGE_OBJECT_KEY_INVALID");
+    const sourceParts=sourceObjectKey.split("/"), destinationParts=destinationObjectKey.split("/");
+    if(sourceParts[1]!==destinationParts[1]||sourceParts[2]!==destinationParts[2]) throw storageError("STORAGE_OBJECT_ID_MISMATCH");
+    const source=await inspectQuarantineObject({objectKey:sourceObjectKey,expectedContentLength});
+    const copySource=encodeURIComponent(bucket)+"/"+sourceObjectKey.split("/").map(encodeURIComponent).join("/");
+    await client.send(new commands.CopyObjectCommand({
+      Bucket:bucket,Key:destinationObjectKey,CopySource:copySource,
+      ServerSideEncryption:"AES256",MetadataDirective:"COPY"
+    }));
+    const destination=await client.send(new commands.HeadObjectCommand({Bucket:bucket,Key:destinationObjectKey}));
+    if(destination?.ContentLength!==source.contentLength||
+      (source.contentType&&destination?.ContentType&&destination.ContentType!==source.contentType)) {
+      throw storageError("STORAGE_PROMOTION_VERIFICATION_FAILED");
+    }
+    // Never delete the quarantine original until the private destination is verified.
+    await client.send(new commands.DeleteObjectCommand({Bucket:bucket,Key:sourceObjectKey}));
+    return Object.freeze({objectKey:destinationObjectKey,contentLength:destination.ContentLength});
+  }
   async function createPrivateDownloadUrl({objectKey,authorized,scanStatus,reviewStatus,expiresInSeconds}={}) {
     if(authorized!==true) throw storageError("STORAGE_DOWNLOAD_FORBIDDEN");
     if(!validObjectKey(objectKey,"documents")) throw storageError("STORAGE_OBJECT_KEY_INVALID");
@@ -56,5 +77,5 @@ export function createS3CompatibleDocumentStorageAdapter({client,bucket,commands
     await client.send(new commands.DeleteObjectCommand({Bucket:bucket,Key:objectKey}));
     return Object.freeze({deleted:true});
   }
-  return Object.freeze({enabled:true,createQuarantineUpload,inspectQuarantineObject,createPrivateDownloadUrl,deleteObject});
+  return Object.freeze({enabled:true,createQuarantineUpload,inspectQuarantineObject,promoteQuarantinedObject,createPrivateDownloadUrl,deleteObject});
 }
