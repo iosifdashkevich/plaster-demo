@@ -637,6 +637,11 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
      values($1,$2,'partner_second',1000,'2026-12-10',$3,$4,'integration-admin')`,
     [leadId,activated.partnerId,security.encrypt("synthetic-direct-premature-second"),security.hashOpaque("synthetic-direct-premature-second")]
   ),/PARTNER_FIRST_INSTALLMENT_REQUIRED/);
+  await assert.rejects(pool.query(
+    `insert into commission_payments(lead_id,partner_id,payment_kind,amount,payment_date,reference_cipher,reference_hash,recorded_by)
+     values($1,$2,'partner_first',1000,'2026-12-10',$3,$4,'integration-admin')`,
+    [leadId,crypto.randomUUID(),security.encrypt("synthetic-wrong-partner-first"),security.hashOpaque("synthetic-wrong-partner-first")]
+  ),/COMMISSION_PAYMENT_PARTNER_MISMATCH/);
   const wrongAmount = await repository.recordCommissionPayment({
     leadId, kind: "admin_single", amount: 3999, paymentDate: "2026-12-10",
     referenceCipher: security.encrypt("synthetic-admin-wrong-amount"),
