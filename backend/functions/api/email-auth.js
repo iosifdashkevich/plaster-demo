@@ -52,6 +52,7 @@ export function createEmailAuthService({ repository, security, mailer, publicUrl
   }
 
   async function requestEmailChange({ userId, email }) {
+    if (!ready) throw new Error("EMAIL_DELIVERY_NOT_CONFIGURED");
     const normalized = normalizeEmail(email);
     if (!normalized) throw new Error("EMAIL_INVALID");
     const emailHash = security.contactHash(normalized);
