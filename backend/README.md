@@ -1,8 +1,8 @@
-# PLASTER PARTNERS backend
+# OBEKTIKA backend
 
 ## Current implementation
 
-This repository contains the API core and static partner/admin interfaces for PLASTER PARTNERS.
+This repository contains the API core and static partner, administrator and construction-company cabinets for the OBEKTIKA partner platform.
 
 - `functions/api/handler.js` — API routes, input validation, CORS allowlist, fail-closed storage check, partner/admin authorization and lead/application workflows.
 - `functions/api/application-workflow.js`, `lead-workflow.js` — server-side status transition rules.
@@ -31,7 +31,7 @@ npm install
 npm test
 ```
 
-The GitHub Actions backend workflow runs the API/security suite against a PostgreSQL 16 service, including a real-database integration test for onboarding, duplicate referral detection, status transitions and partner isolation. It also syntax-checks the inline JavaScript in `partner.html` and `admin.html`. The concurrent duplicate-submission test verifies that PostgreSQL advisory locking allows only one non-duplicate referral for the same keyed contact.
+The GitHub Actions backend workflow runs the API/security suite against a PostgreSQL 16 service, including real-database integration tests for onboarding, duplicate referral detection, status transitions, partner/company isolation, payment reconciliation and the full synthetic commission lifecycle (platform payout, two partner installments, closeout gates, duplicate prevention and post-payout term locking). It also syntax-checks the inline JavaScript in all three cabinets. The concurrent duplicate-submission test verifies that PostgreSQL advisory locking allows only one non-duplicate referral for the same keyed contact.
 
 ## Frontend API endpoint
 
@@ -94,7 +94,7 @@ Historical infrastructure checks (performed 2026-12-08; these are not proof of c
 - PostgreSQL is connected to the backend; the deployed health endpoint checks database connectivity and required core tables.
 - `api-config.js` currently points the public partner, admin and company cabinets to the deployed HTTPS API origin. The latest GitHub Pages deployment succeeded.
 - Read-only smoke checks confirmed role-protected partner/company routes reject requests without a session (HTTP 401). The admin overview route is `/admin/overview`; do not use `/admin/summary`.
-- The financial workflow still needs a controlled end-to-end test using synthetic accounts and records only. Do not perform live payout actions.
+- The synthetic commission lifecycle is covered by CI against an ephemeral PostgreSQL 16 database. This is not a production smoke test and does not authorize live payout actions.
 
 Remaining blockers:
 - Confirm Russian personal-data localization, controller/operator details, consent wording, retention/deletion policy, backups, access controls and incident response before processing real data.
