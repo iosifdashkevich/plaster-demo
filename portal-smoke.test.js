@@ -61,6 +61,16 @@ test("admin panel has no first-admin setup UI or bootstrap client flow", () => {
 });
 
 
+test("admin partner finance card handles leads without commission terms", () => {
+  const admin = fs.readFileSync(new URL("./admin.html", import.meta.url), "utf8");
+  assert.ok(admin.includes('Number(t?.estimateAmount)>0?money(t.estimateAmount):"Не утверждена"'),
+    "finance card must render the estimate safely when commission terms are not configured");
+  assert.ok(admin.includes("if(t)deal.append("),
+    "commission-only contract details must remain conditional");
+  assert.ok(admin.includes("Комиссионные условия для этой рекомендации пока не настроены."),
+    "leads without commission terms must show a clear empty state");
+});
+
 test("admin commission setup sends the mandatory 8 percent advance threshold", () => {
   const admin = fs.readFileSync(new URL("./admin.html", import.meta.url), "utf8");
   const repository = fs.readFileSync(new URL("./backend/functions/api/postgres-repository.js", import.meta.url), "utf8");
