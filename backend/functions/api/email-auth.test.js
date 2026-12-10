@@ -55,7 +55,7 @@ test("password reset is sent only to a verified account and uses a short-lived t
   assert.equal(calls.tokens.length, 1);
   assert.equal(calls.tokens[0].purpose, "password_reset");
   assert.equal(calls.tokens[0].expiresAt, new Date(Date.parse(calls.tokens[0].createdAt) + RESET_TTL_MS).toISOString());
-  assert.ok(calls.sentMessage.text.includes("\\n\\nСсылка действует 30 минут"), "reset email must render readable paragraph breaks");
+  assert.ok(calls.sentMessage.text.includes("\n\nСсылка действует 30 минут"), "reset email must render readable paragraph breaks");
 });
 
 test("password reset request does not reveal unknown or unverified accounts", async () => {
