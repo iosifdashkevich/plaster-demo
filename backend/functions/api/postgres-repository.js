@@ -432,7 +432,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   }
 
 
-  async function bootstrapAdmin({ emailHash, emailCipher, passwordHash, createdAt }) {
+  async function bootstrapAdmin({ emailHash, emailCipher, phoneCipher, passwordHash, createdAt }) {
     return withTransaction(async client => {
       // Serialize all first-admin attempts. Only one transaction can pass this gate.
       await client.query("select pg_advisory_xact_lock(hashtextextended('plaster:first-admin-bootstrap', 0))");
@@ -441,8 +441,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const existing = await client.query("select user_id from users where login_hash=$1 or email_hash=$1 limit 1", [emailHash]);
       if (existing.rowCount) return { emailConflict: true };
       await client.query(
-        "insert into users(login_hash,login_cipher,email_hash,email_cipher,password_hash,role,active,created_at) values ($1,$2,$1,$2,$3,'admin',true,$4)",
-        [emailHash,emailCipher,passwordHash,createdAt]
+        "insert into users(login_hash,login_cipher,email_hash,email_cipher,phone_cipher,password_hash,role,active,created_at) values ($1,$2,$1,$2,$3,$4,'admin',true,$5)",
+        [emailHash,emailCipher,phoneCipher,passwordHash,createdAt]
       );
       return { created: true };
     });
