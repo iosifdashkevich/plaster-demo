@@ -248,3 +248,11 @@ for (const portal of ["admin.html","partner.html","company.html"]) {
     assert.match(html,/finally\s*\{\s*obNotifyLoading=false;?\s*\}/,"the in-flight guard must always reset");
   });
 }
+
+
+test("company portal explains and enforces the representative-verification gate",()=>{
+ const company=read("company.html");
+ assert.ok(company.includes("companyRepresentativeVerified"));
+ assert.ok(company.includes("Доступ к клиентским заявкам откроется после подтверждения полномочий представителя"));
+ assert.ok(company.includes("История отчётов станет доступна после подтверждения полномочий представителя"));
+});
