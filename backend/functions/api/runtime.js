@@ -62,7 +62,7 @@ export function createRuntime({ pool, env = process.env } = {}) {
       })
     : null;
   const emailAuth = createEmailAuthService({
-    repository, security, mailer, publicUrl: env.APP_PUBLIC_URL || "https://obektika.ru"
+    repository, security, mailer, publicUrl: env.APP_PUBLIC_URL || "https://iosifdashkevich.github.io/plaster-demo"
   });
   return createHandler({ repository, auth, limiter, security, emailAuth, bootstrapSecret: env.ADMIN_BOOTSTRAP_TOKEN || "" });
 }
