@@ -572,7 +572,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return withTransaction(async client => {
       const company = await client.query("select company_id,inn,representative_verification_status from companies where company_id=$1 and status='active' for share",[companyId]);
       if (!company.rowCount) return { invalidCompany: true };
-      if (company.rows[0].inn && company.rows[0].representative_verification_status !== "verified") return { representativeUnverified: true };
+      if (company.rows[0].representative_verification_status !== "verified") return { representativeUnverified: true };
       const lead = await client.query("select status,company_id,partner_id,consent_version,consent_at from leads where lead_id=$1 for update",[leadId]);
       if (!lead.rowCount) return null;
       const row = lead.rows[0];
