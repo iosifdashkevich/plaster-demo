@@ -13,7 +13,7 @@ export function createPostgresAuthStores({ pool, security }) {
         `select u.user_id,u.password_hash,u.role,u.partner_id,u.company_id,u.active,u.token_version,
           case when u.role='partner' then p.status when u.role='company' then co.status else 'active' end as status
          from users u left join partners p on p.partner_id=u.partner_id left join companies co on co.company_id=u.company_id
-         where u.email_hash=$1 limit 1`,
+         where u.login_hash=$1 limit 1`,
         [identifierHash]
       );
       if (!result.rowCount) return null;
