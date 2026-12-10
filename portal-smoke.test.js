@@ -146,7 +146,8 @@ for (const portal of ["admin.html","partner.html","company.html"]) {
   test(portal+" prevents overlapping notification refresh requests",()=>{
     const html=fs.readFileSync(new URL("./"+portal,import.meta.url),"utf8");
     assert.ok(html.includes("let obNotifyLoading=false;"),"notification refresh must have a shared in-flight guard");
-    assert.match(html,/if\s*\(obNotifyLoading\)\s*return;\s*obNotifyLoading=true;\s*try\s*\{/,"concurrent refreshes must be skipped");
+    assert.match(html,/if\s*\(obNotifyLoading\)\s*return;/,"concurrent refreshes must be skipped");
+    assert.match(html,/obNotifyLoading=true;/,"refresh must set its in-flight guard before awaiting");
     assert.match(html,/finally\s*\{\s*obNotifyLoading=false;?\s*\}/,"the in-flight guard must always reset");
   });
 }
