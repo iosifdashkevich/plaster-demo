@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { hashPassword } from "./security.js";
 
-const EMAIL_RE = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const VERIFY_TTL_MS = 24 * 60 * 60 * 1000;
 const RESET_TTL_MS = 30 * 60 * 1000;
 
@@ -13,7 +13,7 @@ function normalizeEmail(value) {
 export function createEmailAuthService({ repository, security, mailer, publicUrl = "https://obektika.ru", now = () => Date.now() } = {}) {
   if (!repository || typeof security?.contactHash !== "function" || typeof security?.encrypt !== "function")
     throw new Error("EMAIL_AUTH_DEPENDENCIES_REQUIRED");
-  const baseUrl = String(publicUrl).replace(/\\/$/, "");
+  const baseUrl = String(publicUrl).replace(/\/$/, "");
   const ready = Boolean(mailer && typeof mailer.send === "function" && baseUrl.startsWith("https://"));
 
   async function deliver({ userId, email, emailHash, purpose }) {
@@ -26,7 +26,7 @@ export function createEmailAuthService({ repository, security, mailer, publicUrl
     const subject = purpose === "verify_email" ? "Подтверждение email — OBEKTIKA" : "Восстановление пароля — OBEKTIKA";
     const link = baseUrl + "/account.html?action=" + action + "&token=" + encodeURIComponent(token);
     const text = purpose === "verify_email"
-      ? "Подтвердите адрес электронной почты OBEKTIKA, открыв ссылку: " + link + "\\n\\nСсылка действует 24 часа. Если вы не создавали аккаунт и не запрашивали подтверждение, проигнорируйте письмо."
+      ? "Подтвердите адрес электронной почты OBEKTIKA, открыв ссылку: " + link + "\n\nСсылка действует 24 часа. Если вы не создавали аккаунт и не запрашивали подтверждение, проигнорируйте письмо."
       : "Для установки нового пароля OBEKTIKA откройте ссылку: " + link + "\\n\\nСсылка действует 30 минут. Если вы не запрашивали восстановление, проигнорируйте письмо.";
     const queued = await repository.createAuthEmailToken({
       userId, emailHash, tokenHash: security.hashOpaque(token), purpose, createdAt, expiresAt,
