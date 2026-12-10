@@ -58,6 +58,8 @@ test("commission form blocks past dates and does not ask for advance amount", ()
   assert.ok(adminPage.includes("Укажите дату выплаты: сегодня или будущая дата"), "commission payment date uses today or later");
   assert.doesNotMatch(adminPage, /Сумма аванса клиента, которую компания должна получить до выплат/);
   assert.doesNotMatch(adminPage, /customerAdvanceRequired\s*:/, "admin must not enter or override the customer advance threshold");
+  assert.ok(adminPage.includes("Минимальный аванс клиента · 8% от сметы"), "admin must see the automatically calculated minimum advance");
+  assert.ok(adminPage.includes("Осталось до минимального аванса"), "admin must see the remaining amount to the advance threshold");
 });
 
 
