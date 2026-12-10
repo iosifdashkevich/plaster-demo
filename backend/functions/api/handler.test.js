@@ -594,6 +594,11 @@ test("commission contract and acceptance dates reject backdating but allow today
   const aboveRange=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,partnerPercent:2.01}));
   assert.equal(aboveRange.statusCode,400);
   assert.equal(saved,3);
+  const partnerFractionalKopek=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,partnerPercent:1.001}));
+  assert.equal(partnerFractionalKopek.statusCode,400,"partner percentage must have at most two decimal places");
+  const poolFractionalKopek=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,totalPoolPercent:6.001}));
+  assert.equal(poolFractionalKopek.statusCode,400,"pool percentage must have at most two decimal places");
+  assert.equal(saved,3);
   const past=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,contractSignedAt:shift(today,-1)}));
   assert.equal(past.statusCode,400);
   assert.equal(saved,3);
