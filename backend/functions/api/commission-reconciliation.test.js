@@ -202,8 +202,8 @@ test("partner commission refresh reconciles notifications when future milestones
   const result=await repo.reconcilePartnerCommissionNotifications('partner-1','2026-12-12T08:00:00.000Z');
   assert.deepEqual(result,{created:1});
   assert.equal(calls.length,1);
-  assert.match(calls[0].sql,/contract_signed_at at time zone 'Europe\\/Moscow'/);
-  assert.match(calls[0].sql,/object_accepted_at at time zone 'Europe\\/Moscow'/);
-  assert.match(calls[0].sql,/on conflict \\(dedupe_key\\) do nothing/i);
+  assert.ok(calls[0].sql.includes("contract_signed_at at time zone 'Europe/Moscow'"));
+  assert.ok(calls[0].sql.includes("object_accepted_at at time zone 'Europe/Moscow'"));
+  assert.ok(calls[0].sql.toLowerCase().includes("on conflict (dedupe_key) do nothing"));
   assert.deepEqual(calls[0].params,['partner-1','2026-12-12T08:00:00.000Z']);
 });
