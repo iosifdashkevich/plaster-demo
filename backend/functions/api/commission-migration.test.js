@@ -117,3 +117,15 @@ test("verified payment integrity guard enforces report ownership and both amount
   }
   assert.match(migration, /existing payment history is not rewritten or deleted/i);
 });
+
+ 
+test("canonical lead contract amount remains equal to the approved commission estimate", async () => {
+  const guard = await readFile(new URL("../../migrations/20261215_lead_contract_amount_guard.sql", import.meta.url), "utf8");
+  for (const source of [schema, guard]) {
+    assert.match(source, /enforce_lead_commission_contract_amount/i);
+    assert.match(source, /LEAD_CONTRACT_AMOUNT_MUST_MATCH_APPROVED_ESTIMATE/);
+    assert.match(source, /before update of contract_amount on leads/i);
+    assert.match(source, /from deal_commission_terms/i);
+  }
+  assert.match(guard, /new\.contract_amount is distinct from approved_estimate/i);
+});
