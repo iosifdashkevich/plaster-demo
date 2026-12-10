@@ -32,7 +32,7 @@ test("creates first admin with encrypted email and scrypt password, atomically a
   const { pool, calls } = fakePool();
   const sec = security();
   const result = await bootstrapAdmin({ pool, security: sec, email: " OWNER@EXAMPLE.COM ", phone: "+7 (999) 123-45-67", password: "very-long-test-password-123" });
-  assert.deepEqual(result, { created: true });
+  assert.deepEqual(result, { created: true, userId: "admin-test-id" });
   assert.equal(calls[0].sql, "begin");
   assert.match(calls[1].sql, /pg_advisory_xact_lock/);
   const insert = calls.find(call => call.sql.includes("returning user_id"));
