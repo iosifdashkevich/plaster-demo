@@ -872,6 +872,13 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const result = await repository.listNotifications(principal.userId,{limit,offset});
         return response(200,{notifications:result.items,total:result.total,unreadCount:result.unreadCount,limit,offset},origin);
       }
+      if (path === "/notifications" && method === "DELETE") {
+        const principal = await auth?.requireRole?.(event, ["admin","partner","company"]);
+        if (!principal?.userId) return response(401, { error: "AUTH_REQUIRED" }, origin);
+        if (typeof repository.deleteAllNotifications !== "function") return response(503, { error: "NOTIFICATIONS_NOT_CONFIGURED" }, origin);
+        const result = await repository.deleteAllNotifications(principal.userId);
+        return response(200, result, origin);
+      }
       if (path === "/notifications/read-all" && method === "POST") {
         const principal = await auth?.requireRole?.(event, ["admin","partner","company"]);
         if (!principal?.userId) return response(401, { error: "AUTH_REQUIRED" }, origin);
