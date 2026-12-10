@@ -791,5 +791,7 @@ test("company deal timeline includes only its report and verified payment histor
   assert.equal(events[3].details.amount,8000);
   assert.equal(events.some(event=>event.eventType==="commission_payment"),false);
   for(const call of pool.calls)assert.deepEqual(call.params,["company-own","lead-own",100]);
-  assert.ok(pool.calls.every(call=>/company_id=\$1/.test(call.sql)||/company_id=\$1/.test(call.sql)===false));
+  assert.ok(pool.calls[0].sql.includes("l.company_id=$1 and e.lead_id=$2"));
+  assert.ok(pool.calls[1].sql.includes("where company_id=$1 and lead_id=$2"));
+  assert.ok(pool.calls[2].sql.includes("where company_id=$1 and lead_id=$2"));
 });
