@@ -798,7 +798,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (typeof repository.listNotifications !== "function") return response(503, { error: "NOTIFICATIONS_NOT_CONFIGURED" }, origin);
         const query = event.queryStringParameters || {};
         const limit = Math.min(Math.max(Number.parseInt(query.limit,10) || 25,1),100);
-        const offset = Math.max(Number.parseInt(query.offset,10) || 0,0);
+        const offset = Math.min(Math.max(Number.parseInt(query.offset,10) || 0,0),1_000_000);
         const result = await repository.listNotifications(principal.userId,{limit,offset});
         return response(200,{notifications:result.items,total:result.total,unreadCount:result.unreadCount,limit,offset},origin);
       }
