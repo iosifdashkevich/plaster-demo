@@ -62,15 +62,29 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   }
 
   async function insertApplication(record) {
-    const result = await pool.query(
-      `insert into partner_applications
-       (application_id,name_cipher,contact_cipher,contact_hash,city,role,company_cipher,comment_cipher,consent_at,consent_version,status,created_at)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
-       returning application_id`,
-      [record.applicationId,record.nameCipher,record.contactCipher,record.contactHash,record.city,record.role,
-       record.companyCipher,record.commentCipher,record.consentAt,record.consentVersion,record.status,record.createdAt]
-    );
-    return { applicationId: result.rows[0].application_id };
+    return withTransaction(async client => {
+      // Serialize email registration attempts and prevent a pending application from
+      // colliding with an existing account's login or recovery address.
+      await client.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [record.emailHash]);
+      const account = await client.query(
+        "select user_id from users where login_hash=$1 or email_hash=$1 limit 1", [record.emailHash]
+      );
+      if (account.rowCount) return { conflict: true };
+      const pending = await client.query(
+        "select application_id from partner_applications where email_hash=$1 and status in ('pending_review','approved') limit 1",
+        [record.emailHash]
+      );
+      if (pending.rowCount) return { conflict: true };
+      const result = await client.query(
+        `insert into partner_applications
+         (application_id,name_cipher,contact_cipher,contact_hash,email_cipher,email_hash,city,role,company_cipher,comment_cipher,consent_at,consent_version,status,created_at)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+         returning application_id`,
+        [record.applicationId,record.nameCipher,record.contactCipher,record.contactHash,record.emailCipher,record.emailHash,
+         record.city,record.role,record.companyCipher,record.commentCipher,record.consentAt,record.consentVersion,record.status,record.createdAt]
+      );
+      return { applicationId: result.rows[0].application_id };
+    });
   }
 
   async function insertLead(record) {
