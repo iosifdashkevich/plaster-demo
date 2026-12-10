@@ -15,7 +15,7 @@ function setup({ account = { userId: "user-1", emailHash: "email-hash:person@exa
     markAuthEmailOutboxSent: async (...args) => { calls.sent.push(args); return true; },
     markAuthEmailOutboxFailed: async (...args) => { calls.failed.push(args); return true; },
     setPendingAccountEmail: async (...args) => { calls.pending.push(args); return { updated: true }; },
-    getAccountByEmailHash: async hash => hash === account.emailHash || hash === "email-hash:person@example.com" ? account : null,
+    getAccountByEmailHash: async hash => account && (hash === account.emailHash || hash === "email-hash:person@example.com") ? account : null,
     consumeAuthEmailToken: async (...args) => { calls.completed.push(args); return { verified: true }; }
   };
   const mailer = { send: async message => { calls.sentMessage = message; return { messageId: "provider-123" }; } };
