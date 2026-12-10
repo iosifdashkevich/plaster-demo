@@ -31,8 +31,8 @@ Each logical document has immutable numbered versions. Replacing a file creates 
 
 Expected lifecycle:
 
-1. `pending_upload`: server has created a private upload intent; binary is not yet trusted.
-2. `uploaded` / `quarantined`: upload is present but not available to users.
+1. `pending_upload`: server has created a private upload intent; binary is not yet trusted. The SHA-256 is intentionally null at this stage because the server has not inspected the uploaded bytes.
+2. `uploaded` / `quarantined`: upload is present but not available to users. A trusted server-side inspection/scanner computes and stores the SHA-256 exactly once; a browser-supplied digest is never authoritative.
 3. `scan_status=clean`: a configured malware/content scanner has explicitly cleared the version.
 4. `review_status=approved`: an administrator approved that exact clean version.
 5. `upload_status=available`: only then may the API issue a short-lived, authenticated download/view grant.
@@ -45,7 +45,7 @@ Rejected or failed versions remain in the audit history and are not served. The 
 - `GET /partner/documents?limit=&offset=`: active partner session; query is scoped to the authenticated partner and returns only partner-shared lead documents.
 - `GET /company/documents?limit=&offset=`: active company session. A pending representative sees only that company's registration/authority documents. After representative verification, the company also sees its own OBEKTIKA agency agreement and documents for leads assigned to that company.
 - Responses contain document identity, category/audience, title, creator/time and latest-version display metadata/status. The repository applies tenant-scoped SQL first; the API then applies `canReadDocument` as a second authorization layer. Partner/company responses strip internal tenant IDs. Responses deliberately omit storage keys, SHA-256 hashes, encrypted review notes, provider details and signed URLs.
-- The API does not yet create documents or versions, accept file bytes, serve/download files, approve versions or perform malware scanning. A missing migration will cause these reads to fail closed rather than fall back to local or public storage.
+- The API does not yet create documents or versions, accept file bytes, serve/download files, approve versions or perform malware scanning. The registry schema now permits a pending upload intent without a pre-known digest and permits the trusted digest to be written once when the upload is accepted. A missing migration will cause these reads to fail closed rather than fall back to local or public storage.
 
 
 ## Cabinet UI integration
@@ -62,7 +62,7 @@ Rejected or failed versions remain in the audit history and are not served. The 
 2. API creates the logical document/version and a random private object key server-side. The object key is never client-selected.
 3. Configured storage adapter issues a short-lived upload URL for that exact key and required headers. If no approved adapter exists, return `DOCUMENT_STORAGE_NOT_CONFIGURED` without creating a public fallback.
 4. Client uploads directly to private object storage.
-5. API verifies the object with provider-side HEAD/checksum and expected size/type, then moves it to quarantine.
+5. API verifies the object with provider-side HEAD, expected size and allowed declared MIME; a trusted scanner reads the object, validates its actual file signature/content type and computes SHA-256. Provider HEAD metadata or a browser-supplied checksum alone is not proof of file content.
 6. Malware/content scanning runs. Only a clean result can proceed to administrator review.
 7. Administrator approves/rejects the exact version with a timestamp and audit event.
 8. Download requests repeat role/tenant checks and issue a short-lived signed URL only for an available version. Record the grant in the audit trail.
