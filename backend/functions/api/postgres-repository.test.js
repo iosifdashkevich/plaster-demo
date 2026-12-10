@@ -448,3 +448,22 @@ test("commission terms and approved contract amount cannot be changed after any 
   assert.equal(pool.calls.some(call => call.sql.startsWith("update leads set contract_amount")), false);
 });
 
+
+
+test("health check stays not-ready until the notifications migration is installed", async () => {
+  let notificationsInstalled = false;
+  const pool = fakePool(sql => {
+    if (sql.includes("to_regclass('public.user_notifications')")) {
+      return { rowCount: 1, rows: [{
+        applications: "partner_applications", leads: "leads", users: "users",
+        sessions: "auth_sessions", notifications: notificationsInstalled ? "user_notifications" : null
+      }] };
+    }
+    return { rowCount: 0, rows: [] };
+  });
+  const repository = createPostgresRepository({ pool, security });
+  assert.equal(await repository.healthCheck(), false);
+  notificationsInstalled = true;
+  assert.equal(await repository.healthCheck(), true);
+  assert.equal(pool.calls.length, 2);
+});
