@@ -303,7 +303,7 @@ test("company cannot receive a lead before representative verification", async (
   assert.equal(pool.calls.some(call=>call.sql.startsWith("select status,company_id,partner_id,consent_version,consent_at from leads")),false);
 });
 
-function commissionPaymentPool({ customerPaid=0, contractSignedAt=null, objectAcceptedAt=null, leadStatus="contract", contractAmount=10000, partnerAmount=1000, existing=false, duplicateReference=false }={}) {
+function commissionPaymentPool({ customerPaid=0, contractSignedAt=null, objectAcceptedAt=null, leadStatus="contract", contractAmount=10000, partnerAmount=1000, existing=false, duplicateReference=false, firstPaid=false }={}) {
   const insertedKinds=new Set();
   const pool=fakePool((sql,params)=>{
     if(["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return {rowCount:0,rows:[]};
@@ -316,8 +316,11 @@ function commissionPaymentPool({ customerPaid=0, contractSignedAt=null, objectAc
       return {rowCount:1,rows:[{total:String(customerPaid)}]};
     if(sql.startsWith("select status,contract_amount from leads"))
       return {rowCount:1,rows:[{status:leadStatus,contract_amount:String(contractAmount)}]};
-    if(sql.startsWith("select 1 from commission_payments where lead_id="))
+    if(sql.startsWith("select 1 from commission_payments where lead_id=")) {
+      if(sql.includes("payment_kind='partner_first'"))
+        return {rowCount:firstPaid||insertedKinds.has("partner_first")?1:0,rows:[]};
       return {rowCount:existing||insertedKinds.has(params[1])?1:0,rows:[]};
+    }
     if(sql.startsWith("insert into commission_payments")){
       const kind=params[2];
       if(existing||duplicateReference||insertedKinds.has(kind))return {rowCount:0,rows:[]};
@@ -348,7 +351,7 @@ test("future contract and acceptance dates do not unlock commission payouts earl
   assert.equal(futureContract.calls.some(call=>call.sql.startsWith("insert into commission_payments")),false);
 
   const futureAcceptance=commissionPaymentPool({customerPaid:10000,contractSignedAt:"2026-12-09T12:00:00.000Z",
-    objectAcceptedAt:"2026-12-11T12:00:00.000Z",leadStatus:"paid",contractAmount:10000});
+    objectAcceptedAt:"2026-12-11T12:00:00.000Z",leadStatus:"paid",contractAmount:10000,firstPaid:true});
   const acceptanceRepo=createPostgresRepository({pool:futureAcceptance,security,clock:fixedClock});
   const second=await acceptanceRepo.recordCommissionPayment(paymentInput("partner_second",500));
   assert.deepEqual(second,{conflict:true,reason:"COMMISSION_PAYMENT_TRIGGER_NOT_MET"});
@@ -372,12 +375,18 @@ test("partner first installment records only after advance threshold and exact a
   assert.ok(pool.calls.some(call=>call.sql.startsWith("insert into commission_payments")));
 });
 
-test("partner second installment requires accepted object, paid status and full approved contract payment",async()=>{
-  const blocked=commissionPaymentPool({customerPaid:9999,contractSignedAt:"2026-12-10T12:00:00.000Z",objectAcceptedAt:"2026-12-10T12:00:00.000Z",leadStatus:"paid",contractAmount:10000});
+test("partner second installment requires the first tranche, accepted object, paid status and full approved contract payment",async()=>{
+  const outOfOrder=commissionPaymentPool({customerPaid:10000,contractSignedAt:"2026-12-10T12:00:00.000Z",objectAcceptedAt:"2026-12-10T12:00:00.000Z",leadStatus:"paid",contractAmount:10000});
+  const outOfOrderRepo=createPostgresRepository({pool:outOfOrder,security});
+  assert.deepEqual(await outOfOrderRepo.recordCommissionPayment(paymentInput("partner_second",500)),
+    {conflict:true,reason:"PARTNER_FIRST_INSTALLMENT_REQUIRED"});
+  assert.equal(outOfOrder.calls.some(call=>call.sql.startsWith("insert into commission_payments")),false);
+
+  const blocked=commissionPaymentPool({customerPaid:9999,contractSignedAt:"2026-12-10T12:00:00.000Z",objectAcceptedAt:"2026-12-10T12:00:00.000Z",leadStatus:"paid",contractAmount:10000,firstPaid:true});
   const repoBlocked=createPostgresRepository({pool:blocked,security});
   assert.deepEqual(await repoBlocked.recordCommissionPayment(paymentInput("partner_second",500)),
     {conflict:true,reason:"COMMISSION_PAYMENT_TRIGGER_NOT_MET"});
-  const ready=commissionPaymentPool({customerPaid:10000,contractSignedAt:"2026-12-10T12:00:00.000Z",objectAcceptedAt:"2026-12-10T12:00:00.000Z",leadStatus:"paid",contractAmount:10000});
+  const ready=commissionPaymentPool({customerPaid:10000,contractSignedAt:"2026-12-10T12:00:00.000Z",objectAcceptedAt:"2026-12-10T12:00:00.000Z",leadStatus:"paid",contractAmount:10000,firstPaid:true});
   const repoReady=createPostgresRepository({pool:ready,security});
   const result=await repoReady.recordCommissionPayment(paymentInput("partner_second",500));
   assert.equal(result.paymentKind,"partner_second");
@@ -398,7 +407,7 @@ test("odd-kopeck partner commission splits into two exact complementary installm
 
 test("commission payment rejects a bank reference already used by another installment",async()=>{
   const pool=commissionPaymentPool({customerPaid:10000,contractSignedAt:"2026-12-10T12:00:00.000Z",
-    objectAcceptedAt:"2026-12-10T12:00:00.000Z",leadStatus:"paid",contractAmount:10000,duplicateReference:true});
+    objectAcceptedAt:"2026-12-10T12:00:00.000Z",leadStatus:"paid",contractAmount:10000,duplicateReference:true,firstPaid:true});
   const repo=createPostgresRepository({pool,security});
   const result=await repo.recordCommissionPayment(paymentInput("partner_second",500));
   assert.deepEqual(result,{conflict:true,reason:"PAYMENT_REFERENCE_ALREADY_REGISTERED"});
