@@ -320,6 +320,26 @@ test("company deal report is scoped to authenticated tenant and submitted for re
   assert.equal(JSON.parse(res.body).reviewStatus,"pending_review");
 });
 
+test("company deal report rejects fractions of a kopek before repository write", async () => {
+  let called=false;
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    insertCompanyDealReport:async()=>{called=true}};
+  const auth={requireRole:async()=>({companyId:"company-1",userId:"user-1",status:"active"})};
+  const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
+  for (const amount of [100.001, 12.345, "7.001"]) {
+    const res=await createHandler({repository,auth,security})(
+      event("POST","/company/leads/123e4567-e89b-12d3-a456-426614174000/report",{estimateAmount:amount})
+    );
+    assert.equal(res.statusCode,400);
+    assert.equal(JSON.parse(res.body).error,"INVALID_DEAL_REPORT");
+  }
+  const valid=await createHandler({repository,auth,security})(
+    event("POST","/company/leads/123e4567-e89b-12d3-a456-426614174000/report",{estimateAmount:12.34})
+  );
+  assert.equal(valid.statusCode,201);
+  assert.equal(called,true);
+});
+
 test("company deal report requires payment date for reported payment", async () => {
   let called=false;
   const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
