@@ -689,12 +689,18 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     actorSubject:"integration-admin",recordedAt:new Date(Date.parse(now)+24050).toISOString()
   });
   assert.equal(prematureSecondPayout.reason,"PARTNER_FIRST_INSTALLMENT_REQUIRED");
+  const commissionBeforeFirst=(await repository.getPartnerCommission(activated.partnerId)).find(item=>item.leadId===leadId);
+  assert.equal(commissionBeforeFirst.installments[1].status,"pending",
+    "the second tranche must remain unavailable until the first tranche is recorded");
+  assert.equal((await repository.listNotifications(partnerUserId,{limit:100,offset:0})).items
+    .filter(item=>item.eventType==="commission.partner_second_payable"&&item.entityId===leadId).length,0,
+    "the second-tranche notification must wait for the first payout");
 
   const partnerFirstPayout = await repository.recordCommissionPayment({
     leadId, kind: "partner_first", amount: 1000, paymentDate: "2026-12-10",
     referenceCipher: security.encrypt("synthetic-partner-first-payout"),
     referenceHash: security.hashOpaque("synthetic-partner-first-payout"),
-    actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 20000).toISOString()
+    actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 24100).toISOString()
   });
   assert.equal(partnerFirstPayout.amount, 1000);
   const firstPayoutNotifications = await repository.listNotifications(partnerUserId, { limit: 100, offset: 0 });
