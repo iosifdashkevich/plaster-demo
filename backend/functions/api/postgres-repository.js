@@ -1086,6 +1086,51 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     })};
   }
 
+  async function reconcilePartnerCommissionNotifications(partnerId, createdAt=clock()) {
+    // Re-evaluate date-based eligibility when the partner opens the commission area.
+    // This catches future-dated milestones once their effective Moscow date arrives.
+    // Dedupe keys make repeated refreshes safe.
+    const result=await pool.query(
+      `with deal_state as (
+        select t.lead_id,t.partner_id,t.contract_signed_at,t.object_accepted_at,
+          t.customer_advance_required,l.status as lead_status,l.contract_amount,
+          coalesce(v.total,0)::numeric(14,2) customer_paid
+        from deal_commission_terms t
+        join leads l on l.lead_id=t.lead_id
+        left join (select lead_id,sum(amount) total from verified_payments group by lead_id) v
+          on v.lead_id=t.lead_id
+        where t.partner_id=$1
+      ), eligible as (
+        select d.lead_id,d.partner_id,n.event_type,n.title,n.body,n.action_path
+        from deal_state d
+        cross join lateral (values
+          ('commission.partner_first_payable','Доступна первая выплата комиссии',
+           'Выполнены условия для первой выплаты по вашей рекомендации. Проверьте раздел комиссий в кабинете.',
+           '/partner/leads',
+           d.contract_signed_at is not null
+             and (d.contract_signed_at at time zone 'Europe/Moscow')::date <= ($2::timestamptz at time zone 'Europe/Moscow')::date
+             and d.customer_paid>0 and d.customer_paid>=d.customer_advance_required),
+          ('commission.partner_second_payable','Доступна окончательная выплата комиссии',
+           'Объект закрыт и полная оплата по основному договору подтверждена. Проверьте раздел комиссий в кабинете.',
+           '/partner/leads',
+           d.lead_status='paid' and d.object_accepted_at is not null
+             and (d.object_accepted_at at time zone 'Europe/Moscow')::date <= ($2::timestamptz at time zone 'Europe/Moscow')::date
+             and d.contract_amount>0 and d.customer_paid>=d.contract_amount)
+        ) n(event_type,title,body,action_path,ready)
+        where n.ready
+      )
+      insert into user_notifications
+        (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
+      select u.user_id,'partner',e.event_type,e.title,e.body,'commission',e.lead_id,e.action_path,
+        e.event_type||':'||e.lead_id::text||':'||u.user_id::text,$2::timestamptz
+      from eligible e
+      join partners p on p.partner_id=e.partner_id and p.status='active'
+      join users u on u.partner_id=p.partner_id and u.role='partner' and u.active=true
+      on conflict (dedupe_key) do nothing
+      returning notification_id`
+      ,[partnerId,createdAt]);
+    return {created:Number(result.rowCount||0)};
+  }
   async function getPartnerCommission(partnerId) {
     const rows=await pool.query(`select t.lead_id,t.estimate_amount,t.partner_percent,t.partner_amount,t.customer_advance_required,
       t.contract_signed_at,t.object_accepted_at,l.city,l.object_type,l.contract_amount,l.status as lead_status,
@@ -1147,5 +1192,5 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return {updated:result.rowCount};
   }
 
-  return { createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, recordCommissionMilestones, ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
+  return { createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, reconcilePartnerCommissionNotifications, recordCommissionMilestones, ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }
