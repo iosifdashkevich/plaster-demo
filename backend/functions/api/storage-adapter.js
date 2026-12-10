@@ -55,7 +55,8 @@ export function createS3CompatibleDocumentStorageAdapter({client,bucket,commands
     }));
     const destination=await client.send(new commands.HeadObjectCommand({Bucket:bucket,Key:destinationObjectKey}));
     if(destination?.ContentLength!==source.contentLength||
-      (source.contentType&&destination?.ContentType&&destination.ContentType!==source.contentType)) {
+      (source.contentType!==null&&destination?.ContentType!==source.contentType)||
+      (source.checksumSha256!==null&&destination?.ChecksumSHA256!==source.checksumSha256)) {
       throw storageError("STORAGE_PROMOTION_VERIFICATION_FAILED");
     }
     // Never delete the quarantine original until the private destination is verified.
