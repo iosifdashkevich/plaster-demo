@@ -19,8 +19,8 @@ export async function bootstrapAdmin({ pool, security, email, password }) {
     const emailHash = security.contactHash(normalizedEmail);
     const emailCipher = security.encrypt(normalizedEmail);
     const inserted = await client.query(
-      `insert into users(email_hash,email_cipher,password_hash,role,partner_id,active,token_version)
-       values ($1,$2,$3,'admin',null,true,0) returning user_id`,
+      `insert into users(login_hash,login_cipher,email_hash,email_cipher,password_hash,role,partner_id,active,token_version)
+       values ($1,$2,$1,$2,$3,'admin',null,true,0) returning user_id`,
       [emailHash, emailCipher, passwordHash]
     );
     await client.query(
