@@ -256,3 +256,11 @@ test("company portal explains and enforces the representative-verification gate"
  assert.ok(company.includes("Доступ к клиентским заявкам откроется после подтверждения полномочий представителя"));
  assert.ok(company.includes("История отчётов станет доступна после подтверждения полномочий представителя"));
 });
+
+
+test("company portal distinguishes rejected, unverified and pending representative states",()=>{
+ const company=fs.readFileSync(new URL("./company.html",import.meta.url),"utf8");
+ assert.ok(company.includes("Администратор отклонил подтверждение полномочий"));
+ assert.ok(company.includes("Добавьте ИНН и сведения о представителе"));
+ assert.ok(company.includes("Данные представителя ожидают проверки"));
+});
