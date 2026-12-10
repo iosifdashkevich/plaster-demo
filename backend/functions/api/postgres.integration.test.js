@@ -15,6 +15,8 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
 
   const schema = await readFile(new URL("../../schema.sql", import.meta.url), "utf8");
   await pool.query(schema);
+  const documentRegistryMigration = await readFile(new URL("../../migrations/20261211_document_registry_foundation.sql", import.meta.url), "utf8");
+  await pool.query(documentRegistryMigration);
   const contractAmountGuardMigration = await readFile(new URL("../../migrations/20261215_lead_contract_amount_guard.sql", import.meta.url), "utf8");
   await pool.query(contractAmountGuardMigration);
   const reportReviewGuardMigration = await readFile(new URL("../../migrations/20261216_company_report_review_guard.sql", import.meta.url), "utf8");
@@ -176,6 +178,57 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     actorSubject: "integration-admin", verifiedAt: new Date(Date.parse(now) + 1980).toISOString()
   });
   assert.equal(reVerification.status, "verified");
+
+  // Document registry: real PostgreSQL tenant isolation, latest-version DTOs and
+  // deliberate omission of private storage/hash/review fields.
+  const partnerDocumentId = crypto.randomUUID();
+  const companyDocumentId = crypto.randomUUID();
+  const profileDocumentId = crypto.randomUUID();
+  const documentVersionIds = [crypto.randomUUID(),crypto.randomUUID(),crypto.randomUUID()];
+  await pool.query(
+    `insert into documents(document_id,lead_id,partner_id,company_id,category,audience,title,created_by)
+     values ($1,$4,$5,null,'partner_source_material','partner_and_admin','Материалы клиента','partner-session'),
+            ($2,$4,$5,$6,'company_estimate','company_and_admin','Утверждённая смета','company-session'),
+            ($3,null,null,$6,'company_registration','company_and_admin','Регистрационные документы','company-session')`,
+    [partnerDocumentId,companyDocumentId,profileDocumentId,leadId,activated.partnerId,companyId]
+  );
+  for (const [index,documentId] of [partnerDocumentId,companyDocumentId,profileDocumentId].entries()) {
+    await pool.query(
+      `insert into document_versions(document_version_id,document_id,version_number,storage_key,
+        original_filename,detected_mime_type,byte_size,sha256_hex,uploaded_by)
+       values ($1,$2,1,$3,$4,'application/pdf',2048,$5,$6)`,
+      [documentVersionIds[index],documentId,"private/object/"+documentId,"synthetic-"+index+".pdf",
+       crypto.createHash("sha256").update("synthetic-document-"+index).digest("hex"),"synthetic-uploader"]
+    );
+  }
+
+  const partnerDocuments = await repository.listPartnerDocuments(activated.partnerId,{limit:25,offset:0});
+  assert.equal(partnerDocuments.total,1);
+  assert.equal(partnerDocuments.items[0].documentId,partnerDocumentId);
+  assert.equal(partnerDocuments.items[0].partnerId,activated.partnerId);
+  assert.equal(partnerDocuments.items[0].currentVersion.filename,"synthetic-0.pdf");
+  assert.equal(Object.hasOwn(partnerDocuments.items[0].currentVersion,"storageKey"),false);
+  assert.equal((await repository.listPartnerDocuments(crypto.randomUUID())).total,0);
+
+  const pendingCompanyDocuments = await repository.listCompanyDocuments(companyId,{includeLeadDocuments:false,limit:25,offset:0});
+  assert.equal(pendingCompanyDocuments.total,1);
+  assert.equal(pendingCompanyDocuments.items[0].documentId,profileDocumentId);
+  const verifiedCompanyDocuments = await repository.listCompanyDocuments(companyId,{includeLeadDocuments:true,limit:25,offset:0});
+  assert.equal(verifiedCompanyDocuments.total,2);
+  assert.deepEqual(new Set(verifiedCompanyDocuments.items.map(item=>item.documentId)),
+    new Set([companyDocumentId,profileDocumentId]));
+  assert.equal((await repository.listCompanyDocuments(crypto.randomUUID())).total,0);
+
+  const adminDocumentQueue = await repository.listAdminDocuments({reviewStatus:"pending_review",limit:25,offset:0});
+  assert.equal(adminDocumentQueue.total,3);
+  assert.equal(adminDocumentQueue.items.some(item=>item.documentId===partnerDocumentId&&item.partnerId===activated.partnerId),true);
+  for (const item of [...partnerDocuments.items,...verifiedCompanyDocuments.items,...adminDocumentQueue.items]) {
+    const serialized=JSON.stringify(item);
+    assert.equal(serialized.includes("private/object/"),false);
+    assert.equal(Object.hasOwn(item,"sha256Hex"),false);
+    assert.equal(Object.hasOwn(item.currentVersion || {},"reviewNoteCipher"),false);
+  }
+
 
   // Real PostgreSQL notification isolation: one account cannot list or mark another
   // account's notification, even when it knows the notification UUID.
