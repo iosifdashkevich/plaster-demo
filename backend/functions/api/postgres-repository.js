@@ -88,6 +88,14 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
          values ($1,$2,$3,$4,$5::jsonb)`,
         [record.partnerId,"lead.submitted","lead",record.leadId,JSON.stringify({ duplicateCandidate: Boolean(duplicateOf), initialStatus, source: "partner_portal" })]
       );
+      if (!duplicateOf) {
+        await client.query(`insert into user_notifications
+          (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
+          select user_id,'admin','lead.submitted','Новая заявка','Поступила новая партнёрская заявка. Откройте очередь заявок для проверки.',
+            'lead',$1,'/admin/leads','lead.submitted:'||$1::text||':'||user_id::text,$2
+          from users where role='admin' and active=true
+          on conflict (dedupe_key) do nothing`,[record.leadId,record.createdAt]);
+      }
       return { leadId: inserted.rows[0].lead_id, status: inserted.rows[0].status, duplicateCandidate: Boolean(duplicateOf) };
     });
   }
@@ -564,6 +572,16 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         [leadId,actorSubject,assignedAt]);
       await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values ($1,'lead.company_assigned','lead',$2,$3::jsonb)",
         [actorSubject,leadId,JSON.stringify({ companyId, partnerId: row.partner_id, assignedAt })]);
+      await client.query(`insert into user_notifications
+        (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
+        select u.user_id,u.role,'lead.company_assigned',
+          case when u.role='partner' then 'Заявка передана компании' else 'Новая заявка назначена компании' end,
+          case when u.role='partner' then 'Ваша заявка передана строительной компании. Следите за ходом работы в кабинете.'
+               else 'Вам назначена новая заявка. Откройте список объектов в кабинете компании.' end,
+          'lead',$1,case when u.role='partner' then '/partner/leads' else '/company/leads' end,
+          'lead.company_assigned:'||$1::text||':'||u.user_id::text,$3
+        from users u where u.active=true and ((u.role='partner' and u.partner_id=$2) or (u.role='company' and u.company_id=$4))
+        on conflict (dedupe_key) do nothing`,[leadId,row.partner_id,assignedAt,companyId]);
       return { leadId, companyId, status: "transferred" };
     });
   }
@@ -603,6 +621,15 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         [leadId,previousStatus,status,actorSubject,noteCipher,updatedAt]);
       await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values ($1,'company.lead_status_changed','lead',$2,$3::jsonb)",
         [actorSubject,leadId,JSON.stringify({ companyId, from: previousStatus, to: status })]);
+      await client.query(`insert into user_notifications
+        (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
+        select u.user_id,u.role,'lead.status_changed','Изменился статус объекта',
+          case when $3='paid' then 'Строительная компания отметила объект завершённым.' else 'Строительная компания обновила статус вашей заявки.' end,
+          'lead',$1,case when u.role='partner' then '/partner/leads' else '/admin/leads' end,
+          'lead.status_changed:'||$1::text||':'||$3||':'||u.user_id::text,$4
+        from users u join leads l on l.lead_id=$1
+        where u.active=true and ((u.role='partner' and u.partner_id=l.partner_id) or u.role='admin')
+        on conflict (dedupe_key) do nothing`,[leadId,companyId,status,updatedAt]);
       return { leadId, previousStatus, status };
     });
   }
@@ -629,6 +656,13 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         "insert into audit_log(actor_subject,action,entity_type,entity_id,details) values ($1,'company.deal_report_submitted','company_deal_report',$2,$3::jsonb)",
         [actorSubject,row.report_id,JSON.stringify({leadId,companyId,partnerId:locked.rows[0].partner_id,reviewStatus:"pending_review"})]
       );
+      await client.query(`insert into user_notifications
+        (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
+        select user_id,'admin','company.report_submitted','Новый отчёт строительной компании',
+          'Строительная компания отправила отчёт по объекту. Требуется проверка.',
+          'report',$1,'/admin/company-reports','company.report_submitted:'||$1::text||':'||user_id::text,$2
+        from users where role='admin' and active=true
+        on conflict (dedupe_key) do nothing`,[row.report_id,createdAt]);
       return { reportId: row.report_id, reviewStatus: row.review_status, createdAt: iso(row.created_at) };
     });
   }
@@ -655,6 +689,14 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         [reviewerSubject,status==="confirmed"?"company.deal_report_confirmed":"company.deal_report_disputed",reportId,
           JSON.stringify({from:previousStatus,to:status,noteCipher,reviewedAt,contractAmountApplied:0,approvedContractAmountUnchanged:true})]
       );
+      await client.query(`insert into user_notifications
+        (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
+        select u.user_id,'company','company.report_reviewed','Отчёт рассмотрен',
+          case when $2='confirmed' then 'Администратор подтвердил отчёт по объекту.' else 'Администратор запросил уточнение по отчёту. Проверьте кабинет.' end,
+          'report',$1,'/company/reports','company.report_reviewed:'||$1::text||':'||u.user_id::text,$3
+        from company_deal_reports r join users u on u.company_id=r.company_id
+        where r.report_id=$1 and u.role='company' and u.active=true
+        on conflict (dedupe_key) do nothing`,[reportId,status,reviewedAt]);
       return { reportId: updated.rows[0].report_id, previousStatus, status: updated.rows[0].review_status, reviewedAt };
     });
   }
