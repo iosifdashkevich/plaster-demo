@@ -65,6 +65,8 @@ create table if not exists partner_applications (
   name_cipher text not null,
   contact_cipher text not null,
   contact_hash text not null,
+  email_hash text,
+  email_cipher text,
   city text not null,
   role text not null,
   company_cipher text,
@@ -141,6 +143,39 @@ create index if not exists leads_status_date_idx on leads(status, created_at des
 create index if not exists leads_company_date_idx on leads(company_id, created_at desc) where company_id is not null;
 create index if not exists leads_phone_hash_idx on leads(phone_hash);
 create index if not exists leads_duplicate_of_idx on leads(duplicate_of);
+
+
+-- Account email verification and password-reset tokens. Persist only token HMACs.
+create table if not exists auth_email_tokens (
+  token_id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(user_id) on delete cascade,
+  email_hash text not null,
+  token_hash text not null unique,
+  purpose text not null check (purpose in ('verify_email','password_reset')),
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  consumed_at timestamptz,
+  check (expires_at > created_at)
+);
+create index if not exists auth_email_tokens_user_purpose_idx on auth_email_tokens(user_id,purpose,created_at desc);
+create index if not exists auth_email_tokens_expiry_idx on auth_email_tokens(expires_at) where consumed_at is null;
+
+create table if not exists transactional_email_outbox (
+  outbox_id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references users(user_id) on delete cascade,
+  recipient_cipher text not null,
+  subject_cipher text not null,
+  text_cipher text not null,
+  html_cipher text,
+  purpose text not null check (purpose in ('verify_email','password_reset')),
+  status text not null default 'pending' check (status in ('pending','sending','sent','failed')),
+  attempts integer not null default 0 check (attempts >= 0),
+  provider_message_id text,
+  last_error_code text,
+  created_at timestamptz not null default now(),
+  sent_at timestamptz
+);
+create index if not exists transactional_email_outbox_pending_idx on transactional_email_outbox(created_at) where status in ('pending','failed');
 
 create table if not exists auth_sessions (
   session_hash text primary key,
