@@ -288,7 +288,7 @@ function commissionPaymentPool({ customerPaid=0, contractSignedAt=null, objectAc
     if(sql.startsWith("select status,contract_amount from leads"))
       return {rowCount:1,rows:[{status:leadStatus,contract_amount:String(contractAmount)}]};
     if(sql.startsWith("insert into commission_payments")){
-      const kind=params[1];
+      const kind=params[2];
       if(existing||insertedKinds.has(kind))return {rowCount:0,rows:[]};
       insertedKinds.add(kind);return {rowCount:1,rows:[{commission_payment_id:"payment-"+kind}]};
     }
