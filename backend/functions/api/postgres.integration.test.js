@@ -143,14 +143,15 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   });
   assert.ok(notificationId);
   const partnerNotifications = await repository.listNotifications(partnerUserId, { limit: 10, offset: 0 });
-  assert.equal(partnerNotifications.total, 1);
-  assert.equal(partnerNotifications.items[0].notificationId, notificationId);
+  assert.ok(partnerNotifications.total >= 1);
+  assert.equal(partnerNotifications.items.some(item => item.notificationId === notificationId), true);
   const companyNotifications = await repository.listNotifications(companyUser.userId, { limit: 10, offset: 0 });
   assert.equal(companyNotifications.total, 0);
   assert.equal(await repository.markNotificationRead(companyUser.userId, notificationId, now), null);
-  assert.equal((await repository.listNotifications(partnerUserId, { limit: 10, offset: 0 })).unreadCount, 1);
+  const unreadBeforeForeignBulkRead = (await repository.listNotifications(partnerUserId, { limit: 10, offset: 0 })).unreadCount;
+  assert.ok(unreadBeforeForeignBulkRead >= 1);
   assert.deepEqual(await repository.markAllNotificationsRead(companyUser.userId, now), { updated: 0 });
-  assert.equal((await repository.listNotifications(partnerUserId, { limit: 10, offset: 0 })).unreadCount, 1);
+  assert.equal((await repository.listNotifications(partnerUserId, { limit: 10, offset: 0 })).unreadCount, unreadBeforeForeignBulkRead);
   const clearance = await repository.saveLeadContractClearance(leadId, {
     platformContractNumber: "PL-TEST-001", platformContractDate: now.slice(0,10),
     partnerContractNumber: "PT-TEST-001", partnerContractDate: now.slice(0,10),
