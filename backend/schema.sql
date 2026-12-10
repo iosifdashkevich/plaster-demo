@@ -507,6 +507,32 @@ drop trigger if exists commission_payment_immutable on commission_payments;
 create trigger commission_payment_immutable before update or delete on commission_payments
 for each row execute function prevent_commission_payment_mutation();
 
+-- The second partner tranche is sequential: the first tranche must already exist.
+create or replace function enforce_partner_installment_sequence()
+returns trigger
+language plpgsql
+as $partner_installment_guard$
+begin
+  if new.payment_kind = 'partner_second' then
+    perform 1 from leads where lead_id = new.lead_id for update;
+    if not found then
+      raise exception 'COMMISSION_LEAD_NOT_FOUND';
+    end if;
+    if not exists (
+      select 1 from commission_payments
+      where lead_id = new.lead_id and partner_id = new.partner_id
+        and payment_kind = 'partner_first'
+    ) then
+      raise exception 'PARTNER_FIRST_INSTALLMENT_REQUIRED';
+    end if;
+  end if;
+  return new;
+end;
+$partner_installment_guard$;
+drop trigger if exists partner_installment_sequence_guard on commission_payments;
+create trigger partner_installment_sequence_guard before insert on commission_payments
+for each row execute function enforce_partner_installment_sequence();
+
 -- Protect commission terms from silent edits after any commission transfer was recorded.
 create or replace function protect_commission_terms_after_payment() returns trigger
 language plpgsql as $terms_guard$
