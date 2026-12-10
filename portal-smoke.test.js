@@ -34,6 +34,15 @@ test("partner portal hides the stale API setup notice when the shared API origin
 });
 
 
+for (const portal of ["admin.html","partner.html","company.html"]) {
+  test(portal+" hides mark-all-read when there are no unread notifications",()=>{
+    const html=fs.readFileSync(new URL("./"+portal,import.meta.url),"utf8");
+    assert.ok(html.includes('id="obNotifyReadAll"'),"notification inbox must expose a mark-all-read action");
+    assert.ok(html.includes('document.getElementById("obNotifyReadAll").hidden=!(data.unreadCount>0);'),
+      "mark-all-read must only appear while unread notifications exist");
+  });
+}
+
 test("admin panel has no first-admin setup UI or bootstrap client flow", () => {
   const html = fs.readFileSync(new URL("./admin.html", import.meta.url), "utf8");
   for (const forbidden of ["showBootstrapBtn", "bootstrapPanel", "bootstrapForm", "bootstrapSubmit", "/admin/bootstrap", "Первичная настройка"]) {
