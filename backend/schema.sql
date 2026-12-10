@@ -13,6 +13,7 @@ create table if not exists users (
   email_hash text unique,
   email_cipher text,
   email_verified_at timestamptz,
+  phone_cipher text,
   password_hash text not null,
   role text not null check (role in ('admin','partner','company')),
   partner_id uuid,
