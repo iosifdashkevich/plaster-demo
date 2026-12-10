@@ -3,11 +3,13 @@ import assert from "node:assert/strict";
 import { bootstrapAdmin } from "./bootstrap-admin.js";
 import { createSecurity, verifyPassword } from "./security.js";
 
-function fakePool({ adminExists = false } = {}) {
+function fakePool({ adminExists = false, emailConflict = false, applicationConflict = false } = {}) {
   const calls = [];
   const client = {
     async query(sql, params = []) {
       calls.push({ sql: String(sql), params });
+      if (String(sql).includes("select user_id from users where login_hash")) return { rowCount: emailConflict ? 1 : 0, rows: emailConflict ? [{ user_id: "existing-user" }] : [] };
+      if (String(sql).includes("select application_id from partner_applications")) return { rowCount: applicationConflict ? 1 : 0, rows: applicationConflict ? [{ application_id: "reserved-application" }] : [] };
       if (String(sql).includes("select 1 from users where role='admin'")) {
         return { rowCount: adminExists ? 1 : 0, rows: adminExists ? [{ "?column?": 1 }] : [] };
       }
@@ -63,4 +65,14 @@ test("requires a valid admin phone before opening a transaction", async () => {
   const { pool, calls } = fakePool();
   await assert.rejects(bootstrapAdmin({ pool, security: security(), email: "owner@example.com", phone: "invalid", password: "very-long-test-password-123" }), /VALID_ADMIN_PHONE_REQUIRED/);
   assert.equal(calls.length, 0);
+});
+
+
+test("CLI admin bootstrap refuses an email reserved by another account or partner application", async () => {
+  const accountConflict = fakePool({ emailConflict: true });
+  await assert.rejects(bootstrapAdmin({ pool: accountConflict.pool, security: security(), email: "owner@example.com", phone: "+79991234567", password: "very-long-test-password-123" }), /ADMIN_EMAIL_ALREADY_IN_USE/);
+  assert.ok(accountConflict.calls.some(call => call.sql === "rollback"));
+  const applicationConflict = fakePool({ applicationConflict: true });
+  await assert.rejects(bootstrapAdmin({ pool: applicationConflict.pool, security: security(), email: "owner@example.com", phone: "+79991234567", password: "very-long-test-password-123" }), /ADMIN_EMAIL_RESERVED_BY_PARTNER_APPLICATION/);
+  assert.ok(applicationConflict.calls.some(call => call.sql === "rollback"));
 });
