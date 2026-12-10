@@ -80,6 +80,31 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
     if (limiter && !(await limiter.allow(ip, path))) return response(429, { error: "RATE_LIMITED" }, origin);
 
     try {
+      const requireVerifiedCompany = async () => {
+        const principal = await auth?.requireRole?.(event, ["company"]);
+        if (!principal?.companyId || principal.status !== "active")
+          return { error: response(401, { error: "COMPANY_AUTH_REQUIRED" }, origin) };
+        if (typeof repository.getCompanyProfile !== "function")
+          return { error: response(503, { error: "COMPANY_PROFILE_REPOSITORY_NOT_CONFIGURED" }, origin) };
+        let profile;
+        try { profile = await repository.getCompanyProfile(principal.companyId); }
+        catch (error) {
+          if (error?.code === "42703")
+            return { error: response(503, { error: "COMPANY_PROFILE_MIGRATION_REQUIRED" }, origin) };
+          throw error;
+        }
+        if (!profile) return { error: response(404, { error: "COMPANY_NOT_FOUND" }, origin) };
+        if (profile.status !== "active")
+          return { error: response(403, { error: "COMPANY_INACTIVE" }, origin) };
+        const verificationStatus = profile.representativeVerificationStatus || "unverified";
+        if (verificationStatus !== "verified")
+          return { error: response(403, {
+            error: "COMPANY_REPRESENTATIVE_NOT_VERIFIED",
+            verificationStatus,
+            message: "Доступ к клиентским заявкам откроется после подтверждения полномочий представителя администратором OBEKTIKA."
+          }, origin) };
+        return { principal };
+      };
       if (method === "POST" && path === "/admin/bootstrap") {
         if (typeof bootstrapSecret !== "string" || bootstrapSecret.length < 32)
           return response(503, { error: "ADMIN_BOOTSTRAP_NOT_CONFIGURED" }, origin);
@@ -577,8 +602,9 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         }
       }
       if (method === "GET" && path === "/company/leads") {
-        const principal = await auth?.requireRole?.(event, ["company"]);
-        if (!principal?.companyId || principal.status !== "active") return response(401, { error: "COMPANY_AUTH_REQUIRED" }, origin);
+        const access = await requireVerifiedCompany();
+        if (access.error) return access.error;
+        const principal = access.principal;
         const query = event.queryStringParameters || {};
         const status = cleanString(query.status, 40);
         const allowed = ["transferred", "in_progress", "contract", "paid", "rejected", "closed"];
@@ -589,8 +615,9 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         return response(200, { leads: result.items, total: result.total, limit, offset }, origin);
       }
       if (method === "GET" && path === "/company/reports") {
-        const principal = await auth?.requireRole?.(event, ["company"]);
-        if (!principal?.companyId || principal.status !== "active") return response(401, { error: "COMPANY_AUTH_REQUIRED" }, origin);
+        const access = await requireVerifiedCompany();
+        if (access.error) return access.error;
+        const principal = access.principal;
         if (typeof repository.listCompanyDealReports !== "function") return response(503, { error: "COMPANY_REPORT_REPOSITORY_NOT_CONFIGURED" }, origin);
         const query = event.queryStringParameters || {};
         const limit = Math.min(Math.max(Number.parseInt(query.limit, 10) || 25, 1), 100);
@@ -600,8 +627,9 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
       }
       const companyReport = new RegExp("^/company/leads/([0-9a-f-]{36})/report$").exec(path);
       if (companyReport && method === "POST") {
-        const principal = await auth?.requireRole?.(event, ["company"]);
-        if (!principal?.companyId || principal.status !== "active") return response(401,{error:"COMPANY_AUTH_REQUIRED"},origin);
+        const access = await requireVerifiedCompany();
+        if (access.error) return access.error;
+        const principal = access.principal;
         const body = readBody(event);
         const parseAmount = value => {
           if (value === undefined || value === null || value === "") return null;
@@ -634,8 +662,9 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
       }
       const companyLead = /^\/company\/leads\/([0-9a-f-]{36})$/.exec(path);
       if (companyLead && method === "PATCH") {
-        const principal = await auth?.requireRole?.(event, ["company"]);
-        if (!principal?.companyId || principal.status !== "active") return response(401, { error: "COMPANY_AUTH_REQUIRED" }, origin);
+        const access = await requireVerifiedCompany();
+        if (access.error) return access.error;
+        const principal = access.principal;
         const body = readBody(event);
         const status = cleanString(body.status, 30);
         const note = cleanString(body.note, 1000);
