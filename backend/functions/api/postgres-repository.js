@@ -890,6 +890,60 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     });
   }
 
+  async function recordCommissionMilestones(leadId, { contractSignedAt, objectAcceptedAt, actorSubject, recordedAt }) {
+    return withTransaction(async client => {
+      const lead = await client.query("select status,contract_amount from leads where lead_id=$1 for update",[leadId]);
+      if (!lead.rowCount) return null;
+      const termsResult = await client.query("select partner_id,contract_signed_at,object_accepted_at,customer_advance_required from deal_commission_terms where lead_id=$1 for update",[leadId]);
+      if (!termsResult.rowCount) return { conflict:true, reason:"COMMISSION_TERMS_NOT_FOUND" };
+      const terms=termsResult.rows[0];
+      if (!["approved","transferred","in_progress","contract","closed","paid","reward_due"].includes(lead.rows[0].status))
+        return { conflict:true, reason:"COMMISSION_MILESTONE_STATUS_INVALID" };
+      const nextSigned=contractSignedAt || null, nextAccepted=objectAcceptedAt || null;
+      if ((terms.contract_signed_at && nextSigned && iso(terms.contract_signed_at)!==iso(nextSigned)) ||
+          (terms.object_accepted_at && nextAccepted && iso(terms.object_accepted_at)!==iso(nextAccepted)))
+        return { conflict:true, reason:"COMMISSION_MILESTONE_ALREADY_RECORDED" };
+      if (terms.contract_signed_at && nextSigned===null) return { conflict:true, reason:"COMMISSION_MILESTONE_ALREADY_RECORDED" };
+      if (terms.object_accepted_at && nextAccepted===null) return { conflict:true, reason:"COMMISSION_MILESTONE_ALREADY_RECORDED" };
+      if (nextAccepted && !terms.contract_signed_at && !nextSigned)
+        return { conflict:true, reason:"CONTRACT_SIGNATURE_REQUIRED_BEFORE_ACCEPTANCE" };
+      if (nextSigned && !terms.contract_signed_at) {
+        await client.query("update deal_commission_terms set contract_signed_at=$1,updated_at=$2 where lead_id=$3",[nextSigned,recordedAt,leadId]);
+      }
+      if (nextAccepted && !terms.object_accepted_at) {
+        await client.query("update deal_commission_terms set object_accepted_at=$1,updated_at=$2 where lead_id=$3",[nextAccepted,recordedAt,leadId]);
+      }
+      const signed=Boolean(terms.contract_signed_at || nextSigned);
+      const accepted=Boolean(terms.object_accepted_at || nextAccepted);
+      const paidResult=await client.query("select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where lead_id=$1",[leadId]);
+      const customerPaid=Number(paidResult.rows[0].total||0), required=Number(terms.customer_advance_required||0);
+      if (signed && customerPaid>0 && customerPaid>=required) {
+        await client.query(`insert into user_notifications
+          (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
+          select u.user_id,'partner','commission.partner_first_payable','Доступна первая выплата комиссии',
+            'Выполнены условия для первой выплаты по вашей рекомендации. Проверьте раздел комиссий в кабинете.',
+            'commission',$1::uuid,'/partner/leads','commission.partner_first_payable:'||$1::text||':'||u.user_id::text,$2
+          from users u join partners p on p.partner_id=u.partner_id and p.status='active'
+          where u.partner_id=$3 and u.role='partner' and u.active=true
+          on conflict (dedupe_key) do nothing`,[leadId,recordedAt,terms.partner_id]);
+      }
+      const contractAmount=Number(lead.rows[0].contract_amount||0);
+      if (accepted && lead.rows[0].status==="paid" && contractAmount>0 && customerPaid>=contractAmount) {
+        await client.query(`insert into user_notifications
+          (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
+          select u.user_id,'partner','commission.partner_second_payable','Доступна окончательная выплата комиссии',
+            'Объект закрыт и полная оплата по основному договору подтверждена. Проверьте раздел комиссий в кабинете.',
+            'commission',$1::uuid,'/partner/leads','commission.partner_second_payable:'||$1::text||':'||u.user_id::text,$2
+          from users u join partners p on p.partner_id=u.partner_id and p.status='active'
+          where u.partner_id=$3 and u.role='partner' and u.active=true
+          on conflict (dedupe_key) do nothing`,[leadId,recordedAt,terms.partner_id]);
+      }
+      await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values($1,'commission.milestones_recorded','lead',$2,$3::jsonb)",
+        [actorSubject,leadId,JSON.stringify({contractSignedAt:nextSigned,objectAcceptedAt:nextAccepted})]);
+      return {leadId,contractSignedAt:iso(terms.contract_signed_at || nextSigned),objectAcceptedAt:iso(terms.object_accepted_at || nextAccepted)};
+    });
+  }
+
   async function recordCommissionPayment({leadId,kind,amount,paymentDate,referenceCipher,referenceHash,actorSubject,recordedAt}) {
     return withTransaction(async client=>{
       // Serialize term edits and payouts on the same lead row, always locking lead before terms.
@@ -1027,5 +1081,5 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return {updated:result.rowCount};
   }
 
-  return { createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
+  return { createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, recordCommissionMilestones, ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }
