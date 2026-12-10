@@ -81,11 +81,15 @@ export PII_LOOKUP_HMAC_KEY='...'
 export BOOTSTRAP_ADMIN_EMAIL='admin@example.com'
 export BOOTSTRAP_ADMIN_PHONE='+79991234567'
 export BOOTSTRAP_ADMIN_PASSWORD='use-a-unique-password-at-least-12-characters'
+export NOTISEND_API_TOKEN='...'
+export NOTISEND_FROM_EMAIL='security@your-verified-obektika-domain'
+export NOTISEND_PAYMENT_MODE='credit' # choose the billing mode approved in NotiSend
+export APP_PUBLIC_URL='https://iosifdashkevich.github.io/plaster-demo'
 npm run bootstrap-admin
-unset BOOTSTRAP_ADMIN_PASSWORD BOOTSTRAP_ADMIN_EMAIL BOOTSTRAP_ADMIN_PHONE
+unset BOOTSTRAP_ADMIN_PASSWORD BOOTSTRAP_ADMIN_EMAIL BOOTSTRAP_ADMIN_PHONE NOTISEND_API_TOKEN
 ```
 
-Do not put credentials in Git, chat, logs or shell scripts committed to the repository. Prefer your host's secret manager or a secure temporary environment. The bootstrap creates an email login hash/cipher, an unverified recovery-email hash/cipher, an encrypted mandatory administrator contact phone, a scrypt password hash and an audit record. The CLI bootstrap does not send email itself; once NotiSend is configured, request a verification email through `POST /auth/email/verification/resend` before signing in.
+Do not put credentials in Git, chat, logs or shell scripts committed to the repository. Prefer your host's secret manager or a secure temporary environment. The bootstrap creates an email login hash/cipher, an unverified recovery-email hash/cipher, an encrypted mandatory administrator contact phone, a scrypt password hash and an audit record. It then sends the initial verification link through NotiSend. If delivery fails after the account transaction commits, retry through `https://your-public-origin/account.html?action=resend`; the administrator cannot sign in until the email is verified. The sender domain must already be verified and SPF/DKIM configured in NotiSend.
 
 ## Workflow
 
