@@ -524,7 +524,7 @@ test("health check stays not-ready until the notifications migration is installe
 test("partner commission response is scoped to the authenticated partner and omits platform share", async () => {
   const pool = fakePool((sql, params) => {
     if (sql.includes("from deal_commission_terms t join leads l")) {
-      assert.match(sql, /where t\\.partner_id=\\$1/);
+      assert.match(sql, /where t\.partner_id=\$1/);
       assert.deepEqual(params, ["partner-A"]);
       assert.doesNotMatch(sql, /platform_percent|admin_amount|total_pool_percent/);
       return { rowCount: 1, rows: [{
@@ -536,8 +536,8 @@ test("partner commission response is scoped to the authenticated partner and omi
       }] };
     }
     if (sql.startsWith("select lead_id,payment_kind,amount,payment_date from commission_payments")) {
-      assert.match(sql, /where partner_id=\\$1/);
-      assert.match(sql, /payment_kind in \\('partner_first','partner_second'\\)/);
+      assert.match(sql, /where partner_id=\$1/);
+      assert.match(sql, /payment_kind in \('partner_first','partner_second'\)/);
       assert.deepEqual(params, ["partner-A"]);
       return { rowCount: 0, rows: [] };
     }
