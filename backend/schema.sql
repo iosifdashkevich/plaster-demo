@@ -341,7 +341,7 @@ create table if not exists deal_commission_terms (
   estimate_amount numeric(14,2) not null check (estimate_amount > 0),
   total_pool_percent numeric(5,2) not null check (total_pool_percent between 5 and 8),
   admin_percent numeric(5,2), -- deprecated compatibility field; not used for commission calculations
-  partner_percent numeric(5,2) not null check (partner_percent between 1 and 3),
+  partner_percent numeric(5,2) not null check (partner_percent between 1 and 2),
   platform_percent numeric(5,2) generated always as (total_pool_percent - partner_percent) stored,
   admin_amount numeric(14,2) not null check (admin_amount >= 0),
   partner_amount numeric(14,2) not null check (partner_amount >= 0),
