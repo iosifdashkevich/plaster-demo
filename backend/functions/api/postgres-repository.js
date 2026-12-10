@@ -1557,6 +1557,9 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     ]);
     return {items:rows.rows.map(documentDto),total:count.rows[0].total};
   }
+  const adminDocumentDto = row => ({
+    ...documentDto(row),partnerId:row.partner_id,companyId:row.company_id
+  });
   async function listAdminDocuments({reviewStatus=null,limit=25,offset=0}={}) {
     const statusClause=reviewStatus ? "and coalesce(v.review_status,'pending_review')=$1" : "";
     const args=reviewStatus ? [reviewStatus,limit,offset] : [limit,offset];
@@ -1570,7 +1573,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
           order by version_number desc limit 1) v on true
         where d.deleted_at is null ${statusClause}`,reviewStatus?[reviewStatus]:[])
     ]);
-    return {items:rows.rows.map(documentDto),total:count.rows[0].total};
+    return {items:rows.rows.map(adminDocumentDto),total:count.rows[0].total};
   }
 
   async function createNotification(record) {
