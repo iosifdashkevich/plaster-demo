@@ -722,3 +722,34 @@ test("pending partner application email cannot be reserved by an unrelated accou
   assert.deepEqual(result, { conflict: true });
   assert.equal(pool.calls.some(call => call.sql.startsWith("update users set pending_email_hash")), false);
 });
+
+
+test("admin deal timeline merges status, contract, report, customer payment and commission ledgers chronologically", async () => {
+  const pool = fakePool(sql => {
+    if (sql.startsWith("select old_status,new_status,actor_subject,note_cipher")) return { rowCount:1, rows:[
+      {old_status:null,new_status:"submitted",actor_subject:"partner-1",note_cipher:null,created_at:"2026-12-01T10:00:00.000Z"}
+    ]};
+    if (sql.startsWith("select action,actor_subject,details,created_at from audit_log")) return { rowCount:1, rows:[
+      {action:"lead.contracts_recorded",actor_subject:"admin-1",details:{platformContractNumber:"OB-1"},created_at:"2026-12-02T10:00:00.000Z"}
+    ]};
+    if (sql.startsWith("select report_id,review_status")) return { rowCount:1, rows:[
+      {report_id:"report-1",review_status:"confirmed",reviewed_by:"admin-1",reviewed_at:"2026-12-04T10:00:00.000Z",
+       review_note_cipher:"enc:checked",payment_amount:"800",payment_date:"2026-12-03",created_at:"2026-12-03T10:00:00.000Z"}
+    ]};
+    if (sql.startsWith("select payment_id,amount,payment_date,created_by")) return { rowCount:1, rows:[
+      {payment_id:"customer-payment-1",amount:"800",payment_date:"2026-12-03",created_by:"admin-1",created_at:"2026-12-05T10:00:00.000Z"}
+    ]};
+    if (sql.startsWith("select commission_payment_id,payment_kind")) return { rowCount:1, rows:[
+      {commission_payment_id:"commission-1",payment_kind:"partner_first",amount:"250",payment_date:"2026-12-06",recorded_by:"admin-1",recorded_at:"2026-12-06T10:00:00.000Z"}
+    ]};
+    return { rowCount:0, rows:[] };
+  });
+  const repository = createPostgresRepository({pool,security});
+  const events = await repository.listAdminLeadEvents("lead-1");
+  assert.deepEqual(events.map(event=>event.eventType),["status","audit","company_report","report_review","customer_payment","commission_payment"]);
+  assert.equal(events[1].title,"Зафиксированы договоры");
+  assert.equal(events[3].description,"plain:enc:checked");
+  assert.equal(events[4].details.amount,800);
+  assert.equal(events[5].title,"Зафиксирована первая выплата партнёру");
+  for (const call of pool.calls) assert.deepEqual(call.params,["lead-1",100]);
+});
