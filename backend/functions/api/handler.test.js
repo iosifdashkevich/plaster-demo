@@ -591,6 +591,21 @@ test("commission payment dates reject backdating and allow today or later", asyn
 });
 
 
+test("commission payout endpoint rejects non-admin callers before touching the ledger", async () => {
+  let recorded=0;
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    recordCommissionPayment:async()=>{recorded++;throw new Error("ledger must not be called");}};
+  const security={encrypt:x=>"enc:"+x,contactHash:x=>x,hashOpaque:x=>x};
+  const handler=createHandler({repository,auth:{requireAdmin:async()=>null},security});
+  const response=await handler(event("POST","/admin/commission-payments",{
+    leadId:"123e4567-e89b-12d3-a456-426614174000",paymentKind:"partner_first",
+    amount:100,paymentDate:currentDateInTimeZone(),reference:"bank-transfer-123"
+  }));
+  assert.equal(response.statusCode,401);
+  assert.equal(JSON.parse(response.body).error,"ADMIN_AUTH_REQUIRED");
+  assert.equal(recorded,0);
+});
+
 test("admin EGRUL lookup validates INN and requires an administrator", async () => {
   let lookups=0;
   const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x};
