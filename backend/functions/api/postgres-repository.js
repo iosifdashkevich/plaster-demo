@@ -635,12 +635,12 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       await client.query(`insert into user_notifications
         (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
         select u.user_id,u.role,'lead.status_changed','Изменился статус объекта',
-          case when $3='paid' then 'Строительная компания отметила объект завершённым.' else 'Строительная компания обновила статус вашей заявки.' end,
+          case when $2='paid' then 'Строительная компания отметила объект завершённым.' else 'Строительная компания обновила статус вашей заявки.' end,
           'lead',$1::uuid,case when u.role='partner' then '/partner/leads' else '/admin/leads' end,
-          'lead.status_changed:'||$1::text||':'||$3||':'||u.user_id::text,$4
+          'lead.status_changed:'||$1::text||':'||$2||':'||u.user_id::text,$3
         from users u join leads l on l.lead_id=$1
         where u.active=true and ((u.role='partner' and u.partner_id=l.partner_id) or u.role='admin')
-        on conflict (dedupe_key) do nothing`,[leadId,companyId,status,updatedAt]);
+        on conflict (dedupe_key) do nothing`,[leadId,status,updatedAt]);
       return { leadId, previousStatus, status };
     });
   }
