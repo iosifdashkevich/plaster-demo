@@ -1286,3 +1286,82 @@ test("upload intent is withheld when a private bucket exists but scanner is disa
   assert.equal(uploadCalls, 0);
   assert.equal(insertCalls, 0);
 });
+
+test("upload completion inspects private object and scans bytes before finalizing", async () => {
+  let inspected, scanned, finalized;
+  const repository = {
+    ready: true, insertApplication: async x => x, insertLead: async x => x,
+    getDocumentUploadIntent: async args => {
+      assert.deepEqual(args,{documentId:"11111111-1111-4111-8111-111111111111",
+        versionId:"22222222-2222-4222-8222-222222222222",actorRole:"partner",tenantId:"partner-1",userId:"user-1"});
+      return {documentId:args.documentId,versionId:args.versionId,objectKey:"quarantine/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
+        contentType:"application/pdf",contentLength:1024,leadId:"lead-1"};
+    },
+    completeDocumentUpload: async record => { finalized=record; return {completed:true,scanStatus:record.scanStatus}; }
+  };
+  const auth={requirePartner:async()=>({partnerId:"partner-1",userId:"user-1",status:"active"})};
+  const storage={enabled:true,inspectQuarantineObject:async args=>{
+    inspected=args;return {contentLength:1024,contentType:"application/pdf"};
+  }};
+  const scanner={enabled:true,scanQuarantineObject:async args=>{
+    scanned=args;return {status:"clean",sha256Hex:"a".repeat(64),detectedContentType:"application/pdf"};
+  }};
+  const res=await createHandler({repository,auth,storage,scanner,security:{encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x}})(
+    event("POST","/documents/11111111-1111-4111-8111-111111111111/versions/22222222-2222-4222-8222-222222222222/complete-upload")
+  );
+  assert.equal(res.statusCode,200);
+  assert.equal(JSON.parse(res.body).uploadStatus,"quarantined");
+  assert.equal(JSON.parse(res.body).scanStatus,"clean");
+  assert.equal(inspected.expectedContentLength,1024);
+  assert.equal(scanned.expectedContentType,"application/pdf");
+  assert.equal(finalized.sha256Hex,"a".repeat(64));
+  assert.equal(finalized.scanStatus,"clean");
+});
+
+test("infected document is quarantined as rejected and never marked clean", async () => {
+  let finalized;
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    getDocumentUploadIntent:async args=>({documentId:args.documentId,versionId:args.versionId,
+      objectKey:"quarantine/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
+      contentType:"application/pdf",contentLength:1024,leadId:"lead-1"}),
+    completeDocumentUpload:async record=>{finalized=record;return {completed:true,scanStatus:record.scanStatus};}};
+  const auth={requirePartner:async()=>({partnerId:"partner-1",userId:"user-1",status:"active"})};
+  const storage={enabled:true,inspectQuarantineObject:async()=>({contentLength:1024})};
+  const scanner={enabled:true,scanQuarantineObject:async()=>({status:"infected",sha256Hex:"b".repeat(64),detectedContentType:"application/pdf"})};
+  const res=await createHandler({repository,auth,storage,scanner,security:{encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x}})(
+    event("POST","/documents/11111111-1111-4111-8111-111111111111/versions/22222222-2222-4222-8222-222222222222/complete-upload")
+  );
+  assert.equal(res.statusCode,200);
+  assert.equal(finalized.scanStatus,"rejected");
+  assert.equal(JSON.parse(res.body).scanStatus,"rejected");
+});
+
+test("scanner outage does not finalize or release uploaded content", async () => {
+  let finalized=false;
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    getDocumentUploadIntent:async args=>({documentId:args.documentId,versionId:args.versionId,
+      objectKey:"quarantine/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
+      contentType:"application/pdf",contentLength:1024,leadId:"lead-1"}),
+    completeDocumentUpload:async()=>{finalized=true;return {completed:true};}};
+  const auth={requirePartner:async()=>({partnerId:"partner-1",userId:"user-1",status:"active"})};
+  const storage={enabled:true,inspectQuarantineObject:async()=>({contentLength:1024})};
+  const scanner={enabled:true,scanQuarantineObject:async()=>({status:"error",sha256Hex:"c".repeat(64)})};
+  const res=await createHandler({repository,auth,storage,scanner,security:{encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x}})(
+    event("POST","/documents/11111111-1111-4111-8111-111111111111/versions/22222222-2222-4222-8222-222222222222/complete-upload")
+  );
+  assert.equal(res.statusCode,503);
+  assert.equal(finalized,false);
+});
+
+test("upload completion does not expose whether another tenant owns the document", async () => {
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    getDocumentUploadIntent:async()=>null};
+  const auth={requirePartner:async()=>({partnerId:"partner-other",userId:"user-other",status:"active"})};
+  const storage={enabled:true,inspectQuarantineObject:async()=>{throw new Error("must not be called");}};
+  const scanner={enabled:true,scanQuarantineObject:async()=>{throw new Error("must not be called");}};
+  const res=await createHandler({repository,auth,storage,scanner,security:{encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x}})(
+    event("POST","/documents/11111111-1111-4111-8111-111111111111/versions/22222222-2222-4222-8222-222222222222/complete-upload")
+  );
+  assert.equal(res.statusCode,404);
+  assert.equal(JSON.parse(res.body).error,"DOCUMENT_UPLOAD_NOT_FOUND");
+});
