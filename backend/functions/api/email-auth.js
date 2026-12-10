@@ -10,7 +10,7 @@ function normalizeEmail(value) {
   return EMAIL_RE.test(email) && email.length <= 180 ? email : "";
 }
 
-export function createEmailAuthService({ repository, security, mailer, publicUrl = "https://obektika.ru", now = () => Date.now() } = {}) {
+export function createEmailAuthService({ repository, security, mailer, publicUrl = "https://iosifdashkevich.github.io/plaster-demo", now = () => Date.now() } = {}) {
   if (!repository || typeof security?.contactHash !== "function" || typeof security?.encrypt !== "function")
     throw new Error("EMAIL_AUTH_DEPENDENCIES_REQUIRED");
   const baseUrl = String(publicUrl).replace(/\/$/, "");
