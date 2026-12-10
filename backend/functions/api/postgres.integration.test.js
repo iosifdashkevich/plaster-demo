@@ -348,6 +348,11 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 20000).toISOString()
   });
   assert.equal(partnerFirstPayout.amount, 1000);
+  const firstPayoutNotifications = await repository.listNotifications(partnerUserId, { limit: 100, offset: 0 });
+  const firstPayoutNotices = firstPayoutNotifications.items.filter(item => item.eventType === "commission.payment_recorded" && item.entityId === leadId);
+  assert.equal(firstPayoutNotices.length, 1);
+  assert.match(firstPayoutNotices[0].body, /первая выплата/i);
+  assert.doesNotMatch(firstPayoutNotices[0].body, /администратор|общий пул|доля/i);
 
   // Complete the customer-payment ledger, close the object, and then release the partner's second tranche.
   const finalReport = await repository.insertCompanyDealReport(leadId, companyId, {
@@ -381,6 +386,10 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 24500).toISOString()
   });
   assert.equal(partnerSecondPayout.amount, 1000);
+  const allPayoutNotifications = await repository.listNotifications(partnerUserId, { limit: 100, offset: 0 });
+  const payoutNotices = allPayoutNotifications.items.filter(item => item.eventType === "commission.payment_recorded" && item.entityId === leadId);
+  assert.equal(payoutNotices.length, 2);
+  assert.ok(payoutNotices.some(item => /окончательная выплата/i.test(item.body)));
   const reconciledPartnerCommission = await repository.getPartnerCommission(activated.partnerId);
   const reconciledLeadCommission = reconciledPartnerCommission.find(item => item.leadId === leadId);
   assert.equal(reconciledLeadCommission.paidAmount, 2000);
