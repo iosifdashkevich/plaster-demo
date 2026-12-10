@@ -493,7 +493,7 @@ test("commission terms and approved contract amount cannot be changed after any 
   });
   const repository = createPostgresRepository({ pool, security });
   const result = await repository.saveCommissionTerms("lead-1", {
-    estimateAmount: 120000, totalPoolPercent: 8, adminPercent: 5, partnerPercent: 3,
+    estimateAmount: 120000, totalPoolPercent: 8, partnerPercent: 3,
     companyId: "company-1", customerAdvanceRequired: 0, contractSignedAt: null,
     objectAcceptedAt: null, actorSubject: "admin-1", confirmedAt: "2026-12-10T00:00:00.000Z"
   });
