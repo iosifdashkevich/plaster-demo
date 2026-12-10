@@ -281,7 +281,7 @@ async function loadCommission(){
    const compact=el("div","commission-compact");
    compact.append(field("Заявка",t.leadId),field("Компания",t.companyName||"Не указана"),
     field("Утверждённая смета",money(t.estimateAmount)),
-    field("Администратор · начислено",money(adminAccrued)),
+    field("Площадка · начислено",money(adminAccrued)),
     field("Партнёр · начислено",money(partnerAccrued)),
     field("Выплачено всего",money(adminPaid+partnerPaid)));
    const details=el("details","commission-details"),detailsSummary=el("summary","","Подробности договора, расчёта и выплат"),detailsBody=el("div","commission-details-body");
