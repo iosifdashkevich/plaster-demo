@@ -270,6 +270,7 @@ test("approved estimate becomes contract amount and commission base", async () =
   assert.equal(termsInsert.params[5], 1, "partner percentage is persisted independently");
   assert.equal(termsInsert.params[6], 39825.31, "platform receives the pool remainder after the partner share");
   assert.equal(termsInsert.params[7], 5689.33, "partner receives 1% of the approved estimate");
+  assert.equal(termsInsert.params[8], 45514.64, "minimum customer advance is always 8% of the approved estimate");
   const update = pool.calls.find(call => call.sql.startsWith("update leads set contract_amount"));
   assert.ok(update, "approved estimate must update contract_amount");
   assert.equal(update.params[0], 568933);
@@ -309,7 +310,7 @@ function commissionPaymentPool({ customerPaid=0, contractSignedAt=null, objectAc
     if(sql.startsWith("select * from deal_commission_terms")) return {rowCount:1,rows:[{
       partner_id:"partner-1",admin_amount:"700",partner_amount:String(partnerAmount),
       contract_signed_at:contractSignedAt,object_accepted_at:objectAcceptedAt,
-      customer_advance_required:"2000"
+      customer_advance_required:"800"
     }]};
     if(sql.startsWith("select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments"))
       return {rowCount:1,rows:[{total:String(customerPaid)}]};
@@ -331,7 +332,7 @@ const paymentInput=(kind,amount=500)=>({leadId:"lead-1",kind,amount,paymentDate:
   referenceCipher:"enc:transfer",referenceHash:"reference-hash",actorSubject:"admin-1",recordedAt:"2026-12-10T10:00:00.000Z"});
 
 test("partner first commission installment is blocked until signed contract and required customer advance",async()=>{
-  const pool=commissionPaymentPool({customerPaid:1999,contractSignedAt:"2026-12-10T12:00:00.000Z"});
+  const pool=commissionPaymentPool({customerPaid:799,contractSignedAt:"2026-12-10T12:00:00.000Z"});
   const repo=createPostgresRepository({pool,security});
   const result=await repo.recordCommissionPayment(paymentInput("partner_first"));
   assert.deepEqual(result,{conflict:true,reason:"COMMISSION_PAYMENT_TRIGGER_NOT_MET"});
@@ -339,7 +340,7 @@ test("partner first commission installment is blocked until signed contract and 
 });
 
 test("partner first commission installment rejects an amount different from exactly 50 percent",async()=>{
-  const pool=commissionPaymentPool({customerPaid:2000,contractSignedAt:"2026-12-10T12:00:00.000Z"});
+  const pool=commissionPaymentPool({customerPaid:800,contractSignedAt:"2026-12-10T12:00:00.000Z"});
   const repo=createPostgresRepository({pool,security});
   const result=await repo.recordCommissionPayment(paymentInput("partner_first",499));
   assert.deepEqual(result,{conflict:true,reason:"COMMISSION_PAYMENT_AMOUNT_MISMATCH"});
@@ -461,7 +462,7 @@ test("commission allocation uses the confidential pool remainder across supporte
         return { rowCount: 1, rows: [{ estimate_amount: "100000", total_pool_percent: String(scenario.pool),
           platform_percent: String(scenario.platform), partner_percent: String(scenario.partner),
           admin_amount: String(scenario.platform * 1000), partner_amount: String(scenario.partner * 1000),
-          customer_advance_required: "0", contract_signed_at: null, object_accepted_at: null }] };
+          customer_advance_required: "8000", contract_signed_at: null, object_accepted_at: null }] };
       return { rowCount: 1, rows: [] };
     });
     const repository = createPostgresRepository({ pool, security });
@@ -475,6 +476,7 @@ test("commission allocation uses the confidential pool remainder across supporte
     assert.equal(insert.params[5], scenario.partner, "persist the partner rate");
     assert.equal(insert.params[6], scenario.platform * 1000, "platform receives pool remainder after partner share");
     assert.equal(insert.params[7], scenario.partner * 1000, "partner receives only the partner rate");
+    assert.equal(insert.params[8], 8000, "advance threshold remains 8% regardless of commission split");
   }
 });
 
