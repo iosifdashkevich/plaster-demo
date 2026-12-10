@@ -129,3 +129,16 @@ test("canonical lead contract amount remains equal to the approved commission es
   }
   assert.match(guard, /new\.contract_amount is distinct from approved_estimate/i);
 });
+
+ 
+test("company report review is a one-way decision and immutable after confirmation", async () => {
+  const guard = await readFile(new URL("../../migrations/20261216_company_report_review_guard.sql", import.meta.url), "utf8");
+  for (const source of [schema, guard]) {
+    assert.match(source, /COMPANY_DEAL_REPORT_REVIEW_IMMUTABLE/);
+    assert.match(source, /COMPANY_DEAL_REPORT_REVIEWER_REQUIRED/);
+    assert.match(source, /COMPANY_DEAL_REPORT_REVIEW_TRANSITION_INVALID/);
+    assert.match(source, /old\.review_status <> 'pending_review'/);
+    assert.match(source, /before update or delete on company_deal_reports/i);
+  }
+  assert.match(guard, /new\.review_status in \('confirmed','disputed'\)/);
+});
