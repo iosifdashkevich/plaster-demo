@@ -1,3 +1,29 @@
+test("listPartnerLeads never selects or decrypts client personal data", async () => {
+  const pool = fakePool(sql => {
+    if (sql.startsWith("select lead_id,city,object_type")) return { rowCount: 1, rows: [{
+      lead_id: "lead-1", city: "Москва", object_type: "Квартира", requested_service: "Ремонт",
+      budget_amount: "1500000", status: "submitted", created_at: "2026-12-10T00:00:00.000Z",
+      updated_at: "2026-12-10T00:00:00.000Z"
+    }] };
+    if (sql.startsWith("select count(*)")) return { rowCount: 1, rows: [{ total: 1 }] };
+    return { rowCount: 0, rows: [] };
+  });
+  const decryptCalls = [];
+  const repository = createPostgresRepository({ pool, security: {
+    ...security, decrypt: value => { decryptCalls.push(value); return "plain:" + value; }
+  }});
+  const result = await repository.listPartnerLeads("partner-1", { limit: 25, offset: 0 });
+  assert.equal(result.items[0].leadId, "lead-1");
+  assert.equal(result.items[0].budgetAmount, 1500000);
+  assert.equal("clientName" in result.items[0], false);
+  assert.equal("clientPhone" in result.items[0], false);
+  assert.equal("clientEmail" in result.items[0], false);
+  assert.deepEqual(decryptCalls, []);
+  const select = pool.calls.find(call => call.sql.startsWith("select lead_id,city,object_type"));
+  assert.equal(/client_(name|phone|email)_cipher/.test(select.sql), false);
+  assert.deepEqual(select.params, ["partner-1", 25, 0]);
+});
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createPostgresRepository } from "./postgres-repository.js";
