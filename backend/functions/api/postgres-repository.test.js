@@ -337,7 +337,7 @@ test("partner second installment requires accepted object, paid status and full 
 });
 
 test("odd-kopeck partner commission splits into two exact complementary installments",async()=>{
-  const pool=commissionPaymentPool({customerPaid:2000,contractSignedAt:"2026-12-10T12:00:00.000Z",partnerAmount:1001.01});
+  const pool=commissionPaymentPool({customerPaid:10000,contractSignedAt:"2026-12-10T12:00:00.000Z",objectAcceptedAt:"2026-12-10T12:00:00.000Z",leadStatus:"paid",contractAmount:10000,partnerAmount:1001.01});
   const repo=createPostgresRepository({pool,security});
   const first=await repo.recordCommissionPayment(paymentInput("partner_first",500.51));
   assert.equal(first.paymentKind,"partner_first");
