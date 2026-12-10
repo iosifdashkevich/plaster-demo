@@ -503,7 +503,9 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(partnerArchived.status, "archived");
   assert.equal(await authService.authenticate({ headers: { authorization: "Bearer " + partnerToken } }), null);
   const archivedUserStates=await pool.query("select user_id,active from users where user_id=any($1::uuid[])",[[partnerUserId,secondaryPartnerUserId,inactivePartnerUserId]]);
-  assert.equal(archivedUserStates.rows.filter(row=>row.active).length,0);
+  assert.equal(archivedUserStates.rows.filter(row=>row.active).length,2);
+  assert.equal(archivedUserStates.rows.find(row=>row.user_id===inactivePartnerUserId).active,false);
+  assert.equal(await authService.login("synthetic@example.test","any-password"),null);
   const partnerRestored = await repository.setPartnerStatus({
     partnerId: activated.partnerId, status: "active",
     actorSubject: "integration-admin", updatedAt: new Date().toISOString()
@@ -513,6 +515,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const restoredUserStates=await pool.query("select user_id,active from users where user_id=any($1::uuid[])",[[partnerUserId,secondaryPartnerUserId,inactivePartnerUserId]]);
   assert.equal(restoredUserStates.rows.filter(row=>row.active).length,2);
   assert.equal(restoredUserStates.rows.find(row=>row.user_id===inactivePartnerUserId).active,false);
+  assert.equal(await authService.authenticate({headers:{authorization:"Bearer "+partnerToken}}),null);
 
   const companyPaused = await repository.setCompanyStatus({
     companyId, status: "paused",
