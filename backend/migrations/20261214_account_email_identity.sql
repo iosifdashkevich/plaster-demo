@@ -37,7 +37,7 @@ with unique_partner_emails as (
   select a.email_hash
   from partner_applications a
   join partner_invitations i on i.application_id = a.application_id and i.consumed_at is not null
-  join partners p on p.user_id is not null
+  join partners p on p.contact_hash = i.contact_hash and p.user_id is not null
   where a.email_hash is not null and a.email_cipher is not null
   group by a.email_hash
   having count(distinct p.user_id) = 1
@@ -46,7 +46,7 @@ ranked as (
   select p.user_id, a.email_hash, a.email_cipher,
          row_number() over (partition by p.user_id order by i.consumed_at desc, a.created_at desc nulls last) as rn
   from partners p
-  join partner_invitations i on i.consumed_at is not null
+  join partner_invitations i on i.contact_hash = p.contact_hash and i.consumed_at is not null
   join partner_applications a on a.application_id = i.application_id
   join unique_partner_emails ue on ue.email_hash = a.email_hash
   where p.user_id is not null and a.email_hash is not null and a.email_cipher is not null
