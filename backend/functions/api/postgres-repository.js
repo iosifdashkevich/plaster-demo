@@ -1548,12 +1548,20 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     const [rows,count]=await Promise.all([
       pool.query(`${documentSelect}
         where d.company_id=$1 and d.deleted_at is null
-          and d.audience in ('company_and_admin','assigned_parties_and_admin')
+          and (
+            (d.category in ('company_registration','representative_authority') and d.audience='company_and_admin')
+            or (d.category not in ('company_registration','representative_authority')
+              and d.audience in ('company_and_admin','assigned_parties_and_admin'))
+          )
           ${leadClause}
         order by d.created_at desc,d.document_id desc limit $2 offset $3`,[companyId,limit,offset]),
       pool.query(`select count(*)::int total from documents d
         where d.company_id=$1 and d.deleted_at is null
-          and d.audience in ('company_and_admin','assigned_parties_and_admin')
+          and (
+            (d.category in ('company_registration','representative_authority') and d.audience='company_and_admin')
+            or (d.category not in ('company_registration','representative_authority')
+              and d.audience in ('company_and_admin','assigned_parties_and_admin'))
+          )
           ${leadClause}`,[companyId])
     ]);
     return {items:rows.rows.map(documentDto),total:count.rows[0].total};
