@@ -702,6 +702,27 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (result.conflict) return response(409, { error: result.reason || "COMMISSION_TERMS_CONFLICT" }, origin);
         return response(200, { terms: result }, origin);
       }
+      const commissionMilestonesRoute = /^\\/admin\\/leads\\/([0-9a-f-]{36})\\/commission-milestones$/.exec(path);
+      if (commissionMilestonesRoute && method === "PATCH") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        if (typeof repository.recordCommissionMilestones !== "function")
+          return response(503, { error: "COMMISSION_MILESTONE_REPOSITORY_NOT_CONFIGURED" }, origin);
+        const body = readBody(event);
+        const signedAt = cleanString(body.contractSignedAt, 40);
+        const acceptedAt = cleanString(body.objectAcceptedAt, 40);
+        const validDate = value => !value || (/^\\d{4}-\\d{2}-\\d{2}T12:00:00\\.000Z$/.test(value) &&
+          !Number.isNaN(Date.parse(value)) && new Date(value).toISOString() === value && value.slice(0,10) >= currentDateInTimeZone());
+        if ((!signedAt && !acceptedAt) || !validDate(signedAt) || !validDate(acceptedAt))
+          return response(400, { error: "INVALID_COMMISSION_MILESTONES" }, origin);
+        const result = await repository.recordCommissionMilestones(commissionMilestonesRoute[1], {
+          contractSignedAt: signedAt || null, objectAcceptedAt: acceptedAt || null,
+          actorSubject: principal.userId, recordedAt: new Date().toISOString()
+        });
+        if (!result) return response(404, { error: "LEAD_NOT_FOUND" }, origin);
+        if (result.conflict) return response(409, { error: result.reason }, origin);
+        return response(200, { milestones: result }, origin);
+      }
       if (path === "/admin/commission-payments" && method === "POST") {
         const principal = await auth?.requireAdmin?.(event);
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
