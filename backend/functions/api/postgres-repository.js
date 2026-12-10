@@ -664,7 +664,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         on conflict (dedupe_key) do nothing`,[leadId,status,updatedAt]);
       if(status==="paid"){
         const terms=await client.query("select partner_id,object_accepted_at from deal_commission_terms where lead_id=$1",[leadId]);
-        if(terms.rowCount&&terms.rows[0].object_accepted_at) await client.query(`insert into user_notifications
+        if(terms.rowCount&&milestoneReached(terms.rows[0].object_accepted_at)) await client.query(`insert into user_notifications
           (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
           select u.user_id,'partner','commission.partner_second_payable','Доступна окончательная выплата комиссии',
             'Объект закрыт и полная оплата по основному договору подтверждена. Проверьте раздел комиссий в кабинете.',
