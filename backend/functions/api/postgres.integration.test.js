@@ -29,8 +29,8 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const now = new Date().toISOString();
   const applicationId = crypto.randomUUID();
   await repository.insertApplication({
-    applicationId, nameCipher: security.encrypt("Synthetic Partner"), contactCipher: security.encrypt("synthetic@example.test"),
-    contactHash: "synthetic-contact-hash", city: "Екатеринбург", role: "agent", companyCipher: null,
+    applicationId, nameCipher: security.encrypt("Synthetic Partner"), contactCipher: security.encrypt("+79990000001"),
+    contactHash: security.contactHash("+79990000001"), emailCipher: security.encrypt("synthetic@example.test"), emailHash: security.contactHash("synthetic@example.test"), city: "Екатеринбург", role: "agent", companyCipher: null,
     commentCipher: null, consentAt: now, consentVersion: "integration-test-v1", status: "pending_review", createdAt: now
   });
   const reviewed = await repository.reviewApplication(applicationId, {
@@ -44,8 +44,8 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const competingApplicationId = crypto.randomUUID();
   await repository.insertApplication({
     applicationId: competingApplicationId, nameCipher: security.encrypt("Synthetic Competing Partner"),
-    contactCipher: security.encrypt("synthetic@example.test"), contactHash: "synthetic-contact-hash",
-    city: "Екатеринбург", role: "agent", companyCipher: null, commentCipher: null,
+    contactCipher: security.encrypt("+79990000001"), contactHash: security.contactHash("+79990000001"),
+    emailCipher: security.encrypt("synthetic-competing@example.test"), emailHash: security.contactHash("synthetic-competing@example.test"), city: "Екатеринбург", role: "agent", companyCipher: null, commentCipher: null,
     consentAt: now, consentVersion: "integration-test-v1", status: "pending_review", createdAt: now
   });
   const competingApproval = await repository.reviewApplication(competingApplicationId, {
@@ -63,8 +63,8 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   for (const raceId of raceApplicationIds) {
     await repository.insertApplication({
       applicationId: raceId, nameCipher: security.encrypt("Synthetic Race Applicant"),
-      contactCipher: security.encrypt("race@example.test"), contactHash: raceContactHash,
-      city: "Екатеринбург", role: "agent", companyCipher: null, commentCipher: null,
+      contactCipher: security.encrypt("+79990000002"), contactHash: raceContactHash,
+      emailCipher: security.encrypt("race-" + raceId + "@example.test"), emailHash: security.contactHash("race-" + raceId + "@example.test"), city: "Екатеринбург", role: "agent", companyCipher: null, commentCipher: null,
       consentAt: now, consentVersion: "integration-test-v1", status: "pending_review", createdAt: now
     });
   }
@@ -79,7 +79,8 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
 
   const activated = await repository.activateInvitation(security.hashOpaque(reviewed.invitation.token), "test-password-hash", now);
   assert.ok(activated.partnerId);
-  assert.equal(activated.contact, "synthetic@example.test");
+  assert.equal(activated.contact, "+79990000001");
+  assert.equal(activated.email, "synthetic@example.test");
   const profile = await repository.getPartnerProfile(activated.partnerId);
   assert.equal(profile.name, "Synthetic Partner");
   assert.equal(profile.status, "active");
@@ -88,8 +89,8 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const duplicateApplicationId = crypto.randomUUID();
   await repository.insertApplication({
     applicationId: duplicateApplicationId, nameCipher: security.encrypt("Synthetic Partner Duplicate"),
-    contactCipher: security.encrypt("synthetic@example.test"), contactHash: "synthetic-contact-hash",
-    city: "Екатеринбург", role: "agent", companyCipher: null, commentCipher: null,
+    contactCipher: security.encrypt("+79990000001"), contactHash: security.contactHash("+79990000001"),
+    emailCipher: security.encrypt("synthetic@example.test"), emailHash: security.contactHash("synthetic@example.test"), city: "Екатеринбург", role: "agent", companyCipher: null, commentCipher: null,
     consentAt: now, consentVersion: "integration-test-v1", status: "pending_review", createdAt: now
   });
   const duplicateApproval = await repository.reviewApplication(duplicateApplicationId, {
@@ -123,7 +124,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const companyId = crypto.randomUUID();
   const companyCreated = await repository.createCompany({
     companyId, nameCipher: security.encrypt("Synthetic Construction Company"),
-    contactCipher: security.encrypt("company@example.test"), contactHash: "synthetic-company-contact",
+    contactCipher: security.encrypt("company@example.test"), contactHash: security.contactHash("company@example.test"), companyPhoneCipher: security.encrypt("+79990000003"),
     passwordHash: "synthetic-scrypt-hash", createdAt: now, actorSubject: "integration-admin"
   });
   assert.equal(companyCreated.companyId, companyId);
