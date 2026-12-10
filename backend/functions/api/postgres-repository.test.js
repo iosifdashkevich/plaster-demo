@@ -687,3 +687,17 @@ test("password reset updates the password, increments token version and revokes 
   assert.ok(pool.calls.some(call => call.sql.startsWith("update users set password_hash") && call.params[1] === "scrypt$hash"));
   assert.ok(pool.calls.some(call => call.sql.startsWith("update auth_sessions set revoked_at")));
 });
+
+
+test("pending partner application email cannot be reserved by an unrelated account", async () => {
+  const pool = fakePool(sql => {
+    if (sql.startsWith("select email_hash from users where user_id=")) return { rowCount: 1, rows: [{ email_hash: null }] };
+    if (sql.startsWith("select user_id from users where user_id<>")) return { rowCount: 0, rows: [] };
+    if (sql.startsWith("select application_id from partner_applications where email_hash=")) return { rowCount: 1, rows: [{ application_id: "application-1" }] };
+    return { rowCount: 0, rows: [] };
+  });
+  const repository = createPostgresRepository({ pool, security });
+  const result = await repository.setPendingAccountEmail("legacy-user", "email-hash:reserved", "cipher:reserved");
+  assert.deepEqual(result, { conflict: true });
+  assert.equal(pool.calls.some(call => call.sql.startsWith("update users set pending_email_hash")), false);
+});
