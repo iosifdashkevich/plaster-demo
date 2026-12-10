@@ -143,6 +143,19 @@ test("company report review is a one-way decision and immutable after confirmati
   assert.match(guard, /new\.review_status in \('confirmed','disputed'\)/);
 });
 
+test("partner second-tranche notifications require the first recorded payout across every notification path", () => {
+  const reconcileStart=repository.indexOf("async function reconcilePartnerCommissionNotifications");
+  const reconcileEnd=repository.indexOf("async function getPartnerCommission",reconcileStart);
+  assert.ok(reconcileStart>=0&&reconcileEnd>reconcileStart,"partner notification reconciliation must exist");
+  const reconcile=repository.slice(reconcileStart,reconcileEnd);
+  assert.match(reconcile,/d\.contract_amount>0 and d\.customer_paid>=d\.contract_amount[\s\S]*exists\(select 1 from commission_payments cp[\s\S]*cp\.payment_kind='partner_first'/i);
+  const companyCloseout=repository.slice(repository.indexOf("if(status===\"paid\")"),repository.indexOf("async function insertCompanyDealReport"));
+  assert.match(companyCloseout,/commission\.partner_second_payable[\s\S]*exists\(select 1 from commission_payments cp[\s\S]*cp\.payment_kind='partner_first'/i);
+  const milestoneStart=repository.indexOf("async function recordCommissionMilestones");
+  const payoutStart=repository.indexOf("async function recordCommissionPayment",milestoneStart);
+  assert.match(repository.slice(milestoneStart,payoutStart),/if\(firstInstallment\.rowCount\)[\s\S]*commission\.partner_second_payable/i);
+});
+
 test("partner commission second installment is guarded in schema and rollout migration", async () => {
   const migration = await readFile(new URL("../../migrations/20261217_partner_installment_sequence_guard.sql", import.meta.url), "utf8");
   for (const source of [schema, migration]) {
