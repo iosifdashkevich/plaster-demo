@@ -782,7 +782,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
           select u.user_id,'partner','commission.partner_first_payable','Доступна первая выплата комиссии',
             'Выполнены условия для первой выплаты по вашей рекомендации. Проверьте раздел комиссий в кабинете.',
             'commission',$1::uuid,'/partner/leads','commission.partner_first_payable:'||$1::text||':'||u.user_id::text,$2
-          from users u where u.partner_id=$3 and u.role='partner' and u.active=true
+          from users u join partners p on p.partner_id=u.partner_id and p.status='active'
+          where u.partner_id=$3 and u.role='partner' and u.active=true
           on conflict (dedupe_key) do nothing`,[r.lead_id,createdAt,terms.partner_id]);
       }
       return {paymentId:inserted.rows[0].payment_id,leadId:r.lead_id,amount:Number(amount),paymentDate,totalPaid:total,leadStatus:lead.rows[0].status,fullPaymentVerified:contract>0&&total>=contract};
