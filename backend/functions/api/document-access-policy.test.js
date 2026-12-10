@@ -95,6 +95,7 @@ test("company verification files remain visible to their own pending company and
   assert.equal(canReadDocument({ ...pendingCompany, companyId: "company-2" }, verificationFile), false);
   assert.equal(canReadDocument(partner, verificationFile), false);
   assert.equal(canReadDocument(admin, verificationFile), true);
+  assert.equal(canReadDocument(pendingCompany, { ...verificationFile, audience: "admin_only" }), false);
 });
 
 test("admin-only, deleted and unknown-audience documents are never disclosed to non-admins", () => {
@@ -102,6 +103,8 @@ test("admin-only, deleted and unknown-audience documents are never disclosed to 
   assert.equal(canReadDocument(partner, { ...base, audience: "admin_only" }), false);
   assert.equal(canReadDocument(partner, { ...base, audience: "partner_and_admin", deletedAt: "2026-12-11" }), false);
   assert.equal(canReadDocument(partner, { ...base, audience: "public" }), false);
+  assert.equal(canReadDocument(partner, { ...base, audience: "partner_and_admin" }), false,
+    "lead-scoped partner documents must always reference a lead");
 });
 
 test("only administrator can review a document and approval is bound to a clean pending version", () => {
