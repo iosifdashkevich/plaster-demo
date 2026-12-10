@@ -519,3 +519,37 @@ test("health check stays not-ready until the notifications migration is installe
   assert.equal(await repository.healthCheck(), true);
   assert.equal(pool.calls.length, 2);
 });
+
+
+test("partner commission response is scoped to the authenticated partner and omits platform share", async () => {
+  const pool = fakePool((sql, params) => {
+    if (sql.includes("from deal_commission_terms t join leads l")) {
+      assert.match(sql, /where t\\.partner_id=\\$1/);
+      assert.deepEqual(params, ["partner-A"]);
+      assert.doesNotMatch(sql, /platform_percent|admin_amount|total_pool_percent/);
+      return { rowCount: 1, rows: [{
+        lead_id: "lead-A", estimate_amount: "100000", partner_percent: "2",
+        partner_amount: "2000", customer_advance_required: "10000",
+        contract_signed_at: new Date("2026-12-10T00:00:00Z"),
+        object_accepted_at: null, city: "Москва", object_type: "Квартира",
+        contract_amount: "100000", lead_status: "contract", customer_paid: "10000"
+      }] };
+    }
+    if (sql.startsWith("select lead_id,payment_kind,amount,payment_date from commission_payments")) {
+      assert.match(sql, /where partner_id=\\$1/);
+      assert.match(sql, /payment_kind in \\('partner_first','partner_second'\\)/);
+      assert.deepEqual(params, ["partner-A"]);
+      return { rowCount: 0, rows: [] };
+    }
+    return { rowCount: 0, rows: [] };
+  });
+  const repository = createPostgresRepository({ pool, security });
+  const items = await repository.getPartnerCommission("partner-A");
+  assert.equal(items.length, 1);
+  assert.equal(items[0].partnerCommission, 2000);
+  assert.equal(items[0].partnerPercent, 2);
+  assert.equal(items[0].installments[0].status, "payable");
+  assert.equal("platformPercent" in items[0], false);
+  assert.equal("adminAmount" in items[0], false);
+  assert.equal("totalPoolPercent" in items[0], false);
+});
