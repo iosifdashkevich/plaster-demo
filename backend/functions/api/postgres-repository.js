@@ -905,6 +905,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         return { conflict:true, reason:"COMMISSION_MILESTONE_ALREADY_RECORDED" };
       if (nextAccepted && !terms.contract_signed_at && !nextSigned)
         return { conflict:true, reason:"CONTRACT_SIGNATURE_REQUIRED_BEFORE_ACCEPTANCE" };
+      if (nextAccepted && nextSigned && new Date(nextAccepted).getTime() < new Date(nextSigned).getTime())
+        return { conflict:true, reason:"OBJECT_ACCEPTANCE_CANNOT_PRECEDE_CONTRACT" };
       if (nextSigned && !terms.contract_signed_at) {
         await client.query("update deal_commission_terms set contract_signed_at=$1,updated_at=$2 where lead_id=$3",[nextSigned,recordedAt,leadId]);
       }
