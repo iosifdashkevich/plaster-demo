@@ -131,7 +131,13 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         });
         if (result.alreadyExists) return response(409, { error: "ADMIN_ALREADY_EXISTS" }, origin);
         if (result.emailConflict) return response(409, { error: "ACCOUNT_EMAIL_ALREADY_EXISTS" }, origin);
-        return response(201, { status: "admin_created", message: "Administrator created. You can now sign in." }, origin);
+        let verificationEmailSent = false;
+        if (emailAuth && result.userId) {
+          try { await emailAuth.sendVerification({ userId: result.userId, email }); verificationEmailSent = true; }
+          catch { verificationEmailSent = false; }
+        }
+        return response(201, { status: "admin_created", emailVerificationRequired: Boolean(emailAuth), verificationEmailSent,
+          message: "Administrator created. Verify the email address before signing in." }, origin);
       }
       if (method === "POST" && path === "/partner-activation") {
         if (emailAuth && !emailAuth.ready) return response(503, { error: "EMAIL_DELIVERY_NOT_CONFIGURED" }, origin);
