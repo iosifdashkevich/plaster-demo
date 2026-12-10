@@ -68,7 +68,8 @@ export function createEmailAuthService({ repository, security, mailer, publicUrl
     if (!normalized) return { accepted: true };
     const account = await repository.getAccountByEmailHash(security.contactHash(normalized));
     if (account && !account.emailVerifiedAt) {
-      await deliver({ userId: account.userId, email: normalized, emailHash: account.emailHash, purpose: "verify_email" });
+      try { await deliver({ userId: account.userId, email: normalized, emailHash: account.emailHash, purpose: "verify_email" }); }
+      catch { /* Keep public responses independent of account existence and provider outcome. */ }
     }
     return { accepted: true };
   }
@@ -79,7 +80,8 @@ export function createEmailAuthService({ repository, security, mailer, publicUrl
     if (!normalized) return { accepted: true };
     const account = await repository.getAccountByEmailHash(security.contactHash(normalized));
     if (account?.emailVerifiedAt) {
-      await deliver({ userId: account.userId, email: normalized, emailHash: account.emailHash, purpose: "password_reset" });
+      try { await deliver({ userId: account.userId, email: normalized, emailHash: account.emailHash, purpose: "password_reset" }); }
+      catch { /* Keep public responses independent of account existence and provider outcome. */ }
     }
     return { accepted: true };
   }
