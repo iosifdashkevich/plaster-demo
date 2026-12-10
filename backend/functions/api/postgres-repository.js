@@ -1032,10 +1032,14 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
 
   async function listAdminCommission() {
     const rows=await pool.query(`select t.*,l.city,l.object_type,l.status as lead_status,l.contract_amount,p.name_cipher partner_name_cipher,c.name_cipher company_name_cipher,
-      coalesce(v.total,0)::numeric(14,2) customer_paid
+      coalesce(v.total,0)::numeric(14,2) customer_paid,
+      coalesce(r.reported_total,0)::numeric(14,2) reported_customer_payment,
+      coalesce(r.report_count,0)::int customer_report_count
       from deal_commission_terms t join leads l on l.lead_id=t.lead_id join partners p on p.partner_id=t.partner_id
       left join companies c on c.company_id=t.company_id
       left join (select lead_id,sum(amount) total from verified_payments group by lead_id) v on v.lead_id=t.lead_id
+      left join (select lead_id,sum(coalesce(payment_amount,0)) reported_total,count(*)::int report_count
+        from company_deal_reports group by lead_id) r on r.lead_id=t.lead_id
       order by t.updated_at desc`);
     const pays=await pool.query("select lead_id,payment_kind,amount,payment_date,reference_cipher,recorded_by,recorded_at from commission_payments order by recorded_at");
     const customerPays=await pool.query("select payment_id,report_id,lead_id,company_id,amount,payment_date,reference_cipher,created_by,created_at from verified_payments order by payment_date,created_at");
@@ -1043,19 +1047,42 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     for(const p of pays.rows){(byLead[p.lead_id] ||= []).push({kind:p.payment_kind,amount:Number(p.amount),paymentDate:p.payment_date,reference:decryptOrNull(p.reference_cipher),recordedBy:p.recorded_by,recordedAt:iso(p.recorded_at)});}
     for(const p of customerPays.rows){(customerByLead[p.lead_id] ||= []).push({paymentId:p.payment_id,reportId:p.report_id,companyId:p.company_id,amount:Number(p.amount),paymentDate:p.payment_date,reference:decryptOrNull(p.reference_cipher),recordedBy:p.created_by,recordedAt:iso(p.created_at)});}
     return {items:rows.rows.map(t=>{
-      const advanceReady=milestoneReached(t.contract_signed_at)&&Number(t.customer_paid)>0&&Number(t.customer_paid)>=Number(t.customer_advance_required||0);
-      const closeoutReady=t.lead_status==="paid"&&milestoneReached(t.object_accepted_at)&&Number(t.contract_amount)>0&&Number(t.customer_paid)>=Number(t.contract_amount);
+      const payments=byLead[t.lead_id]||[];
+      const customerPaid=Number(t.customer_paid||0),reportedCustomerPaymentAmount=Number(t.reported_customer_payment||0);
+      const contractAmount=Number(t.contract_amount||0),estimateAmount=Number(t.estimate_amount||0);
+      const totalPoolPercent=Number(t.total_pool_percent||0),adminExpected=Number(t.admin_amount||0),partnerExpected=Number(t.partner_amount||0);
+      const adminPaid=payments.filter(p=>p.kind==="admin_single").reduce((sum,p)=>sum+p.amount,0);
+      const partnerPaid=payments.filter(p=>p.kind==="partner_first"||p.kind==="partner_second").reduce((sum,p)=>sum+p.amount,0);
+      const advanceReady=milestoneReached(t.contract_signed_at)&&customerPaid>0&&customerPaid>=Number(t.customer_advance_required||0);
+      const closeoutReady=t.lead_status==="paid"&&milestoneReached(t.object_accepted_at)&&contractAmount>0&&customerPaid>=contractAmount;
+      const accruedAdmin=advanceReady?adminExpected:0;
+      const accruedPartner=(advanceReady?Math.round(partnerExpected*50)/100:0)
+        +(closeoutReady?partnerExpected-Math.round(partnerExpected*50)/100:0);
+      const totalPoolAmount=Math.round(estimateAmount*totalPoolPercent)/100;
+      const reconciliation={
+        adminPayoutAboveAccrued:adminPaid>accruedAdmin+0.009,
+        partnerPayoutAboveAccrued:partnerPaid>accruedPartner+0.009,
+        adminPayoutAboveTerms:adminPaid>adminExpected+0.009,
+        partnerPayoutAboveTerms:partnerPaid>partnerExpected+0.009,
+        customerVerifiedAboveReported:customerPaid>reportedCustomerPaymentAmount+0.009,
+        customerReportedAboveContract:contractAmount>0&&reportedCustomerPaymentAmount>contractAmount+0.009,
+        customerVerifiedAboveContract:contractAmount>0&&customerPaid>contractAmount+0.009,
+        commissionPayoutAbovePool:adminPaid+partnerPaid>totalPoolAmount+0.009
+      };
       return {leadId:t.lead_id,partnerId:t.partner_id,partnerName:decryptOrNull(t.partner_name_cipher),companyId:t.company_id,companyName:decryptOrNull(t.company_name_cipher)||"Компания не указана",city:t.city,objectType:t.object_type,
-        leadStatus:t.lead_status,estimateAmount:Number(t.estimate_amount),totalPoolPercent:Number(t.total_pool_percent),platformPercent:Number(t.platform_percent),
-        partnerPercent:Number(t.partner_percent),adminAmount:Number(t.admin_amount),partnerAmount:Number(t.partner_amount),
-        customerAdvanceRequired:Number(t.customer_advance_required),customerPaid:Number(t.customer_paid),contractAmount:Number(t.contract_amount||0),
+        leadStatus:t.lead_status,estimateAmount,totalPoolPercent,platformPercent:Number(t.platform_percent),partnerPercent:Number(t.partner_percent),
+        adminAmount:adminExpected,partnerAmount:partnerExpected,customerAdvanceRequired:Number(t.customer_advance_required),
+        customerPaid,reportedCustomerPaymentAmount,customerReportCount:Number(t.customer_report_count||0),
+        unverifiedReportedCustomerPaymentAmount:Math.max(0,reportedCustomerPaymentAmount-customerPaid),contractAmount,
         contractSignedAt:iso(t.contract_signed_at),objectAcceptedAt:iso(t.object_accepted_at),
         eligibility:{admin_single:advanceReady,partner_first:advanceReady,partner_second:closeoutReady},
-        accruedAmounts:{admin:advanceReady?Number(t.admin_amount):0,
-          partner:(advanceReady?Math.round(Number(t.partner_amount)*50)/100:0)
-            +(closeoutReady?Number(t.partner_amount)-Math.round(Number(t.partner_amount)*50)/100:0)},
-        expectedAmounts:{admin:Number(t.admin_amount),partner:Number(t.partner_amount)},
-        customerPayments:customerByLead[t.lead_id]||[],payments:byLead[t.lead_id]||[]};
+        accruedAmounts:{admin:accruedAdmin,partner:accruedPartner},
+        paidAmounts:{admin:adminPaid,partner:partnerPaid},
+        remainingPayableAmounts:{admin:Math.max(0,accruedAdmin-adminPaid),partner:Math.max(0,accruedPartner-partnerPaid)},
+        notYetAccruedAmounts:{admin:Math.max(0,adminExpected-accruedAdmin),partner:Math.max(0,partnerExpected-accruedPartner)},
+        expectedAmounts:{admin:adminExpected,partner:partnerExpected,totalPool:totalPoolAmount},
+        reconciliation:{...reconciliation,hasDiscrepancy:Object.values(reconciliation).some(Boolean)},
+        customerPayments:customerByLead[t.lead_id]||[],payments};
     })};
   }
 
