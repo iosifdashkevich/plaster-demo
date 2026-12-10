@@ -700,7 +700,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
             !/^[0-9a-f-]{36}$/i.test(companyId) ||
             partnerRate >= poolRate ||
             !Number.isFinite(advance) || advance < 0 || advance > estimate ||
-            !validDate(signedAt) || !validDate(acceptedAt) || (signedAt && acceptedAt && acceptedAt < signedAt))
+            !validDate(signedAt) || !validDate(acceptedAt) || (acceptedAt && !signedAt) || (signedAt && acceptedAt && acceptedAt < signedAt))
           return response(400, { error: "INVALID_COMMISSION_TERMS" }, origin);
         const result = await repository.saveCommissionTerms(commissionTermsRoute[1], {
           estimateAmount: estimate, totalPoolPercent: poolRate, platformPercent: poolRate-partnerRate,
