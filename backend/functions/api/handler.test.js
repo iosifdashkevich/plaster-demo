@@ -549,9 +549,12 @@ test("commission payment dates reject backdating and allow today or later", asyn
   const auth={requireAdmin:async()=>({userId:"admin-payment-date"})};
   const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
   const handler=createHandler({repository,auth,security});
-  const body={leadId:"123e4567-e89b-12d3-a456-426614174000",paymentKind:"admin_single",amount:1000,reference:"test-transfer-001"};
+  const body={leadId:"123e4567-e89b-12d3-a456-426614174000",paymentKind:"admin_single",amount:1.15,reference:"test-transfer-001"};
   const past=await handler(event("POST","/admin/commission-payments",{...body,paymentDate:shift(today,-1)}));
   assert.equal(past.statusCode,400);
+  assert.equal(recorded,0);
+  const subKopek=await handler(event("POST","/admin/commission-payments",{...body,amount:1.155,paymentDate:today}));
+  assert.equal(subKopek.statusCode,400);
   assert.equal(recorded,0);
   const todayResult=await handler(event("POST","/admin/commission-payments",{...body,paymentDate:today}));
   assert.equal(todayResult.statusCode,201);
