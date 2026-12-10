@@ -377,6 +377,12 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(Number(leadAmounts.rows[0].contract_amount),100000);
   assert.equal(Number(leadAmounts.rows[0].paid_amount),0);
 
+  await assert.rejects(pool.query(
+    `insert into verified_payments(report_id,lead_id,company_id,partner_id,amount,payment_date,reference_cipher,reference_hash,created_by)
+     values($1,$2,$3,$4,1,'2026-12-08',$5,$6,'integration-admin')`,
+    [dealReport.reportId,leadId,companyId,activated.partnerId,security.encrypt("pending-report-direct-insert"),security.hashOpaque("pending-report-direct-insert")]
+  ),/VERIFIED_PAYMENT_REPORT_NOT_CONFIRMED/);
+
   const reviewedReport = await repository.reviewCompanyDealReport(dealReport.reportId,{
     status:"confirmed",note:"Synthetic report review",reviewerSubject:"integration-admin",
     reviewedAt:new Date(Date.parse(now)+7000).toISOString()
@@ -389,6 +395,17 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(Number(reviewRow.rows[0].contract_amount),100000);
   assert.equal(Number(reviewRow.rows[0].payment_amount),50000);
   assert.equal(await repository.reviewCompanyDealReport(dealReport.reportId,{status:"disputed",note:"second review",reviewerSubject:"integration-admin",reviewedAt:now}).then(x=>x.conflict),true);
+
+  await assert.rejects(pool.query(
+    `insert into verified_payments(report_id,lead_id,company_id,partner_id,amount,payment_date,reference_cipher,reference_hash,created_by)
+     values($1,$2,$3,$4,1,'2026-12-08',$5,$6,'integration-admin')`,
+    [dealReport.reportId,crypto.randomUUID(),companyId,activated.partnerId,security.encrypt("wrong-lead-direct-insert"),security.hashOpaque("wrong-lead-direct-insert")]
+  ),/VERIFIED_PAYMENT_REPORT_SCOPE_MISMATCH/);
+  await assert.rejects(pool.query(
+    `insert into verified_payments(report_id,lead_id,company_id,partner_id,amount,payment_date,reference_cipher,reference_hash,created_by)
+     values($1,$2,$3,$4,50001,'2026-12-08',$5,$6,'integration-admin')`,
+    [dealReport.reportId,leadId,companyId,activated.partnerId,security.encrypt("over-report-direct-insert"),security.hashOpaque("over-report-direct-insert")]
+  ),/VERIFIED_PAYMENT_EXCEEDS_REPORT_AMOUNT/);
 
   const overReportedPayment=await repository.registerVerifiedPayment({reportId:dealReport.reportId,amount:50001,paymentDate:"2026-12-08",
     referenceCipher:security.encrypt("synthetic-overreported-reference"),referenceHash:security.hashOpaque("synthetic-overreported-reference"),
@@ -555,6 +572,12 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const crossReportLedger=await pool.query(
     "select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where lead_id=$1",[leadId]);
   assert.equal(Number(crossReportLedger.rows[0].total),81700);
+  const unusedCrossReport=crossReportPayments[0]?.paymentId?crossReportB:crossReportA;
+  await assert.rejects(pool.query(
+    `insert into verified_payments(report_id,lead_id,company_id,partner_id,amount,payment_date,reference_cipher,reference_hash,created_by)
+     values($1,$2,$3,$4,20000,'2026-12-08',$5,$6,'integration-admin')`,
+    [unusedCrossReport.reportId,leadId,companyId,activated.partnerId,security.encrypt("over-contract-direct-insert"),security.hashOpaque("over-contract-direct-insert")]
+  ),/VERIFIED_PAYMENT_EXCEEDS_APPROVED_CONTRACT/);
   // A verified payment updates the financial ledger only; the company must separately confirm work completion.
   assert.equal(canonicalPaid.rows[0].status,"contract");
   const prematureCloseout=await repository.updateCompanyLead(leadId,companyId,{
