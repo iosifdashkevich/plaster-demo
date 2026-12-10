@@ -27,7 +27,7 @@ export function createEmailAuthService({ repository, security, mailer, publicUrl
     const link = baseUrl + "/account.html?action=" + action + "#token=" + encodeURIComponent(token);
     const text = purpose === "verify_email"
       ? "Подтвердите адрес электронной почты OBEKTIKA, открыв ссылку: " + link + "\n\nСсылка действует 24 часа. Если вы не создавали аккаунт и не запрашивали подтверждение, проигнорируйте письмо."
-      : "Для установки нового пароля OBEKTIKA откройте ссылку: " + link + "\\n\\nСсылка действует 30 минут. Если вы не запрашивали восстановление, проигнорируйте письмо.";
+      : "Для установки нового пароля OBEKTIKA откройте ссылку: " + link + "\n\nСсылка действует 30 минут. Если вы не запрашивали восстановление, проигнорируйте письмо.";
     const queued = await repository.createAuthEmailToken({
       userId, emailHash, tokenHash: security.hashOpaque(token), purpose, createdAt, expiresAt,
       recipientCipher: security.encrypt(email), subjectCipher: security.encrypt(subject),
