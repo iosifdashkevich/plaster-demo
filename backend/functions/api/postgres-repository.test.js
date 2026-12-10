@@ -274,12 +274,12 @@ test("profiled company cannot receive a lead before representative verification"
   assert.equal(pool.calls.some(call=>call.sql.startsWith("select status,company_id,partner_id,consent_version,consent_at from leads")),false);
 });
 
-function commissionPaymentPool({ customerPaid=0, contractSignedAt=null, objectAcceptedAt=null, leadStatus="contract", contractAmount=10000, existing=false }={}) {
+function commissionPaymentPool({ customerPaid=0, contractSignedAt=null, objectAcceptedAt=null, leadStatus="contract", contractAmount=10000, partnerAmount=1000, existing=false }={}) {
   let inserted=false;
   const pool=fakePool((sql,params)=>{
     if(["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return {rowCount:0,rows:[]};
     if(sql.startsWith("select * from deal_commission_terms")) return {rowCount:1,rows:[{
-      partner_id:"partner-1",admin_amount:"700",partner_amount:"1000",
+      partner_id:"partner-1",admin_amount:"700",partner_amount:String(partnerAmount),
       contract_signed_at:contractSignedAt,object_accepted_at:objectAcceptedAt,
       customer_advance_required:"2000"
     }]};
@@ -334,6 +334,18 @@ test("partner second installment requires accepted object, paid status and full 
   const result=await repoReady.recordCommissionPayment(paymentInput("partner_second",500));
   assert.equal(result.paymentKind,"partner_second");
   assert.equal(result.amount,500);
+});
+
+test("odd-kopeck partner commission splits into two exact complementary installments",async()=>{
+  const pool=commissionPaymentPool({customerPaid:2000,contractSignedAt:"2026-12-10T12:00:00.000Z",partnerAmount:1001.01});
+  const repo=createPostgresRepository({pool,security});
+  const first=await repo.recordCommissionPayment(paymentInput("partner_first",500.51));
+  assert.equal(first.paymentKind,"partner_first");
+  assert.equal(first.amount,500.51);
+  const second=await repo.recordCommissionPayment(paymentInput("partner_second",500.50));
+  assert.equal(second.paymentKind,"partner_second");
+  assert.equal(second.amount,500.50);
+  assert.equal(Math.round((first.amount+second.amount)*100),100101);
 });
 
 test("commission payment ledger prevents duplicate installment records",async()=>{
