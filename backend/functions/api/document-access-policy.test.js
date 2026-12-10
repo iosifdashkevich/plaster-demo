@@ -61,6 +61,9 @@ test("verified company can upload deal documents only for its own company scope"
     category: "company_estimate", companyId: "company-1", leadId: "lead-1"
   }), true);
   assert.equal(canCreateDocument(verifiedCompany, {
+    category: "partner_company_contract", companyId: "company-1", leadId: "lead-1"
+  }), true);
+  assert.equal(canCreateDocument(verifiedCompany, {
     category: "customer_payment_confirmation", companyId: "company-2", leadId: "lead-1"
   }), false);
   assert.equal(canCreateDocument(verifiedCompany, {
