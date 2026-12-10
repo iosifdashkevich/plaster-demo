@@ -78,3 +78,22 @@ test("account schema separates login identifier from verified recovery email", a
   assert.match(migration, /add column if not exists pending_email_hash/i);
   assert.match(migration, /users_pending_email_hash_unique_idx/i);
 });
+
+
+test("document registry schema keeps file objects private and audit history append-only", async () => {
+  const migration = await readFile(new URL("../../migrations/20261211_document_registry_foundation.sql", import.meta.url), "utf8");
+  for (const token of [
+    "create table if not exists documents",
+    "create table if not exists document_versions",
+    "storage_key text not null unique",
+    "sha256_hex char(64)",
+    "DOCUMENT_VERSION_CONTENT_IMMUTABLE",
+    "DOCUMENT_REVIEW_REQUIRES_CLEAN_SCAN",
+    "create table if not exists document_audit_events",
+    "DOCUMENT_AUDIT_APPEND_ONLY"
+  ]) assert.ok(migration.includes(token), "document migration must include " + token);
+  assert.match(schema, /create table if not exists documents/i);
+  assert.match(schema, /create table if not exists document_versions/i);
+  assert.match(schema, /create table if not exists document_audit_events/i);
+  assert.doesNotMatch(migration, /public_url|public_read|signed_url/i);
+});
