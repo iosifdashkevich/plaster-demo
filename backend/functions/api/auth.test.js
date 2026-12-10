@@ -54,3 +54,25 @@ test("revoked and token-version-invalid sessions are rejected", async () => {
   session.sessionHash = hashSessionToken(bearer);
   assert.equal(await service.authenticate(tokenHeader(bearer)), null);
 });
+
+
+test("unknown and inactive accounts fail closed without creating sessions", async () => {
+  let createdSessions = 0;
+  const inactivePasswordHash = await hashPassword("InactiveAccountPassword#2026");
+  const users = {
+    findByEmailHash: async hash => hash === "inactive" ? {
+      userId: "u-inactive", role: "partner", partnerId: "p-inactive",
+      active: false, tokenVersion: 1, passwordHash: inactivePasswordHash
+    } : null,
+    getById: async () => null
+  };
+  const sessions = {
+    create: async () => { createdSessions += 1; },
+    getByHash: async () => null,
+    revoke: async () => false
+  };
+  const service = createAuthService({ users, sessions, security: { contactHash: value => value } });
+  assert.equal(await service.login("unknown", "AnyPassword123!"), null);
+  assert.equal(await service.login("inactive", "InactiveAccountPassword#2026"), null);
+  assert.equal(createdSessions, 0);
+});
