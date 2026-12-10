@@ -323,7 +323,7 @@ test("company deal report is scoped to authenticated tenant and submitted for re
 test("company deal report rejects fractions of a kopek before repository write", async () => {
   let called=false;
   const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
-    insertCompanyDealReport:async()=>{called=true}};
+    insertCompanyDealReport:async()=>{called=true;return {reportId:"report-valid",reviewStatus:"pending_review"}}};
   const auth={requireRole:async()=>({companyId:"company-1",userId:"user-1",status:"active"})};
   const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
   for (const amount of [100.001, 12.345, "7.001"]) {
