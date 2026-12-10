@@ -907,3 +907,49 @@ test("company can read its own profile before representative verification", asyn
   assert.equal(res.statusCode,200);
   assert.equal(JSON.parse(res.body).profile.representativeVerificationStatus,"pending");
 });
+
+
+test("login blocks email accounts until their address is verified", async () => {
+  const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x };
+  const res = await createHandler({
+    repository, security: { encrypt: x => x, contactHash: x => x, hashOpaque: x => x },
+    auth: { login: async () => ({ verificationRequired: true }) }
+  })(event("POST", "/auth/login", { email: "person@example.com", password: "CorrectPassword#2026" }));
+  assert.equal(res.statusCode, 403);
+  assert.equal(JSON.parse(res.body).error, "EMAIL_VERIFICATION_REQUIRED");
+});
+
+test("email verification and password recovery routes use generic public responses", async () => {
+  const calls = [];
+  const emailAuth = {
+    ready: true,
+    resendVerification: async email => { calls.push(["resend", email]); return { accepted: true }; },
+    requestPasswordReset: async email => { calls.push(["forgot", email]); return { accepted: true }; },
+    verifyEmail: async token => { calls.push(["verify", token]); return { verified: true }; },
+    resetPassword: async (token, password, confirm) => { calls.push(["reset", token, password, confirm]); return { passwordReset: true }; }
+  };
+  const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x };
+  const security = { encrypt: x => x, contactHash: x => x, hashOpaque: x => x };
+  const handler = createHandler({ repository, security, emailAuth });
+  const resend = await handler(event("POST", "/auth/email/verification/resend", { email: "person@example.com" }));
+  const forgot = await handler(event("POST", "/auth/password/forgot", { email: "person@example.com" }));
+  const verify = await handler(event("POST", "/auth/email/verify", { token: "A".repeat(43) }));
+  const reset = await handler(event("POST", "/auth/password/reset", { token: "A".repeat(43), password: "New-Secure-Password#2026", confirmPassword: "New-Secure-Password#2026" }));
+  assert.equal(resend.statusCode, 202);
+  assert.equal(forgot.statusCode, 202);
+  assert.equal(verify.statusCode, 200);
+  assert.equal(reset.statusCode, 200);
+  assert.deepEqual(calls.map(call => call[0]), ["resend", "forgot", "verify", "reset"]);
+});
+
+test("authenticated account email change requires a session and reserves the address", async () => {
+  const calls = [];
+  const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x };
+  const security = { encrypt: x => x, contactHash: x => x, hashOpaque: x => x };
+  const emailAuth = { requestEmailChange: async value => { calls.push(value); return { queued: true }; } };
+  const auth = { authenticate: async () => ({ userId: "partner-user", role: "partner" }) };
+  const handler = createHandler({ repository, security, emailAuth, auth });
+  const res = await handler(event("POST", "/auth/email/change", { email: "new@example.com" }, { authorization: "Bearer " + "A".repeat(43) }));
+  assert.equal(res.statusCode, 202);
+  assert.deepEqual(calls[0], { userId: "partner-user", email: "new@example.com" });
+});
