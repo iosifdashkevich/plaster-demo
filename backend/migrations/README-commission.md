@@ -13,8 +13,9 @@ The commission feature is additive and uses the existing API and PostgreSQL data
 7. Run `backend/migrations/20261210_user_notifications.sql` if it has not already been applied.
 8. Run `backend/migrations/20261210_customer_advance_minimum_8_percent.sql` to raise any existing advance threshold below 8% and add the database constraint.
 9. Run `backend/migrations/20261212_commission_terms_lock_after_customer_payment.sql` to enforce database-level immutability after customer payments or recorded milestones. It does not rewrite existing financial data.
-10. Confirm each statement completes successfully. Do not drop or recreate existing tables.
-11. Redeploy/restart the API service only as part of the approved release.
+10. Run `backend/migrations/20261213_verified_payment_integrity_guard.sql` to enforce report ownership, report confirmation, reference presence, and report/contract payment caps for every new verified payment. Existing payment history is not rewritten.
+11. Confirm each statement completes successfully. Do not drop or recreate existing tables.
+12. Redeploy/restart the API service only as part of the approved release.
 
 ## Commission and customer-payment rules
 
