@@ -20,7 +20,7 @@ export function createPostgresRateLimiter({ pool, security, clock = () => new Da
       const now = clock();
       const bucketStart = new Date(Math.floor(now.getTime() / 60_000) * 60_000);
       const key = security.hashOpaque(String(ip) + "|" + String(path));
-      const limit = /login|activation|bootstrap|password|verification|email\\/(change|verify)/i.test(path) ? 10 : 60;
+      const limit = /login|activation|bootstrap|password|verification|email\/(change|verify)/i.test(path) ? 10 : 60;
       // Run bounded retention cleanup once per ten-minute boundary; keep one day
       // of buckets for diagnostics while preventing unbounded table growth.
       if (bucketStart.getUTCMinutes() % 10 === 0) {
