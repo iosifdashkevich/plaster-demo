@@ -1518,7 +1518,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       order by version_number desc limit 1
     ) v on true`;
   const documentDto = row => ({
-    documentId:row.document_id,leadId:row.lead_id,category:row.category,audience:row.audience,
+    documentId:row.document_id,leadId:row.lead_id,partnerId:row.partner_id,companyId:row.company_id,
+    category:row.category,audience:row.audience,
     title:row.title,createdBy:row.created_by,createdAt:iso(row.created_at),
     currentVersion:row.document_version_id ? {
       versionId:row.document_version_id,versionNumber:row.version_number,filename:row.original_filename,
