@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPostgresRateLimiter, createRuntime } from "./runtime.js";
+import { createPostgresPoolOptions, createPostgresRateLimiter, createRuntime } from "./runtime.js";
 
 const security = { hashOpaque: value => "hash:" + value };
 test("PostgreSQL rate limiter uses shared buckets and applies a bounded window", async () => {
@@ -53,4 +53,19 @@ test("PostgreSQL rate limiter skips retention scan between ten-minute boundaries
   assert.equal(await limiter.allow("127.0.0.1","/auth/login"),true);
   assert.equal(calls.length,1);
   assert.match(calls[0].sql,/insert into api_rate_limits/i);
+});
+
+test("PostgreSQL pool preserves EthioDeploy private DATABASE_URL without forcing SSL", () => {
+  const options = createPostgresPoolOptions({ DATABASE_URL: "postgres://internal.example/private" });
+  assert.equal(options.connectionString, "postgres://internal.example/private");
+  assert.equal(Object.hasOwn(options, "ssl"), false);
+  assert.equal(options.max, 5);
+});
+
+test("PostgreSQL pool verifies the server certificate when a trusted CA is configured", () => {
+  const options = createPostgresPoolOptions({
+    DATABASE_URL: "postgres://external.example/private?sslmode=require",
+    PGSSL_CA: "test trusted CA"
+  });
+  assert.deepEqual(options.ssl, { ca: "test trusted CA", rejectUnauthorized: true });
 });
