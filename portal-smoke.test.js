@@ -251,7 +251,7 @@ for (const portal of ["admin.html","partner.html","company.html"]) {
 
 
 test("company portal explains and enforces the representative-verification gate",()=>{
- const company=read("company.html");
+ const company=fs.readFileSync(new URL("./company.html",import.meta.url),"utf8");
  assert.ok(company.includes("companyRepresentativeVerified"));
  assert.ok(company.includes("Доступ к клиентским заявкам откроется после подтверждения полномочий представителя"));
  assert.ok(company.includes("История отчётов станет доступна после подтверждения полномочий представителя"));
