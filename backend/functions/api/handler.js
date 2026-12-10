@@ -54,13 +54,13 @@ import { isValidLeadTransition, leadAllowedPreviousStatuses } from "./lead-workf
 import { hashPassword } from "./security.js";
 import { validateInvitationActivation, invitationUrl } from "./partner-invitations.js";
 import { isValidInn, normalizeInn, lookupEgrulByInn } from "./egrul.js";
-import { canReadDocument } from "./document-access-policy.js";
+import { canCreateDocument, canReadDocument } from "./document-access-policy.js";
 
 /**
  * Dependencies are injected so the function fails closed until the PostgreSQL repository
  * and persistent authentication implementation are configured. Never substitute localStorage.
  */
-export function createHandler({ repository = null, auth = null, limiter = null, security = null, emailAuth = null, bootstrapSecret = "", lookupCompanyByInn = inn => lookupEgrulByInn(inn) } = {}) {
+export function createHandler({ repository = null, auth = null, limiter = null, security = null, emailAuth = null, storage = null, bootstrapSecret = "", lookupCompanyByInn = inn => lookupEgrulByInn(inn) } = {}) {
   return async function handler(event = {}) {
     const method = String(event.httpMethod || event.requestContext?.http?.method || "GET").toUpperCase();
     const path = String(event.path || event.rawPath || event.requestContext?.http?.path || "/").replace(/\/+$/, "") || "/";
@@ -944,6 +944,87 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
 
       // Document registry endpoints expose metadata only. Binary upload/download remains
       // disabled until a private storage adapter and malware scanner are approved.
+      if (method === "POST" && path === "/documents/upload-intents") {
+        const body = readBody(event);
+        const category = cleanString(body.category, 48);
+        const leadId = cleanString(body.leadId, 36) || null;
+        const filename = cleanString(body.filename, 240).split(/[\\/]/).pop().slice(0, 180);
+        const contentType = cleanString(body.contentType, 80).toLowerCase();
+        const contentLength = body.contentLength;
+        const title = cleanString(body.title, 180) || null;
+        const allowedTypes = new Set(["application/pdf","image/jpeg","image/png","image/webp"]);
+        if (!filename || !allowedTypes.has(contentType) || !Number.isSafeInteger(contentLength) ||
+            contentLength < 1 || contentLength > 15 * 1024 * 1024) {
+          return response(400, { error: "DOCUMENT_UPLOAD_METADATA_INVALID" }, origin);
+        }
+        if (storage?.enabled !== true || typeof storage.createQuarantineUpload !== "function")
+          return response(503, { error: "DOCUMENT_STORAGE_NOT_CONFIGURED" }, origin);
+        if (typeof repository.createDocumentUploadIntent !== "function")
+          return response(503, { error: "DOCUMENT_REGISTRY_NOT_CONFIGURED" }, origin);
+
+        let actor, actorRole, partnerId = null, companyId = null, audience;
+        if (category === "partner_source_material") {
+          const principal = await auth?.requirePartner?.(event);
+          if (!principal?.partnerId || !principal?.userId || principal.status !== "active")
+            return response(401, { error: "PARTNER_AUTH_REQUIRED" }, origin);
+          actor = { role: "partner", partnerId: principal.partnerId, userId: principal.userId };
+          actorRole = "partner";
+          partnerId = principal.partnerId;
+          audience = "assigned_parties_and_admin";
+        } else {
+          const principal = await auth?.requireRole?.(event, ["company"]);
+          if (!principal?.companyId || !principal?.userId || principal.status !== "active")
+            return response(401, { error: "COMPANY_AUTH_REQUIRED" }, origin);
+          if (typeof repository.getCompanyProfile !== "function")
+            return response(503, { error: "COMPANY_PROFILE_REPOSITORY_NOT_CONFIGURED" }, origin);
+          let profile;
+          try { profile = await repository.getCompanyProfile(principal.companyId); }
+          catch (error) {
+            if (error?.code === "42703") return response(503, { error: "COMPANY_PROFILE_MIGRATION_REQUIRED" }, origin);
+            throw error;
+          }
+          if (!profile) return response(404, { error: "COMPANY_NOT_FOUND" }, origin);
+          if (profile.status !== "active") return response(403, { error: "COMPANY_INACTIVE" }, origin);
+          companyId = principal.companyId;
+          actor = { role: "company", companyId, companyStatus: profile.status,
+            representativeVerificationStatus: profile.representativeVerificationStatus || "unverified",
+            userId: principal.userId };
+          actorRole = "company";
+          audience = ["company_registration","representative_authority"].includes(category)
+            ? "company_and_admin"
+            : category === "partner_company_contract" ? "assigned_parties_and_admin" : "company_and_admin";
+        }
+        const policyInput = { category, leadId, partnerId, companyId };
+        if (!canCreateDocument(actor, policyInput))
+          return response(403, { error: "DOCUMENT_UPLOAD_FORBIDDEN" }, origin);
+
+        const documentId = crypto.randomUUID(), versionId = crypto.randomUUID();
+        const createdAt = new Date().toISOString();
+        const storageIntent = await storage.createQuarantineUpload({
+          documentId, versionId, contentType, contentLength, authorized: true
+        });
+        let result;
+        try {
+          result = await repository.createDocumentUploadIntent({
+            documentId, versionId, leadId, partnerId, companyId, category, audience, title,
+            filename, contentType, contentLength, storageKey: storageIntent.objectKey,
+            actorRole, actorUserId: actor.userId, createdAt
+          });
+        } catch (error) {
+          if (error?.code === "42P01" || error?.code === "42703")
+            return response(503, { error: "DOCUMENT_REGISTRY_MIGRATION_REQUIRED" }, origin);
+          throw error;
+        }
+        if (result?.forbidden) return response(403, { error: "DOCUMENT_UPLOAD_FORBIDDEN" }, origin);
+        if (result?.notFound) return response(404, { error: "DOCUMENT_LEAD_OR_COMPANY_NOT_FOUND" }, origin);
+        if (!result?.created) return response(503, { error: "DOCUMENT_UPLOAD_INTENT_FAILED" }, origin);
+        return response(201, {
+          documentId, versionId, uploadUrl: storageIntent.uploadUrl,
+          expiresAt: storageIntent.expiresAt, requiredHeaders: storageIntent.requiredHeaders,
+          uploadStatus: "pending_upload"
+        }, origin);
+      }
+
       if (method === "GET" && path === "/partner/documents") {
         const principal = await auth?.requirePartner?.(event);
         if (!principal?.partnerId || principal.status !== "active")
