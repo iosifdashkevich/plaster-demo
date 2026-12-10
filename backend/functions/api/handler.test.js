@@ -778,6 +778,20 @@ test("notifications reject unauthenticated requests", async () => {
   assert.equal(res.statusCode,401);
 });
 
+test("notification deletion always uses the authenticated user scope", async () => {
+  let deletedFor;
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    deleteAllNotifications:async userId=>(deletedFor=userId,{deleted:4})};
+  const auth={requireRole:async()=>({userId:"user-A",role:"partner"})};
+  const handler=createHandler({repository,auth,security:{encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x}});
+  const deleted=await handler({...event("DELETE","/notifications"),queryStringParameters:{userId:"user-B"}});
+  assert.equal(deleted.statusCode,200);
+  assert.deepEqual(JSON.parse(deleted.body),{deleted:4});
+  assert.equal(deletedFor,"user-A");
+  const denied=await createHandler({repository,auth:{requireRole:async()=>null},security:{encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x}})(event("DELETE","/notifications"));
+  assert.equal(denied.statusCode,401);
+});
+
 test("notification read operations always use the authenticated user scope", async () => {
   let readArgs,allArgs;
   const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
