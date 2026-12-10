@@ -1145,7 +1145,7 @@ test("verified company document listing enables only repository-scoped assigned 
   const documents=JSON.parse(res.body).documents;
   assert.equal(documents.length,2,"verified company can see only its assigned deal and own platform agreement");
   assert.deepEqual(new Set(documents.map(item=>item.documentId)),new Set(["deal-doc","platform-agreement"]));
-  assert.equal(documents.every(item=>"companyId" in item===false),true);
+  assert.equal(documents.every(item=>Object.hasOwn(item,"companyId")===false),true);
 });
 
 test("admin document queue is admin-only and validates review filters", async () => {
