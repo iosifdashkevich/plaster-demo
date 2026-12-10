@@ -18,7 +18,10 @@ begin
 end
 $migration$;
 alter table public.deal_commission_terms
-  add constraint deal_commission_platform_percent_range check (platform_percent between 2 and 7);
+  add constraint deal_commission_platform_percent_range check (platform_percent between 2 and 7),
+  add constraint deal_commission_platform_amount_match check (round(admin_amount,2)=round(estimate_amount*platform_percent/100,2)),
+  add constraint deal_commission_partner_amount_match check (round(partner_amount,2)=round(estimate_amount*partner_percent/100,2)),
+  add constraint deal_commission_pool_amount_match check (round(admin_amount+partner_amount,2)=round(estimate_amount*total_pool_percent/100,2));
 create or replace function protect_commission_terms_after_payment() returns trigger
 language plpgsql as $terms_guard$
 begin
