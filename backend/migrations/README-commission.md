@@ -1,27 +1,33 @@
 # OBEKTIKA — Commission module rollout
 
-The commission feature is additive and uses the existing API and PostgreSQL database.
+The commission feature is additive and uses the existing API and PostgreSQL database. The migrations below are release artifacts only; do not run them against production until the release is approved, a database backup is verified, and the hosting/data-localization checks are complete.
 
-## Apply the database migration
+## Apply the database migrations
 
 1. Open the PostgreSQL database connected to the existing API service.
 2. Open its SQL/query console.
 3. If the commission tables do not exist yet, run `backend/migrations/2026-12-08-commission-split.sql` first.
 4. Run `backend/migrations/2026-12-08-approved-estimate-contract-base.sql` to synchronize existing contract amounts with their approved commission estimates. Review the commented preview query first.
-5. Run `backend/migrations/20261209_commission_partner_1_3_admin_residual.sql` to apply the new 1–3% partner range and allocate the pool remainder to admin. Existing paid historical records are preserved; unpaid terms are recalculated.
-6. Confirm the statements complete successfully. Do not drop or recreate existing tables.
-7. Redeploy/restart the API service if the platform does not automatically deploy the latest GitHub commit.
+5. Run `backend/migrations/20261209_commission_partner_1_3_admin_residual.sql` to apply the 1–3% partner range and allocate the pool remainder to the platform. Existing paid historical records are preserved.
+6. Run `backend/migrations/20261210_platform_remainder_commission.sql` if it has not already been applied.
+7. Run `backend/migrations/20261210_user_notifications.sql` if it has not already been applied.
+8. Run `backend/migrations/20261210_customer_advance_minimum_8_percent.sql` to raise any existing advance threshold below 8% and add the database constraint.
+9. Confirm each statement completes successfully. Do not drop or recreate existing tables.
+10. Redeploy/restart the API service only as part of the approved release.
 
-## Commission rules implemented
+## Commission and customer-payment rules
 
-- The administrator-approved estimate is the contract amount and the sole commission base. Saving commission terms synchronizes `leads.contract_amount` to `deal_commission_terms.estimate_amount`.
-- Extra work requested after signing and outside the approved estimate/contract is not commissionable and does not increase the commission base. Company deal reports cannot overwrite the approved contract amount.
-- The total pool is 5–8% of the approved estimate. Partner receives 1–3%; the admin base rate is 3–5%. After partner commission, the entire remainder of the pool is added to the administrator's commission. Total admin share is pool minus partner rate.
-- The selected admin base rate plus partner rate must fit within the pool. Admin payout is calculated as (pool rate − partner rate) × approved estimate; partner payout is partner rate × approved estimate. Both amounts are rounded to kopecks.
-- Admin commission is one payment, eligible after the contract is marked signed and the construction company has received any positive, administrator-verified customer advance (the advance amount does not affect commission eligibility).
-- Partner commission is split into two halves. First half has the same signed-contract + any positive verified customer advance trigger; second half requires object acceptance and verified customer payments at least equal to the contract amount.
-- The admin records a commission transfer only after it has actually been sent, using its bank reference/date. Customer payments to the construction company and commission transfers are separate records.
-- Partner API returns only the partner's own rate, total, installments, paid and remaining amounts. Admin rate and admin amount are not included.
-- Financial terms are locked after the first commission payment, while contract/acceptance milestone dates remain editable.
+- The administrator-approved estimate is the amount of the main contract and the sole commission base. Saving commission terms synchronizes `leads.contract_amount` to `deal_commission_terms.estimate_amount`.
+- The contract amount and approved estimate are equal in the OBEKTIKA model. Company reports that state another amount are rejected; reports cannot redefine the approved base.
+- Extra work requested outside the approved estimate/main contract is not commissionable and does not increase the commission base.
+- The total confidential commission pool is 5–8% of the approved estimate. The partner receives 1–3%; the platform receives the remainder of the pool. The total pool and platform share are visible only to the administrator.
+- The minimum customer advance is always 8% of the approved estimate, rounded to kopecks. The API derives this value; the administrator cannot lower or override it. The database constraint independently enforces the same minimum.
+- The construction company submits the contract/payment report from its own cabinet, including the actual amount received and payment date. A report is a company declaration, not proof that the funds have been verified.
+- The administrator reviews the report and separately records the verified customer payment with its reference/date. Only administrator-verified payments count toward the 8% threshold and full-contract-payment condition.
+- The first half of the partner commission becomes payable only after the contract is signed and cumulative verified customer payments reach at least 8% of the approved estimate.
+- The second half becomes payable only after object acceptance and cumulative verified customer payments reach the full approved contract amount.
+- The administrator records a commission transfer only after it has actually been sent, using its bank reference/date. Customer payments to the construction company and commission transfers are separate ledgers.
+- Partner API returns only the partner's own rate, total, installments, paid and remaining amounts. It does not expose the confidential pool or platform share.
+- Commission terms become immutable after the first commission payout. Recorded contract and acceptance milestone dates cannot be silently rewritten.
 
-The migration does not create real payments or mark any existing lead as paid.
+The migrations do not create real payments, confirm company reports, or mark any existing lead as paid.
