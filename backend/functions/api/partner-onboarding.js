@@ -11,7 +11,7 @@ export async function activatePartnerInvitation(client, { tokenHash, passwordHas
   const selected = await client.query("select i.invitation_id,i.application_id,i.contact_hash,i.expires_at,i.consumed_at,a.name_cipher,a.contact_cipher,a.email_hash,a.email_cipher,a.city,a.role,a.company_cipher from partner_invitations i join partner_applications a on a.application_id=i.application_id where i.token_hash=$1 for update of i", [tokenHash]);
   if (!selected.rowCount) return { invalid: true };
   const invitation = selected.rows[0];
-  if (invitation.consumed_at || new Date(invitation.expires_at).getTime() <= new Date(activatedAt).getTime()) return { invalid: true };
+  if (invitation.consumed_at || new Date(invitation.expires_at).getTime() <= new Date(activatedAt).getTime() || !invitation.email_hash || !invitation.email_cipher) return { invalid: true };
   if (invitation.email_hash) {
     const existingEmail = await client.query("select user_id from users where login_hash=$1 or email_hash=$1 limit 1", [invitation.email_hash]);
     if (existingEmail.rowCount) return { emailConflict: true };
