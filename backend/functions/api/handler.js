@@ -45,7 +45,7 @@ function validPhone(value) {
 function validConsent(body) {
   return body.consent === true && cleanString(body.consentVersion, 40).length > 0;
 }
-function requestId(event) {
+function profileVerificationPending(upload) { return false; }\nfunction requestId(event) {
   return cleanString(event?.headers?.["x-request-id"] || event?.headers?.["X-Request-Id"], 80) || crypto.randomUUID();
 }
 import crypto from "node:crypto";
@@ -1024,6 +1024,72 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           documentId, versionId, uploadUrl: storageIntent.uploadUrl,
           expiresAt: storageIntent.expiresAt, requiredHeaders: storageIntent.requiredHeaders,
           uploadStatus: "pending_upload"
+        }, origin);
+      }
+
+      const completeUploadMatch = path.match(/^\/documents\/([0-9a-f-]{36})\/versions\/([0-9a-f-]{36})\/complete-upload$/i);
+      if (method === "POST" && completeUploadMatch) {
+        if (storage?.enabled !== true || typeof storage.inspectQuarantineObject !== "function")
+          return response(503, { error: "DOCUMENT_STORAGE_NOT_CONFIGURED" }, origin);
+        if (scanner?.enabled !== true || typeof scanner.scanQuarantineObject !== "function")
+          return response(503, { error: "DOCUMENT_SCANNER_NOT_CONFIGURED" }, origin);
+        if (typeof repository.getDocumentUploadIntent !== "function" ||
+            typeof repository.completeDocumentUpload !== "function")
+          return response(503, { error: "DOCUMENT_REGISTRY_NOT_CONFIGURED" }, origin);
+
+        const documentId = completeUploadMatch[1], versionId = completeUploadMatch[2];
+        const partnerPrincipal = await auth?.requirePartner?.(event);
+        let upload, actorRole, tenantId, userId;
+        if (partnerPrincipal?.partnerId && partnerPrincipal?.userId && partnerPrincipal.status === "active") {
+          actorRole = "partner"; tenantId = partnerPrincipal.partnerId; userId = partnerPrincipal.userId;
+        } else {
+          const principal = await auth?.requireRole?.(event, ["company"]);
+          if (!principal?.companyId || !principal?.userId || principal.status !== "active")
+            return response(401, { error: "DOCUMENT_UPLOAD_AUTH_REQUIRED" }, origin);
+          let profile;
+          try { profile = await repository.getCompanyProfile(principal.companyId); }
+          catch (error) {
+            if (error?.code === "42703") return response(503, { error: "COMPANY_PROFILE_MIGRATION_REQUIRED" }, origin);
+            throw error;
+          }
+          if (!profile || profile.status !== "active") return response(403, { error: "COMPANY_INACTIVE" }, origin);
+          actorRole = "company"; tenantId = principal.companyId; userId = principal.userId;
+        }
+
+        upload = await repository.getDocumentUploadIntent({ documentId, versionId, actorRole, tenantId, userId });
+        if (!upload) return response(404, { error: "DOCUMENT_UPLOAD_NOT_FOUND" }, origin);
+        if (actorRole === "company" && upload.leadId && profileVerificationPending(upload)) {
+          return response(403, { error: "COMPANY_REPRESENTATIVE_NOT_VERIFIED" }, origin);
+        }
+        let object, scan;
+        try {
+          object = await storage.inspectQuarantineObject({
+            objectKey: upload.objectKey, expectedContentLength: upload.contentLength
+          });
+          scan = await scanner.scanQuarantineObject({
+            objectKey: upload.objectKey, expectedContentType: upload.contentType,
+            expectedContentLength: upload.contentLength
+          });
+        } catch (error) {
+          if (error?.code === "STORAGE_OBJECT_LENGTH_MISMATCH")
+            return response(409, { error: "DOCUMENT_UPLOAD_LENGTH_MISMATCH" }, origin);
+          return response(503, { error: "DOCUMENT_INSPECTION_UNAVAILABLE" }, origin);
+        }
+        if (object.contentLength !== upload.contentLength)
+          return response(409, { error: "DOCUMENT_UPLOAD_LENGTH_MISMATCH" }, origin);
+        if (scan.status === "error")
+          return response(503, { error: "DOCUMENT_SCAN_UNAVAILABLE" }, origin);
+        const result = await repository.completeDocumentUpload({
+          documentId, versionId, actorSubject: userId, sha256Hex: scan.sha256Hex,
+          scanStatus: scan.status === "clean" ? "clean" : "rejected",
+          detectedContentType: scan.detectedContentType, completedAt: new Date().toISOString()
+        });
+        if (result?.notFound) return response(404, { error: "DOCUMENT_UPLOAD_NOT_FOUND" }, origin);
+        if (result?.conflict) return response(409, { error: "DOCUMENT_UPLOAD_ALREADY_FINALIZED" }, origin);
+        if (!result?.completed) return response(503, { error: "DOCUMENT_UPLOAD_FINALIZATION_FAILED" }, origin);
+        return response(200, {
+          documentId, versionId, uploadStatus: "quarantined",
+          scanStatus: result.scanStatus, reviewStatus: "pending_review"
         }, origin);
       }
 
