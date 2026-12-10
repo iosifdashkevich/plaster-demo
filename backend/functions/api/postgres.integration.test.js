@@ -87,20 +87,15 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
 
   // Reapplying with the same login contact must not issue an unusable second invite.
   const duplicateApplicationId = crypto.randomUUID();
-  await repository.insertApplication({
+  const duplicateApplication = await repository.insertApplication({
     applicationId: duplicateApplicationId, nameCipher: security.encrypt("Synthetic Partner Duplicate"),
     contactCipher: security.encrypt("+79990000001"), contactHash: security.contactHash("+79990000001"),
     emailCipher: security.encrypt("synthetic@example.test"), emailHash: security.contactHash("synthetic@example.test"), city: "Екатеринбург", role: "agent", companyCipher: null, commentCipher: null,
     consentAt: now, consentVersion: "integration-test-v1", status: "pending_review", createdAt: now
   });
-  const duplicateApproval = await repository.reviewApplication(duplicateApplicationId, {
-    status: "approved", note: "", reviewerSubject: "integration-admin", reviewedAt: now,
-    allowedPreviousStatuses: ["pending_review"]
-  });
-  assert.equal(duplicateApproval.conflict, true);
-  assert.equal(duplicateApproval.reason, "CONTACT_ALREADY_REGISTERED");
-  const duplicateApplicationStatus = await pool.query("select status from partner_applications where application_id=$1", [duplicateApplicationId]);
-  assert.equal(duplicateApplicationStatus.rows[0].status, "pending_review");
+  assert.equal(duplicateApplication.conflict, true, "an email already used by an active account must be rejected at application intake");
+  const duplicateApplicationStatus = await pool.query("select count(*)::int as count from partner_applications where application_id=$1", [duplicateApplicationId]);
+  assert.equal(duplicateApplicationStatus.rows[0].count, 0);
 
   const leadId = crypto.randomUUID();
   const leadRecord = {
