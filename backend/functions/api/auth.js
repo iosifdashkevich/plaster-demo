@@ -54,9 +54,10 @@ export function createAuthService({ users, sessions, security, now = () => Date.
     if (!session || session.revoked || Date.parse(session.expiresAt) <= now()) return null;
     const user = await users.getById(session.userId);
     if (!user || !user.active || (["partner","company"].includes(user.role) && user.status !== "active") || user.tokenVersion !== session.tokenVersion) return null;
-    // Re-check the email identity on every request so an unverified, removed, or
-    // changed login email cannot retain access through an older session.
-    if (!user.emailHash || user.loginHash !== user.emailHash || !user.emailVerifiedAt) return null;
+    // Existing sessions are allowed to finish the email-migration step. New
+    // sessions are still blocked in login() until the email is verified.
+    // Once an email identity exists, it must remain the account's login identifier.
+    if (user.emailHash && user.loginHash !== user.emailHash) return null;
     return { userId: user.userId, role: user.role, partnerId: user.partnerId ?? null, companyId: user.companyId ?? null, status: user.status ?? (user.active ? "active" : "inactive") };
   }
 
