@@ -79,3 +79,58 @@ test("company restore rejects unsupported status", async () => {
   assert.equal(response.statusCode, 400);
   assert.equal(JSON.parse(response.body).error, "INVALID_COMPANY_STATUS");
 });
+
+
+test("unverified company representatives cannot read or mutate client deal data through any company route", async () => {
+  for (const verificationStatus of ["unverified", "pending", "rejected"]) {
+    const repositoryCalls = [];
+    const repository = {
+      ready: true,
+      insertApplication: async x => x,
+      insertLead: async x => x,
+      getCompanyProfile: async () => ({ status: "active", representativeVerificationStatus: verificationStatus }),
+      listCompanyLeadEvents: async (...args) => { repositoryCalls.push(["events", ...args]); return []; },
+      listCompanyLeads: async (...args) => { repositoryCalls.push(["leads", ...args]); return { items: [], total: 0 }; },
+      listCompanyDealReports: async (...args) => { repositoryCalls.push(["reports", ...args]); return { items: [], total: 0 }; },
+      insertCompanyDealReport: async (...args) => { repositoryCalls.push(["insertReport", ...args]); return {}; },
+      updateCompanyLead: async (...args) => { repositoryCalls.push(["updateLead", ...args]); return {}; }
+    };
+    const handler = createHandler({
+      repository, security,
+      auth: { requireRole: async () => ({ companyId, status: "active", role: "company", userId: "company-user" }) }
+    });
+    const requests = [
+      event("GET", "/company/leads"),
+      event("GET", "/company/reports"),
+      event("GET", "/company/leads/" + companyId + "/events"),
+      event("POST", "/company/leads/" + companyId + "/report", { note: "test" }),
+      event("PATCH", "/company/leads/" + companyId, { status: "in_progress" })
+    ];
+    for (const request of requests) {
+      const response = await handler(request);
+      assert.equal(response.statusCode, 403, verificationStatus + " must be denied for " + request.httpMethod + " " + request.path);
+      assert.equal(JSON.parse(response.body).error, "COMPANY_REPRESENTATIVE_NOT_VERIFIED");
+    }
+    assert.deepEqual(repositoryCalls, [], "no client/deal repository method may run before representative verification");
+  }
+});
+
+test("pending company representative may still read only the company's own profile", async () => {
+  let profileRead = 0;
+  const repository = {
+    ready: true, insertApplication: async x => x, insertLead: async x => x,
+    getCompanyProfile: async id => {
+      profileRead += 1;
+      assert.equal(id, companyId);
+      return { companyId, name: "Company", status: "active", representativeVerificationStatus: "pending" };
+    }
+  };
+  const handler = createHandler({
+    repository, security,
+    auth: { requireRole: async () => ({ companyId, status: "active", role: "company", userId: "company-user" }) }
+  });
+  const response = await handler(event("GET", "/company/profile"));
+  assert.equal(response.statusCode, 200);
+  assert.equal(JSON.parse(response.body).profile.representativeVerificationStatus, "pending");
+  assert.equal(profileRead, 1);
+});
