@@ -109,7 +109,7 @@ Code changes can be made through the connected GitHub integration. Cloud account
 - Admin panel: https://iosifdashkevich.github.io/plaster-demo/admin.html
 - Company cabinet: https://iosifdashkevich.github.io/plaster-demo/company.html
 
-The partner and admin pages remain disconnected until the API is deployed and configured.
+The partner, admin and company pages are configured to use the API origin recorded in `api-config.js`. This repository documentation does not independently verify the live deployment; re-check the deployed health endpoint and role-protected routes before each release.
 
 ## References
 
@@ -131,4 +131,4 @@ The API now has a standard Node.js HTTP entrypoint at `functions/api/server.js`.
 
 Required runtime secrets remain unchanged: `DATABASE_URL`, `PGSSL_CA`, `PII_ENCRYPTION_KEY`, and `PII_LOOKUP_HMAC_KEY`. Never commit these values or place them in client-side HTML.
 
-**Deployment is not production-ready until database schema and secrets are configured.** A host that stores personal data outside the Russian Federation must not be used for real Russian citizens' personal data without a verified legal basis and compliance review. Use synthetic records only for infrastructure smoke tests until the data-localization, operator, consent, retention, backup and incident-response requirements are confirmed. No cloud service or database is provisioned by this repository change.
+**Deployment is not production-ready until database schema and secrets are configured.** A host that stores personal data outside the Russian Federation must not be used for real Russian citizens' personal data without a verified legal basis and compliance review. Use synthetic records only for infrastructure smoke tests until the data-localization, operator, consent, retention, backup and incident-response requirements are confirmed. This pull request does not provision, migrate or modify any cloud service or production database. Infrastructure state must be verified separately; do not infer backup, restore readiness or data residency from a successful code test.
