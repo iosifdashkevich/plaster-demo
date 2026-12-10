@@ -68,12 +68,13 @@ export DATABASE_URL='...'
 export PII_ENCRYPTION_KEY='...'
 export PII_LOOKUP_HMAC_KEY='...'
 export BOOTSTRAP_ADMIN_EMAIL='admin@example.com'
+export BOOTSTRAP_ADMIN_PHONE='+79991234567'
 export BOOTSTRAP_ADMIN_PASSWORD='use-a-unique-password-at-least-12-characters'
 npm run bootstrap-admin
-unset BOOTSTRAP_ADMIN_PASSWORD BOOTSTRAP_ADMIN_EMAIL
+unset BOOTSTRAP_ADMIN_PASSWORD BOOTSTRAP_ADMIN_EMAIL BOOTSTRAP_ADMIN_PHONE
 ```
 
-Do not put credentials in Git, chat, logs or shell scripts committed to the repository. Prefer your host's secret manager or a secure temporary environment. The bootstrap creates a dedicated login hash/cipher plus a separate unverified recovery-email hash/cipher, a scrypt password hash and an audit record. The email is not considered verified until the owner completes the email-confirmation flow; do not assume recovery is available immediately after bootstrap.
+Do not put credentials in Git, chat, logs or shell scripts committed to the repository. Prefer your host's secret manager or a secure temporary environment. The bootstrap creates a dedicated login hash/cipher plus a separate unverified recovery-email hash/cipher, an encrypted administrator contact phone, a scrypt password hash and an audit record. The email is not considered verified until the owner completes the email-confirmation flow; do not assume recovery is available immediately after bootstrap.
 
 ## Workflow
 
