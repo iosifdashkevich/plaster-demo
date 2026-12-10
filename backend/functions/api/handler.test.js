@@ -518,13 +518,13 @@ test("commission contract and acceptance dates reject backdating but allow today
   assert.equal(savedTerms.customerAdvanceRequired,8000);
   const aboveRange=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,partnerPercent:3.01}));
   assert.equal(aboveRange.statusCode,400);
-  assert.equal(saved,2);
+  assert.equal(saved,3);
   const past=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,contractSignedAt:shift(today,-1)}));
   assert.equal(past.statusCode,400);
-  assert.equal(saved,2);
+  assert.equal(saved,3);
   const acceptanceBeforeSigning=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,contractSignedAt:shift(today,2),objectAcceptedAt:shift(today,1)}));
   assert.equal(acceptanceBeforeSigning.statusCode,400);
-  assert.equal(saved,2);
+  assert.equal(saved,3);
 });
 
 test("commission milestones require admin and accept only today or future dates", async () => {
