@@ -60,7 +60,7 @@ test("unknown and inactive accounts fail closed without creating sessions", asyn
   let createdSessions = 0;
   const inactivePasswordHash = await hashPassword("InactiveAccountPassword#2026");
   const users = {
-    findByEmailHash: async hash => hash === "inactive" ? {
+    findByEmailHash: async hash => hash === "inactive@example.com" ? {
       userId: "u-inactive", role: "partner", partnerId: "p-inactive",
       active: false, tokenVersion: 1, passwordHash: inactivePasswordHash
     } : null,
@@ -78,7 +78,7 @@ test("unknown and inactive accounts fail closed without creating sessions", asyn
   assert.equal(createdSessions, 0);
 });
 
-test("email-based accounts cannot sign in or keep sessions before email verification", async () => {
+test("email-based accounts cannot start new sessions before verification; existing sessions remain active", async () => {
   const passwordHash = await hashPassword("UnverifiedAccountPassword#2026");
   let createdSessions = 0;
   const user = {
