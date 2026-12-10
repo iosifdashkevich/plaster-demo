@@ -28,7 +28,7 @@ test("rejects foreign browser origins", async () => {
 
 test("does not accept real data while storage is disconnected", async () => {
   const res = await createHandler()({
-    ...event("POST", "/partner-applications", { name: "Test", contact: "+79991234567", city: "Moscow", role: "agent", consent: true, consentVersion: "partner-application-consent-v1" })
+    ...event("POST", "/partner-applications", { name: "Test", contact: "+79991234567", email: "partner@example.com", city: "Moscow", role: "agent", consent: true, consentVersion: "partner-application-consent-v1" })
   });
   assert.equal(res.statusCode, 503);
   assert.equal(JSON.parse(res.body).error, "SERVICE_NOT_CONFIGURED");
@@ -39,13 +39,15 @@ test("valid application is stored only through injected repository", async () =>
   const repository = { ready: true, insertApplication: async value => (saved = value), insertLead: async value => value };
   const security = { encrypt: value => "enc:" + value, contactHash: value => "hmac:" + value, hashOpaque: value => "token-hash:" + value };
   const res = await createHandler({ repository, security })(
-    event("POST", "/partner-applications", { name: "Test User", contact: "+79991234567", city: "Moscow", role: "agent", consent: true, consentVersion: "partner-application-consent-v1" })
+    event("POST", "/partner-applications", { name: "Test User", contact: "+79991234567", email: "partner@example.com", city: "Moscow", role: "agent", consent: true, consentVersion: "partner-application-consent-v1" })
   );
   assert.equal(res.statusCode, 201);
   assert.equal(saved.status, "pending_review");
   assert.equal(saved.consentVersion, "partner-application-consent-v1");
   assert.equal(saved.nameCipher, "enc:Test User");
   assert.equal(saved.contactCipher, "enc:+79991234567");
+  assert.equal(saved.emailCipher, "enc:partner@example.com");
+  assert.equal(saved.emailHash, "hmac:partner@example.com");
   assert.equal(saved.name, undefined);
 });
 
@@ -56,7 +58,7 @@ test("partner application rejects unrecognized consent versions", async () => {
   for (const consentVersion of ["v1", "partner-application-consent-v0", "", undefined]) {
     const res = await createHandler({ repository, security })(
       event("POST", "/partner-applications", {
-        name: "Test User", contact: "+79991234567", city: "Moscow", role: "agent",
+        name: "Test User", contact: "+79991234567", email: "partner@example.com", city: "Moscow", role: "agent",
         consent: true, consentVersion
       })
     );
