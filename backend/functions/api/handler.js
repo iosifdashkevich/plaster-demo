@@ -677,10 +677,13 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const principal = await auth?.requireAdmin?.(event);
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
         const body = readBody(event);
-        const estimate = Number(body.estimateAmount), poolRate = Number(body.totalPoolPercent);
+        const estimateRaw = String(body.estimateAmount ?? "").trim();
+        const advanceRaw = String(body.customerAdvanceRequired ?? "").trim();
+        const estimate = Number(estimateRaw), poolRate = Number(body.totalPoolPercent);
         const partnerRate = Number(body.partnerPercent);
         const companyId = cleanString(body.companyId, 36);
-        const advance = Number(body.customerAdvanceRequired);
+        const advance = Number(advanceRaw);
+        const amountHasKopekPrecision = value => /^(?:\\d+(?:\\.\\d{1,2})?|\\.\\d{1,2})$/.test(value);
         const signedAt = cleanString(body.contractSignedAt, 40);
         const acceptedAt = cleanString(body.objectAcceptedAt, 40);
         const dateParts = new Intl.DateTimeFormat("en-US", { timeZone: BUSINESS_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
@@ -689,12 +692,12 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         // No backdating: deal dates must be today or later.
         const validDate = value => !value || (/^\d{4}-\d{2}-\d{2}T12:00:00\.000Z$/.test(value) &&
           !Number.isNaN(Date.parse(value)) && new Date(value).toISOString() === value && value.slice(0,10) >= today);
-        if (!Number.isFinite(estimate) || estimate <= 0 || Math.round(estimate*100)!==estimate*100 ||
+        if (!amountHasKopekPrecision(estimateRaw) || !Number.isFinite(estimate) || estimate <= 0 ||
             !Number.isFinite(poolRate) || poolRate < 5 || poolRate > 8 ||
             !Number.isFinite(partnerRate) || partnerRate < 1 || partnerRate > 3 ||
             !/^[0-9a-f-]{36}$/i.test(companyId) ||
             partnerRate >= poolRate ||
-            !Number.isFinite(advance) || advance < 0 || advance > estimate || Math.round(advance*100)!==advance*100 ||
+            !amountHasKopekPrecision(advanceRaw) || !Number.isFinite(advance) || advance < 0 || advance > estimate ||
             !validDate(signedAt) || !validDate(acceptedAt) || (signedAt && acceptedAt && acceptedAt < signedAt))
           return response(400, { error: "INVALID_COMMISSION_TERMS" }, origin);
         const result = await repository.saveCommissionTerms(commissionTermsRoute[1], {
