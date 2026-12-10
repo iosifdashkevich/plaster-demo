@@ -363,12 +363,14 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if(!principal)return response(401,{error:"ADMIN_AUTH_REQUIRED"},origin);
         const body=readBody(event);
         const reportId=cleanString(body.reportId,36);
-        const amount=Number(body.amount);
+        const amountRaw=String(body.amount ?? "").trim();
+        const amount=Number(amountRaw);
+        const amountHasKopekPrecision=/^(?:\\d+(?:\\.\\d{1,2})?|\\.\\d{1,2})$/.test(amountRaw);
         const paymentDate=cleanString(body.paymentDate,10);
         const reference=cleanString(body.reference,100).trim();
         const dateMatch=/^\d{4}-\d{2}-\d{2}$/.test(paymentDate);
         const dateValid=dateMatch&&paymentDate>=currentDateInTimeZone()&&!Number.isNaN(Date.parse(paymentDate))&&new Date(paymentDate+"T00:00:00Z").toISOString().slice(0,10)===paymentDate;
-        if(!/^[0-9a-f-]{36}$/i.test(reportId)||!Number.isFinite(amount)||amount<=0||Math.round(amount*100)!==amount*100||!dateValid||reference.length<3)
+        if(!/^[0-9a-f-]{36}$/i.test(reportId)||!amountHasKopekPrecision||!Number.isFinite(amount)||amount<=0||amount>999999999999||!dateValid||reference.length<3)
           return response(400,{error:"INVALID_VERIFIED_PAYMENT"},origin);
         const result=await repository.registerVerifiedPayment({reportId,amount,paymentDate,referenceCipher:security.encrypt(reference),
           referenceHash:security.hashOpaque(reference.trim().toLowerCase()),actorSubject:principal.userId,createdAt:new Date().toISOString()});
@@ -731,12 +733,14 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
         const body = readBody(event), leadId = cleanString(body.leadId, 36);
         const kind = cleanString(body.paymentKind, 30), date = cleanString(body.paymentDate, 10);
-        const amount = Number(body.amount), reference = cleanString(body.reference, 180);
+        const amountRaw = String(body.amount ?? "").trim(), amount = Number(amountRaw);
+        const amountHasKopekPrecision = /^(?:\\d+(?:\\.\\d{1,2})?|\\.\\d{1,2})$/.test(amountRaw);
+        const reference = cleanString(body.reference, 180);
         const today = currentDateInTimeZone();
         // No backdating: payment dates must be today or later.
         const dateValid = /^\d{4}-\d{2}-\d{2}$/.test(date) && date>=today && !Number.isNaN(Date.parse(date)) && new Date(date+"T00:00:00Z").toISOString().slice(0,10)===date;
         if (!/^[0-9a-f-]{36}$/i.test(leadId) || !["admin_single","partner_first","partner_second"].includes(kind) ||
-            !Number.isFinite(amount) || amount<=0 || Math.round(amount*100)!==amount*100 || !dateValid || reference.length<3)
+            !amountHasKopekPrecision || !Number.isFinite(amount) || amount<=0 || amount>999999999999 || !dateValid || reference.length<3)
           return response(400, { error: "INVALID_COMMISSION_PAYMENT" }, origin);
         const result = await repository.recordCommissionPayment({ leadId, kind, amount, paymentDate: date,
           referenceCipher: security.encrypt(reference), referenceHash: security.hashOpaque(reference.toLowerCase()),
