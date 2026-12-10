@@ -19,7 +19,7 @@ This repository contains the API core and static partner, administrator and cons
 - `migrations/20261210_user_notifications.sql` — required for an existing database before deploying in-app notifications; creates per-user notification storage and unread indexes. Apply it once to the production PostgreSQL database before releasing the API version that uses these routes.
 - `migrations/20261210_platform_remainder_commission.sql` — adds a generated `platform_percent = total_pool_percent - partner_percent` column. The legacy `admin_percent` field is retained as nullable history and is no longer used for calculations. Apply only after database backup and review, before deploying the matching API version; do not run it automatically.
 - `migrations/20261210_customer_advance_minimum_8_percent.sql` — raises any existing customer-advance threshold below 8% of the approved estimate and adds a database constraint enforcing the minimum. Required before releasing the API version that gates the first commission installment on verified customer payments; apply after the commission terms table exists and after backup/review.
-- `migrations/20261212_commission_terms_lock_after_customer_payment.sql` — makes PostgreSQL independently lock commission financial terms after verified customer payments or recorded milestones, and prevents changing already-recorded contract/acceptance dates. Additive guard-only migration; it does not rewrite payment history or financial terms.\n- `migrations/20261214_account_email_identity.sql` — separates each account's login identifier from its recovery email, preserving existing partner phone logins during transition while clearing the misleading legacy partner `email_*` values. Newly activated partner accounts use their application email as the only login identifier; their required phone remains an encrypted contact field on the partner profile. Company and administrator accounts use email login and require a contact phone at account creation. Adds hashed one-time email tokens and an encrypted transactional-email outbox. This migration is a hard prerequisite for the updated auth store and account-creation code. Review and back up the database before applying; do not run automatically.
+- `migrations/20261212_commission_terms_lock_after_customer_payment.sql` — makes PostgreSQL independently lock commission financial terms after verified customer payments or recorded milestones, and prevents changing already-recorded contract/acceptance dates. Additive guard-only migration; it does not rewrite payment history or financial terms.\n- `migrations/20261214_account_email_identity.sql` — separates each account's login identifier from its recovery email, preserving existing partner phone logins during transition while clearing the misleading legacy partner `email_*` values. Newly activated partner accounts use their application email as the only login identifier; their required phone remains an encrypted contact field on the partner profile. Company and administrator accounts use email login and require a contact phone at account creation. Adds pending-email identity fields, hashed one-time verification/reset tokens and an encrypted transactional-email outbox. This migration is a hard prerequisite for the updated auth store and account-creation code. Review and back up the database before applying; do not run automatically.
 - `schema.yql` — earlier YDB schema for the paused Yandex Cloud approach.
 
 The API encrypts direct identifiers before persistence and uses keyed HMAC values for duplicate lookup. Session tokens are opaque and only their hashes are stored. Partner access is scoped to the authenticated partner ID. Admin review and lead status changes use transactional repository operations and audit/status events. The `/health` endpoint now checks database connectivity and the presence of required core tables instead of reporting ready merely because environment variables exist.
@@ -33,7 +33,7 @@ npm install
 npm test
 ```
 
-The GitHub Actions backend workflow runs the API/security suite against a PostgreSQL 16 service, including real-database integration tests for onboarding, duplicate referral detection, status transitions, partner/company isolation, payment reconciliation and the full synthetic commission lifecycle (platform payout, two partner installments, closeout gates, duplicate prevention and post-payout term locking). It also syntax-checks the inline JavaScript in all three cabinets. The concurrent duplicate-submission test verifies that PostgreSQL advisory locking allows only one non-duplicate referral for the same keyed contact.
+The GitHub Actions backend workflow runs the API/security suite against a PostgreSQL 16 service, including real-database integration tests for onboarding, duplicate referral detection, status transitions, partner/company isolation, payment reconciliation and the full synthetic commission lifecycle (platform payout, two partner installments, closeout gates, duplicate prevention and post-payout term locking). It syntax-checks the inline JavaScript in all three cabinets and the shared `account.html` verification/recovery page. The concurrent duplicate-submission test verifies that PostgreSQL advisory locking allows only one non-duplicate referral for the same keyed contact.
 
 ## Frontend API endpoint
 
@@ -48,6 +48,17 @@ Required environment variables:
 - `DATABASE_URL`
 - `PII_ENCRYPTION_KEY` — 32 bytes encoded as base64
 - `PII_LOOKUP_HMAC_KEY` — 32 bytes encoded as base64
+
+Required for account activation and transactional authentication email:
+- `NOTISEND_API_TOKEN` — NotiSend API token; backend secret only.
+- `NOTISEND_FROM_EMAIL` — verified sender address on the OBEKTIKA domain.
+- `NOTISEND_PAYMENT_MODE` — explicit provider billing mode: `subscriber_priority`, `credit_priority`, `subscriber` or `credit`. Never rely on the provider default.
+- `APP_PUBLIC_URL` — public HTTPS origin used to construct account links, normally `https://obektika.ru`.
+
+Optional email setting:
+- `NOTISEND_FROM_NAME` — sender display name; defaults to `OBEKTIKA`.
+
+Configure SPF/DKIM and verify the sender domain in NotiSend before enabling real delivery. Do not send API tokens through chat or put them in the frontend. If the mailer is not configured, account creation/activation requiring verification fails closed; public recovery routes return a configuration error. CI uses a mock mailer and never sends real email.
 
 Optional PostgreSQL TLS configuration:
 
@@ -74,7 +85,7 @@ npm run bootstrap-admin
 unset BOOTSTRAP_ADMIN_PASSWORD BOOTSTRAP_ADMIN_EMAIL BOOTSTRAP_ADMIN_PHONE
 ```
 
-Do not put credentials in Git, chat, logs or shell scripts committed to the repository. Prefer your host's secret manager or a secure temporary environment. The bootstrap creates an email login hash/cipher, an unverified recovery-email hash/cipher, an encrypted mandatory administrator contact phone, a scrypt password hash and an audit record. The email is not considered verified until the owner completes the email-confirmation flow; do not assume recovery is available immediately after bootstrap.
+Do not put credentials in Git, chat, logs or shell scripts committed to the repository. Prefer your host's secret manager or a secure temporary environment. The bootstrap creates an email login hash/cipher, an unverified recovery-email hash/cipher, an encrypted mandatory administrator contact phone, a scrypt password hash and an audit record. The CLI bootstrap does not send email itself; once NotiSend is configured, request a verification email through `POST /auth/email/verification/resend` before signing in.
 
 ## Workflow
 
@@ -88,7 +99,7 @@ Do not put credentials in Git, chat, logs or shell scripts committed to the repo
 8. Admin creates a company account and assigns an approved lead to that company.
 9. Company sees only assigned leads and can accept into work or decline with a reason. It can submit a report about contact, estimate, contract and actual payment claim. Attribution remains with the referring partner and cannot be changed by company users.
 
-The invitation token is placed in the URL fragment, not the query string. Email delivery is being integrated through the backend-only NotiSend adapter. The account-identity migration is additive but must be applied before deploying code that reads `login_hash`/`login_cipher`; do not deploy the changed API against an unmigrated database.
+The invitation token is placed in the URL fragment, not the query string. Transactional email is implemented through the backend-only NotiSend adapter. New partner, company and administrator email identities must be verified before email login is allowed. Existing partners can keep their legacy phone login during transition, then submit an email from the authenticated partner cabinet; only after verification does that email replace the phone as the login identifier. The account-identity migration is additive but must be applied before deploying code that reads `login_hash`/`login_cipher`; do not deploy the changed API against an unmigrated database.
 
 ## Release blockers — real personal data remains disabled
 
@@ -116,6 +127,7 @@ Code changes can be made through the connected GitHub integration. Cloud account
 - Main site: https://iosifdashkevich.github.io/plaster-demo/
 - Partner cabinet: https://iosifdashkevich.github.io/plaster-demo/partner.html
 - Admin panel: https://iosifdashkevich.github.io/plaster-demo/admin.html
+- Shared email verification and password recovery: https://iosifdashkevich.github.io/plaster-demo/account.html
 - Company cabinet: https://iosifdashkevich.github.io/plaster-demo/company.html
 
 The partner, admin and company pages are configured to use the API origin recorded in `api-config.js`. This repository documentation does not independently verify the live deployment; re-check the deployed health endpoint and role-protected routes before each release.
