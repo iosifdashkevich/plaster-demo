@@ -54,6 +54,7 @@ import { isValidLeadTransition, leadAllowedPreviousStatuses } from "./lead-workf
 import { hashPassword } from "./security.js";
 import { validateInvitationActivation, invitationUrl } from "./partner-invitations.js";
 import { isValidInn, normalizeInn, lookupEgrulByInn } from "./egrul.js";
+import { canReadDocument } from "./document-access-policy.js";
 
 /**
  * Dependencies are injected so the function fails closed until the PostgreSQL repository
@@ -959,7 +960,10 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
             return response(503, { error: "DOCUMENT_REGISTRY_MIGRATION_REQUIRED" }, origin);
           throw error;
         }
-        return response(200, { documents: result.items, total: result.total, limit, offset }, origin);
+        const documents = result.items
+          .filter(document => canReadDocument({ role: "partner", partnerId: principal.partnerId }, document))
+          .map(({ partnerId, companyId, ...document }) => document);
+        return response(200, { documents, total: result.total, limit, offset }, origin);
       }
       if (method === "GET" && path === "/company/documents") {
         const principal = await auth?.requireRole?.(event, ["company"]);
@@ -986,7 +990,13 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
             return response(503, { error: "DOCUMENT_REGISTRY_MIGRATION_REQUIRED" }, origin);
           throw error;
         }
-        return response(200, { documents: result.items, total: result.total, limit, offset }, origin);
+        const documents = result.items
+          .filter(document => canReadDocument({
+            role: "company", companyId: principal.companyId, companyStatus: profile.status,
+            representativeVerificationStatus: profile.representativeVerificationStatus || "unverified"
+          }, document))
+          .map(({ partnerId, companyId, ...document }) => document);
+        return response(200, { documents, total: result.total, limit, offset }, origin);
       }
       if (method === "GET" && path === "/admin/documents") {
         const principal = await auth?.requireAdmin?.(event);
@@ -1006,7 +1016,9 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
             return response(503, { error: "DOCUMENT_REGISTRY_MIGRATION_REQUIRED" }, origin);
           throw error;
         }
-        return response(200, { documents: result.items, total: result.total, limit, offset }, origin);
+        const documents = result.items
+          .filter(document => canReadDocument({ role: "admin", userId: principal.userId }, document));
+        return response(200, { documents, total: result.total, limit, offset }, origin);
       }
 
       if (path === "/notifications" && method === "GET") {
