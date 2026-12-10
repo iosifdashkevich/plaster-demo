@@ -48,7 +48,7 @@ export function createRuntime({ pool, env = process.env } = {}) {
 
 function createConfiguredHandler() {
   const env = process.env;
-  const required = ["DATABASE_URL", "PII_ENCRYPTION_KEY", "PII_LOOKUP_HMAC_KEY"];
+  const required = ["DATABASE_URL", "PGSSL_CA", "PII_ENCRYPTION_KEY", "PII_LOOKUP_HMAC_KEY"];
   if (required.some(key => !env[key])) {
     return createHandler(); // fail-closed /health and API response; no storage fallback
   }
