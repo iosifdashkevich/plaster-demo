@@ -103,7 +103,8 @@ test("email-based accounts cannot sign in or keep sessions before email verifica
   const bearer = crypto.randomBytes(32).toString("base64url");
   sessions.getByHash = async () => ({ sessionHash: hashSessionToken(bearer), userId: user.userId,
     expiresAt: new Date(Date.now() + 60_000).toISOString(), revoked: false, tokenVersion: 0 });
-  assert.equal(await service.authenticate(tokenHeader(bearer)), null);
+  assert.equal((await service.authenticate(tokenHeader(bearer))).userId, user.userId,
+    "an already-issued session remains usable to complete email verification");
 });
 
 test("legacy partner phone login is rejected until an email identity is verified", async () => {
@@ -123,4 +124,15 @@ test("legacy partner phone login is rejected until an email identity is verified
   assert.equal(created, false);
   assert.equal(await service.login("legacy@example.com", "LegacyPartnerPassword#2026"), null);
   assert.equal(created, false);
+  const crypto = await import("node:crypto");
+  const { hashSessionToken } = await import("./security.js");
+  const bearer = crypto.randomBytes(32).toString("base64url");
+  const serviceWithExistingSession = createAuthService({
+    users: { findByEmailHash: async () => user, getById: async () => user },
+    sessions: { create: async () => {}, getByHash: async () => ({ sessionHash: hashSessionToken(bearer), userId: user.userId,
+      expiresAt: new Date(Date.now() + 60_000).toISOString(), revoked: false, tokenVersion: 0 }), revoke: async () => false },
+    security: { contactHash: () => "phone-login-hash" }
+  });
+  assert.equal((await serviceWithExistingSession.authenticate(tokenHeader(bearer))).userId, user.userId,
+    "existing sessions can be used to add and verify an email without permitting new phone logins");
 });
