@@ -864,6 +864,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if (lead.rows[0].company_id && lead.rows[0].company_id !== companyId) return {conflict:true,reason:"COMMISSION_COMPANY_MISMATCH"};
       const platformPercent=Number(terms.totalPoolPercent)-Number(terms.partnerPercent);
       const adminAmount=Math.round(terms.estimateAmount*platformPercent)/100;
+      // Enforce the minimum independently of the HTTP layer: 8% of the approved estimate.
+      const customerAdvanceRequired=Math.round(Number(terms.estimateAmount)*8)/100;
       const partnerAmount=Math.round(terms.estimateAmount*terms.partnerPercent)/100;
       const saved=await client.query(
         `insert into deal_commission_terms
@@ -876,7 +878,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
          confirmed_by=excluded.confirmed_by,confirmed_at=excluded.confirmed_at,updated_at=excluded.updated_at
          where deal_commission_terms.partner_id=excluded.partner_id returning *`,
         [leadId,partnerId,companyId,terms.estimateAmount,terms.totalPoolPercent,terms.partnerPercent,
-         adminAmount,partnerAmount,terms.customerAdvanceRequired,terms.contractSignedAt,terms.objectAcceptedAt,terms.actorSubject,terms.confirmedAt]);
+         adminAmount,partnerAmount,customerAdvanceRequired,terms.contractSignedAt,terms.objectAcceptedAt,terms.actorSubject,terms.confirmedAt]);
       if(!saved.rowCount)return {conflict:true,reason:"COMMISSION_PARTNER_MISMATCH"};
       // Approved estimate is the signed contract amount and the sole commission base.
       await client.query("update leads set contract_amount=$1,updated_at=$2 where lead_id=$3",
