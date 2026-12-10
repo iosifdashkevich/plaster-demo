@@ -258,6 +258,10 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     referenceCipher:security.encrypt("synthetic-bank-reference-001"),referenceHash:security.hashOpaque("synthetic-bank-reference-001"),
     actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+9000).toISOString()});
   assert.equal(verified.amount,50000);assert.equal(verified.totalPaid,50000);
+  const firstPayableNotices=(await repository.listNotifications(partnerUserId,{limit:100,offset:0})).items
+    .filter(item=>item.eventType==="commission.partner_first_payable"&&item.entityId===leadId);
+  assert.equal(firstPayableNotices.length,1);
+  assert.match(firstPayableNotices[0].body,/первой выплат/i);
   const overCumulativePayment=await repository.registerVerifiedPayment({reportId:dealReport.reportId,amount:1,paymentDate:"2026-12-08",
     referenceCipher:security.encrypt("synthetic-extra-reference"),referenceHash:security.hashOpaque("synthetic-extra-reference"),
     actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+10000).toISOString()});
@@ -379,6 +383,10 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     actorSubject: "synthetic-company-user", updatedAt: new Date(Date.parse(now) + 24000).toISOString()
   });
   assert.equal(successfulCloseout.status, "paid");
+  const secondPayableNotices=(await repository.listNotifications(partnerUserId,{limit:100,offset:0})).items
+    .filter(item=>item.eventType==="commission.partner_second_payable"&&item.entityId===leadId);
+  assert.equal(secondPayableNotices.length,1);
+  assert.match(secondPayableNotices[0].body,/полная оплата/i);
   const partnerSecondPayout = await repository.recordCommissionPayment({
     leadId, kind: "partner_second", amount: 1000, paymentDate: "2026-12-10",
     referenceCipher: security.encrypt("synthetic-partner-second-payout"),
