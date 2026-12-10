@@ -57,7 +57,9 @@ test("commission form blocks past dates and does not ask for advance amount", ()
   assert.ok(adminPage.includes("{min:today,value:today}"), "commission payment date picker starts at today");
   assert.ok(adminPage.includes("Укажите дату выплаты: сегодня или будущая дата"), "commission payment date uses today or later");
   assert.doesNotMatch(adminPage, /Сумма аванса клиента, которую компания должна получить до выплат/);
-  assert.doesNotMatch(adminPage, /customerAdvanceRequired\s*:/, "admin must not enter or override the customer advance threshold");
+  assert.match(adminPage, /customerAdvanceRequired:\(Math\.round\(Number\(estimate\)\*8\)\/100\)\.toFixed\(2\)/, "admin save request must carry the derived 8% threshold required by the API");
+  assert.doesNotMatch(adminPage, /<input[^>]*customerAdvanceRequired/i, "admin must not manually edit the customer advance threshold");
+  assert.match(repository, /const customerAdvanceRequired\s*=\s*Math\.round\(Number\(terms\.estimateAmount\)\*8\)\/100/, "repository independently enforces the 8% threshold");
   assert.ok(adminPage.includes("Минимальный аванс клиента · 8% от сметы"), "admin must see the automatically calculated minimum advance");
   assert.ok(adminPage.includes("Осталось до минимального аванса"), "admin must see the remaining amount to the advance threshold");
 });
