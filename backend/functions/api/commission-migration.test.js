@@ -43,10 +43,10 @@ test("terms retain locked financial amounts while milestones remain editable", (
   assert.match(migration, /contract_signed_at/i);
 });
 
-test("first commission payouts ignore the advance amount but require a verified payment and signed contract", () => {
-  assert.ok(repository.includes("Boolean(terms.contract_signed_at)&&customerPaid>0"));
-  assert.ok(repository.includes("Boolean(t.contract_signed_at)&&Number(t.customer_paid)>0"));
-  assert.ok(!repository.includes("customerPaid>=Number(terms.customer_advance_required)"));
+test("first commission payouts require a signed contract and verified customer payments of at least the enforced 8% advance", () => {
+  assert.match(repository, /const advanceReady\s*=\s*Boolean\(terms\.contract_signed_at\)&&customerPaid>0&&customerPaid>=Number\(terms\.customer_advance_required\|\|0\)/);
+  assert.match(repository, /const customerAdvanceRequired\s*=\s*Math\.round\(Number\(terms\.estimateAmount\)\*8\)\/100/);
+  assert.match(repository, /customer_advance_required/);
 });
 
 test("commission form blocks past dates and does not ask for advance amount", () => {
