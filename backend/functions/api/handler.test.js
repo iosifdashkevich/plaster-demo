@@ -1083,13 +1083,20 @@ test("partner document metadata is scoped to the authenticated partner", async (
     listPartnerDocuments:async(partnerId,options)=>(scope={partnerId,options},{items:[{
       documentId:"doc-1",partnerId:"partner-session",companyId:"company-1",leadId:"lead-1",
       category:"partner_source_material",audience:"partner_and_admin"
-    }],total:1})};
+    },{
+      documentId:"private-doc",partnerId:"partner-session",companyId:"company-1",leadId:"lead-1",
+      category:"partner_source_material",audience:"admin_only"
+    }],total:2})};
   const auth={requirePartner:async()=>({partnerId:"partner-session",status:"active"})};
   const res=await createHandler({repository,auth,security:{encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x}})(
     {...event("GET","/partner/documents"),queryStringParameters:{partnerId:"partner-attacker",limit:"10"}});
   assert.equal(res.statusCode,200);
   assert.deepEqual(scope,{partnerId:"partner-session",options:{limit:10,offset:0}});
-  assert.equal(JSON.parse(res.body).documents[0].documentId,"doc-1");
+  const documents=JSON.parse(res.body).documents;
+  assert.equal(documents.length,1,"the API policy must filter rows not shared with the partner");
+  assert.equal(documents[0].documentId,"doc-1");
+  assert.equal("partnerId" in documents[0],false);
+  assert.equal("companyId" in documents[0],false);
 });
 
 test("pending company representatives can list only company profile documents", async () => {
