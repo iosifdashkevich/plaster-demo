@@ -1131,15 +1131,21 @@ test("verified company document listing enables only repository-scoped assigned 
     listCompanyDocuments:async(companyId,options)=>(scope={companyId,options},{items:[{
       documentId:"deal-doc",companyId:"company-session",leadId:"lead-assigned",
       category:"company_estimate",audience:"assigned_parties_and_admin"
-    }],total:1})};
+    },{
+      documentId:"other-company-doc",companyId:"company-other",leadId:"lead-other",
+      category:"company_estimate",audience:"assigned_parties_and_admin"
+    },{
+      documentId:"platform-agreement",companyId:"company-session",leadId:null,
+      category:"platform_company_contract",audience:"company_and_admin"
+    }],total:2})};
   const auth={requireRole:async()=>({companyId:"company-session",status:"active",role:"company"})};
   const res=await createHandler({repository,auth,security:{encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x}})(event("GET","/company/documents"));
   assert.equal(res.statusCode,200);
   assert.deepEqual(scope,{companyId:"company-session",options:{includeLeadDocuments:true,limit:25,offset:0}});
   const documents=JSON.parse(res.body).documents;
-  assert.equal(documents.length,1,"verified company can see only documents in its own tenant");
-  assert.equal(documents[0].documentId,"deal-doc");
-  assert.equal("companyId" in documents[0],false);
+  assert.equal(documents.length,2,"verified company can see only its assigned deal and own platform agreement");
+  assert.deepEqual(new Set(documents.map(item=>item.documentId)),new Set(["deal-doc","platform-agreement"]));
+  assert.equal(documents.every(item=>"companyId" in item===false),true);
 });
 
 test("admin document queue is admin-only and validates review filters", async () => {
