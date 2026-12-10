@@ -758,16 +758,19 @@ test("admin deal timeline merges status, contract, report, customer payment and 
 test("partner deal timeline is scoped to the authenticated partner and exposes lifecycle only", async () => {
   const pool=fakePool(sql=>{
     if(sql.startsWith("select e.old_status"))return {rowCount:1,rows:[{old_status:"submitted",new_status:"approved",created_at:"2026-12-10T10:00:00.000Z"}]};
+    if(sql.startsWith("select p.payment_kind"))return {rowCount:1,rows:[{payment_kind:"partner_first",amount:"250",payment_date:"2026-12-11",recorded_at:"2026-12-11T10:00:00.000Z"}]};
     return {rowCount:0,rows:[]};
   });
   const repository=createPostgresRepository({pool,security});
   const events=await repository.listPartnerLeadEvents("partner-own","lead-own");
-  assert.equal(events.length,1);
+  assert.deepEqual(events.map(event=>event.eventType),["status","partner_payout"]);
   assert.equal(events[0].newStatus,"approved");
-  assert.equal("description" in events[0],false);
-  assert.equal("actorSubject" in events[0],false);
+  assert.equal(events[1].description,"250 ₽ · 2026-12-11");
+  assert.equal("actorSubject" in events[1],false);
   assert.match(pool.calls[0].sql,/l\.partner_id=\$1 and e\.lead_id=\$2/);
+  assert.match(pool.calls[1].sql,/l\.partner_id=\$1 and p\.lead_id=\$2/);
   assert.deepEqual(pool.calls[0].params,["partner-own","lead-own",100]);
+  assert.deepEqual(pool.calls[1].params,["partner-own","lead-own",100]);
 });
 
 test("company deal timeline includes only its report and verified payment history, never commission payouts", async () => {
