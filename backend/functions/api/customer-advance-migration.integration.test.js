@@ -21,7 +21,7 @@ test("PostgreSQL customer advance migration backfills 8%, preserves higher thres
   t.after(async () => {
     try {
       await client.query("RESET search_path");
-      await pool.query("DROP SCHEMA IF EXISTS " + quotedSchema + " CASCADE");
+      await client.query("DROP SCHEMA IF EXISTS " + quotedSchema + " CASCADE");
     } finally {
       client.release();
       await pool.end();
