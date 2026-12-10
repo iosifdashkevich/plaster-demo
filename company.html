@@ -205,7 +205,7 @@ async function obNotifyLoad(){const sessionToken=token;if(!sessionToken){obNotif
 obNotifyToggle.addEventListener("click",()=>{const open=obNotifyPanel.hidden;obNotifyPanel.hidden=!open;obNotifyToggle.setAttribute("aria-expanded",String(open));if(open)obNotifyLoad()});
 document.getElementById("obNotifyReadAll").addEventListener("click",async()=>{try{await request("/notifications/read-all",{method:"POST",body:"{}"});await obNotifyLoad()}catch(error){obNotifyList.textContent="Не удалось обновить уведомления"}});
 
-if(!API){$("configNotice").classList.remove("hidden");$("loginButton").disabled=true;}showApp();if(token){loadCompanyProfile();loadLeads();loadCompanyReports();obNotifyLoad();}window.addEventListener("focus",obNotifyLoad);
+if(!API){$("configNotice").classList.remove("hidden");$("loginButton").disabled=true;}showApp();if(token){loadCompanyProfile();loadLeads();loadCompanyReports();obNotifyLoad();}window.addEventListener("focus",obNotifyLoad);document.addEventListener("visibilitychange",()=>{if(!document.hidden)obNotifyLoad()});window.setInterval(()=>{if(!document.hidden)obNotifyLoad()},60000);
 })();
 </script>
 </body></html>
