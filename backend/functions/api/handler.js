@@ -791,9 +791,6 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const principal = await auth?.requirePartner?.(event);
         if (!principal?.partnerId || principal.status !== "active") return response(401, { error: "PARTNER_AUTH_REQUIRED" }, origin);
         if (typeof repository.getPartnerCommission !== "function") return response(503, { error: "COMMISSION_REPOSITORY_NOT_CONFIGURED" }, origin);
-        if (typeof repository.reconcilePartnerCommissionNotifications === "function") {
-          await repository.reconcilePartnerCommissionNotifications(principal.partnerId);
-        }
         return response(200, { commissions: await repository.getPartnerCommission(principal.partnerId) }, origin);
       }
       if (method === "GET" && path === "/partner/profile") {
@@ -865,6 +862,10 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const principal = await auth?.requireRole?.(event, ["admin","partner","company"]);
         if (!principal?.userId) return response(401, { error: "AUTH_REQUIRED" }, origin);
         if (typeof repository.listNotifications !== "function") return response(503, { error: "NOTIFICATIONS_NOT_CONFIGURED" }, origin);
+        if (principal.role === "partner" && principal.partnerId &&
+            typeof repository.reconcilePartnerCommissionNotifications === "function") {
+          await repository.reconcilePartnerCommissionNotifications(principal.partnerId);
+        }
         const query = event.queryStringParameters || {};
         const limit = Math.min(Math.max(Number.parseInt(query.limit,10) || 25,1),100);
         const offset = Math.min(Math.max(Number.parseInt(query.offset,10) || 0,0),1_000_000);
