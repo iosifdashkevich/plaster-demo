@@ -285,3 +285,25 @@ test("existing partner can attach and verify an email without losing the existin
   assert.ok(html.includes("Email станет единственным логином, телефон останется обязательным контактным реквизитом."));
   assert.ok(html.includes("Текущая сессия сохранится"));
 });
+
+
+test("company cabinet paginates assigned leads and report history through existing server filters",()=>{
+ const html=fs.readFileSync(new URL("./company.html",import.meta.url),"utf8");
+ assert.ok(html.includes('id="companyLeadStatusFilter"'));
+ assert.ok(html.includes('new URLSearchParams({limit:String(COMPANY_PAGE_SIZE),offset:String(companyLeadOffset)})'));
+ assert.ok(html.includes('query.set("status",selectedStatus)'));
+ assert.ok(html.includes('id="companyLeadPrev"')&&html.includes('id="companyLeadNext"'));
+ assert.ok(html.includes('id="companyReportPrev"')&&html.includes('id="companyReportNext"'));
+ assert.ok(html.includes('request("/company/reports?"+query)'));
+ assert.ok(html.includes('textContent=from+"–"+to+" из "+companyLeadTotal'));
+ assert.ok(html.includes('textContent=from+"–"+to+" из "+companyReportTotal'));
+});
+
+test("partner cabinet can progressively load beyond the first 100 recommendations",()=>{
+ const html=fs.readFileSync(new URL("./partner.html",import.meta.url),"utf8");
+ assert.ok(html.includes('id="loadMoreLeads"'));
+ assert.ok(html.includes('api("/partner/leads?limit="+PARTNER_PAGE_SIZE+"&offset="+offset)'));
+ assert.ok(html.includes('cachedLeads=reset?next:cachedLeads.concat(next)'));
+ assert.ok(html.includes('"Загружено "+cachedLeads.length+" из "+leadTotal+" рекомендаций.'));
+ assert.ok(html.includes('$("#loadMoreLeads").hidden=cachedLeads.length>=leadTotal'));
+});
