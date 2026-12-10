@@ -475,6 +475,7 @@ $("reloadPartners").addEventListener("click",loadPartners);$("partnerArchiveTogg
 $("moreApplications").addEventListener("click",()=>{appOffset+=50;loadApplications(false)});$("moreLeads").addEventListener("click",()=>{leadOffset+=50;loadLeads(false)});
 
 const obNotifyRoot=document.getElementById("obNotifyRoot"),obNotifyToggle=document.getElementById("obNotifyToggle"),obNotifyPanel=document.getElementById("obNotifyPanel"),obNotifyCount=document.getElementById("obNotifyCount"),obNotifyList=document.getElementById("obNotifyList");
+obNotifyRoot.hidden=true;
 function obNotifyDestination(path){return ({"/admin/leads":"admin.html?section=leads","/admin/company-reports":"admin.html?section=reports"})[path]||null}
 function obNotifyClear(){obNotifyRoot.hidden=true;obNotifyPanel.hidden=true;obNotifyCount.hidden=true;obNotifyCount.textContent="0";obNotifyList.replaceChildren()}
 function obNotifyDate(value){try{return new Intl.DateTimeFormat("ru-RU",{dateStyle:"short",timeStyle:"short"}).format(new Date(value))}catch{return""}}
