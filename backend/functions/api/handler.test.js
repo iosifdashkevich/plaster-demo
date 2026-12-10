@@ -465,7 +465,7 @@ test("partner overview rejects missing or inactive partner sessions", async () =
 
 
 test("commission contract and acceptance dates reject backdating but allow today and future", async () => {
-  const parts = new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Yekaterinburg",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+  const parts = new Intl.DateTimeFormat("en-US",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
   const values = Object.fromEntries(parts.map(part=>[part.type,part.value]));
   const today = `${values.year}-${values.month}-${values.day}`;
   const shift = (value, days) => { const d = new Date(value+"T12:00:00Z"); d.setUTCDate(d.getUTCDate()+days); return d.toISOString().slice(0,10)+"T12:00:00.000Z"; };
