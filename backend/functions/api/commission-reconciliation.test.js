@@ -196,7 +196,10 @@ test("administrator commission ledger reconciles accrued, paid, remaining and un
 
 test("partner commission refresh reconciles notifications when future milestones become effective", async () => {
   const calls=[];
-  const pool={query:async(sql,params=[])=>{calls.push({sql:String(sql),params});return {rows:[{notification_id:'notification-1'}],rowCount:1};}};
+  const pool={
+    connect:async()=>({query:async()=>({rows:[]}),release(){}}),
+    query:async(sql,params=[])=>{calls.push({sql:String(sql),params});return {rows:[{notification_id:'notification-1'}],rowCount:1};}
+  };
   const security={encrypt:value=>'enc:'+value,decrypt:value=>String(value).replace(/^enc:/,'')};
   const repo=createPostgresRepository({pool,security,clock:()=>new Date('2026-12-12T08:00:00.000Z')});
   const result=await repo.reconcilePartnerCommissionNotifications('partner-1','2026-12-12T08:00:00.000Z');
