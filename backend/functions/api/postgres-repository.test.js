@@ -13,6 +13,8 @@ test("verified payment synchronizes lead paid total from immutable ledger, not c
       return {rowCount:1,rows:[{total:"9500"}]};
     if (sql.startsWith("insert into verified_payments"))
       return {rowCount:1,rows:[{payment_id:"payment-1"}]};
+    if (sql.startsWith("select partner_id,contract_signed_at,customer_advance_required from deal_commission_terms"))
+      return {rowCount:0,rows:[]};
     return {rowCount:1,rows:[]};
   });
   const repo=createPostgresRepository({pool,security});
