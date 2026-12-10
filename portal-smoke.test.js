@@ -272,6 +272,8 @@ test("shared account page supports email verification and password recovery", ()
   assert.ok(html.includes('minlength="12"'), "password reset must enforce the minimum password length in the browser");
   assert.ok(html.includes("Все прежние сессии завершены"), "the user must be told that password reset ends old sessions");
   assert.ok(html.includes('action==="verify"') && html.includes('action==="reset"'), "the page must distinguish one-time verification and reset links");
+  assert.ok(html.includes("new URLSearchParams(location.hash.slice(1))"), "one-time tokens must be read from fragments, not sent in HTTP query strings");
+  assert.ok(html.includes("history.replaceState(null,\"\",location.pathname+location.search)"), "successful actions must remove one-time tokens from the address bar");
 });
 
 
