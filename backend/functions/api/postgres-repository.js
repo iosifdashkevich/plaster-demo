@@ -867,15 +867,15 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const partnerAmount=Math.round(terms.estimateAmount*terms.partnerPercent)/100;
       const saved=await client.query(
         `insert into deal_commission_terms
-         (lead_id,partner_id,company_id,estimate_amount,total_pool_percent,platform_percent,partner_percent,admin_amount,partner_amount,customer_advance_required,contract_signed_at,object_accepted_at,confirmed_by,confirmed_at,updated_at)
-         values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$14)
+         (lead_id,partner_id,company_id,estimate_amount,total_pool_percent,partner_percent,admin_amount,partner_amount,customer_advance_required,contract_signed_at,object_accepted_at,confirmed_by,confirmed_at,updated_at)
+         values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13)
          on conflict(lead_id) do update set company_id=excluded.company_id,estimate_amount=excluded.estimate_amount,
-         total_pool_percent=excluded.total_pool_percent,platform_percent=excluded.platform_percent,partner_percent=excluded.partner_percent,
+         total_pool_percent=excluded.total_pool_percent,partner_percent=excluded.partner_percent,
          admin_amount=excluded.admin_amount,partner_amount=excluded.partner_amount,customer_advance_required=excluded.customer_advance_required,
          contract_signed_at=excluded.contract_signed_at,object_accepted_at=excluded.object_accepted_at,
          confirmed_by=excluded.confirmed_by,confirmed_at=excluded.confirmed_at,updated_at=excluded.updated_at
          where deal_commission_terms.partner_id=excluded.partner_id returning *`,
-        [leadId,partnerId,companyId,terms.estimateAmount,terms.totalPoolPercent,platformPercent,terms.partnerPercent,
+        [leadId,partnerId,companyId,terms.estimateAmount,terms.totalPoolPercent,terms.partnerPercent,
          adminAmount,partnerAmount,terms.customerAdvanceRequired,terms.contractSignedAt,terms.objectAcceptedAt,terms.actorSubject,terms.confirmedAt]);
       if(!saved.rowCount)return {conflict:true,reason:"COMMISSION_PARTNER_MISMATCH"};
       // Approved estimate is the signed contract amount and the sole commission base.
