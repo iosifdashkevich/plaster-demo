@@ -683,7 +683,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const partnerRate = Number(body.partnerPercent);
         const companyId = cleanString(body.companyId, 36);
         const advance = Number(advanceRaw);
-        const amountHasKopekPrecision = value => /^(?:\\d+(?:\\.\\d{1,2})?|\\.\\d{1,2})$/.test(value);
+        const amountHasKopekPrecision = value => /^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(value);
         const signedAt = cleanString(body.contractSignedAt, 40);
         const acceptedAt = cleanString(body.objectAcceptedAt, 40);
         const dateParts = new Intl.DateTimeFormat("en-US", { timeZone: BUSINESS_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
