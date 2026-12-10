@@ -227,3 +227,10 @@ test("partner commission refresh reconciles notifications when future milestones
   assert.ok(calls[0].sql.toLowerCase().includes("on conflict (dedupe_key) do nothing"));
   assert.deepEqual(calls[0].params,['partner-1','2026-12-12T08:00:00.000Z']);
 });
+
+ 
+test("company closeout only announces second partner tranche after Moscow acceptance date", async () => {
+  const repositorySource = await (await import("node:fs/promises")).readFile(new URL("./postgres-repository.js", import.meta.url), "utf8");
+  assert.match(repositorySource, /if\(terms\.rowCount&&milestoneReached\(terms\.rows\[0\]\.object_accepted_at\)\)/);
+  assert.doesNotMatch(repositorySource, /if\(terms\.rowCount&&terms\.rows\[0\]\.object_accepted_at\)/);
+});
