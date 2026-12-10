@@ -436,6 +436,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return withTransaction(async client => {
       // Serialize all first-admin attempts. Only one transaction can pass this gate.
       await client.query("select pg_advisory_xact_lock(hashtextextended('plaster:first-admin-bootstrap', 0))");
+      await client.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [emailHash]);
       const admins = await client.query("select user_id from users where role='admin' limit 1");
       if (admins.rowCount) return { alreadyExists: true };
       const existing = await client.query("select user_id from users where login_hash=$1 or email_hash=$1 or pending_email_hash=$1 limit 1", [emailHash]);
