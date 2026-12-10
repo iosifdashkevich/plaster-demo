@@ -387,3 +387,64 @@ test("notification repository reads and updates are always scoped to recipient u
     "a notification owned by another user must not be updated");
   assert.deepEqual(await repo.markAllNotificationsRead("user-A"),{updated:1});
 });
+
+test("commission allocation uses the confidential pool remainder across supported rate combinations", async () => {
+  const cases = [
+    { pool: 5, adminBase: 3, partner: 1, adminShare: 4 },
+    { pool: 6, adminBase: 4, partner: 2, adminShare: 4 },
+    { pool: 7, adminBase: 3, partner: 2, adminShare: 5 },
+    { pool: 8, adminBase: 5, partner: 3, adminShare: 5 }
+  ];
+  for (const scenario of cases) {
+    const pool = fakePool(sql => {
+      if (["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return { rowCount: 0, rows: [] };
+      if (sql.startsWith("select partner_id,company_id,status from leads"))
+        return { rowCount: 1, rows: [{ partner_id: "partner-1", company_id: "company-1", status: "approved" }] };
+      if (sql.startsWith("select company_id from companies"))
+        return { rowCount: 1, rows: [{ company_id: "company-1" }] };
+      if (sql.startsWith("select 1 from commission_payments"))
+        return { rowCount: 0, rows: [] };
+      if (sql.startsWith("insert into deal_commission_terms"))
+        return { rowCount: 1, rows: [{ estimate_amount: "100000", total_pool_percent: String(scenario.pool),
+          admin_percent: String(scenario.adminBase), partner_percent: String(scenario.partner),
+          admin_amount: String(scenario.adminShare * 1000), partner_amount: String(scenario.partner * 1000),
+          customer_advance_required: "0", contract_signed_at: null, object_accepted_at: null }] };
+      return { rowCount: 1, rows: [] };
+    });
+    const repository = createPostgresRepository({ pool, security });
+    await repository.saveCommissionTerms("lead-1", {
+      estimateAmount: 100000, totalPoolPercent: scenario.pool, adminPercent: scenario.adminBase,
+      partnerPercent: scenario.partner, companyId: "company-1", customerAdvanceRequired: 0,
+      contractSignedAt: null, objectAcceptedAt: null, actorSubject: "admin-1",
+      confirmedAt: "2026-12-10T00:00:00.000Z"
+    });
+    const insert = pool.calls.find(call => call.sql.startsWith("insert into deal_commission_terms"));
+    assert.equal(insert.params[5], scenario.adminBase, "persist the administrator's confidential base rate");
+    assert.equal(insert.params[6], scenario.partner, "persist the partner rate");
+    assert.equal(insert.params[7], scenario.adminShare * 1000, "administrator receives pool remainder after partner share");
+    assert.equal(insert.params[8], scenario.partner * 1000, "partner receives only the partner rate");
+  }
+});
+
+test("commission terms and approved contract amount cannot be changed after any commission payout", async () => {
+  const pool = fakePool(sql => {
+    if (["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return { rowCount: 0, rows: [] };
+    if (sql.startsWith("select partner_id,company_id,status from leads"))
+      return { rowCount: 1, rows: [{ partner_id: "partner-1", company_id: "company-1", status: "approved" }] };
+    if (sql.startsWith("select company_id from companies"))
+      return { rowCount: 1, rows: [{ company_id: "company-1" }] };
+    if (sql.startsWith("select 1 from commission_payments"))
+      return { rowCount: 1, rows: [{ "?column?": 1 }] };
+    return { rowCount: 0, rows: [] };
+  });
+  const repository = createPostgresRepository({ pool, security });
+  const result = await repository.saveCommissionTerms("lead-1", {
+    estimateAmount: 120000, totalPoolPercent: 8, adminPercent: 5, partnerPercent: 3,
+    companyId: "company-1", customerAdvanceRequired: 0, contractSignedAt: null,
+    objectAcceptedAt: null, actorSubject: "admin-1", confirmedAt: "2026-12-10T00:00:00.000Z"
+  });
+  assert.deepEqual(result, { conflict: true, reason: "COMMISSION_TERMS_LOCKED_AFTER_PAYMENT" });
+  assert.equal(pool.calls.some(call => call.sql.startsWith("insert into deal_commission_terms")), false);
+  assert.equal(pool.calls.some(call => call.sql.startsWith("update leads set contract_amount")), false);
+});
+
