@@ -25,6 +25,8 @@ test("new migration assigns the pool remainder to admin and expands partner rang
 });
 
 test("final commission policy caps partner rate at the agreed 2 percent", () => {
+  assert.ok(adminPage.includes("Ставка партнёра, 1–2%:"));
+  assert.ok(adminPage.includes("partner>2"));
   assert.match(partnerMaxMigration, /check \(partner_percent between 1 and 2\) not valid/i);
   assert.match(partnerMaxMigration, /partner_percent > 2/i);
   assert.match(partnerMaxMigration, /validate constraint deal_commission_partner_range_check/i);
