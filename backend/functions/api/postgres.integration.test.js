@@ -525,8 +525,10 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(duplicate.duplicateCandidate, true);
 
   const ownLeads = await repository.listPartnerLeads(activated.partnerId, { limit: 20, offset: 0 });
-  assert.equal(ownLeads.total, 2);
+  // The duplicate candidate is still this partner's referral and remains visible in their own history.
+  assert.equal(ownLeads.total, 3);
   assert.equal(ownLeads.items.some(item => item.leadId === leadId && item.status === "paid"), true);
+  assert.equal(ownLeads.items.some(item => item.leadId === duplicate.leadId && item.status === "duplicate_check"), true);
   const otherPartnerLeads = await repository.listPartnerLeads(crypto.randomUUID(), { limit: 20, offset: 0 });
   assert.equal(otherPartnerLeads.total, 0);
 
