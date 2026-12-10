@@ -40,15 +40,16 @@ test("notifications are user-scoped and separate from client PII and ledger even
   assert.doesNotMatch(schema.slice(schema.indexOf("create table if not exists user_notifications"), schema.indexOf("create table if not exists audit_log")), /client_phone|client_name|contact_cipher|email_cipher/i);
 });
 
-test("platform remainder migration preflights legacy rows and guards constraints idempotently", async () => {
+test("platform remainder migration preserves paid history and preflights only unpaid rows", async () => {
   const migration = await readFile(new URL("../../migrations/20261210_platform_remainder_commission.sql", import.meta.url), "utf8");
   assert.ok(migration.includes("add column if not exists platform_percent"));
   assert.ok(migration.includes("generated always as (total_pool_percent - partner_percent) stored"));
   assert.ok(migration.includes("PLATFORM_REMAINDER_MIGRATION_REQUIRES_RECONCILIATION"));
-  assert.ok(migration.includes("select count(*) into invalid_rows"));
-  assert.ok(migration.includes("deal_commission_platform_amount_match"));
+  assert.ok(migration.includes("not exists (select 1 from public.commission_payments p where p.lead_id=t.lead_id)"));
   assert.ok(migration.includes("admin_percent drop not null"));
-  assert.doesNotMatch(migration, /update public\.deal_commission_terms/i);
+  assert.ok(migration.includes("add constraint deal_commission_platform_percent_range"));
+  assert.doesNotMatch(migration, /add constraint deal_commission_(?:platform|partner|pool)_.*amount_match/i);
+  assert.doesNotMatch(migration, /update public\\.deal_commission_terms/i);
 });
 
 test("notifications migration is role-scoped and stores no client contact data", async () => {
