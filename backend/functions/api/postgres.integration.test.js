@@ -212,6 +212,11 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
       crypto.createHash("sha256").update("synthetic-document-latest").digest("hex"),now]
   );
 
+  // Reapplying the additive migration must preserve existing metadata and versions.
+  await pool.query(documentRegistryMigration);
+  const preservedDocuments=await pool.query("select count(*)::int total from documents");
+  assert.equal(preservedDocuments.rows[0].total,4);
+
   const partnerDocuments = await repository.listPartnerDocuments(activated.partnerId,{limit:25,offset:0});
   assert.equal(partnerDocuments.total,1);
   assert.equal(partnerDocuments.items[0].documentId,partnerDocumentId);
