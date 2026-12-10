@@ -357,6 +357,23 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     referenceCipher:security.encrypt("synthetic-followup-bank-reference"),referenceHash:security.hashOpaque("synthetic-followup-bank-reference"),
     actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+9450).toISOString()});
   assert.equal(followupPayment.totalPaid,51000);
+
+  // The approved-contract ceiling applies cumulatively across separate company reports.
+  const contractCeilingReport=await repository.insertCompanyDealReport(leadId,companyId,{
+    contactedAt:new Date(Date.parse(now)+9600).toISOString(),estimateAmount:100000,
+    contractAmount:100000,paymentAmount:50000,paymentDate:"2026-12-08",
+    noteCipher:security.encrypt("Synthetic contract ceiling check")
+  },{actorSubject:"synthetic-company-user",createdAt:new Date(Date.parse(now)+9650).toISOString()});
+  const contractCeilingReview=await repository.reviewCompanyDealReport(contractCeilingReport.reportId,{
+    status:"confirmed",note:"Synthetic contract ceiling approval",reviewerSubject:"integration-admin",
+    reviewedAt:new Date(Date.parse(now)+9700).toISOString()
+  });
+  assert.equal(contractCeilingReview.status,"confirmed");
+  const overContractPayment=await repository.registerVerifiedPayment({reportId:contractCeilingReport.reportId,amount:49000.01,paymentDate:"2026-12-08",
+    referenceCipher:security.encrypt("synthetic-over-contract-reference"),referenceHash:security.hashOpaque("synthetic-over-contract-reference"),
+    actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+9750).toISOString()});
+  assert.equal(overContractPayment.reason,"VERIFIED_AMOUNT_EXCEEDS_APPROVED_CONTRACT");
+
   assert.equal((await repository.listNotifications(partnerUserId,{limit:100,offset:0})).items
     .filter(item=>item.eventType==="commission.partner_first_payable"&&item.entityId===leadId).length,1);
   assert.equal((await repository.listNotifications(secondaryPartnerUserId,{limit:100,offset:0})).items
