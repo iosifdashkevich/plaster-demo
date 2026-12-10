@@ -120,5 +120,5 @@ async function obNotifyLoad(){if(!token()){obNotifyRoot.hidden=true;return}obNot
 obNotifyToggle.addEventListener("click",()=>{const open=obNotifyPanel.hidden;obNotifyPanel.hidden=!open;obNotifyToggle.setAttribute("aria-expanded",String(open));if(open)obNotifyLoad()});
 document.getElementById("obNotifyReadAll").addEventListener("click",async()=>{try{await api("/notifications/read-all",{method:"POST",body:"{}"});await obNotifyLoad()}catch(error){obNotifyList.textContent="Не удалось обновить уведомления"}});
 
-if(!API_BASE){$("#configNotice").classList.remove("hidden")}else{$("#configNotice").classList.add("hidden");if(token()){loadDashboard();obNotifyLoad()}window.addEventListener("focus",obNotifyLoad);
+if(!API_BASE){$("#configNotice").classList.remove("hidden")}else{$("#configNotice").classList.add("hidden");if(token()){loadDashboard();obNotifyLoad()}window.addEventListener("focus",obNotifyLoad)}
 </script></body></html>
