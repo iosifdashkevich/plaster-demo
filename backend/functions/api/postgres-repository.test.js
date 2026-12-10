@@ -274,7 +274,7 @@ test("profiled company cannot receive a lead before representative verification"
   assert.equal(pool.calls.some(call=>call.sql.startsWith("select status,company_id,partner_id,consent_version,consent_at from leads")),false);
 });
 
-function commissionPaymentPool({ customerPaid=0, contractSignedAt=null, objectAcceptedAt=null, leadStatus="contract", contractAmount=10000, partnerAmount=1000, existing=false }={}) {
+function commissionPaymentPool({ customerPaid=0, contractSignedAt=null, objectAcceptedAt=null, leadStatus="contract", contractAmount=10000, partnerAmount=1000, existing=false, duplicateReference=false }={}) {
   const insertedKinds=new Set();
   const pool=fakePool((sql,params)=>{
     if(["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return {rowCount:0,rows:[]};
@@ -287,9 +287,11 @@ function commissionPaymentPool({ customerPaid=0, contractSignedAt=null, objectAc
       return {rowCount:1,rows:[{total:String(customerPaid)}]};
     if(sql.startsWith("select status,contract_amount from leads"))
       return {rowCount:1,rows:[{status:leadStatus,contract_amount:String(contractAmount)}]};
+    if(sql.startsWith("select 1 from commission_payments where lead_id="))
+      return {rowCount:existing||insertedKinds.has(params[1])?1:0,rows:[]};
     if(sql.startsWith("insert into commission_payments")){
       const kind=params[2];
-      if(existing||insertedKinds.has(kind))return {rowCount:0,rows:[]};
+      if(existing||duplicateReference||insertedKinds.has(kind))return {rowCount:0,rows:[]};
       insertedKinds.add(kind);return {rowCount:1,rows:[{commission_payment_id:"payment-"+kind}]};
     }
     return {rowCount:1,rows:[]};
@@ -347,6 +349,15 @@ test("odd-kopeck partner commission splits into two exact complementary installm
   assert.equal(second.paymentKind,"partner_second");
   assert.equal(second.amount,500.50);
   assert.equal(Math.round((first.amount+second.amount)*100),100101);
+});
+
+test("commission payment rejects a bank reference already used by another installment",async()=>{
+  const pool=commissionPaymentPool({customerPaid:10000,contractSignedAt:"2026-12-10T12:00:00.000Z",
+    objectAcceptedAt:"2026-12-10T12:00:00.000Z",leadStatus:"paid",contractAmount:10000,duplicateReference:true});
+  const repo=createPostgresRepository({pool,security});
+  const result=await repo.recordCommissionPayment(paymentInput("partner_second",500));
+  assert.deepEqual(result,{conflict:true,reason:"PAYMENT_REFERENCE_ALREADY_REGISTERED"});
+  assert.equal(pool.calls.some(call=>call.sql.startsWith("insert into audit_log")),false);
 });
 
 test("commission payment ledger prevents duplicate installment records",async()=>{
