@@ -5,6 +5,8 @@ import { createSecurity } from "./security.js";
 import { createPostgresRepository } from "./postgres-repository.js";
 import { createPostgresAuthStores } from "./postgres-auth-store.js";
 import { createAuthService } from "./auth.js";
+import { createNotiSendMailer } from "./notisend.js";
+import { createEmailAuthService } from "./email-auth.js";
 
 /**
  * PostgreSQL-backed fixed-window rate limiter.
@@ -51,7 +53,18 @@ export function createRuntime({ pool, env = process.env } = {}) {
   const stores = createPostgresAuthStores({ pool, security });
   const auth = createAuthService({ ...stores, security });
   const limiter = createPostgresRateLimiter({ pool, security });
-  return createHandler({ repository, auth, limiter, security, bootstrapSecret: env.ADMIN_BOOTSTRAP_TOKEN || "" });
+  const mailer = env.NOTISEND_API_TOKEN && env.NOTISEND_FROM_EMAIL && env.NOTISEND_PAYMENT_MODE
+    ? createNotiSendMailer({
+        apiToken: env.NOTISEND_API_TOKEN,
+        fromEmail: env.NOTISEND_FROM_EMAIL,
+        fromName: env.NOTISEND_FROM_NAME || "OBEKTIKA",
+        payment: env.NOTISEND_PAYMENT_MODE
+      })
+    : null;
+  const emailAuth = createEmailAuthService({
+    repository, security, mailer, publicUrl: env.APP_PUBLIC_URL || "https://obektika.ru"
+  });
+  return createHandler({ repository, auth, limiter, security, emailAuth, bootstrapSecret: env.ADMIN_BOOTSTRAP_TOKEN || "" });
 }
 
 export function createPostgresPoolOptions(env = process.env) {
