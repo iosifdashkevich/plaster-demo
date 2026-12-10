@@ -2,7 +2,7 @@
 
 ## Current implementation boundary
 
-The document registry migration and role policy are a private foundation. This release candidate now exposes metadata-only list endpoints for administrator, partner and company cabinets. It still does not configure a storage provider, issue upload/download URLs, accept binary uploads, or expose file contents. The migration is unapplied; do not send real personal data or production files to this branch.
+The document registry migration and role policy are a private foundation. This release candidate exposes metadata-only list endpoints for administrator, partner and company cabinets. A provider-neutral S3-compatible adapter contract and unit tests now exist, including a disabled-by-default adapter, private quarantine keys, short-lived presigned targets, size/MIME limits, object inspection, approval-gated download URL generation and privileged deletion. The adapter is not wired to API routes and no provider SDK, bucket, credentials or malware scanner is configured. It still does not accept binary uploads or expose file contents. The migration is unapplied; do not send real personal data or production files to this branch.
 
 ## Document categories
 
