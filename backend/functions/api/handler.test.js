@@ -1080,7 +1080,10 @@ test("signed contract clearance accepts historical dates but rejects future and 
 test("partner document metadata is scoped to the authenticated partner", async () => {
   let scope;
   const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
-    listPartnerDocuments:async(partnerId,options)=>(scope={partnerId,options},{items:[{documentId:"doc-1"}],total:1})};
+    listPartnerDocuments:async(partnerId,options)=>(scope={partnerId,options},{items:[{
+      documentId:"doc-1",partnerId:"partner-session",companyId:"company-1",leadId:"lead-1",
+      category:"partner_source_material",audience:"partner_and_admin"
+    }],total:1})};
   const auth={requirePartner:async()=>({partnerId:"partner-session",status:"active"})};
   const res=await createHandler({repository,auth,security:{encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x}})(
     {...event("GET","/partner/documents"),queryStringParameters:{partnerId:"partner-attacker",limit:"10"}});
@@ -1093,23 +1096,32 @@ test("pending company representatives can list only company profile documents", 
   let scope;
   const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
     getCompanyProfile:async()=>({status:"active",representativeVerificationStatus:"pending"}),
-    listCompanyDocuments:async(companyId,options)=>(scope={companyId,options},{items:[],total:0})};
+    listCompanyDocuments:async(companyId,options)=>(scope={companyId,options},{items:[{
+      documentId:"company-doc",companyId:"company-session",leadId:null,
+      category:"company_registration",audience:"company_and_admin"
+    }],total:1})};
   const auth={requireRole:async()=>({companyId:"company-session",status:"active",role:"company"})};
   const res=await createHandler({repository,auth,security:{encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x}})(
     {...event("GET","/company/documents"),queryStringParameters:{companyId:"company-attacker"}});
   assert.equal(res.statusCode,200);
   assert.deepEqual(scope,{companyId:"company-session",options:{includeLeadDocuments:false,limit:25,offset:0}});
+  assert.equal(JSON.parse(res.body).documents[0].documentId,"company-doc");
+  assert.equal("companyId" in JSON.parse(res.body).documents[0],false,"tenant IDs stay internal to company responses");
 });
 
 test("verified company document listing enables only repository-scoped assigned lead documents", async () => {
   let scope;
   const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
     getCompanyProfile:async()=>({status:"active",representativeVerificationStatus:"verified"}),
-    listCompanyDocuments:async(companyId,options)=>(scope={companyId,options},{items:[],total:0})};
+    listCompanyDocuments:async(companyId,options)=>(scope={companyId,options},{items:[{
+      documentId:"deal-doc",companyId:"company-session",leadId:"lead-assigned",
+      category:"company_estimate",audience:"assigned_parties_and_admin"
+    }],total:1})};
   const auth={requireRole:async()=>({companyId:"company-session",status:"active",role:"company"})};
   const res=await createHandler({repository,auth,security:{encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x}})(event("GET","/company/documents"));
   assert.equal(res.statusCode,200);
   assert.deepEqual(scope,{companyId:"company-session",options:{includeLeadDocuments:true,limit:25,offset:0}});
+  assert.equal(JSON.parse(res.body).documents[0].documentId,"deal-doc");
 });
 
 test("admin document queue is admin-only and validates review filters", async () => {
