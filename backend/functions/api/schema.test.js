@@ -96,4 +96,9 @@ test("document registry schema keeps file objects private and audit history appe
   assert.match(schema, /create table if not exists document_versions/i);
   assert.match(schema, /create table if not exists document_audit_events/i);
   assert.doesNotMatch(migration, /public_url|public_read|signed_url/i);
+  assert.match(migration, /sha256_hex char\(64\) check \(sha256_hex is null or sha256_hex ~/i);
+  assert.match(migration, /upload_status not in \('uploaded','quarantined','available'\) or sha256_hex is not null/i);
+  assert.match(migration, /DOCUMENT_VERSION_DIGEST_IMMUTABLE/);
+  assert.match(migration, /DOCUMENT_VERSION_DIGEST_TRANSITION_INVALID/);
+  assert.doesNotMatch(migration, /sha256_hex char\(64\) not null/i);
 });
