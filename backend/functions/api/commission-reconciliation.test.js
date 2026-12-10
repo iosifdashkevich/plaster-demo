@@ -110,3 +110,37 @@ test("verified customer receipts cannot exceed the approved contract across mult
   assert.deepEqual(result,{conflict:true,reason:"VERIFIED_AMOUNT_EXCEEDS_APPROVED_CONTRACT"});
   assert.equal(calls.some(call=>call.sql.startsWith("insert into verified_payments")),false);
 });
+
+test("partner commission projection is tenant-scoped and excludes platform and bank internals", async () => {
+  const calls=[];
+  const pool={
+    connect:async()=>({query:async()=>({rows:[]}),release(){}}),
+    query:async(sql,params=[])=>{
+      calls.push({sql:String(sql),params});
+      if(String(sql).includes("from deal_commission_terms")) return {rows:[{
+        lead_id:"lead-own",estimate_amount:"100000",partner_percent:"2",partner_amount:"2000",
+        customer_advance_required:"8000",contract_signed_at:"2026-12-09T00:00:00.000Z",
+        object_accepted_at:"2026-12-10T00:00:00.000Z",city:"Москва",object_type:"Квартира",
+        contract_amount:"100000",lead_status:"paid",customer_paid:"100000",
+        total_pool_percent:"7",admin_amount:"5000",admin_percent:"5",platform_percent:"5"
+      }]};
+      return {rows:[{lead_id:"lead-own",payment_kind:"partner_first",amount:"1000",
+        payment_date:"2026-12-09",reference_cipher:"enc:PRIVATE",recorded_by:"admin",recorded_at:"2026-12-09"}]};
+    }
+  };
+  const security={encrypt:value=>"enc:"+value,decrypt:value=>String(value).replace(/^enc:/,"")};
+  const repo=createPostgresRepository({pool,security});
+  const result=await repo.getPartnerCommission("partner-own");
+  assert.equal(calls.length,2);
+  assert.match(calls[0].sql,/where t\.partner_id=\$1/);
+  assert.match(calls[1].sql,/where partner_id=\$1/);
+  assert.deepEqual(calls.map(call=>call.params[0]),["partner-own","partner-own"]);
+  assert.equal(result.length,1);
+  assert.equal(result[0].partnerCommission,2000);
+  assert.equal(result[0].paidAmount,1000);
+  assert.equal(result[0].installments[0].status,"paid");
+  assert.equal(result[0].installments[1].status,"payable");
+  for(const key of ["totalPoolPercent","adminPercent","adminAmount","platformPercent","reference","recordedBy","recordedAt"])
+    assert.equal(Object.hasOwn(result[0],key),false);
+  assert.equal(Object.hasOwn(result[0].installments[0],"reference"),false);
+});
