@@ -46,7 +46,11 @@ test("company report history shows only verified payments attached to that repor
   assert.equal(report.paymentAmount,200000);
   assert.equal(report.verifiedPaymentAmount,120000);
   assert.equal(report.verifiedPaymentCount,1);
-  assert.equal(report.verifiedPayments[0].reference,"PAY-REF");
+  assert.equal(report.verifiedPayments[0].amount,120000);
+  assert.equal(report.verifiedPayments[0].paymentDate,"2026-12-09");
+  assert.equal(Object.hasOwn(report.verifiedPayments[0],"reference"),false);
+  assert.equal(Object.hasOwn(report.verifiedPayments[0],"recordedBy"),false);
+  assert.equal(Object.hasOwn(report.verifiedPayments[0],"recordedAt"),false);
 });
 
 test("admin report review shows verified payments for each report, not reported claims", async () => {
