@@ -329,10 +329,24 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     referenceCipher:security.encrypt("synthetic-overreported-reference"),referenceHash:security.hashOpaque("synthetic-overreported-reference"),
     actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+8000).toISOString()});
   assert.equal(overReportedPayment.reason,"VERIFIED_AMOUNT_EXCEEDS_REPORTED_PAYMENT");
-  const verified=await repository.registerVerifiedPayment({reportId:dealReport.reportId,amount:50000,paymentDate:"2026-12-08",
+  const belowAdvance=await repository.registerVerifiedPayment({reportId:dealReport.reportId,amount:7999.99,paymentDate:"2026-12-08",
     referenceCipher:security.encrypt("synthetic-bank-reference-001"),referenceHash:security.hashOpaque("synthetic-bank-reference-001"),
     actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+9000).toISOString()});
-  assert.equal(verified.amount,50000);assert.equal(verified.totalPaid,50000);
+  assert.equal(belowAdvance.amount,7999.99);assert.equal(belowAdvance.totalPaid,7999.99);
+  const prematureFirst=await repository.recordCommissionPayment({
+    leadId,kind:"partner_first",amount:1000,paymentDate:"2026-12-10",
+    referenceCipher:security.encrypt("synthetic-first-below-advance"),
+    referenceHash:security.hashOpaque("synthetic-first-below-advance"),
+    actorSubject:"integration-admin",recordedAt:new Date(Date.parse(now)+9050).toISOString()
+  });
+  assert.equal(prematureFirst.reason,"COMMISSION_PAYMENT_TRIGGER_NOT_MET");
+  const noticesBeforeAdvance=(await repository.listNotifications(partnerUserId,{limit:100,offset:0})).items
+    .filter(item=>item.eventType==="commission.partner_first_payable"&&item.entityId===leadId);
+  assert.equal(noticesBeforeAdvance.length,0);
+  const verified=await repository.registerVerifiedPayment({reportId:dealReport.reportId,amount:42000.01,paymentDate:"2026-12-08",
+    referenceCipher:security.encrypt("synthetic-bank-reference-002"),referenceHash:security.hashOpaque("synthetic-bank-reference-002"),
+    actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+9100).toISOString()});
+  assert.equal(verified.amount,42000.01);assert.equal(verified.totalPaid,50000);
   const firstPayableNotices=(await repository.listNotifications(partnerUserId,{limit:100,offset:0})).items
     .filter(item=>item.eventType==="commission.partner_first_payable"&&item.entityId===leadId);
   assert.equal(firstPayableNotices.length,1);
@@ -391,7 +405,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+9500).toISOString()});
   assert.equal(overReported.reason,"VERIFIED_AMOUNT_EXCEEDS_REPORTED_PAYMENT");
   const paymentList=await repository.listAdminVerifiedPayments({limit:20,offset:0});
-  assert.ok(paymentList.items.some(x=>x.paymentId===verified.paymentId&&x.reference==="synthetic-bank-reference-001"));
+  assert.ok(paymentList.items.some(x=>x.paymentId===belowAdvance.paymentId&&x.reference==="synthetic-bank-reference-001"));
   const canonicalPaid=await pool.query("select paid_amount,status from leads where lead_id=$1",[leadId]);
   assert.equal(Number(canonicalPaid.rows[0].paid_amount),51000);
   // Concurrent administrator reconciliation must serialize on the report row and never over-verify its cap.
