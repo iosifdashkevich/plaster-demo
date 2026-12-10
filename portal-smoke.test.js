@@ -160,6 +160,18 @@ test("partner and company contact fields are present and encrypted schema migrat
 });
 
 
+for (const portal of ["admin.html", "partner.html", "company.html"]) {
+  test(portal + " anchors notifications above the mobile safe-area and opens the panel upward", () => {
+    const html = fs.readFileSync(new URL("./" + portal, import.meta.url), "utf8");
+    assert.ok(html.includes("bottom:calc(14px + env(safe-area-inset-bottom))"),
+      "notification control must respect the device bottom safe area");
+    assert.ok(html.includes(".ob-notify-panel{position:absolute;right:0;bottom:48px;top:auto;"),
+      "notification panel must open upward from its fixed control");
+    assert.ok(html.includes("width:min(360px,calc(100vw - 32px))"),
+      "notification panel must fit narrow mobile viewports");
+  });
+}
+
 test("notification actions open the correct role-specific workspace section", () => {
   const partner = fs.readFileSync(new URL("./partner.html", import.meta.url), "utf8");
   assert.ok(partner.includes('item.eventType?.startsWith("commission.")?"partner.html#partnerCommission":"partner.html#leadList"'));
