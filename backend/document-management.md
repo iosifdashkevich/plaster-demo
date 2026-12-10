@@ -21,7 +21,7 @@ The document registry migration and role policy are a private foundation. This r
 - Administrators can review every document.
 - Partners can submit source material only for their own lead and can read only documents explicitly shared with their partner scope.
 - A company representative whose verification is pending may submit and read only their own company's registration/authority documents. They cannot access lead documents.
-- A verified, active company can submit deal documents only for leads assigned to that company and can read only its own explicitly shared documents.
+- A verified, active company can submit deal documents only for leads assigned to that company and can read only its own explicitly shared documents. Its own OBEKTIKA agency agreement (`platform_company_contract`) is visible after representative verification even though it is not attached to a lead.
 - Client/customer documents must not be exposed to unrelated partners or companies. The authenticated API must tenant-scope the database query before applying the document access predicate.
 - The internal storage key, provider credentials, signed URLs and raw private metadata must never be returned as ordinary document metadata.
 
@@ -43,7 +43,7 @@ Rejected or failed versions remain in the audit history and are not served. The 
 
 - `GET /admin/documents?reviewStatus=pending_review|approved|rejected&limit=&offset=`: administrator-only registry listing and review queue.
 - `GET /partner/documents?limit=&offset=`: active partner session; query is scoped to the authenticated partner and returns only partner-shared lead documents.
-- `GET /company/documents?limit=&offset=`: active company session. A pending representative sees only that company's registration/authority documents. Lead documents are included only after representative verification and are constrained in SQL to leads assigned to that company.
+- `GET /company/documents?limit=&offset=`: active company session. A pending representative sees only that company's registration/authority documents. After representative verification, the company also sees its own OBEKTIKA agency agreement and documents for leads assigned to that company.
 - Responses contain document identity, category/audience, title, creator/time and latest-version display metadata/status. The repository applies tenant-scoped SQL first; the API then applies `canReadDocument` as a second authorization layer. Partner/company responses strip internal tenant IDs. Responses deliberately omit storage keys, SHA-256 hashes, encrypted review notes, provider details and signed URLs.
 - The API does not yet create documents or versions, accept file bytes, serve/download files, approve versions or perform malware scanning. A missing migration will cause these reads to fail closed rather than fall back to local or public storage.
 
