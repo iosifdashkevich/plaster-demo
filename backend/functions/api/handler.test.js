@@ -1027,3 +1027,51 @@ test("company timeline endpoint requires verified representative and scopes by s
   );
   assert.equal(denied.statusCode,403);
 });
+
+test("signed contract clearance accepts historical dates but rejects future and invalid calendar dates", async () => {
+  let saved = 0;
+  let received = null;
+  const repository = {
+    ready: true,
+    insertApplication: async value => value,
+    insertLead: async value => value,
+    saveLeadContractClearance: async (leadId, contracts) => {
+      saved++;
+      received = { leadId, ...contracts };
+      return { leadId, contractsRecorded: true, recordedAt: contracts.recordedAt };
+    }
+  };
+  const security = { encrypt: value => value, contactHash: value => value, hashOpaque: value => value };
+  const handler = createHandler({
+    repository,
+    auth: { requireAdmin: async () => ({ userId: "admin-contract-date-test" }) },
+    security
+  });
+  const leadId = "123e4567-e89b-12d3-a456-426614174000";
+  const path = "/admin/leads/" + leadId + "/contracts";
+  const base = {
+    platformContractNumber: "OB-001",
+    platformContractDate: "2025-03-14",
+    partnerContractNumber: "PT-001",
+    partnerContractDate: "2025-03-15"
+  };
+
+  const historical = await handler(event("PUT", path, base));
+  assert.equal(historical.statusCode, 200);
+  assert.equal(saved, 1);
+  assert.equal(received.platformContractDate, "2025-03-14");
+  assert.equal(received.partnerContractDate, "2025-03-15");
+
+  const today = currentDateInTimeZone();
+  const shift = (value, days) => {
+    const date = new Date(value + "T12:00:00Z");
+    date.setUTCDate(date.getUTCDate() + days);
+    return date.toISOString().slice(0, 10);
+  };
+  const future = await handler(event("PUT", path, { ...base, platformContractDate: shift(today, 1) }));
+  assert.equal(future.statusCode, 400);
+  assert.equal(JSON.parse(future.body).error, "CONTRACTS_REQUIRED");
+  const invalidCalendarDate = await handler(event("PUT", path, { ...base, partnerContractDate: "2025-02-30" }));
+  assert.equal(invalidCalendarDate.statusCode, 400);
+  assert.equal(saved, 1, "invalid dates must never reach the repository");
+});
