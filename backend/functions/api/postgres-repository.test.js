@@ -616,3 +616,72 @@ test("company without an INN is also blocked from receiving a lead until its rep
   assert.deepEqual(result,{representativeUnverified:true});
   assert.equal(pool.calls.some(call=>call.sql.startsWith("select status,company_id,partner_id,consent_version,consent_at from leads")),false);
 });
+
+
+test("email identity repository reserves pending addresses without replacing the current login", async () => {
+  const pool = fakePool(sql => {
+    if (sql.startsWith("select user_id from users where user_id<>")) return { rowCount: 0, rows: [] };
+    if (sql.startsWith("update users set pending_email_hash")) return { rowCount: 1, rows: [{ user_id: "user-1" }] };
+    return { rowCount: 0, rows: [] };
+  });
+  const repository = createPostgresRepository({ pool, security });
+  const result = await repository.setPendingAccountEmail("user-1", "email-hash:new", "cipher:new");
+  assert.deepEqual(result, { updated: true });
+  assert.ok(pool.calls.some(call => call.sql.includes("pg_advisory_xact_lock")));
+  const update = pool.calls.find(call => call.sql.startsWith("update users set pending_email_hash"));
+  assert.deepEqual(update.params, ["user-1", "email-hash:new", "cipher:new"]);
+});
+
+test("email token creation invalidates older tokens and writes encrypted delivery outbox", async () => {
+  const pool = fakePool(sql => {
+    if (sql.startsWith("select email_hash,pending_email_hash")) return { rowCount: 1, rows: [{ email_hash: null, pending_email_hash: "email-hash:new" }] };
+    if (sql.startsWith("insert into auth_email_tokens")) return { rowCount: 1, rows: [{ token_id: "token-1" }] };
+    if (sql.startsWith("insert into transactional_email_outbox")) return { rowCount: 1, rows: [{ outbox_id: "outbox-1" }] };
+    return { rowCount: 1, rows: [] };
+  });
+  const repository = createPostgresRepository({ pool, security });
+  const result = await repository.createAuthEmailToken({
+    userId: "user-1", emailHash: "email-hash:new", tokenHash: "opaque-token-hash", purpose: "verify_email",
+    createdAt: "2026-12-11T09:00:00.000Z", expiresAt: "2026-12-12T09:00:00.000Z",
+    recipientCipher: "cipher:recipient", subjectCipher: "cipher:subject", textCipher: "cipher:body", htmlCipher: null
+  });
+  assert.deepEqual(result, { tokenId: "token-1", outboxId: "outbox-1" });
+  assert.ok(pool.calls.some(call => call.sql.startsWith("update auth_email_tokens set consumed_at")));
+  const outbox = pool.calls.find(call => call.sql.startsWith("insert into transactional_email_outbox"));
+  assert.deepEqual(outbox.params.slice(1, 6), ["cipher:recipient", "cipher:subject", "cipher:body", null, "verify_email"]);
+});
+
+test("email verification promotes the pending email to the sole login and consumes tokens", async () => {
+  const pool = fakePool(sql => {
+    if (sql.startsWith("select t.token_id")) return { rowCount: 1, rows: [{
+      token_id: "token-1", user_id: "user-1", email_hash: "email-hash:new", current_email_hash: null,
+      email_cipher: null, pending_email_hash: "email-hash:new", pending_email_cipher: "cipher:new",
+      email_verified_at: null, expires_at: "2026-12-12T09:00:00.000Z"
+    }] };
+    if (sql.startsWith("select user_id from users where user_id<>")) return { rowCount: 0, rows: [] };
+    return { rowCount: 1, rows: [] };
+  });
+  const repository = createPostgresRepository({ pool, security });
+  const result = await repository.consumeAuthEmailToken("token-hash", "verify_email", "2026-12-11T10:00:00.000Z");
+  assert.deepEqual(result, { verified: true, userId: "user-1" });
+  const promote = pool.calls.find(call => call.sql.startsWith("update users set login_hash"));
+  assert.deepEqual(promote.params, ["user-1", "email-hash:new", "cipher:new", "2026-12-11T10:00:00.000Z"]);
+  assert.ok(pool.calls.some(call => call.sql.startsWith("update auth_email_tokens set consumed_at")));
+});
+
+test("password reset updates the password, increments token version and revokes every session", async () => {
+  const pool = fakePool(sql => {
+    if (sql.startsWith("select t.token_id")) return { rowCount: 1, rows: [{
+      token_id: "token-2", user_id: "user-1", email_hash: "email-hash:current",
+      current_email_hash: "email-hash:current", email_cipher: "cipher:current",
+      pending_email_hash: null, pending_email_cipher: null,
+      email_verified_at: "2026-12-01T00:00:00.000Z", expires_at: "2026-12-11T10:30:00.000Z"
+    }] };
+    return { rowCount: 1, rows: [] };
+  });
+  const repository = createPostgresRepository({ pool, security });
+  const result = await repository.consumeAuthEmailToken("token-hash", "password_reset", "2026-12-11T10:00:00.000Z", "scrypt$hash");
+  assert.deepEqual(result, { passwordReset: true, userId: "user-1" });
+  assert.ok(pool.calls.some(call => call.sql.startsWith("update users set password_hash") && call.params[1] === "scrypt$hash"));
+  assert.ok(pool.calls.some(call => call.sql.startsWith("update auth_sessions set revoked_at")));
+});
