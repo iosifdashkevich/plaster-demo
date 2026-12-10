@@ -158,7 +158,10 @@ test("administrator commission ledger reconciles accrued, paid, remaining and un
         lead_status:"paid",contract_amount:"100000",estimate_amount:"100000",total_pool_percent:"6",
         platform_percent:"4",partner_percent:"2",admin_amount:"4000",partner_amount:"2000",
         customer_advance_required:"8000",customer_paid:"50000",reported_customer_payment:"60000",
-        customer_report_count:2,contract_signed_at:"2026-12-09T12:00:00.000Z",
+        customer_report_count:3,pending_reported_total:"20000",pending_report_count:1,
+        confirmed_reported_total:"30000",confirmed_report_count:1,
+        disputed_reported_total:"10000",disputed_report_count:1,
+        contract_signed_at:"2026-12-09T12:00:00.000Z",
         object_accepted_at:"2026-12-11T12:00:00.000Z"
       }]};
       if(String(sql).startsWith("select lead_id,payment_kind")) return {rows:[
@@ -184,7 +187,12 @@ test("administrator commission ledger reconciles accrued, paid, remaining and un
   assert.equal(item.reportedCustomerPaymentAmount,60000);
   assert.equal(item.customerPaid,50000);
   assert.equal(item.unverifiedReportedCustomerPaymentAmount,10000);
-  assert.equal(item.customerReportCount,2);
+  assert.equal(item.customerReportCount,3);
+  assert.deepEqual(item.reportedByStatus,{
+    pendingReview:{amount:20000,count:1},
+    confirmed:{amount:30000,count:1},
+    disputed:{amount:10000,count:1}
+  });
   assert.equal(item.reconciliation.adminPayoutAboveAccrued,true);
   assert.equal(item.reconciliation.adminPayoutAboveTerms,true);
   assert.equal(item.reconciliation.partnerPayoutAboveAccrued,true);
