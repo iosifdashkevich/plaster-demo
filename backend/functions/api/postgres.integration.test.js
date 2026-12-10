@@ -258,6 +258,15 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   });
   assert.equal(recordedMilestones.contractSignedAt,signedAt);
   assert.equal(recordedMilestones.objectAcceptedAt,acceptedAt);
+  await assert.rejects(
+    pool.query("update deal_commission_terms set partner_percent=3 where lead_id=$1",[leadId]),
+    /COMMISSION_TERMS_LOCKED_AFTER_FINANCIAL_EVENT/
+  );
+  await assert.rejects(
+    pool.query("update deal_commission_terms set contract_signed_at=$1 where lead_id=$2",
+      [new Date(Date.parse(signedAt)+86400000).toISOString(),leadId]),
+    /COMMISSION_MILESTONE_IMMUTABLE/
+  );
   const changedMilestone=await repository.recordCommissionMilestones(leadId,{
     contractSignedAt:new Date(Date.parse(signedAt)+86400000).toISOString(),objectAcceptedAt:null,
     actorSubject:"integration-admin",recordedAt:new Date(Date.parse(now)+1750).toISOString()
