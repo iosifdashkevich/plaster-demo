@@ -7,6 +7,7 @@ const repository = await readFile(new URL("./postgres-repository.js", import.met
 const adminPage = await readFile(new URL("../../../admin.html", import.meta.url), "utf8");
 const contractMigration = await readFile(new URL("../../migrations/20261209_lead_contract_clearance.sql", import.meta.url), "utf8");
 const residualMigration = await readFile(new URL("../../migrations/20261209_commission_partner_1_3_admin_residual.sql", import.meta.url), "utf8");
+const partnerMaxMigration = await readFile(new URL("../../migrations/20261211_partner_commission_max_2.sql", import.meta.url), "utf8");
 
 test("contract and commission migration has valid PostgreSQL DO block termination", () => {
   assert.match(contractMigration, /END;\s*\$commission_constraint_update\$;/);
@@ -21,6 +22,12 @@ test("new migration assigns the pool remainder to admin and expands partner rang
   assert.match(residualMigration, /partner_percent between 1 and 3/i);
   assert.match(residualMigration, /total_pool_percent[\s\S]*partner_percent/i);
   assert.match(residualMigration, /not exists\s*\(\s*select 1 from commission_payments/i);
+});
+
+test("final commission policy caps partner rate at the agreed 2 percent", () => {
+  assert.match(partnerMaxMigration, /check \\(partner_percent between 1 and 2\\) not valid/i);
+  assert.match(partnerMaxMigration, /partner_percent > 2/i);
+  assert.match(partnerMaxMigration, /validate constraint deal_commission_partner_range_check/i);
 });
 
 test("commission terms enforce total pool split and money calculations", () => {
