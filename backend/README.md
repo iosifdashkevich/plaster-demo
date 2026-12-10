@@ -140,3 +140,11 @@ The API now has a standard Node.js HTTP entrypoint at `functions/api/server.js`.
 Required runtime secrets: `DATABASE_URL`, `PII_ENCRYPTION_KEY`, and `PII_LOOKUP_HMAC_KEY`. `PGSSL_CA` is optional and enables explicit server-certificate verification when a trusted CA is available. Never commit these values or place them in client-side HTML.
 
 **Deployment is not production-ready until database schema and secrets are configured.** A host that stores personal data outside the Russian Federation must not be used for real Russian citizens' personal data without a verified legal basis and compliance review. Use synthetic records only for infrastructure smoke tests until the data-localization, operator, consent, retention, backup and incident-response requirements are confirmed. This pull request does not provision, migrate or modify any cloud service or production database. Infrastructure state must be verified separately; do not infer backup, restore readiness or data residency from a successful code test.
+## Transactional email provider (NotiSend)
+
+- `functions/api/notisend.js` contains a backend-only adapter for NotiSend `POST https://api.notisend.ru/v1/email/messages`.
+- The adapter requires an explicit `payment` mode (`subscriber_priority`, `credit_priority`, `subscriber`, or `credit`) instead of silently inheriting the provider default. Confirm the selected mode and account billing terms in NotiSend before enabling sending.
+- Runtime configuration will use server-side secrets only: `NOTISEND_API_TOKEN`, `NOTISEND_FROM_EMAIL`, optional `NOTISEND_FROM_NAME`, and `NOTISEND_PAYMENT_MODE`. The sender domain must be verified with the provider and its SPF/DKIM records published.
+- The adapter is unit-tested but is not yet connected to registration, email verification, or password-reset routes. No API token is committed, no real email is sent by the test suite, and no NotiSend account has been connected.
+- Network failures are not retried automatically because a timeout may happen after provider acceptance; blindly retrying security emails could deliver duplicate links.
+- Do not enable real sending until the sender domain and billing mode have been verified in the authenticated NotiSend account.
