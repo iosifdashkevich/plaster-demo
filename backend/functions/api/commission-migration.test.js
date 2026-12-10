@@ -102,3 +102,18 @@ test("8 percent customer advance migration raises lower existing thresholds and 
   assert.match(migration, /check\s*\(customer_advance_required\s*>=\s*round\(estimate_amount\s*\*\s*0\.08\s*,\s*2\)\)/i);
   assert.match(migration, /begin;[\s\S]*commit;/i);
 });
+
+
+test("verified payment integrity guard enforces report ownership and both amount caps", async () => {
+  const migration = await readFile(new URL("../../migrations/20261213_verified_payment_integrity_guard.sql", import.meta.url), "utf8");
+  for (const source of [schema, migration]) {
+    assert.match(source, /enforce_verified_payment_integrity/i);
+    assert.match(source, /VERIFIED_PAYMENT_REPORT_SCOPE_MISMATCH/);
+    assert.match(source, /VERIFIED_PAYMENT_REPORT_NOT_CONFIRMED/);
+    assert.match(source, /VERIFIED_PAYMENT_EXCEEDS_REPORT_AMOUNT/);
+    assert.match(source, /VERIFIED_PAYMENT_EXCEEDS_APPROVED_CONTRACT/);
+    assert.match(source, /for update of r,l/i);
+    assert.match(source, /before insert on verified_payments/i);
+  }
+  assert.match(migration, /existing payment history is not rewritten or deleted/i);
+});
