@@ -69,7 +69,12 @@ test("account schema separates login identifier from verified recovery email", (
   assert.match(schema, /login_cipher text not null/i);
   assert.match(schema, /email_hash text unique/i);
   assert.match(schema, /email_verified_at timestamptz/i);
+  assert.match(schema, /pending_email_hash text unique/i);
+  assert.match(schema, /pending_email_cipher text/i);
   assert.match(schema, /phone_cipher text/i);
   assert.match(schema, /create table if not exists auth_email_tokens/i);
   assert.match(schema, /create table if not exists transactional_email_outbox/i);
+  const migration = await readFile(new URL("../../migrations/20261214_account_email_identity.sql", import.meta.url), "utf8");
+  assert.match(migration, /add column if not exists pending_email_hash/i);
+  assert.match(migration, /users_pending_email_hash_unique_idx/i);
 });
