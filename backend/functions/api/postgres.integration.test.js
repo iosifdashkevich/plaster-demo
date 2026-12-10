@@ -513,6 +513,39 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(Number(concurrentLedger.rows[0].total),700);
   const paidAfterConcurrent=await pool.query("select paid_amount from leads where lead_id=$1",[leadId]);
   assert.equal(Number(paidAfterConcurrent.rows[0].paid_amount),51700);
+
+  // Different reports for the same deal must still serialize on the lead row.
+  // Only one 30,000 ₽ payment can fit into the remaining 48,300 ₽ contract balance.
+  const crossReportA=await repository.insertCompanyDealReport(leadId,companyId,{
+    contactedAt:new Date(Date.parse(now)+15000).toISOString(),estimateAmount:100000,
+    contractAmount:100000,paymentAmount:30000,paymentDate:"2026-12-08",
+    noteCipher:security.encrypt("Synthetic cross-report concurrency A")
+  },{actorSubject:"synthetic-company-user",createdAt:new Date(Date.parse(now)+15100).toISOString()});
+  const crossReportB=await repository.insertCompanyDealReport(leadId,companyId,{
+    contactedAt:new Date(Date.parse(now)+15200).toISOString(),estimateAmount:100000,
+    contractAmount:100000,paymentAmount:30000,paymentDate:"2026-12-08",
+    noteCipher:security.encrypt("Synthetic cross-report concurrency B")
+  },{actorSubject:"synthetic-company-user",createdAt:new Date(Date.parse(now)+15300).toISOString()});
+  for(const report of [crossReportA,crossReportB]){
+    const review=await repository.reviewCompanyDealReport(report.reportId,{
+      status:"confirmed",note:"Synthetic cross-report concurrency approval",
+      reviewerSubject:"integration-admin",reviewedAt:new Date(Date.parse(now)+15400).toISOString()
+    });
+    assert.equal(review.status,"confirmed");
+  }
+  const crossReportPayments=await Promise.all([crossReportA,crossReportB].map((report,index)=>
+    repository.registerVerifiedPayment({
+      reportId:report.reportId,amount:30000,paymentDate:"2026-12-08",
+      referenceCipher:security.encrypt("synthetic-cross-report-payment-"+index),
+      referenceHash:security.hashOpaque("synthetic-cross-report-payment-"+index),
+      actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+15500+index*100).toISOString()
+    })
+  ));
+  assert.equal(crossReportPayments.filter(result=>result?.paymentId).length,1);
+  assert.equal(crossReportPayments.filter(result=>result?.reason==="VERIFIED_AMOUNT_EXCEEDS_APPROVED_CONTRACT").length,1);
+  const crossReportLedger=await pool.query(
+    "select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where lead_id=$1",[leadId]);
+  assert.equal(Number(crossReportLedger.rows[0].total),81700);
   // A verified payment updates the financial ledger only; the company must separately confirm work completion.
   assert.equal(canonicalPaid.rows[0].status,"contract");
   const prematureCloseout=await repository.updateCompanyLead(leadId,companyId,{
@@ -577,7 +610,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   // Complete the customer-payment ledger, close the object, and then release the partner's second tranche.
   const finalReport = await repository.insertCompanyDealReport(leadId, companyId, {
     contactedAt: new Date(Date.parse(now) + 22000).toISOString(),
-    estimateAmount: 100000, contractAmount: 100000, paymentAmount: 48300,
+    estimateAmount: 100000, contractAmount: 100000, paymentAmount: 18300,
     paymentDate: "2026-12-10", noteCipher: security.encrypt("Synthetic final customer installment")
   }, { actorSubject: "synthetic-company-user", createdAt: new Date(Date.parse(now) + 22500).toISOString() });
   assert.ok(finalReport.reportId);
@@ -587,7 +620,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   });
   assert.equal(finalReview.status, "confirmed");
   const finalCustomerPayment = await repository.registerVerifiedPayment({
-    reportId: finalReport.reportId, amount: 48300, paymentDate: "2026-12-10",
+    reportId: finalReport.reportId, amount: 18300, paymentDate: "2026-12-10",
     referenceCipher: security.encrypt("synthetic-final-customer-payment"),
     referenceHash: security.hashOpaque("synthetic-final-customer-payment"),
     actorSubject: "integration-admin", createdAt: new Date(Date.parse(now) + 23500).toISOString()
