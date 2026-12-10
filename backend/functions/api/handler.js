@@ -1,6 +1,7 @@
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" };
 const MAX_BODY_BYTES = 16_384;
 const LEAD_CONSENT_VERSION = "partner-referral-consent-v2";
+const APPLICATION_CONSENT_VERSION = "partner-application-consent-v1";
 const BUSINESS_TIME_ZONE = "Europe/Moscow";
 const ALLOWED_ORIGINS = new Set([
   "https://iosifdashkevich.github.io",
@@ -655,7 +656,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const contact = cleanString(body.contact, 120);
         const city = cleanString(body.city, 100);
         const role = cleanString(body.role, 60);
-        if (name.length < 2 || !validPhone(contact) || city.length < 2 || role.length < 2 || !validConsent(body)) {
+        if (name.length < 2 || !validPhone(contact) || city.length < 2 || role.length < 2 || body.consent !== true || body.consentVersion !== APPLICATION_CONSENT_VERSION) {
           return response(400, { error: "VALIDATION_FAILED", fields: ["name", "contact", "city", "role", "consent"] }, origin);
         }
         const result = await repository.insertApplication({
