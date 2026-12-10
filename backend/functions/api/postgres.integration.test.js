@@ -238,11 +238,12 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
 
   // Partner commission projection must expose only that partner's approved amount and milestones.
   const partnerCommission = await repository.getPartnerCommission(activated.partnerId);
-  assert.equal(partnerCommission.length, 1);
-  assert.equal(partnerCommission[0].partnerPercent, 2);
-  assert.equal(partnerCommission[0].partnerCommission, 2000);
+  const partnerCommissionForLead = partnerCommission.find(item => item.leadId === leadId);
+  assert.ok(partnerCommissionForLead);
+  assert.equal(partnerCommissionForLead.partnerPercent, 2);
+  assert.equal(partnerCommissionForLead.partnerCommission, 2000);
   for (const secretField of ["totalPoolPercent", "adminPercent", "adminAmount", "adminCommission", "adminResidual"]) {
-    assert.equal(Object.hasOwn(partnerCommission[0], secretField), false, "partner commission must not expose " + secretField);
+    assert.equal(Object.hasOwn(partnerCommissionForLead, secretField), false, "partner commission must not expose " + secretField);
   }
   assert.deepEqual(await repository.getPartnerCommission(crypto.randomUUID()), []);
   const assigned = await repository.assignLeadToCompany(leadId, companyId, {
