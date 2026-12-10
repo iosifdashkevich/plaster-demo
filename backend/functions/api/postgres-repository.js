@@ -307,9 +307,17 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         where entity_type='lead' and entity_id=$1
           and action not in ('lead.status_changed','company.lead_status_changed')
         order by created_at asc limit $2`, [leadId, limit]),
-      pool.query(`select report_id,review_status,reviewed_by,reviewed_at,review_note_cipher,
-          payment_amount,payment_date,created_at
-        from company_deal_reports where lead_id=$1 order by created_at asc limit $2`, [leadId, limit]),
+      pool.query(`select r.report_id,r.review_status,r.reviewed_by,r.reviewed_at,r.review_note_cipher,r.note_cipher,
+          r.estimate_amount,r.contract_amount,r.payment_amount,r.payment_date,r.created_at,
+          submitted.actor_subject as submitted_by
+        from company_deal_reports r
+        left join lateral (
+          select actor_subject from audit_log
+          where entity_type='company_deal_report' and entity_id=r.report_id
+            and action='company.deal_report_submitted'
+          order by created_at asc limit 1
+        ) submitted on true
+        where r.lead_id=$1 order by r.created_at asc limit $2`, [leadId, limit]),
       pool.query(`select payment_id,amount,payment_date,created_by,created_at
         from verified_payments where lead_id=$1 order by created_at asc limit $2`, [leadId, limit]),
       pool.query(`select commission_payment_id,payment_kind,amount,payment_date,recorded_by,recorded_at
@@ -331,8 +339,12 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       ...reports.rows.flatMap(row => {
         const items = [{
           eventType: "company_report", title: "Компания отправила отчёт",
-          description: "Отчёт №" + row.report_id + " · " + row.review_status,
-          actorSubject: null, details: { reportId: row.report_id, reviewStatus: row.review_status },
+          description: ["Отчёт №" + row.report_id, row.review_status,
+            row.estimate_amount != null ? "смета " + Number(row.estimate_amount).toLocaleString("ru-RU") + " ₽" : null,
+            row.contract_amount != null ? "договор " + Number(row.contract_amount).toLocaleString("ru-RU") + " ₽" : null,
+            row.payment_amount != null ? "заявленная оплата " + Number(row.payment_amount).toLocaleString("ru-RU") + " ₽" : null,
+            row.payment_date || null, decryptOrNull(row.note_cipher)].filter(Boolean).join(" · "),
+          actorSubject: row.submitted_by || null, details: { reportId: row.report_id, reviewStatus: row.review_status },
           createdAt: iso(row.created_at)
         }];
         if (row.reviewed_at) items.push({
