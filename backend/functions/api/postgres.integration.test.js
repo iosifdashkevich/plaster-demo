@@ -184,7 +184,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const signedAt = new Date(Date.parse(now) + 13000).toISOString();
   const acceptedAt = new Date(Date.parse(now) + 14000).toISOString();
   const commissionTerms = await repository.saveCommissionTerms(leadId, {
-    estimateAmount: 100000, totalPoolPercent: 6, adminPercent: 4, partnerPercent: 2,
+    estimateAmount: 100000, totalPoolPercent: 6, partnerPercent: 2,
     companyId, customerAdvanceRequired: 0, contractSignedAt: signedAt, objectAcceptedAt: acceptedAt,
     actorSubject: "integration-admin", confirmedAt: new Date(Date.parse(now) + 1600).toISOString()
   });
@@ -217,7 +217,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   });
   assert.equal(chronologyApproved.status,"approved");
   await repository.saveCommissionTerms(chronologyLeadId,{
-    estimateAmount:50000,totalPoolPercent:6,adminPercent:4,partnerPercent:2,
+    estimateAmount:50000,totalPoolPercent:6,partnerPercent:2,
     companyId,customerAdvanceRequired:0,contractSignedAt:null,objectAcceptedAt:null,
     actorSubject:"integration-admin",confirmedAt:new Date(Date.parse(now)+3200).toISOString()
   });
@@ -242,7 +242,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.ok(partnerCommissionForLead);
   assert.equal(partnerCommissionForLead.partnerPercent, 2);
   assert.equal(partnerCommissionForLead.partnerCommission, 2000);
-  for (const secretField of ["totalPoolPercent", "adminPercent", "adminAmount", "adminCommission", "adminResidual"]) {
+  for (const secretField of ["totalPoolPercent", "platformPercent", "adminPercent", "adminAmount", "adminCommission", "adminResidual"]) {
     assert.equal(Object.hasOwn(partnerCommissionForLead, secretField), false, "partner commission must not expose " + secretField);
   }
   assert.deepEqual(await repository.getPartnerCommission(crypto.randomUUID()), []);
@@ -509,7 +509,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.deepEqual(reconciledLeadCommission.installments.map(item => item.status), ["paid", "paid"]);
 
   const changedTermsAfterPayout = await repository.saveCommissionTerms(leadId, {
-    estimateAmount: 110000, totalPoolPercent: 6, adminPercent: 4, partnerPercent: 2,
+    estimateAmount: 110000, totalPoolPercent: 6, partnerPercent: 2,
     companyId, customerAdvanceRequired: 0, contractSignedAt: signedAt, objectAcceptedAt: acceptedAt,
     actorSubject: "integration-admin", confirmedAt: new Date(Date.parse(now) + 21000).toISOString()
   });
