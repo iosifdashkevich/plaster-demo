@@ -410,7 +410,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   // Complete the customer-payment ledger, close the object, and then release the partner's second tranche.
   const finalReport = await repository.insertCompanyDealReport(leadId, companyId, {
     contactedAt: new Date(Date.parse(now) + 22000).toISOString(),
-    estimateAmount: 100000, contractAmount: 100000, paymentAmount: 49000,
+    estimateAmount: 100000, contractAmount: 100000, paymentAmount: 48300,
     paymentDate: "2026-12-10", noteCipher: security.encrypt("Synthetic final customer installment")
   }, { actorSubject: "synthetic-company-user", createdAt: new Date(Date.parse(now) + 22500).toISOString() });
   assert.ok(finalReport.reportId);
@@ -420,7 +420,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   });
   assert.equal(finalReview.status, "confirmed");
   const finalCustomerPayment = await repository.registerVerifiedPayment({
-    reportId: finalReport.reportId, amount: 49000, paymentDate: "2026-12-10",
+    reportId: finalReport.reportId, amount: 48300, paymentDate: "2026-12-10",
     referenceCipher: security.encrypt("synthetic-final-customer-payment"),
     referenceHash: security.hashOpaque("synthetic-final-customer-payment"),
     actorSubject: "integration-admin", createdAt: new Date(Date.parse(now) + 23500).toISOString()
