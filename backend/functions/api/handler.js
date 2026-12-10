@@ -709,8 +709,10 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
         const body = readBody(event);
         const estimateRaw = String(body.estimateAmount ?? "").trim();
-        const estimate = Number(estimateRaw), poolRate = Number(body.totalPoolPercent);
-        const partnerRate = Number(body.partnerPercent);
+        const poolRaw = String(body.totalPoolPercent ?? "").trim();
+        const partnerRaw = String(body.partnerPercent ?? "").trim();
+        const estimate = Number(estimateRaw), poolRate = Number(poolRaw);
+        const partnerRate = Number(partnerRaw);
         const companyId = cleanString(body.companyId, 36);
         // The customer advance threshold is a platform rule, not an admin-entered value:
         // at least 8% of the approved estimate (rounded to kopeks).
@@ -724,7 +726,8 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         // No backdating: deal dates must be today or later.
         const validDate = value => !value || (/^\d{4}-\d{2}-\d{2}T12:00:00\.000Z$/.test(value) &&
           !Number.isNaN(Date.parse(value)) && new Date(value).toISOString() === value && value.slice(0,10) >= today);
-        if (!amountHasKopekPrecision(estimateRaw) || !Number.isFinite(estimate) || estimate <= 0 ||
+        if (!amountHasKopekPrecision(estimateRaw) || !amountHasKopekPrecision(poolRaw) || !amountHasKopekPrecision(partnerRaw) ||
+            !Number.isFinite(estimate) || estimate <= 0 ||
             !Number.isFinite(poolRate) || poolRate < 5 || poolRate > 8 ||
             !Number.isFinite(partnerRate) || partnerRate < 1 || partnerRate > 2 ||
             !/^[0-9a-f-]{36}$/i.test(companyId) ||
