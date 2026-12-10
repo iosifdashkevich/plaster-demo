@@ -74,3 +74,19 @@ test("verification and password reset delegate only hashed one-time tokens", asy
   assert.equal(calls.completed[1][1], "password_reset");
   assert.match(calls.completed[1][3], /^scrypt\$/);
 });
+
+
+test("public resend and password reset requests stay generic when the provider fails", async () => {
+  const calls = { failed: 0 };
+  const repository = {
+    getAccountByEmailHash: async () => ({ userId: "user-1", emailHash: "email-hash:person@example.com", emailVerifiedAt: "2026-12-01T00:00:00.000Z" }),
+    createAuthEmailToken: async () => ({ outboxId: "outbox-1" }),
+    markAuthEmailOutboxFailed: async () => { calls.failed += 1; }
+  };
+  const service = createEmailAuthService({
+    repository, security, publicUrl: "https://obektika.ru",
+    mailer: { send: async () => { throw new Error("NOTISEND_REQUEST_FAILED"); } }
+  });
+  assert.deepEqual(await service.requestPasswordReset("person@example.com"), { accepted: true });
+  assert.equal(calls.failed, 1);
+});
