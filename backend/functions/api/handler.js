@@ -665,6 +665,14 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           throw error;
         }
       }
+      const companyLeadEventsRoute = /^\/company\/leads\/([0-9a-f-]{36})\/events$/.exec(path);
+      if (companyLeadEventsRoute && method === "GET") {
+        const access = await requireVerifiedCompany();
+        if (access.error) return access.error;
+        if (typeof repository.listCompanyLeadEvents !== "function") return response(503, { error: "COMPANY_EVENT_REPOSITORY_NOT_CONFIGURED" }, origin);
+        const events = await repository.listCompanyLeadEvents(access.principal.companyId, companyLeadEventsRoute[1], { limit: 100 });
+        return response(200, { leadId: companyLeadEventsRoute[1], events }, origin);
+      }
       if (method === "GET" && path === "/company/leads") {
         const access = await requireVerifiedCompany();
         if (access.error) return access.error;
@@ -879,6 +887,14 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         // Scope is derived from the authenticated session; query parameters are ignored.
         const overview = await repository.getPartnerOverview(principal.partnerId);
         return response(200, { overview }, origin);
+      }
+      const partnerLeadEventsRoute = /^\/partner\/leads\/([0-9a-f-]{36})\/events$/.exec(path);
+      if (partnerLeadEventsRoute && method === "GET") {
+        const principal = await auth?.requirePartner?.(event);
+        if (!principal?.partnerId || principal.status !== "active") return response(401, { error: "PARTNER_AUTH_REQUIRED" }, origin);
+        if (typeof repository.listPartnerLeadEvents !== "function") return response(503, { error: "PARTNER_EVENT_REPOSITORY_NOT_CONFIGURED" }, origin);
+        const events = await repository.listPartnerLeadEvents(principal.partnerId, partnerLeadEventsRoute[1], { limit: 100 });
+        return response(200, { leadId: partnerLeadEventsRoute[1], events }, origin);
       }
       if (method === "GET" && path === "/partner/leads") {
         const principal = await auth?.requirePartner?.(event);
