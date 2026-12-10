@@ -686,6 +686,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
             'commission',$1::uuid,'/partner/leads','commission.partner_second_payable:'||$1::text||':'||u.user_id::text,$2
           from users u join partners p on p.partner_id=u.partner_id and p.status='active'
           where u.partner_id=$3 and u.role='partner' and u.active=true
+            and exists(select 1 from commission_payments cp where cp.lead_id=$1 and cp.payment_kind='partner_first')
           on conflict (dedupe_key) do nothing`,[leadId,updatedAt,terms.rows[0].partner_id]);
       }
       return { leadId, previousStatus, status };
@@ -982,6 +983,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       }
       const contractAmount=Number(lead.rows[0].contract_amount||0);
       if (accepted && lead.rows[0].status==="paid" && contractAmount>0 && customerPaid>=contractAmount) {
+        const firstInstallment=await client.query("select 1 from commission_payments where lead_id=$1 and payment_kind='partner_first' limit 1",[leadId]);
+        if(firstInstallment.rowCount) {
         await client.query(`insert into user_notifications
           (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
           select u.user_id,'partner','commission.partner_second_payable','Доступна окончательная выплата комиссии',
@@ -990,6 +993,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
           from users u join partners p on p.partner_id=u.partner_id and p.status='active'
           where u.partner_id=$3 and u.role='partner' and u.active=true
           on conflict (dedupe_key) do nothing`,[leadId,recordedAt,terms.partner_id]);
+        }
       }
       await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values($1,'commission.milestones_recorded','lead',$2,$3::jsonb)",
         [actorSubject,leadId,JSON.stringify({contractSignedAt:nextSigned,objectAcceptedAt:nextAccepted})]);
@@ -1014,8 +1018,12 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       let expected=0,eligible=false;
       if(kind==="admin_single"){expected=Number(terms.admin_amount);eligible=advanceReady;}
       if(kind==="partner_first"){expected=Math.round(Number(terms.partner_amount)*50)/100;eligible=advanceReady;}
-      if(kind==="partner_second"){expected=Number(terms.partner_amount)-Math.round(Number(terms.partner_amount)*50)/100;
-        eligible=milestoneReached(terms.object_accepted_at)&&closeoutReady;}
+      if(kind==="partner_second"){
+        const firstInstallment=await client.query("select 1 from commission_payments where lead_id=$1 and payment_kind='partner_first' limit 1",[leadId]);
+        if(!firstInstallment.rowCount)return {conflict:true,reason:"PARTNER_FIRST_INSTALLMENT_REQUIRED"};
+        expected=Number(terms.partner_amount)-Math.round(Number(terms.partner_amount)*50)/100;
+        eligible=milestoneReached(terms.object_accepted_at)&&closeoutReady;
+      }
       if(!eligible)return {conflict:true,reason:"COMMISSION_PAYMENT_TRIGGER_NOT_MET"};
       if(Math.round(amount*100)!==Math.round(expected*100))return {conflict:true,reason:"COMMISSION_PAYMENT_AMOUNT_MISMATCH"};
       const inserted=await client.query(
@@ -1040,6 +1048,16 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
           from users u join partners p on p.partner_id=u.partner_id and p.status='active'
           where u.partner_id=$4 and u.role='partner' and u.active=true
           on conflict (dedupe_key) do nothing`,[leadId,kind,recordedAt,terms.partner_id]);
+      }
+      if(kind==="partner_first"&&milestoneReached(terms.object_accepted_at)&&closeoutReady){
+        await client.query(`insert into user_notifications
+          (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
+          select u.user_id,'partner','commission.partner_second_payable','Доступна окончательная выплата комиссии',
+            'Объект закрыт и полная оплата по основному договору подтверждена. Проверьте раздел комиссий в кабинете.',
+            'commission',$1::uuid,'/partner/leads','commission.partner_second_payable:'||$1::text||':'||u.user_id::text,$2
+          from users u join partners p on p.partner_id=u.partner_id and p.status='active'
+          where u.partner_id=$3 and u.role='partner' and u.active=true
+          on conflict (dedupe_key) do nothing`,[leadId,recordedAt,terms.partner_id]);
       }
       return {paymentId:inserted.rows[0].commission_payment_id,leadId,paymentKind:kind,amount,paymentDate,recordedAt};
     });
@@ -1185,7 +1203,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const paid=byLead[t.lead_id]||{}, first=paid.partner_first||null, second=paid.partner_second||null;
       const firstExpected=Math.round(Number(t.partner_amount)*50)/100, secondExpected=Number(t.partner_amount)-firstExpected;
       const advanceReady=milestoneReached(t.contract_signed_at)&&Number(t.customer_paid)>0&&Number(t.customer_paid)>=Number(t.customer_advance_required||0);
-      const secondReady=t.lead_status==="paid"&&milestoneReached(t.object_accepted_at)&&Number(t.contract_amount)>0&&Number(t.customer_paid)>=Number(t.contract_amount);
+      const secondReady=Boolean(first)&&t.lead_status==="paid"&&milestoneReached(t.object_accepted_at)&&Number(t.contract_amount)>0&&Number(t.customer_paid)>=Number(t.contract_amount);
       return {leadId:t.lead_id,city:t.city,objectType:t.object_type,estimateAmount:Number(t.estimate_amount),
         partnerCommission:Number(t.partner_amount),paidAmount:(first?.amount||0)+(second?.amount||0),
         remainingAmount:Number(t.partner_amount)-(first?.amount||0)-(second?.amount||0),
