@@ -202,11 +202,21 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     );
   }
 
+  await pool.query(
+    `insert into document_versions(document_id,version_number,storage_key,original_filename,
+      detected_mime_type,byte_size,sha256_hex,upload_status,uploaded_by,uploaded_at)
+     values ($1,2,$2,'synthetic-latest.pdf','application/pdf',3072,$3,'uploaded','synthetic-uploader',$4)`,
+    [partnerDocumentId,"private/object/"+partnerDocumentId+"/v2",
+      crypto.createHash("sha256").update("synthetic-document-latest").digest("hex"),now]
+  );
+
   const partnerDocuments = await repository.listPartnerDocuments(activated.partnerId,{limit:25,offset:0});
   assert.equal(partnerDocuments.total,1);
   assert.equal(partnerDocuments.items[0].documentId,partnerDocumentId);
   assert.equal(partnerDocuments.items[0].partnerId,activated.partnerId);
-  assert.equal(partnerDocuments.items[0].currentVersion.filename,"synthetic-0.pdf");
+  assert.equal(partnerDocuments.items[0].currentVersion.filename,"synthetic-latest.pdf");
+  assert.equal(partnerDocuments.items[0].currentVersion.versionNumber,2);
+  assert.equal(partnerDocuments.items[0].currentVersion.uploadStatus,"uploaded");
   assert.equal(Object.hasOwn(partnerDocuments.items[0].currentVersion,"storageKey"),false);
   assert.equal((await repository.listPartnerDocuments(crypto.randomUUID())).total,0);
 
