@@ -1086,7 +1086,7 @@ test("partner document metadata is scoped to the authenticated partner", async (
     },{
       documentId:"private-doc",partnerId:"partner-session",companyId:"company-1",leadId:"lead-1",
       category:"partner_source_material",audience:"admin_only"
-    }],total:2})};
+    }],total:1})};
   const auth={requirePartner:async()=>({partnerId:"partner-session",status:"active"})};
   const res=await createHandler({repository,auth,security:{encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x}})(
     {...event("GET","/partner/documents"),queryStringParameters:{partnerId:"partner-attacker",limit:"10"}});
