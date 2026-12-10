@@ -133,6 +133,16 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(companyUser.companyId, companyId);
   assert.equal(companyUser.status, "active");
 
+  const pendingAssignment = await repository.assignLeadToCompany(leadId, companyId, {
+    actorSubject: "integration-admin", assignedAt: new Date(Date.parse(now) + 1900).toISOString()
+  });
+  assert.deepEqual(pendingAssignment, { representativeUnverified: true });
+  const verification = await repository.updateCompanyRepresentativeVerification({
+    companyId, status: "verified", noteCipher: security.encrypt("Synthetic integration verification"),
+    actorSubject: "integration-admin", verifiedAt: new Date(Date.parse(now) + 1950).toISOString()
+  });
+  assert.equal(verification.status, "verified");
+
   // Real PostgreSQL notification isolation: one account cannot list or mark another
   // account's notification, even when it knows the notification UUID.
   const partnerUserRow = await pool.query("select user_id from users where partner_id=$1 and role='partner' and active=true", [activated.partnerId]);
