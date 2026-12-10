@@ -678,11 +678,12 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
         const body = readBody(event);
         const estimateRaw = String(body.estimateAmount ?? "").trim();
-        const advanceRaw = String(body.customerAdvanceRequired ?? "").trim();
         const estimate = Number(estimateRaw), poolRate = Number(body.totalPoolPercent);
         const partnerRate = Number(body.partnerPercent);
         const companyId = cleanString(body.companyId, 36);
-        const advance = Number(advanceRaw);
+        // The customer advance threshold is a platform rule, not an admin-entered value:
+        // at least 8% of the approved estimate (rounded to kopeks).
+        const advance = Number.isFinite(estimate) && estimate > 0 ? Math.round(estimate * 8) / 100 : NaN;
         const amountHasKopekPrecision = value => /^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(value);
         const signedAt = cleanString(body.contractSignedAt, 40);
         const acceptedAt = cleanString(body.objectAcceptedAt, 40);
@@ -697,7 +698,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
             !Number.isFinite(partnerRate) || partnerRate < 1 || partnerRate > 3 ||
             !/^[0-9a-f-]{36}$/i.test(companyId) ||
             partnerRate >= poolRate ||
-            !amountHasKopekPrecision(advanceRaw) || !Number.isFinite(advance) || advance < 0 || advance > estimate ||
+            !Number.isFinite(advance) || advance < 0 || advance > estimate ||
             !validDate(signedAt) || !validDate(acceptedAt) || (signedAt && acceptedAt && acceptedAt < signedAt))
           return response(400, { error: "INVALID_COMMISSION_TERMS" }, origin);
         const result = await repository.saveCommissionTerms(commissionTermsRoute[1], {
