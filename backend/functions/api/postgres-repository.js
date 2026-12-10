@@ -1072,12 +1072,18 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const accruedPartner=(advanceReady?Math.round(partnerExpected*50)/100:0)
         +(closeoutReady?partnerExpected-Math.round(partnerExpected*50)/100:0);
       const totalPoolAmount=Math.round(estimateAmount*totalPoolPercent)/100;
+      const pendingReported=Number(t.pending_reported_total||0);
+      const confirmedReported=Number(t.confirmed_reported_total||0);
+      const disputedReported=Number(t.disputed_reported_total||0);
+      const confirmedNotVerified=Math.max(0,confirmedReported-customerPaid);
+      const unverifiedReported=pendingReported+disputedReported+confirmedNotVerified;
       const reconciliation={
         adminPayoutAboveAccrued:adminPaid>accruedAdmin+0.009,
         partnerPayoutAboveAccrued:partnerPaid>accruedPartner+0.009,
         adminPayoutAboveTerms:adminPaid>adminExpected+0.009,
         partnerPayoutAboveTerms:partnerPaid>partnerExpected+0.009,
         customerVerifiedAboveReported:customerPaid>reportedCustomerPaymentAmount+0.009,
+        customerVerifiedAboveConfirmedReports:customerPaid>confirmedReported+0.009,
         customerReportedAboveContract:contractAmount>0&&reportedCustomerPaymentAmount>contractAmount+0.009,
         customerVerifiedAboveContract:contractAmount>0&&customerPaid>contractAmount+0.009,
         commissionPayoutAbovePool:adminPaid+partnerPaid>totalPoolAmount+0.009
@@ -1087,11 +1093,12 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         adminAmount:adminExpected,partnerAmount:partnerExpected,customerAdvanceRequired:Number(t.customer_advance_required),
         customerPaid,reportedCustomerPaymentAmount,customerReportCount:Number(t.customer_report_count||0),
         reportedByStatus:{
-          pendingReview:{amount:Number(t.pending_reported_total||0),count:Number(t.pending_report_count||0)},
-          confirmed:{amount:Number(t.confirmed_reported_total||0),count:Number(t.confirmed_report_count||0)},
-          disputed:{amount:Number(t.disputed_reported_total||0),count:Number(t.disputed_report_count||0)}
+          pendingReview:{amount:pendingReported,count:Number(t.pending_report_count||0)},
+          confirmed:{amount:confirmedReported,count:Number(t.confirmed_report_count||0)},
+          disputed:{amount:disputedReported,count:Number(t.disputed_report_count||0)}
         },
-        unverifiedReportedCustomerPaymentAmount:Math.max(0,reportedCustomerPaymentAmount-customerPaid),contractAmount,
+        confirmedReportedNotVerifiedAmount:confirmedNotVerified,
+        unverifiedReportedCustomerPaymentAmount:unverifiedReported,contractAmount,
         contractSignedAt:iso(t.contract_signed_at),objectAcceptedAt:iso(t.object_accepted_at),
         eligibility:{admin_single:advanceReady,partner_first:advanceReady,partner_second:closeoutReady},
         accruedAmounts:{admin:accruedAdmin,partner:accruedPartner},
