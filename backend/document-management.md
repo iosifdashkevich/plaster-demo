@@ -2,7 +2,7 @@
 
 ## Current implementation boundary
 
-The document registry migration and role policy are a private foundation only. This release candidate does not configure a storage provider, issue upload/download URLs, accept binary uploads, or expose document endpoints. Do not send real personal data or production files to this branch.
+The document registry migration and role policy are a private foundation. This release candidate now exposes metadata-only list endpoints for administrator, partner and company cabinets. It still does not configure a storage provider, issue upload/download URLs, accept binary uploads, or expose file contents. The migration is unapplied; do not send real personal data or production files to this branch.
 
 ## Document categories
 
@@ -38,6 +38,14 @@ Expected lifecycle:
 5. `upload_status=available`: only then may the API issue a short-lived, authenticated download/view grant.
 
 Rejected or failed versions remain in the audit history and are not served. The current schema intentionally has no scanner implementation; a missing scanner must fail closed.
+
+## Metadata endpoints now implemented
+
+- `GET /admin/documents?reviewStatus=pending_review|approved|rejected&limit=&offset=`: administrator-only registry listing and review queue.
+- `GET /partner/documents?limit=&offset=`: active partner session; query is scoped to the authenticated partner and returns only partner-shared lead documents.
+- `GET /company/documents?limit=&offset=`: active company session. A pending representative sees only that company's registration/authority documents. Lead documents are included only after representative verification and are constrained in SQL to leads assigned to that company.
+- Responses contain document identity, category/audience, title, creator/time and latest-version display metadata/status. They deliberately omit storage keys, SHA-256 hashes, encrypted review notes, provider details and signed URLs.
+- The API does not yet create documents or versions, accept file bytes, serve/download files, approve versions or perform malware scanning. A missing migration will cause these reads to fail closed rather than fall back to local or public storage.
 
 ## Required API/storage sequence (not yet implemented)
 
