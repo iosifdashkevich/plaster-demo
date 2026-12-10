@@ -573,14 +573,14 @@ test("commission contract and acceptance dates reject backdating but allow today
   const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
   const handler=createHandler({repository,auth,security});
   const leadId="123e4567-e89b-12d3-a456-426614174000";
-  const terms={estimateAmount:100000,totalPoolPercent:8,partnerPercent:3,companyId:"123e4567-e89b-12d3-a456-426614174001",customerAdvanceRequired:0,
+  const terms={estimateAmount:100000,totalPoolPercent:8,partnerPercent:2,companyId:"123e4567-e89b-12d3-a456-426614174001",customerAdvanceRequired:0,
     contractSignedAt:shift(today,0),objectAcceptedAt:shift(today,2)};
   let savedTerms=null;
   repository.saveCommissionTerms=async (id,terms)=>(saved++,savedTerms=terms,{leadId:id,...terms});
   const ok=await handler(event("PUT","/admin/leads/"+leadId+"/commission",terms));
   assert.equal(ok.statusCode,200);
   assert.equal(saved,1);
-  assert.equal(savedTerms.platformPercent,5);
+  assert.equal(savedTerms.platformPercent,6);
   assert.equal(savedTerms.customerAdvanceRequired,8000,"minimum advance is derived as 8% of the approved estimate");
   assert.equal(Object.hasOwn(savedTerms,"adminPercent"),false);
   const fractional=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,estimateAmount:1.15,customerAdvanceRequired:0.15}));
@@ -591,7 +591,7 @@ test("commission contract and acceptance dates reject backdating but allow today
   const advanceFractionalKopek=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,customerAdvanceRequired:0.155}));
   assert.equal(advanceFractionalKopek.statusCode,200,"client-supplied advance overrides are ignored; the server derives 8%");
   assert.equal(savedTerms.customerAdvanceRequired,8000);
-  const aboveRange=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,partnerPercent:3.01}));
+  const aboveRange=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,partnerPercent:2.01}));
   assert.equal(aboveRange.statusCode,400);
   assert.equal(saved,3);
   const past=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,contractSignedAt:shift(today,-1)}));
