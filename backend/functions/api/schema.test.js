@@ -64,7 +64,7 @@ test("notifications migration is role-scoped and stores no client contact data",
 });
 
 
-test("account schema separates login identifier from verified recovery email", () => {
+test("account schema separates login identifier from verified recovery email", async () => {
   assert.match(schema, /login_hash text not null unique/i);
   assert.match(schema, /login_cipher text not null/i);
   assert.match(schema, /email_hash text unique/i);
