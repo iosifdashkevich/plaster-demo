@@ -649,12 +649,18 @@ test("email token creation invalidates older tokens and writes encrypted deliver
   });
   assert.deepEqual(result, { tokenId: "token-1", outboxId: "outbox-1" });
   assert.ok(pool.calls.some(call => call.sql.startsWith("update auth_email_tokens set consumed_at")));
+  const candidateRead = pool.calls.findIndex(call => call.sql.startsWith("select email_hash from auth_email_tokens"));
+  const advisoryLock = pool.calls.findIndex(call => call.sql.includes("pg_advisory_xact_lock(hashtextextended"));
+  const rowLock = pool.calls.findIndex(call => call.sql.startsWith("select t.token_id"));
+  assert.ok(candidateRead >= 0 && candidateRead < advisoryLock && advisoryLock < rowLock,
+    "email advisory lock must be acquired before locking token and user rows");
   const outbox = pool.calls.find(call => call.sql.startsWith("insert into transactional_email_outbox"));
   assert.deepEqual(outbox.params.slice(1, 6), ["cipher:recipient", "cipher:subject", "cipher:body", null, "verify_email"]);
 });
 
 test("email verification promotes the pending email to the sole login and consumes tokens", async () => {
   const pool = fakePool(sql => {
+    if (sql.startsWith("select email_hash from auth_email_tokens")) return { rowCount: 1, rows: [{ email_hash: "email-hash:new" }] };
     if (sql.startsWith("select t.token_id")) return { rowCount: 1, rows: [{
       token_id: "token-1", user_id: "user-1", email_hash: "email-hash:new", current_email_hash: null,
       email_cipher: null, pending_email_hash: "email-hash:new", pending_email_cipher: "cipher:new",
@@ -673,6 +679,7 @@ test("email verification promotes the pending email to the sole login and consum
 
 test("password reset updates the password, increments token version and revokes every session", async () => {
   const pool = fakePool(sql => {
+    if (sql.startsWith("select email_hash from auth_email_tokens")) return { rowCount: 1, rows: [{ email_hash: "email-hash:current" }] };
     if (sql.startsWith("select t.token_id")) return { rowCount: 1, rows: [{
       token_id: "token-2", user_id: "user-1", email_hash: "email-hash:current",
       current_email_hash: "email-hash:current", email_cipher: "cipher:current",
@@ -686,6 +693,11 @@ test("password reset updates the password, increments token version and revokes 
   assert.deepEqual(result, { passwordReset: true, userId: "user-1" });
   assert.ok(pool.calls.some(call => call.sql.startsWith("update users set password_hash") && call.params[1] === "scrypt$hash"));
   assert.ok(pool.calls.some(call => call.sql.startsWith("update auth_sessions set revoked_at")));
+  const candidateRead = pool.calls.findIndex(call => call.sql.startsWith("select email_hash from auth_email_tokens"));
+  const advisoryLock = pool.calls.findIndex(call => call.sql.includes("pg_advisory_xact_lock(hashtextextended"));
+  const rowLock = pool.calls.findIndex(call => call.sql.startsWith("select t.token_id"));
+  assert.ok(candidateRead >= 0 && candidateRead < advisoryLock && advisoryLock < rowLock,
+    "password-reset token consumption must follow the same email lock order");
 });
 
 
