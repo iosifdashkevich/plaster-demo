@@ -8,8 +8,11 @@ create extension if not exists pgcrypto;
 
 create table if not exists users (
   user_id uuid primary key default gen_random_uuid(),
-  email_hash text not null unique,
-  email_cipher text not null,
+  login_hash text not null unique,
+  login_cipher text not null,
+  email_hash text unique,
+  email_cipher text,
+  email_verified_at timestamptz,
   password_hash text not null,
   role text not null check (role in ('admin','partner','company')),
   partner_id uuid,
