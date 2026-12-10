@@ -791,6 +791,9 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const principal = await auth?.requirePartner?.(event);
         if (!principal?.partnerId || principal.status !== "active") return response(401, { error: "PARTNER_AUTH_REQUIRED" }, origin);
         if (typeof repository.getPartnerCommission !== "function") return response(503, { error: "COMMISSION_REPOSITORY_NOT_CONFIGURED" }, origin);
+        if (typeof repository.reconcilePartnerCommissionNotifications === "function") {
+          await repository.reconcilePartnerCommissionNotifications(principal.partnerId);
+        }
         return response(200, { commissions: await repository.getPartnerCommission(principal.partnerId) }, origin);
       }
       if (method === "GET" && path === "/partner/profile") {
