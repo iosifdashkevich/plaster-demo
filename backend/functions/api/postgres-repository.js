@@ -884,9 +884,13 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if(Math.round(amount*100)!==Math.round(expected*100))return {conflict:true,reason:"COMMISSION_PAYMENT_AMOUNT_MISMATCH"};
       const inserted=await client.query(
         `insert into commission_payments(lead_id,partner_id,payment_kind,amount,payment_date,reference_cipher,reference_hash,recorded_by,recorded_at)
-         values($1,$2,$3,$4,$5,$6,$7,$8,$9) on conflict(lead_id,payment_kind) do nothing returning commission_payment_id`,
+         values($1,$2,$3,$4,$5,$6,$7,$8,$9) on conflict do nothing returning commission_payment_id`,
         [leadId,terms.partner_id,kind,amount,paymentDate,referenceCipher,referenceHash,actorSubject,recordedAt]);
-      if(!inserted.rowCount)return {conflict:true,reason:"COMMISSION_PAYMENT_ALREADY_RECORDED"};
+      if(!inserted.rowCount){
+        const sameInstallment=await client.query(
+          "select 1 from commission_payments where lead_id=$1 and payment_kind=$2 limit 1",[leadId,kind]);
+        return {conflict:true,reason:sameInstallment.rowCount?"COMMISSION_PAYMENT_ALREADY_RECORDED":"PAYMENT_REFERENCE_ALREADY_REGISTERED"};
+      }
       await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values($1,'commission.payment_recorded','commission_payment',$2,$3::jsonb)",
         [actorSubject,inserted.rows[0].commission_payment_id,JSON.stringify({leadId,kind,amount,paymentDate})]);
       return {paymentId:inserted.rows[0].commission_payment_id,leadId,paymentKind:kind,amount,paymentDate,recordedAt};
