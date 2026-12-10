@@ -69,3 +69,13 @@ test("PostgreSQL pool verifies the server certificate when a trusted CA is confi
   });
   assert.deepEqual(options.ssl, { ca: "test trusted CA", rejectUnauthorized: true });
 });
+
+
+test("email verification and password recovery routes use the strict authentication rate limit", async () => {
+  const calls = [];
+  const pool = { query: async (sql, params) => { calls.push({ sql, params }); return { rowCount: 1, rows: [{ hits: 1 }] }; } };
+  const limiter = createPostgresRateLimiter({ pool, security, clock: () => new Date("2026-12-11T10:21:00.000Z") });
+  for (const path of ["/auth/password/forgot", "/auth/password/reset", "/auth/email/verification/resend", "/auth/email/change"])
+    assert.equal(await limiter.allow("127.0.0.1", path), true);
+  assert.deepEqual(calls.map(call => call.params[2]), [10, 10, 10, 10]);
+});
