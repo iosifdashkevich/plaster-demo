@@ -862,19 +862,20 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const company=await client.query("select company_id from companies where company_id=$1 and status='active'",[companyId]);
       if (!company.rowCount) return {conflict:true,reason:"ACTIVE_COMPANY_NOT_FOUND"};
       if (lead.rows[0].company_id && lead.rows[0].company_id !== companyId) return {conflict:true,reason:"COMMISSION_COMPANY_MISMATCH"};
-      const adminAmount=Math.round(terms.estimateAmount*(terms.totalPoolPercent-terms.partnerPercent))/100;
+      const platformPercent=Number(terms.totalPoolPercent)-Number(terms.partnerPercent);
+      const adminAmount=Math.round(terms.estimateAmount*platformPercent)/100;
       const partnerAmount=Math.round(terms.estimateAmount*terms.partnerPercent)/100;
       const saved=await client.query(
         `insert into deal_commission_terms
-         (lead_id,partner_id,company_id,estimate_amount,total_pool_percent,admin_percent,partner_percent,admin_amount,partner_amount,customer_advance_required,contract_signed_at,object_accepted_at,confirmed_by,confirmed_at,updated_at)
+         (lead_id,partner_id,company_id,estimate_amount,total_pool_percent,platform_percent,partner_percent,admin_amount,partner_amount,customer_advance_required,contract_signed_at,object_accepted_at,confirmed_by,confirmed_at,updated_at)
          values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$14)
          on conflict(lead_id) do update set company_id=excluded.company_id,estimate_amount=excluded.estimate_amount,
-         total_pool_percent=excluded.total_pool_percent,admin_percent=excluded.admin_percent,partner_percent=excluded.partner_percent,
+         total_pool_percent=excluded.total_pool_percent,platform_percent=excluded.platform_percent,partner_percent=excluded.partner_percent,
          admin_amount=excluded.admin_amount,partner_amount=excluded.partner_amount,customer_advance_required=excluded.customer_advance_required,
          contract_signed_at=excluded.contract_signed_at,object_accepted_at=excluded.object_accepted_at,
          confirmed_by=excluded.confirmed_by,confirmed_at=excluded.confirmed_at,updated_at=excluded.updated_at
          where deal_commission_terms.partner_id=excluded.partner_id returning *`,
-        [leadId,partnerId,companyId,terms.estimateAmount,terms.totalPoolPercent,terms.adminPercent,terms.partnerPercent,
+        [leadId,partnerId,companyId,terms.estimateAmount,terms.totalPoolPercent,platformPercent,terms.partnerPercent,
          adminAmount,partnerAmount,terms.customerAdvanceRequired,terms.contractSignedAt,terms.objectAcceptedAt,terms.actorSubject,terms.confirmedAt]);
       if(!saved.rowCount)return {conflict:true,reason:"COMMISSION_PARTNER_MISMATCH"};
       // Approved estimate is the signed contract amount and the sole commission base.
@@ -1005,7 +1006,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     for(const p of pays.rows){(byLead[p.lead_id] ||= []).push({kind:p.payment_kind,amount:Number(p.amount),paymentDate:p.payment_date,reference:decryptOrNull(p.reference_cipher),recordedBy:p.recorded_by,recordedAt:iso(p.recorded_at)});}
     for(const p of customerPays.rows){(customerByLead[p.lead_id] ||= []).push({paymentId:p.payment_id,reportId:p.report_id,companyId:p.company_id,amount:Number(p.amount),paymentDate:p.payment_date,reference:decryptOrNull(p.reference_cipher),recordedBy:p.created_by,recordedAt:iso(p.created_at)});}
     return {items:rows.rows.map(t=>({leadId:t.lead_id,partnerId:t.partner_id,partnerName:decryptOrNull(t.partner_name_cipher),companyId:t.company_id,companyName:decryptOrNull(t.company_name_cipher)||"Компания не указана",city:t.city,objectType:t.object_type,
-      leadStatus:t.lead_status,estimateAmount:Number(t.estimate_amount),totalPoolPercent:Number(t.total_pool_percent),adminPercent:Number(t.admin_percent),
+      leadStatus:t.lead_status,estimateAmount:Number(t.estimate_amount),totalPoolPercent:Number(t.total_pool_percent),platformPercent:Number(t.platform_percent),
       partnerPercent:Number(t.partner_percent),adminAmount:Number(t.admin_amount),partnerAmount:Number(t.partner_amount),
       customerAdvanceRequired:Number(t.customer_advance_required),customerPaid:Number(t.customer_paid),contractAmount:Number(t.contract_amount||0),
       contractSignedAt:iso(t.contract_signed_at),objectAcceptedAt:iso(t.object_accepted_at),
