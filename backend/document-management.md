@@ -47,6 +47,15 @@ Rejected or failed versions remain in the audit history and are not served. The 
 - Responses contain document identity, category/audience, title, creator/time and latest-version display metadata/status. The repository applies tenant-scoped SQL first; the API then applies `canReadDocument` as a second authorization layer. Partner/company responses strip internal tenant IDs. Responses deliberately omit storage keys, SHA-256 hashes, encrypted review notes, provider details and signed URLs.
 - The API does not yet create documents or versions, accept file bytes, serve/download files, approve versions or perform malware scanning. A missing migration will cause these reads to fail closed rather than fall back to local or public storage.
 
+
+## Cabinet UI integration
+
+- Partner cabinet renders only the authenticated partner's metadata list from `GET /partner/documents`.
+- Company cabinet renders its own registration/authority files while representative verification is pending; the API exposes assigned-deal documents and the platform agreement only after verification.
+- Administrator cabinet has a dedicated Documents tab with a review-status filter and tenant/deal identifiers for administrative triage.
+- All three views show latest version, filename, category, size, upload/scan/review states and date. They do not expose object keys, checksums, storage URLs or private repository fields.
+- Missing document-registry migration has a dedicated explanatory empty/error state. The views do not offer upload, download, preview or approval controls because the storage provider and scanner are not enabled.
+
 ## Required API/storage sequence (not yet implemented)
 
 1. Authenticated caller requests an upload intent. The API validates category, lead ownership/assignment, audience, file limits and current account status.
