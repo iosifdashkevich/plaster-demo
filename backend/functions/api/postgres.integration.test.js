@@ -274,6 +274,29 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.ok(paymentList.items.some(x=>x.paymentId===verified.paymentId&&x.reference==="synthetic-bank-reference-001"));
   const canonicalPaid=await pool.query("select paid_amount,status from leads where lead_id=$1",[leadId]);
   assert.equal(Number(canonicalPaid.rows[0].paid_amount),50000);
+  // Concurrent administrator reconciliation must serialize on the report row and never over-verify its cap.
+  const concurrentReport=await repository.insertCompanyDealReport(leadId,companyId,{
+    contactedAt:new Date(Date.parse(now)+12000).toISOString(),estimateAmount:100000,
+    contractAmount:100000,paymentAmount:1000,paymentDate:"2026-12-08",
+    noteCipher:security.encrypt("Synthetic concurrent payment reconciliation")
+  },{actorSubject:"synthetic-company-user",createdAt:new Date(Date.parse(now)+12500).toISOString()});
+  const concurrentReview=await repository.reviewCompanyDealReport(concurrentReport.reportId,{
+    status:"confirmed",note:"Synthetic concurrent report approval",reviewerSubject:"integration-admin",
+    reviewedAt:new Date(Date.parse(now)+13000).toISOString()
+  });
+  assert.equal(concurrentReview.status,"confirmed");
+  const concurrentPayments=await Promise.all([1,2].map(index=>repository.registerVerifiedPayment({
+    reportId:concurrentReport.reportId,amount:700,paymentDate:"2026-12-08",
+    referenceCipher:security.encrypt("synthetic-concurrent-bank-reference-"+index),
+    referenceHash:security.hashOpaque("synthetic-concurrent-bank-reference-"+index),
+    actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+14000+index*1000).toISOString()
+  })));
+  assert.equal(concurrentPayments.filter(result=>result.paymentId).length,1);
+  assert.equal(concurrentPayments.filter(result=>result.reason==="VERIFIED_AMOUNT_EXCEEDS_REPORTED_PAYMENT").length,1);
+  const concurrentLedger=await pool.query("select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where report_id=$1",[concurrentReport.reportId]);
+  assert.equal(Number(concurrentLedger.rows[0].total),700);
+  const paidAfterConcurrent=await pool.query("select paid_amount from leads where lead_id=$1",[leadId]);
+  assert.equal(Number(paidAfterConcurrent.rows[0].paid_amount),50700);
   // A verified payment updates the financial ledger only; the company must separately confirm work completion.
   assert.equal(canonicalPaid.rows[0].status,"contract");
   const prematureCloseout=await repository.updateCompanyLead(leadId,companyId,{
