@@ -644,6 +644,16 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         from users u join leads l on l.lead_id=$1
         where u.active=true and ((u.role='partner' and u.partner_id=l.partner_id) or u.role='admin')
         on conflict (dedupe_key) do nothing`,[leadId,status,updatedAt]);
+      if(status==="paid"){
+        const terms=await client.query("select partner_id,object_accepted_at from deal_commission_terms where lead_id=$1",[leadId]);
+        if(terms.rowCount&&terms.rows[0].object_accepted_at) await client.query(`insert into user_notifications
+          (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
+          select u.user_id,'partner','commission.partner_second_payable','Доступна окончательная выплата комиссии',
+            'Объект закрыт и полная оплата по основному договору подтверждена. Проверьте раздел комиссий в кабинете.',
+            'commission',$1::uuid,'/partner/leads','commission.partner_second_payable:'||$1::text||':'||u.user_id::text,$2
+          from users u where u.partner_id=$3 and u.role='partner' and u.active=true
+          on conflict (dedupe_key) do nothing`,[leadId,updatedAt,terms.rows[0].partner_id]);
+      }
       return { leadId, previousStatus, status };
     });
   }
@@ -757,6 +767,19 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         [total,createdAt,r.lead_id]);
       await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values($1,'payment.verified_registered','verified_payment',$2,$3::jsonb)",
         [actorSubject,inserted.rows[0].payment_id,JSON.stringify({reportId:r.report_id,leadId:r.lead_id,companyId:r.company_id,partnerId:r.partner_id,amount:Number(amount),paymentDate,totalPaid:total,fullPaymentVerified:contract>0&&total>=contract})]);
+      const commissionTerms=await client.query("select partner_id,contract_signed_at,customer_advance_required from deal_commission_terms where lead_id=$1",[r.lead_id]);
+      if(commissionTerms.rowCount){
+        const terms=commissionTerms.rows[0], required=Number(terms.customer_advance_required||0);
+        const wasReady=Boolean(terms.contract_signed_at)&&leadPaid>0&&leadPaid>=required;
+        const isReady=Boolean(terms.contract_signed_at)&&total>0&&total>=required;
+        if(!wasReady&&isReady) await client.query(`insert into user_notifications
+          (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
+          select u.user_id,'partner','commission.partner_first_payable','Доступна первая выплата комиссии',
+            'Выполнены условия для первой выплаты по вашей рекомендации. Проверьте раздел комиссий в кабинете.',
+            'commission',$1::uuid,'/partner/leads','commission.partner_first_payable:'||$1::text||':'||u.user_id::text,$2
+          from users u where u.partner_id=$3 and u.role='partner' and u.active=true
+          on conflict (dedupe_key) do nothing`,[r.lead_id,createdAt,terms.partner_id]);
+      }
       return {paymentId:inserted.rows[0].payment_id,leadId:r.lead_id,amount:Number(amount),paymentDate,totalPaid:total,leadStatus:lead.rows[0].status,fullPaymentVerified:contract>0&&total>=contract};
     });
   }
