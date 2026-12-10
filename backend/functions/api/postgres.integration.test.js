@@ -958,6 +958,31 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(restoredUserStates.rows.find(row=>row.user_id===inactivePartnerUserId).active,false);
   assert.equal(await authService.authenticate({headers:{authorization:"Bearer "+partnerToken}}),null);
 
+  // Upload intents cannot know a trusted digest before the object exists.
+  // The server may attach the digest exactly once when accepting the uploaded object.
+  const pendingVersionId=crypto.randomUUID();
+  await pool.query(
+    `insert into document_versions(document_version_id,document_id,version_number,storage_key,
+      original_filename,detected_mime_type,byte_size,uploaded_by)
+     values ($1,$2,3,$3,'pending-intent.pdf','application/pdf',4096,'integration-uploader')`,
+    [pendingVersionId,partnerDocumentId,"quarantine/"+partnerDocumentId+"/"+pendingVersionId]
+  );
+  const trustedDigest=crypto.createHash("sha256").update("verified-upload-bytes").digest("hex");
+  await pool.query(
+    "update document_versions set sha256_hex=$2,upload_status='uploaded',uploaded_at=$3 where document_version_id=$1",
+    [pendingVersionId,trustedDigest,new Date().toISOString()]
+  );
+  await assert.rejects(
+    pool.query("update document_versions set sha256_hex=$2 where document_version_id=$1",
+      [pendingVersionId,crypto.createHash("sha256").update("tampered").digest("hex")]),
+    /DOCUMENT_VERSION_DIGEST_IMMUTABLE/
+  );
+  const pendingVersion=await pool.query(
+    "select sha256_hex,upload_status from document_versions where document_version_id=$1",[pendingVersionId]
+  );
+  assert.equal(pendingVersion.rows[0].sha256_hex,trustedDigest);
+  assert.equal(pendingVersion.rows[0].upload_status,"uploaded");
+
   const companyPaused = await repository.setCompanyStatus({
     companyId, status: "paused",
     actorSubject: "integration-admin", updatedAt: new Date().toISOString()
