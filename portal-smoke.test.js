@@ -137,3 +137,13 @@ test("partner and company contact fields are present and encrypted schema migrat
   assert.ok(migration.includes("company_phone_cipher"));
   assert.ok(migration.includes("client_email_cipher"));
 });
+
+
+for (const portal of ["admin.html","partner.html","company.html"]) {
+  test(portal+" prevents overlapping notification refresh requests",()=>{
+    const html=fs.readFileSync(new URL("./"+portal,import.meta.url),"utf8");
+    assert.ok(html.includes("let obNotifyLoading=false;"),"notification refresh must have a shared in-flight guard");
+    assert.ok(html.includes("if(obNotifyLoading)return;obNotifyLoading=true;try{"),"concurrent refreshes must be skipped");
+    assert.ok(html.includes("finally{obNotifyLoading=false}"),"the in-flight guard must always reset");
+  });
+}
