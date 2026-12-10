@@ -1,3 +1,47 @@
+test("verified payment cannot exceed the immutable approved estimate even when company reports a larger amount", async () => {
+  const pool = fakePool(sql => {
+    if (["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return { rowCount: 0, rows: [] };
+    if (sql.startsWith("select report_id,lead_id,company_id,partner_id,payment_amount,contract_amount,review_status"))
+      return { rowCount: 1, rows: [{ report_id:"report-1",lead_id:"lead-1",company_id:"company-1",partner_id:"partner-1",
+        payment_amount:"2000",contract_amount:"10000",review_status:"confirmed" }] };
+    if (sql.startsWith("select 1 from verified_payments where company_id"))
+      return { rowCount: 0, rows: [] };
+    if (sql.startsWith("select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where report_id"))
+      return { rowCount: 1, rows: [{ total:"0" }] };
+    if (sql.startsWith("select status,contract_amount,paid_amount from leads"))
+      return { rowCount: 1, rows: [{ status:"contract",contract_amount:"10000",paid_amount:"9500" }] };
+    if (sql.startsWith("select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where lead_id"))
+      return { rowCount: 1, rows: [{ total:"9500" }] };
+    return { rowCount: 0, rows: [] };
+  });
+  const repo = createPostgresRepository({ pool, security });
+  const result = await repo.registerVerifiedPayment({ reportId:"report-1",amount:600,paymentDate:"2026-12-10",
+    referenceCipher:"enc:ref",referenceHash:"ref-hash",actorSubject:"admin-1",createdAt:"2026-12-10T10:00:00.000Z" });
+  assert.deepEqual(result,{conflict:true,reason:"VERIFIED_AMOUNT_EXCEEDS_APPROVED_CONTRACT"});
+  assert.equal(pool.calls.some(call=>call.sql.startsWith("insert into verified_payments")),false);
+});
+
+test("verified payment rejects a company report whose contract amount differs from the approved estimate", async () => {
+  const pool = fakePool(sql => {
+    if (["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return { rowCount: 0, rows: [] };
+    if (sql.startsWith("select report_id,lead_id,company_id,partner_id,payment_amount,contract_amount,review_status"))
+      return { rowCount: 1, rows: [{ report_id:"report-1",lead_id:"lead-1",company_id:"company-1",partner_id:"partner-1",
+        payment_amount:"1000",contract_amount:"12000",review_status:"confirmed" }] };
+    if (sql.startsWith("select 1 from verified_payments where company_id"))
+      return { rowCount: 0, rows: [] };
+    if (sql.startsWith("select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where report_id"))
+      return { rowCount: 1, rows: [{ total:"0" }] };
+    if (sql.startsWith("select status,contract_amount,paid_amount from leads"))
+      return { rowCount: 1, rows: [{ status:"contract",contract_amount:"10000",paid_amount:"0" }] };
+    return { rowCount: 0, rows: [] };
+  });
+  const repo = createPostgresRepository({ pool, security });
+  const result = await repo.registerVerifiedPayment({ reportId:"report-1",amount:500,paymentDate:"2026-12-10",
+    referenceCipher:"enc:ref",referenceHash:"ref-hash",actorSubject:"admin-1",createdAt:"2026-12-10T10:00:00.000Z" });
+  assert.deepEqual(result,{conflict:true,reason:"REPORT_CONTRACT_AMOUNT_MISMATCH"});
+  assert.equal(pool.calls.some(call=>call.sql.startsWith("insert into verified_payments")),false);
+});
+
 test("listPartnerLeads never selects or decrypts client personal data", async () => {
   const pool = fakePool(sql => {
     if (sql.startsWith("select lead_id,city,object_type")) return { rowCount: 1, rows: [{
