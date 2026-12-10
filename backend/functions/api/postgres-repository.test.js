@@ -267,10 +267,9 @@ test("approved estimate becomes contract amount and commission base", async () =
   const repository = createPostgresRepository({ pool, security });
   await repository.saveCommissionTerms("lead-1", { estimateAmount: 568933, totalPoolPercent: 8, partnerPercent: 1, companyId: "company-1", customerAdvanceRequired: 0, contractSignedAt: null, objectAcceptedAt: null, actorSubject: "admin-1", confirmedAt: "2026-12-08T00:00:00.000Z" });
   const termsInsert = pool.calls.find(call => call.sql.startsWith("insert into deal_commission_terms"));
-  assert.equal(termsInsert.params[5], 7, "platform percentage is derived from pool minus partner share");
-  assert.equal(termsInsert.params[6], 1, "partner percentage is persisted independently");
-  assert.equal(termsInsert.params[7], 39825.31, "platform receives the pool remainder after the partner share");
-  assert.equal(termsInsert.params[8], 5689.33, "partner receives 1% of the approved estimate");
+  assert.equal(termsInsert.params[5], 1, "partner percentage is persisted independently");
+  assert.equal(termsInsert.params[6], 39825.31, "platform receives the pool remainder after the partner share");
+  assert.equal(termsInsert.params[7], 5689.33, "partner receives 1% of the approved estimate");
   const update = pool.calls.find(call => call.sql.startsWith("update leads set contract_amount"));
   assert.ok(update, "approved estimate must update contract_amount");
   assert.equal(update.params[0], 568933);
@@ -473,10 +472,9 @@ test("commission allocation uses the confidential pool remainder across supporte
       confirmedAt: "2026-12-10T00:00:00.000Z"
     });
     const insert = pool.calls.find(call => call.sql.startsWith("insert into deal_commission_terms"));
-    assert.equal(insert.params[5], scenario.platform, "platform percentage is always the pool remainder");
-    assert.equal(insert.params[6], scenario.partner, "persist the partner rate");
-    assert.equal(insert.params[7], scenario.platform * 1000, "platform receives pool remainder after partner share");
-    assert.equal(insert.params[8], scenario.partner * 1000, "partner receives only the partner rate");
+    assert.equal(insert.params[5], scenario.partner, "persist the partner rate");
+    assert.equal(insert.params[6], scenario.platform * 1000, "platform receives pool remainder after partner share");
+    assert.equal(insert.params[7], scenario.partner * 1000, "partner receives only the partner rate");
   }
 });
 
