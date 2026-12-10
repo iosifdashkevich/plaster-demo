@@ -489,6 +489,28 @@ test("commission contract and acceptance dates reject backdating but allow today
   assert.equal(saved,1);
 });
 
+test("commission milestones require admin and accept only today or future dates", async () => {
+  const today=currentDateInTimeZone();
+  const isoDate=today+"T12:00:00.000Z";
+  let saved=0;
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    recordCommissionMilestones:async (id,input)=>(saved++,{leadId:id,...input})};
+  const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
+  const leadId="123e4567-e89b-12d3-a456-426614174000";
+  const path="/admin/leads/"+leadId+"/commission-milestones";
+  const denied=await createHandler({repository,auth:{requireAdmin:async()=>null},security})(event("PATCH",path,{contractSignedAt:isoDate}));
+  assert.equal(denied.statusCode,401);
+  const handler=createHandler({repository,auth:{requireAdmin:async()=>({userId:"admin-milestone-test"})},security});
+  const empty=await handler(event("PATCH",path,{}));
+  assert.equal(empty.statusCode,400);
+  const past=await handler(event("PATCH",path,{contractSignedAt:"2000-01-01T12:00:00.000Z"}));
+  assert.equal(past.statusCode,400);
+  assert.equal(saved,0);
+  const ok=await handler(event("PATCH",path,{contractSignedAt:isoDate}));
+  assert.equal(ok.statusCode,200);
+  assert.equal(saved,1);
+});
+
 test("commission payment dates reject backdating and allow today or later", async () => {
   const today=currentDateInTimeZone();
   const shift=(value,days)=>{const d=new Date(value+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10)};
