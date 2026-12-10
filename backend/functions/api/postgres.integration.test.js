@@ -348,6 +348,45 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 20000).toISOString()
   });
   assert.equal(partnerFirstPayout.amount, 1000);
+
+  // Complete the customer-payment ledger, close the object, and then release the partner's second tranche.
+  const finalReport = await repository.insertCompanyDealReport(leadId, companyId, {
+    contactedAt: new Date(Date.parse(now) + 22000).toISOString(),
+    estimateAmount: 100000, contractAmount: 100000, paymentAmount: 49300,
+    paymentDate: "2026-12-10", noteCipher: security.encrypt("Synthetic final customer installment")
+  }, { actorSubject: "synthetic-company-user", createdAt: new Date(Date.parse(now) + 22500).toISOString() });
+  assert.ok(finalReport.reportId);
+  const finalReview = await repository.reviewCompanyDealReport(finalReport.reportId, {
+    status: "confirmed", note: "Synthetic final payment approved", reviewerSubject: "integration-admin",
+    reviewedAt: new Date(Date.parse(now) + 23000).toISOString()
+  });
+  assert.equal(finalReview.status, "confirmed");
+  const finalCustomerPayment = await repository.registerVerifiedPayment({
+    reportId: finalReport.reportId, amount: 49300, paymentDate: "2026-12-10",
+    referenceCipher: security.encrypt("synthetic-final-customer-payment"),
+    referenceHash: security.hashOpaque("synthetic-final-customer-payment"),
+    actorSubject: "integration-admin", createdAt: new Date(Date.parse(now) + 23500).toISOString()
+  });
+  assert.equal(finalCustomerPayment.totalPaid, 100000);
+  assert.equal(finalCustomerPayment.fullPaymentVerified, true);
+  const successfulCloseout = await repository.updateCompanyLead(leadId, companyId, {
+    status: "paid", note: "Synthetic verified closeout", workCompleted: true, finalPaymentReceived: true,
+    actorSubject: "synthetic-company-user", updatedAt: new Date(Date.parse(now) + 24000).toISOString()
+  });
+  assert.equal(successfulCloseout.status, "paid");
+  const partnerSecondPayout = await repository.recordCommissionPayment({
+    leadId, kind: "partner_second", amount: 1000, paymentDate: "2026-12-10",
+    referenceCipher: security.encrypt("synthetic-partner-second-payout"),
+    referenceHash: security.hashOpaque("synthetic-partner-second-payout"),
+    actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 24500).toISOString()
+  });
+  assert.equal(partnerSecondPayout.amount, 1000);
+  const reconciledPartnerCommission = await repository.getPartnerCommission(activated.partnerId);
+  const reconciledLeadCommission = reconciledPartnerCommission.find(item => item.leadId === leadId);
+  assert.equal(reconciledLeadCommission.paidAmount, 2000);
+  assert.equal(reconciledLeadCommission.remainingAmount, 0);
+  assert.deepEqual(reconciledLeadCommission.installments.map(item => item.status), ["paid", "paid"]);
+
   const changedTermsAfterPayout = await repository.saveCommissionTerms(leadId, {
     estimateAmount: 110000, totalPoolPercent: 6, adminPercent: 4, partnerPercent: 2,
     companyId, customerAdvanceRequired: 0, contractSignedAt: signedAt, objectAcceptedAt: acceptedAt,
