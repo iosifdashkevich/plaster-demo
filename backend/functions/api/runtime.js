@@ -7,6 +7,7 @@ import { createPostgresAuthStores } from "./postgres-auth-store.js";
 import { createAuthService } from "./auth.js";
 import { createNotiSendMailer } from "./notisend.js";
 import { createEmailAuthService } from "./email-auth.js";
+import { createDisabledDocumentStorageAdapter } from "./storage-adapter.js";
 
 /**
  * PostgreSQL-backed fixed-window rate limiter.
@@ -64,7 +65,8 @@ export function createRuntime({ pool, env = process.env } = {}) {
   const emailAuth = createEmailAuthService({
     repository, security, mailer, publicUrl: env.APP_PUBLIC_URL || "https://iosifdashkevich.github.io/plaster-demo"
   });
-  return createHandler({ repository, auth, limiter, security, emailAuth, bootstrapSecret: env.ADMIN_BOOTSTRAP_TOKEN || "" });
+  const storage = createDisabledDocumentStorageAdapter(); // Explicitly fail closed until an approved private provider is configured.
+  return createHandler({ repository, auth, limiter, security, emailAuth, storage, bootstrapSecret: env.ADMIN_BOOTSTRAP_TOKEN || "" });
 }
 
 export function createPostgresPoolOptions(env = process.env) {
