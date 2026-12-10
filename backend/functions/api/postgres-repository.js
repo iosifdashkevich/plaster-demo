@@ -92,7 +92,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         await client.query(`insert into user_notifications
           (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
           select user_id,'admin','lead.submitted','Новая заявка','Поступила новая партнёрская заявка. Откройте очередь заявок для проверки.',
-            'lead',$1,'/admin/leads','lead.submitted:'||$1::text||':'||user_id::text,$2
+            'lead',$1::uuid,'/admin/leads','lead.submitted:'||$1::text||':'||user_id::text,$2
           from users where role='admin' and active=true
           on conflict (dedupe_key) do nothing`,[record.leadId,record.createdAt]);
       }
@@ -312,7 +312,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
           case when $2='approved' then 'Администратор одобрил вашу заявку. Следующий этап — подготовка к передаче компании.'
                when $2='rejected' then 'Администратор изменил решение по заявке. Подробности доступны в защищённом кабинете.'
                else 'Администратор обновил статус вашей заявки. Откройте кабинет для подробностей.' end,
-          'lead',$1,'/partner/leads','lead.reviewed:'||$1::text||':'||$2||':'||u.user_id::text,$3
+          'lead',$1::uuid,'/partner/leads','lead.reviewed:'||$1::text||':'||$2||':'||u.user_id::text,$3
         from leads l join users u on u.partner_id=l.partner_id
         where l.lead_id=$1 and u.role='partner' and u.active=true
         on conflict (dedupe_key) do nothing`,[leadId,status,reviewedAt]);
@@ -589,7 +589,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
           case when u.role='partner' then 'Заявка передана компании' else 'Новая заявка назначена компании' end,
           case when u.role='partner' then 'Ваша заявка передана строительной компании. Следите за ходом работы в кабинете.'
                else 'Вам назначена новая заявка. Откройте список объектов в кабинете компании.' end,
-          'lead',$1,case when u.role='partner' then '/partner/leads' else '/company/leads' end,
+          'lead',$1::uuid,case when u.role='partner' then '/partner/leads' else '/company/leads' end,
           'lead.company_assigned:'||$1::text||':'||u.user_id::text,$3
         from users u where u.active=true and ((u.role='partner' and u.partner_id=$2) or (u.role='company' and u.company_id=$4))
         on conflict (dedupe_key) do nothing`,[leadId,row.partner_id,assignedAt,companyId]);
@@ -636,7 +636,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
         select u.user_id,u.role,'lead.status_changed','Изменился статус объекта',
           case when $3='paid' then 'Строительная компания отметила объект завершённым.' else 'Строительная компания обновила статус вашей заявки.' end,
-          'lead',$1,case when u.role='partner' then '/partner/leads' else '/admin/leads' end,
+          'lead',$1::uuid,case when u.role='partner' then '/partner/leads' else '/admin/leads' end,
           'lead.status_changed:'||$1::text||':'||$3||':'||u.user_id::text,$4
         from users u join leads l on l.lead_id=$1
         where u.active=true and ((u.role='partner' and u.partner_id=l.partner_id) or u.role='admin')
@@ -657,7 +657,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const inserted = await client.query(
         `insert into company_deal_reports
          (lead_id,company_id,partner_id,contacted_at,estimate_amount,contract_amount,payment_amount,payment_date,note_cipher,created_at)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+         values ($1,$2,$3,$4,$5,$6,$7::uuid,$8,$9,$10)
          returning report_id,review_status,created_at`,
         [leadId,companyId,locked.rows[0].partner_id,report.contactedAt,report.estimateAmount,
          report.contractAmount,report.paymentAmount,report.paymentDate,report.noteCipher,createdAt]
@@ -671,7 +671,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
         select user_id,'admin','company.report_submitted','Новый отчёт строительной компании',
           'Строительная компания отправила отчёт по объекту. Требуется проверка.',
-          'report',$1,'/admin/company-reports','company.report_submitted:'||$1::text||':'||user_id::text,$2
+          'report',$1::uuid,'/admin/company-reports','company.report_submitted:'||$1::text||':'||user_id::text,$2
         from users where role='admin' and active=true
         on conflict (dedupe_key) do nothing`,[row.report_id,createdAt]);
       return { reportId: row.report_id, reviewStatus: row.review_status, createdAt: iso(row.created_at) };
@@ -704,7 +704,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
         select u.user_id,'company','company.report_reviewed','Отчёт рассмотрен',
           case when $2='confirmed' then 'Администратор подтвердил отчёт по объекту.' else 'Администратор запросил уточнение по отчёту. Проверьте кабинет.' end,
-          'report',$1,'/company/reports','company.report_reviewed:'||$1::text||':'||u.user_id::text,$3
+          'report',$1::uuid,'/company/reports','company.report_reviewed:'||$1::text||':'||u.user_id::text,$3
         from company_deal_reports r join users u on u.company_id=r.company_id
         where r.report_id=$1 and u.role='company' and u.active=true
         on conflict (dedupe_key) do nothing`,[reportId,status,reviewedAt]);
@@ -942,7 +942,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     const result = await pool.query(
       `insert into user_notifications
        (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+       values ($1,$2,$3,$4,$5,$6,$7::uuid,$8,$9,$10)
        on conflict (dedupe_key) do nothing returning notification_id`,
       [record.recipientUserId,record.recipientRole,record.eventType,record.title,record.body,
        record.entityType,record.entityId || null,record.actionPath,record.dedupeKey || null,record.createdAt || clock()]
