@@ -555,3 +555,29 @@ test("partner commission response is scoped to the authenticated partner and omi
   assert.equal("adminAmount" in items[0], false);
   assert.equal("totalPoolPercent" in items[0], false);
 });
+
+
+test("company prepayment reports must match the immutable approved contract amount", async () => {
+  const makePool = () => fakePool(sql => {
+    if (["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return {rowCount:0,rows:[]};
+    if (sql.startsWith("select partner_id,status,contract_amount from leads"))
+      return {rowCount:1,rows:[{partner_id:"partner-1",status:"contract",contract_amount:"10000"}]};
+    if (sql.startsWith("insert into company_deal_reports"))
+      return {rowCount:1,rows:[{report_id:"report-1",review_status:"pending_review",created_at:"2026-12-10T12:00:00.000Z"}]};
+    return {rowCount:1,rows:[]};
+  });
+  const invalidPool=makePool();
+  const invalidRepo=createPostgresRepository({pool:invalidPool,security});
+  const mismatch=await invalidRepo.insertCompanyDealReport("lead-1","company-1",{
+    contactedAt:null,estimateAmount:10000,contractAmount:12000,paymentAmount:800,paymentDate:"2026-12-10",noteCipher:null
+  },{actorSubject:"company-user",createdAt:"2026-12-10T12:00:00.000Z"});
+  assert.deepEqual(mismatch,{conflict:true,reason:"REPORT_CONTRACT_AMOUNT_MISMATCH"});
+  assert.equal(invalidPool.calls.some(call=>call.sql.startsWith("insert into company_deal_reports")),false);
+
+  const validPool=makePool();
+  const validRepo=createPostgresRepository({pool:validPool,security});
+  const valid=await validRepo.insertCompanyDealReport("lead-1","company-1",{
+    contactedAt:null,estimateAmount:10000,contractAmount:10000,paymentAmount:800,paymentDate:"2026-12-10",noteCipher:null
+  },{actorSubject:"company-user",createdAt:"2026-12-10T12:00:00.000Z"});
+  assert.equal(valid.reportId,"report-1");
+});
