@@ -103,14 +103,14 @@ export function canReadDocument(actor, document) {
 
   if (actor.role === "company") {
     if (PROFILE_CATEGORIES.has(document.category) && document.companyId === actor.companyId) {
-      return actor.companyStatus === "active";
+      return actor.companyStatus === "active" && document.audience === "company_and_admin";
     }
-    if (!isAssignedCompany(actor, document)) return false;
+    if (!isAssignedCompany(actor, document) || typeof document.leadId !== "string") return false;
     return document.audience === "company_and_admin" ||
       document.audience === "assigned_parties_and_admin";
   }
 
-  if (isOwningPartner(actor, document)) {
+  if (isOwningPartner(actor, document) && typeof document.leadId === "string") {
     return document.audience === "partner_and_admin" ||
       document.audience === "assigned_parties_and_admin";
   }
