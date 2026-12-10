@@ -71,10 +71,13 @@ for (const portal of [
 
 test("company deal report accepts today or future payment dates and refreshes after submit", () => {
   const html = fs.readFileSync(new URL("./company.html", import.meta.url), "utf8");
-  const paymentDateRule = html.match(/if\(name==="paymentDate"\)\{([^}]+)\}/);
-  assert.ok(paymentDateRule, "company report must configure the payment date field");
-  assert.ok(paymentDateRule[1].includes("input.min=today"), "payment date must not be backdated");
-  assert.ok(!paymentDateRule[1].includes("input.max=today"), "future payment dates must remain selectable");
+  const paymentDateStart = html.indexOf('if(name==="paymentDate"){');
+  const paymentDateEnd = html.indexOf("wrap.append(input)", paymentDateStart);
+  assert.notEqual(paymentDateStart, -1, "company report must configure the payment date field");
+  assert.notEqual(paymentDateEnd, -1, "payment date field configuration must be complete");
+  const paymentDateRule = html.slice(paymentDateStart, paymentDateEnd);
+  assert.ok(paymentDateRule.includes("input.min=today"), "payment date must not be backdated");
+  assert.ok(!paymentDateRule.includes("input.max=today"), "future payment dates must remain selectable");
   assert.ok(html.includes('await Promise.all([loadLeads(),loadCompanyReports()]);status("Отчёт отправлен и ожидает проверки администратора.")'), "after submitting a report the company must see refreshed lead and report history");
   assert.ok(html.includes("Даты договора, приёмки и оплаты указываются только сегодняшние или будущие"), "company UI must explain the no-backdating rule");
 });
