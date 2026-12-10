@@ -1,6 +1,6 @@
 -- OBEKTIKA account identity separation.
--- Preserve every existing login identifier while separating partner phone login
--- from the independently verified recovery email. Additive and safe to apply once.
+-- Email becomes the only login identifier. Required phone contacts remain encrypted
+-- separately. Existing partner application emails are backfilled where unambiguous.
 begin;
 
 alter table users add column if not exists login_hash text;
@@ -19,14 +19,57 @@ set login_hash = coalesce(login_hash, email_hash),
     login_cipher = coalesce(login_cipher, email_cipher)
 where login_hash is null or login_cipher is null;
 
--- A partner's old email_* columns actually contain their phone. Move that
--- identifier to login_* and leave the recovery-email fields empty until the
--- partner adds and verifies a real email address.
-update users
-set email_hash = null,
+-- Legacy partner email_* values actually contain their phone. Preserve the phone
+-- in the dedicated encrypted contact column, then clear the misleading email fields.
+update users u
+set phone_cipher = coalesce(u.phone_cipher, p.contact_cipher),
+    email_hash = null,
     email_cipher = null,
     email_verified_at = null
-where role = 'partner';
+from partners p
+where p.user_id = u.user_id and u.role = 'partner';
+
+-- Recover the real email from the consumed partner invitation/application.
+-- Only backfill addresses belonging to exactly one partner and not already used
+-- by another account. Ambiguous records remain phone-contact-only and require
+-- an administrator-assisted correction; they are never guessed.
+with ranked as (
+  select p.user_id, a.email_hash, a.email_cipher,
+         row_number() over (partition by p.user_id order by i.consumed_at desc, a.created_at desc nulls last) as rn
+  from partners p
+  join partner_invitations i on i.application_id = (
+    select pi.application_id from partner_invitations pi
+    where pi.consumed_at is not null
+      and pi.application_id in (select pa.application_id from partner_applications pa where pa.email_hash is not null and pa.email_cipher is not null)
+    order by pi.consumed_at desc limit 1
+  )
+  join partner_applications a on a.application_id = i.application_id
+  where p.user_id is not null and i.consumed_at is not null
+    and a.email_hash is not null and a.email_cipher is not null
+),
+unique_partner_emails as (
+  select r.user_id, r.email_hash, r.email_cipher
+  from ranked r
+  where r.rn = 1
+    and (select count(distinct p2.user_id)
+         from partners p2
+         join partner_invitations i2 on i2.application_id in (
+           select a2.application_id from partner_applications a2 where a2.email_hash = r.email_hash
+         )
+         where p2.user_id is not null and i2.consumed_at is not null) = 1
+)
+update users u
+set login_hash = e.email_hash,
+    login_cipher = e.email_cipher,
+    email_hash = e.email_hash,
+    email_cipher = e.email_cipher
+from unique_partner_emails e
+where u.user_id = e.user_id
+  and not exists (
+    select 1 from users other
+    where other.user_id <> u.user_id
+      and (other.login_hash = e.email_hash or other.email_hash = e.email_hash)
+  );
 
 alter table users alter column login_hash set not null;
 alter table users alter column login_cipher set not null;
