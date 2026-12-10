@@ -29,7 +29,17 @@ create table if not exists documents (
   created_by text not null,
   created_at timestamptz not null default now(),
   deleted_at timestamptz,
-  check (lead_id is not null or category in ('company_registration','representative_authority','platform_company_contract'))
+  check (lead_id is not null or category in ('company_registration','representative_authority','platform_company_contract')),
+  check (
+    (category not in ('company_registration','representative_authority')
+      or (company_id is not null and lead_id is null))
+    and (category <> 'partner_source_material'
+      or (partner_id is not null and lead_id is not null))
+    and (category <> 'platform_company_contract'
+      or (company_id is not null and lead_id is null))
+    and (category <> 'partner_company_contract'
+      or (company_id is not null and partner_id is not null and lead_id is not null))
+  )
 );
 
 create index if not exists documents_lead_created_idx
