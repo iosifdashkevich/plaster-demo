@@ -24,3 +24,12 @@ test("schema includes session revocation and append-only event records", () => {
   assert.match(schema, /create table if not exists lead_status_events/i);
   assert.match(schema, /create table if not exists audit_log/i);
 });
+
+test("notifications are user-scoped and separate from client PII and ledger events", () => {
+  assert.match(schema, /create table if not exists user_notifications/i);
+  assert.match(schema, /recipient_user_id uuid not null references users\(user_id\)/i);
+  assert.match(schema, /recipient_role text not null check \(recipient_role in \('admin','partner','company'\)\)/i);
+  assert.match(schema, /where read_at is null/i);
+  assert.match(schema, /dedupe_key text unique/i);
+  assert.doesNotMatch(schema.slice(schema.indexOf("create table if not exists user_notifications"), schema.indexOf("create table if not exists audit_log")), /client_phone|client_name|contact_cipher|email_cipher/i);
+});
