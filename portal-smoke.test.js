@@ -262,3 +262,14 @@ test("company portal distinguishes rejected, unverified and pending representati
  assert.ok(company.includes("Добавьте ИНН и сведения о представителе"));
  assert.ok(company.includes("Данные представителя ожидают проверки"));
 });
+
+
+test("shared account page supports email verification and password recovery", () => {
+  const html = fs.readFileSync(new URL("./account.html", import.meta.url), "utf8");
+  assert.ok(html.includes('<script src="./api-config.js"></script>'), "account page must use the shared API origin");
+  for (const route of ["/auth/email/verify", "/auth/email/verification/resend", "/auth/password/forgot", "/auth/password/reset"])
+    assert.ok(html.includes(route), "missing account action: " + route);
+  assert.ok(html.includes('minlength="12"'), "password reset must enforce the minimum password length in the browser");
+  assert.ok(html.includes("Все прежние сессии завершены"), "the user must be told that password reset ends old sessions");
+  assert.ok(html.includes('action==="verify"') && html.includes('action==="reset"'), "the page must distinguish one-time verification and reset links");
+});
