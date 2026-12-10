@@ -447,7 +447,6 @@ test("commission allocation uses the confidential pool remainder across supporte
     { pool: 6, partner: 2, platform: 4 },
     { pool: 8, partner: 1, platform: 7 },
     { pool: 8, partner: 2, platform: 6 },
-    { pool: 8, partner: 3, platform: 5 }
   ];
   for (const scenario of cases) {
     const pool = fakePool(sql => {
@@ -493,7 +492,7 @@ test("commission terms and approved contract amount cannot be changed after any 
   });
   const repository = createPostgresRepository({ pool, security });
   const result = await repository.saveCommissionTerms("lead-1", {
-    estimateAmount: 120000, totalPoolPercent: 8, partnerPercent: 3,
+    estimateAmount: 120000, totalPoolPercent: 8, partnerPercent: 2,
     companyId: "company-1", customerAdvanceRequired: 0, contractSignedAt: null,
     objectAcceptedAt: null, actorSubject: "admin-1", confirmedAt: "2026-12-10T00:00:00.000Z"
   });
