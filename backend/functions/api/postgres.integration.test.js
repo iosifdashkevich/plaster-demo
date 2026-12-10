@@ -354,6 +354,16 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     referenceCipher:security.encrypt("synthetic-bank-reference-002"),referenceHash:security.hashOpaque("synthetic-bank-reference-002"),
     actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+9100).toISOString()});
   assert.equal(verified.amount,42000);assert.equal(verified.totalPaid,50000);
+  const companyPaymentView=await repository.listCompanyDealReports(companyId,{limit:20,offset:0});
+  const companyPaymentReport=companyPaymentView.items.find(item=>item.reportId===dealReport.reportId);
+  assert.ok(companyPaymentReport);
+  assert.equal(companyPaymentReport.verifiedPaymentAmount,50000);
+  assert.equal(companyPaymentReport.verifiedPaymentCount,3);
+  assert.ok(companyPaymentReport.verifiedPayments.every(payment=>!Object.hasOwn(payment,"reference")&&!Object.hasOwn(payment,"recordedBy")&&!Object.hasOwn(payment,"recordedAt")),
+    "company view must not expose bank references or internal operator metadata");
+  const adminPaymentView=await repository.listAdminVerifiedPayments({limit:100,offset:0});
+  assert.equal(adminPaymentView.items.find(payment=>payment.paymentId===verified.paymentId).reference,"synthetic-bank-reference-002",
+    "admin retains access to decrypted bank references for reconciliation");
   const firstPayableNotices=(await repository.listNotifications(partnerUserId,{limit:100,offset:0})).items
     .filter(item=>item.eventType==="commission.partner_first_payable"&&item.entityId===leadId);
   assert.equal(firstPayableNotices.length,1);
