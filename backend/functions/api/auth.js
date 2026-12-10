@@ -1,7 +1,7 @@
 import { verifyPassword, createOpaqueSessionToken, hashSessionToken } from "./security.js";
 
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
-const EMAIL_RE = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Fixed dummy scrypt hash keeps password-verification cost similar for unknown,
 // inactive, and malformed accounts without creating a real credential.
 const DUMMY_PASSWORD_HASH = "scrypt$b2Jla3Rpa2EtYXV0aC1kdW1teS1zYWx0$VkRzVEMSrm9FmrzBGrt7ekYT2mg5-zIxDQgvNMi1T3I8TVuN9oLDIp3p5jYsSLFmmTsZ2tlWk7MSfx4FCGNpKQ";
@@ -9,7 +9,7 @@ const DUMMY_PASSWORD_HASH = "scrypt$b2Jla3Rpa2EtYXV0aC1kdW1teS1zYWx0$VkRzVEMSrm9
 function bearer(event) {
   const headers = event?.headers || {};
   const value = headers.authorization || headers.Authorization || "";
-  const match = /^Bearer\\s+([A-Za-z0-9_-]{32,})$/i.exec(String(value));
+  const match = /^Bearer\s+([A-Za-z0-9_-]{32,})$/i.exec(String(value));
   return match?.[1] || null;
 }
 
