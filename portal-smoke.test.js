@@ -277,11 +277,11 @@ test("shared account page supports email verification and password recovery", ()
 });
 
 
-test("existing partner can migrate from phone login to verified email without losing the session", () => {
+test("existing partner can attach and verify an email without losing the existing session", () => {
   const html = fs.readFileSync(new URL("./partner.html", import.meta.url), "utf8");
   assert.ok(html.includes('id="partnerEmailForm"'));
   assert.ok(html.includes('id="partnerAccountEmail" type="email"'));
   assert.ok(html.includes('api("/auth/email/change"'));
-  assert.ok(html.includes("После подтверждения email станет единственным логином"));
+  assert.ok(html.includes("Email станет единственным логином, телефон останется обязательным контактным реквизитом."));
   assert.ok(html.includes("Текущая сессия сохранится"));
 });
