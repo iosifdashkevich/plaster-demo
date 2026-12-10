@@ -1,6 +1,6 @@
 const API_URL = "https://api.notisend.ru/v1/email/messages";
 const PAYMENT_MODES = new Set(["subscriber_priority", "credit_priority", "subscriber", "credit"]);
-const EMAIL_RE = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function requiredString(value, name, maxLength) {
   if (typeof value !== "string" || !value.trim() || value.length > maxLength) {
