@@ -157,7 +157,7 @@ Required runtime secrets: `DATABASE_URL`, `PII_ENCRYPTION_KEY`, and `PII_LOOKUP_
 
 - `functions/api/notisend.js` contains a backend-only adapter for NotiSend `POST https://api.notisend.ru/v1/email/messages`.
 - The adapter requires an explicit `payment` mode (`subscriber_priority`, `credit_priority`, `subscriber`, or `credit`) instead of silently inheriting the provider default. Confirm the selected mode and account billing terms in NotiSend before enabling sending.
-- Runtime configuration will use server-side secrets only: `NOTISEND_API_TOKEN`, `NOTISEND_FROM_EMAIL`, optional `NOTISEND_FROM_NAME`, and `NOTISEND_PAYMENT_MODE`. The sender domain must be verified with the provider and its SPF/DKIM records published.
-- The adapter is unit-tested but is not yet connected to registration, email verification, or password-reset routes. No API token is committed, no real email is sent by the test suite, and no NotiSend account has been connected.
+- Runtime configuration uses server-side secrets only: `NOTISEND_API_TOKEN`, `NOTISEND_FROM_EMAIL`, optional `NOTISEND_FROM_NAME`, `NOTISEND_PAYMENT_MODE`, and `APP_PUBLIC_URL`. The sender domain must be verified with the provider and its SPF/DKIM records published.
+- The adapter is wired into the runtime email-auth service, which issues hashed one-time verification/reset tokens and writes encrypted delivery records to the transactional outbox. CI uses mocked delivery only: no API token is committed, no real email is sent by the test suite, and no NotiSend account has been connected.
 - Network failures are not retried automatically because a timeout may happen after provider acceptance; blindly retrying security emails could deliver duplicate links.
 - Do not enable real sending until the sender domain and billing mode have been verified in the authenticated NotiSend account.
