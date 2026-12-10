@@ -15,6 +15,8 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
 
   const schema = await readFile(new URL("../../schema.sql", import.meta.url), "utf8");
   await pool.query(schema);
+  const contractAmountGuardMigration = await readFile(new URL("../../migrations/20261215_lead_contract_amount_guard.sql", import.meta.url), "utf8");
+  await pool.query(contractAmountGuardMigration);
   const platformRemainderMigration = await readFile(new URL("../../migrations/20261210_platform_remainder_commission.sql", import.meta.url), "utf8");
   await pool.query("TRUNCATE api_rate_limits, auth_sessions, partner_invitations, lead_status_events, rewards, audit_log, leads, partners, users, partner_applications RESTART IDENTITY CASCADE");
 
@@ -229,6 +231,13 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     actorSubject: "integration-admin", confirmedAt: new Date(Date.parse(now) + 1600).toISOString()
   });
   assert.equal(commissionTerms.partnerAmount, 2000);
+  await assert.rejects(
+    pool.query("update leads set contract_amount=99999 where lead_id=$1",[leadId]),
+    /LEAD_CONTRACT_AMOUNT_MUST_MATCH_APPROVED_ESTIMATE/
+  );
+  const canonicalContract=await pool.query("select contract_amount from leads where lead_id=$1",[leadId]);
+  assert.equal(Number(canonicalContract.rows[0].contract_amount),100000,
+    "direct SQL cannot detach the contract amount from the approved estimate");
   const acceptanceWithoutSignature=await repository.saveCommissionTerms(leadId,{
     estimateAmount:100000,totalPoolPercent:6,partnerPercent:2,companyId,
     customerAdvanceRequired:8000,contractSignedAt:null,objectAcceptedAt:acceptedAt,
