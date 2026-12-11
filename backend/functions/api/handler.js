@@ -1015,12 +1015,16 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const storageIntent = await storage.createQuarantineUpload({
           documentId, versionId, contentType, contentLength, authorized: true
         });
+        const uploadExpiresAt = storageIntent?.expiresAt;
+        if (typeof uploadExpiresAt !== "string" || !Number.isFinite(Date.parse(uploadExpiresAt)) ||
+            Date.parse(uploadExpiresAt) <= Date.parse(createdAt))
+          return response(503, { error: "DOCUMENT_UPLOAD_EXPIRY_INVALID" }, origin);
         let result;
         try {
           result = await repository.createDocumentUploadIntent({
             documentId, versionId, leadId, partnerId, companyId, category, audience, title,
             filename, contentType, contentLength, storageKey: storageIntent.objectKey,
-            actorRole, actorUserId: actor.userId, createdAt
+            uploadExpiresAt, actorRole, actorUserId: actor.userId, createdAt
           });
         } catch (error) {
           if (error?.code === "42P01" || error?.code === "42703")
