@@ -508,6 +508,15 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     updatedAt: new Date(Date.parse(now) + 4000).toISOString()
   }), null);
 
+  const oneKopekContractMismatch=await repository.insertCompanyDealReport(leadId,companyId,{
+    contactedAt:null,estimateAmount:null,contractAmount:99999.99,paymentAmount:null,paymentDate:null,noteCipher:null
+  },{actorSubject:"synthetic-company-user",createdAt:new Date(Date.parse(now)+4500).toISOString()});
+  assert.equal(oneKopekContractMismatch.reason,"REPORT_CONTRACT_AMOUNT_MISMATCH");
+  const oneKopekEstimateMismatch=await repository.insertCompanyDealReport(leadId,companyId,{
+    contactedAt:null,estimateAmount:100000.01,contractAmount:null,paymentAmount:null,paymentDate:null,noteCipher:null
+  },{actorSubject:"synthetic-company-user",createdAt:new Date(Date.parse(now)+4750).toISOString()});
+  assert.equal(oneKopekEstimateMismatch.reason,"REPORT_ESTIMATE_AMOUNT_MISMATCH");
+
   const dealReport = await repository.insertCompanyDealReport(leadId,companyId,{
     contactedAt:new Date(Date.parse(now)+5000).toISOString(),estimateAmount:100000,
     contractAmount:100000,paymentAmount:50000,paymentDate:"2026-12-08",
