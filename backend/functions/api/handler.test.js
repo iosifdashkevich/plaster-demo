@@ -1648,3 +1648,24 @@ test("admin document download requires admin authentication and audits the grant
  assert.equal(signed,1);
  assert.equal(audited,1);
 });
+
+test("concurrent upload cleanup lock prevents document completion from reading or scanning the object", async () => {
+  let inspected=false,scanned=false,finalized=false;
+  const repository={
+    ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    withDocumentPublicationLock:async()=>({locked:false}),
+    getDocumentUploadIntent:async()=>{throw new Error("must not read while lock is busy");},
+    completeDocumentUpload:async()=>{finalized=true;return {completed:true};}
+  };
+  const auth={requirePartner:async()=>({partnerId:"partner-1",userId:"user-1",status:"active"})};
+  const storage={enabled:true,inspectQuarantineObject:async()=>{inspected=true;return {contentLength:1024};}};
+  const scanner={enabled:true,scanQuarantineObject:async()=>{scanned=true;return {status:"clean",sha256Hex:"a".repeat(64),detectedContentType:"application/pdf"};}};
+  const res=await createHandler({repository,auth,storage,scanner,security:{encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x}})(
+    event("POST","/documents/11111111-1111-4111-8111-111111111111/versions/22222222-2222-4222-8222-222222222222/complete-upload")
+  );
+  assert.equal(res.statusCode,409);
+  assert.equal(JSON.parse(res.body).error,"DOCUMENT_UPLOAD_OPERATION_IN_PROGRESS");
+  assert.equal(inspected,false);
+  assert.equal(scanned,false);
+  assert.equal(finalized,false);
+});
