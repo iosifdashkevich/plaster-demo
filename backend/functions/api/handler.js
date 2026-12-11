@@ -1092,7 +1092,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           }
           if (object.contentLength !== upload.contentLength)
             return response(409, { error: "DOCUMENT_UPLOAD_LENGTH_MISMATCH" }, origin);
-          if (object.contentType !== upload.contentType)
+          if (object.contentType && object.contentType !== upload.contentType)
             return response(409, { error: "DOCUMENT_UPLOAD_CONTENT_TYPE_MISMATCH" }, origin);
           let evidence;
           if (scanner?.enabled === true && typeof scanner.scanQuarantineObject === "function") {
