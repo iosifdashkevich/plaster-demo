@@ -1460,6 +1460,7 @@ test("admin document publication copies privately, commits availability, then cl
   const calls=[];
   const repository={
     ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    withDocumentPublicationLock: async (_args, operation) => operation(),
     getDocumentPublicationIntent:async args=>{
       assert.deepEqual(args,{documentId:"11111111-1111-4111-8111-111111111111",versionId:"22222222-2222-4222-8222-222222222222"});
       return {sourceObjectKey:"quarantine/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
@@ -1489,6 +1490,7 @@ test("repeated publication is idempotent after the database already marks the ve
   const calls = [];
   const repository = {
     ready: true, insertApplication: async x => x, insertLead: async x => x,
+    withDocumentPublicationLock: async (_args, operation) => operation(),
     getDocumentPublicationIntent: async () => ({
       available: true,
       sourceObjectKey: "quarantine/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
@@ -1513,6 +1515,7 @@ test("repeated publication is idempotent after the database already marks the ve
 test("document publication keeps retryable quarantine copy when database commit fails", async () => {
   let cleanupCalls=0;
   const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    withDocumentPublicationLock: async (_args, operation) => operation(),
     getDocumentPublicationIntent:async()=>({sourceObjectKey:"quarantine/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
       destinationObjectKey:"documents/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",contentLength:1024}),
     markDocumentVersionAvailable:async()=>{throw new Error("database unavailable");}};
@@ -1526,6 +1529,7 @@ test("document publication keeps retryable quarantine copy when database commit 
 
 test("document publication reports deferred cleanup without revoking committed availability", async () => {
   const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    withDocumentPublicationLock: async (_args, operation) => operation(),
     getDocumentPublicationIntent:async()=>({sourceObjectKey:"quarantine/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
       destinationObjectKey:"documents/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",contentLength:1024}),
     markDocumentVersionAvailable:async()=>({published:true})};
