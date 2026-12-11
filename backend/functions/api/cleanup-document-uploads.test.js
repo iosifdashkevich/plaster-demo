@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseCleanupInteger, assertCleanupBucketVersioningDisabled } from "./cleanup-document-uploads.js";
+import { parseCleanupInteger, assertCleanupBucketVersioningDisabled, createCleanupStorageAdapter } from "./cleanup-document-uploads.js";
 
 test("cleanup refuses to delete objects until bucket versioning is explicitly confirmed disabled",()=>{
   assert.throws(()=>assertCleanupBucketVersioningDisabled({}),/DOCUMENT_CLEANUP_BUCKET_VERSIONING_NOT_CONFIRMED_DISABLED/);
@@ -21,4 +21,15 @@ test("cleanup job integer settings reject coercion, fractions and out-of-range v
     else assert.throws(()=>parseCleanupInteger(value,100,1,500,"INVALID"),/INVALID/);
   }
   assert.throws(()=>parseCleanupInteger("1441",15,1,1440,"INVALID"),/INVALID/);
+});
+
+
+test("cleanup selects the configured storage provider used by the API runtime",()=>{
+  const selectel={name:"selectel"};
+  const yandex={name:"yandex"};
+  const createSelectel=({env})=>({provider:"selectel",env});
+  const createYandex=({env})=>({provider:"yandex",env});
+  assert.equal(createCleanupStorageAdapter({env:{DOCUMENT_STORAGE_PROVIDER:"selectel_s3"},createSelectel,createYandex}).provider,"selectel");
+  assert.equal(createCleanupStorageAdapter({env:{DOCUMENT_STORAGE_PROVIDER:"yandex_s3"},createSelectel,createYandex}).provider,"yandex");
+  assert.equal(createCleanupStorageAdapter({env:{},createSelectel,createYandex}).provider,"yandex");
 });
