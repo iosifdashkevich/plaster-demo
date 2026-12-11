@@ -650,7 +650,7 @@ test("partner commission response is scoped to the authenticated partner and omi
   assert.equal(items[0].paidAmount,0);
   assert.equal(items[0].remainingAmount,2000);
   assert.equal(items[0].settlementAvailable,true);
-  assert.equal(items[0].payoutStatus,"awaiting_platform_receipt");
+  assert.equal(items[0].payoutStatus,"awaiting_company_receipt");
   for(const key of ["partnerPercent","platformPercent","adminAmount","totalPoolPercent"])
     assert.equal(Object.hasOwn(items[0],key),false);
 });
