@@ -285,20 +285,20 @@ async function loadCommission(){
   const paidByKind=t=>Object.fromEntries((t.payments||[]).map(p=>[p.kind,p]));
   items.forEach(t=>{
    const paid=paidByKind(t),adminPaid=Number(t.paidAmounts?.admin??paid.admin_single?.amount??0),
-    partnerPaid=Number(t.paidAmounts?.partner??(Number(paid.partner_first?.amount||0)+Number(paid.partner_second?.amount||0))),
+    partnerPaid=Number(t.paidAmounts?.partner??(addMoney(paid.partner_first?.amount||0,paid.partner_second?.amount||0))),
     adminAccrued=Number(t.accruedAmounts?.admin||0),partnerAccrued=Number(t.accruedAmounts?.partner||0),
-    poolAmount=Number(t.estimateAmount||0)*Number(t.totalPoolPercent||0)/100,
+    poolAmount=percentMoney(t.estimateAmount,t.totalPoolPercent),
     adminResidual=Number(t.adminAmount||0),
     name=t.companyName||"Компания не указана";
-   totals.adminAccrued+=adminAccrued;totals.adminPaid+=adminPaid;
-   totals.partnerAccrued+=partnerAccrued;totals.partnerPaid+=partnerPaid;
-   totals.poolAccrued+=poolAmount;totals.adminResidual+=adminResidual;
+   totals.adminAccrued=addMoney(totals.adminAccrued,adminAccrued);totals.adminPaid=addMoney(totals.adminPaid,adminPaid);
+   totals.partnerAccrued=addMoney(totals.partnerAccrued,partnerAccrued);totals.partnerPaid=addMoney(totals.partnerPaid,partnerPaid);
+   totals.poolAccrued=addMoney(totals.poolAccrued,poolAmount);totals.adminResidual=addMoney(totals.adminResidual,adminResidual);
    const companyKey=t.companyId||name;
    if(!companiesByName.has(companyKey))companiesByName.set(companyKey,{name,adminAccrued:0,adminPaid:0,partnerAccrued:0,partnerPaid:0,leads:0});
-   const g=companiesByName.get(companyKey);g.adminAccrued+=adminAccrued;g.adminPaid+=adminPaid;
-   g.partnerAccrued+=partnerAccrued;g.partnerPaid+=partnerPaid;g.leads++;
+   const g=companiesByName.get(companyKey);g.adminAccrued=addMoney(g.adminAccrued,adminAccrued);g.adminPaid=addMoney(g.adminPaid,adminPaid);
+   g.partnerAccrued=addMoney(g.partnerAccrued,partnerAccrued);g.partnerPaid=addMoney(g.partnerPaid,partnerPaid);g.leads++;
   });
-  const metric=(title,accrued,paid)=>{const card=el("article","card");card.append(el("h3","",title),field("Начислено",money(accrued)),field("Выплачено",money(paid)),field("Остаток",money(Math.max(0,accrued-paid))));summary.append(card)};
+  const metric=(title,accrued,paid)=>{const card=el("article","card");card.append(el("h3","",title),field("Начислено",money(accrued)),field("Выплачено",money(paid)),field("Остаток",money(subtractMoney(accrued,paid))));summary.append(card)};
   metric("Доход площадки",totals.adminAccrued,totals.adminPaid);
   metric("Комиссия партнёров",totals.partnerAccrued,totals.partnerPaid);
   const poolCard=el("article","card");poolCard.append(el("h3","","Комиссионный пул"),field("Всего по сметам",money(totals.poolAccrued)),field("Доход площадки · остаток пула",money(totals.adminResidual)),el("p","muted","Весь остаток после партнёрской комиссии автоматически составляет доход площадки."));summary.append(poolCard);
@@ -306,20 +306,20 @@ async function loadCommission(){
   if(!companiesByName.size)companies.append(el("p","muted","Пока нет сохранённых комиссионных условий."));
   [...companiesByName.values()].sort((a,b)=>a.name.localeCompare(b.name,"ru")).forEach(g=>{
    const block=el("div","event-row");block.append(el("strong","",g.name+" · "+g.leads+" заявок"),
-    field("Площадка · начислено / выплачено / остаток",money(g.adminAccrued)+" / "+money(g.adminPaid)+" / "+money(Math.max(0,g.adminAccrued-g.adminPaid))),
-    field("Партнёры · начислено / выплачено / остаток",money(g.partnerAccrued)+" / "+money(g.partnerPaid)+" / "+money(Math.max(0,g.partnerAccrued-g.partnerPaid))));companies.append(block)
+    field("Площадка · начислено / выплачено / остаток",money(g.adminAccrued)+" / "+money(g.adminPaid)+" / "+money(subtractMoney(g.adminAccrued,g.adminPaid))),
+    field("Партнёры · начислено / выплачено / остаток",money(g.partnerAccrued)+" / "+money(g.partnerPaid)+" / "+money(subtractMoney(g.partnerAccrued,g.partnerPaid))));companies.append(block)
   });summary.append(companies);
   root.replaceChildren();
   items.forEach(t=>{
    const card=el("article","card"),head=el("div","head"),paid=paidByKind(t);
    const adminPaid=Number(t.paidAmounts?.admin??paid.admin_single?.amount??0),
-    partnerPaid=Number(t.paidAmounts?.partner??(Number(paid.partner_first?.amount||0)+Number(paid.partner_second?.amount||0))),
+    partnerPaid=Number(t.paidAmounts?.partner??(addMoney(paid.partner_first?.amount||0,paid.partner_second?.amount||0))),
     adminAccrued=Number(t.accruedAmounts?.admin||0),partnerAccrued=Number(t.accruedAmounts?.partner||0),
-    adminRemaining=Number(t.remainingPayableAmounts?.admin??Math.max(0,adminAccrued-adminPaid)),
-    partnerRemaining=Number(t.remainingPayableAmounts?.partner??Math.max(0,partnerAccrued-partnerPaid));
+    adminRemaining=Number(t.remainingPayableAmounts?.admin??subtractMoney(adminAccrued,adminPaid)),
+    partnerRemaining=Number(t.remainingPayableAmounts?.partner??subtractMoney(partnerAccrued,partnerPaid));
    head.append(el("h3","","Сделка · "+(t.city||"город не указан")+" · "+(t.objectType||"объект")),el("span","status","Условия заданы"));
    card.append(head,field("Строительная компания",t.companyName||"Не указана"),field("Заявка",t.leadId),field("Партнёр",t.partnerName||t.partnerId),field("Утверждённая смета",money(t.estimateAmount)),
-    field("Комиссионный пул",t.totalPoolPercent+"% · "+money(Number(t.estimateAmount)*Number(t.totalPoolPercent)/100)),
+    field("Комиссионный пул",t.totalPoolPercent+"% · "+money(percentMoney(t.estimateAmount,t.totalPoolPercent))),
     field("Доля площадки · остаток пула",Number(t.platformPercent)+"% · "+money(t.adminAmount)),
     field("Площадка · начислено / выплачено / остаток",money(adminAccrued)+" / "+money(adminPaid)+" / "+money(adminRemaining)),
     field("Партнёр · начислено / выплачено / остаток",money(partnerAccrued)+" / "+money(partnerPaid)+" / "+money(partnerRemaining)),
@@ -338,7 +338,7 @@ async function loadCommission(){
     field("Реестр фактических комиссионных выплат",(t.payments||[]).length? (t.payments||[]).map(p=>p.kind+" · "+money(p.amount)+" · "+p.paymentDate+" · "+(p.reference||"референс не указан")).join("\\n"):"Комиссия ещё не выплачивалась"),
     field("Дата подписания договора",t.contractSignedAt||"Не отмечена"),field("Дата приёмки объекта",t.objectAcceptedAt||"Не отмечена"));
    if(!t.contractSignedAt||!t.objectAcceptedAt)card.append(actionButton("Зафиксировать даты договора и приёмки","secondary",()=>recordCommissionMilestones(t)));
-   const kinds=[["admin_single","Выплата администратору",t.adminAmount],["partner_first","Партнёр · первый транш",Math.round(t.partnerAmount*50)/100],["partner_second","Партнёр · второй транш",t.partnerAmount-Math.round(t.partnerAmount*50)/100]];
+   const kinds=[["admin_single","Выплата администратору",t.adminAmount],["partner_first","Партнёр · первый транш",halfMoney(t.partnerAmount)],["partner_second","Партнёр · второй транш",subtractMoney(t.partnerAmount,halfMoney(t.partnerAmount))]];
    kinds.forEach(([kind,label,amount])=>{
     const pay=paid[kind],ready=t.eligibility?.[kind],line=el("div","partner-finance-payment");
     line.append(el("strong","",label+" · "+money(amount)),el("p","muted",pay?"Выплачено · "+pay.paymentDate:ready?"Условие выполнено — ожидает подтверждения выплаты":"Условие выплаты пока не выполнено"));
@@ -478,7 +478,7 @@ async function restorePartner(partnerId,name){
  try{await api("/admin/partners/"+partnerId+"/status",{method:"PATCH",body:JSON.stringify({status:"active"})});toast("Партнёр восстановлен");await loadPartners()}
  catch(e){notice("Не удалось восстановить партнёра: "+e.message,true)}
 }
-function money(value){return Number(value||0).toLocaleString("ru-RU",{maximumFractionDigits:2})+" ₽"}
+function money(value){return Number(value||0).toLocaleString("ru-RU",{maximumFractionDigits:2})+" ₽"}\nfunction moneyCents(value){const amount=Number(value??0);return Number.isFinite(amount)?Math.round(amount*100):0}\nfunction addMoney(a,b){return (moneyCents(a)+moneyCents(b))/100}\nfunction subtractMoney(a,b){return Math.max(0,moneyCents(a)-moneyCents(b))/100}\nfunction percentMoney(amount,percent){return Math.round(moneyCents(amount)*Number(percent)/100)/100}\nfunction halfMoney(amount){return Math.round(moneyCents(amount)*50/100)/100}
 function commissionStatus(t,kind,amount){
  const paid=(t.payments||[]).find(p=>p.kind===kind);
  if(paid)return "Подтверждено: "+money(paid.amount)+" · "+(paid.paymentDate||"дата не указана");
