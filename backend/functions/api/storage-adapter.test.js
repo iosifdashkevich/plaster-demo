@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-const sourceBytesFixture=Buffer.alloc(1024,0x41);
+const sourceBytesFixture=Buffer.concat([Buffer.from("%PDF-1.7\\n"),Buffer.alloc(1015,0x41)]);
 const scannedSha256=createHash("sha256").update(sourceBytesFixture).digest("hex");
 import {createDisabledDocumentStorageAdapter,createS3CompatibleDocumentStorageAdapter} from "./storage-adapter.js";
 const documentId="11111111-1111-4111-8111-111111111111",versionId="22222222-2222-4222-8222-222222222222",objectKey=`documents/${documentId}/${versionId}`;
@@ -17,6 +17,14 @@ test("S3 adapter refuses incomplete dependencies",()=>{assert.throws(()=>createS
 test("upload requires authorization, UUID identities, allowed MIME and bounded size",async()=>{const {adapter,calls}=makeAdapter();await assert.rejects(adapter.createQuarantineUpload({documentId,versionId,contentType:"application/pdf",contentLength:100,authorized:false}),/STORAGE_UPLOAD_FORBIDDEN/);await assert.rejects(adapter.createQuarantineUpload({documentId:"../public",versionId,contentType:"application/pdf",contentLength:100,authorized:true}),/STORAGE_OBJECT_ID_INVALID/);await assert.rejects(adapter.createQuarantineUpload({documentId,versionId,contentType:"text/html",contentLength:100,authorized:true}),/STORAGE_CONTENT_TYPE_UNSUPPORTED/);await assert.rejects(adapter.createQuarantineUpload({documentId,versionId,contentType:"application/pdf",contentLength:16*1024*1024,authorized:true}),/STORAGE_CONTENT_LENGTH_INVALID/);assert.equal(calls.length,0);});
 test("upload creates opaque quarantine keys and short-lived HTTPS targets",async()=>{const {adapter,calls,classes}=makeAdapter();const r=await adapter.createQuarantineUpload({documentId,versionId,contentType:"application/pdf",contentLength:1024,authorized:true});assert.equal(r.objectKey,`quarantine/${documentId}/${versionId}`);assert.equal(r.uploadUrl,"https://storage.example/upload");assert.equal(r.expiresAt,"2026-12-11T12:02:00.000Z");assert.deepEqual(r.requiredHeaders,{"content-type":"application/pdf","if-none-match":"*"});assert.equal(Object.hasOwn(r.requiredHeaders,"content-length"),false);assert.ok(calls[0].command instanceof classes.PutObjectCommand);assert.equal(calls[0].command.input.IfNoneMatch,"*");assert.equal(calls[0].command.input.ServerSideEncryption,"AES256");assert.equal(calls[0].options.expiresIn,120);});
 test("upload TTL cannot exceed five minutes",async()=>{const {adapter}=makeAdapter();await assert.rejects(adapter.createQuarantineUpload({documentId,versionId,contentType:"application/pdf",contentLength:1024,authorized:true,expiresInSeconds:301}),/STORAGE_TTL_OUT_OF_RANGE/);});
+test("server-side hashing verifies actual file signatures instead of trusting browser MIME metadata",async()=>{
+ const {adapter}=makeAdapter({sourceBytes:Buffer.alloc(1024,0x41)});
+ await assert.rejects(adapter.hashQuarantineObject({objectKey:`quarantine/${documentId}/${versionId}`,expectedContentLength:1024,authorized:true}),/STORAGE_FILE_SIGNATURE_UNSUPPORTED/);
+ const {adapter:pngAdapter}=makeAdapter({sourceType:"image/png",sourceBytes:Buffer.concat([Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]),Buffer.alloc(1016,0x41)])});
+ const png=await pngAdapter.hashQuarantineObject({objectKey:`quarantine/${documentId}/${versionId}`,expectedContentLength:1024,authorized:true});
+ assert.equal(png.contentType,"image/png");
+});
+
 test("head inspection checks actual length and returns safe scan inputs",async()=>{const {adapter}=makeAdapter();const r=await adapter.inspectQuarantineObject({objectKey:`quarantine/${documentId}/${versionId}`,expectedContentLength:1024});assert.deepEqual(r,{contentLength:1024,contentType:"application/pdf",checksumSha256:"checksum"});await assert.rejects(adapter.inspectQuarantineObject({objectKey:"quarantine/../../public"}),/STORAGE_OBJECT_KEY_INVALID/);await assert.rejects(adapter.inspectQuarantineObject({objectKey:`quarantine/${documentId}/${versionId}`,expectedContentLength:999}),/STORAGE_OBJECT_LENGTH_MISMATCH/);});
 test("promotion requires a clean approved version and matching private object identities",async()=>{
  const {adapter,calls,classes}=makeAdapter();
@@ -39,7 +47,7 @@ test("promotion requires a clean approved version and matching private object id
  assert.equal(calls.some(command=>command instanceof classes.DeleteObjectCommand),false);
 });
 test("promotion refuses a quarantine object whose bytes differ from the malware-scanned digest",async()=>{
- const {adapter,calls,classes}=makeAdapter({sourceBytes:Buffer.alloc(1024,0x42)});
+ const {adapter,calls,classes}=makeAdapter({sourceBytes:Buffer.concat([Buffer.from("%PDF-1.7\\n"),Buffer.alloc(1015,0x42)])});
  await assert.rejects(adapter.promoteQuarantinedObject({
   sourceObjectKey:`quarantine/${documentId}/${versionId}`,destinationObjectKey:objectKey,
   authorized:true,scanStatus:"clean",reviewStatus:"approved",expectedContentLength:1024,expectedSha256Hex:scannedSha256
@@ -47,7 +55,7 @@ test("promotion refuses a quarantine object whose bytes differ from the malware-
  assert.equal(calls.some(command=>command instanceof classes.CopyObjectCommand),false);
 });
 test("promotion verifies destination bytes against the scanned digest after copy",async()=>{
- const {adapter,calls,classes}=makeAdapter({destinationBytes:Buffer.alloc(1024,0x42)});
+ const {adapter,calls,classes}=makeAdapter({destinationBytes:Buffer.concat([Buffer.from("%PDF-1.7\\n"),Buffer.alloc(1015,0x42)])});
  await assert.rejects(adapter.promoteQuarantinedObject({
   sourceObjectKey:`quarantine/${documentId}/${versionId}`,destinationObjectKey:objectKey,
   authorized:true,scanStatus:"clean",reviewStatus:"approved",expectedContentLength:1024,expectedSha256Hex:scannedSha256
