@@ -887,7 +887,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
          values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
          returning report_id,review_status,created_at`,
         [leadId,companyId,locked.rows[0].partner_id,report.contactedAt,report.estimateAmount,
-         report.contractAmount,null,null,report.noteCipher,createdAt]
+         report.contractAmount,report.paymentAmount,report.paymentDate,report.noteCipher,createdAt]
       );
       const row=inserted.rows[0];
       await client.query(
