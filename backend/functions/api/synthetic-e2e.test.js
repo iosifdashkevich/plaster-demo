@@ -116,19 +116,24 @@ test("synthetic end-to-end: partner application -> approval/invite -> activation
   const duplicate=await repo.insertLead({leadId:duplicateId,partnerId:activation.partnerId,clientNameCipher:security.encrypt("Synthetic Client 2"),clientPhoneCipher:security.encrypt("+79990000002"),phoneHash:security.contactHash("+79990000002"),city:"Екатеринбург",objectType:"apartment",requestedService:"acceptance",budgetAmount:0,consentAt:"2026-12-08T00:03:00.000Z",consentVersion:"test-v1",referralTokenHash:null,status:"submitted",createdAt:"2026-12-08T00:03:00.000Z"});
   assert.equal(duplicate.status,"duplicate_check");
   assert.equal(duplicate.duplicateCandidate,true);
-  const sequence=["duplicate_check","approved","transferred","in_progress","contract","paid","reward_due"];
+  const sequence=["duplicate_check","approved"];
   let previous="submitted";
   for(const status of sequence){
-    const changed=await repo.reviewLead(leadId,{status,note:"synthetic progression",reviewerSubject:"admin-test",reviewedAt:"2026-12-08T00:04:00.000Z",allowedPreviousStatuses:leadAllowedPreviousStatuses(status)});
+    const changed=await repo.reviewLead(leadId,{status,note:"synthetic review progression",reviewerSubject:"admin-test",reviewedAt:"2026-12-08T00:04:00.000Z",allowedPreviousStatuses:leadAllowedPreviousStatuses(status)});
     assert.equal(changed.previousStatus,previous);
     assert.equal(changed.status,status);
     previous=status;
   }
-  const blockedRewardPaid=await repo.reviewLead(leadId,{status:"reward_paid",note:"synthetic attempt without commission ledger",reviewerSubject:"admin-test",reviewedAt:"2026-12-08T00:05:00.000Z",allowedPreviousStatuses:leadAllowedPreviousStatuses("reward_paid")});
-  assert.equal(blockedRewardPaid.reason,"COMMISSION_LEDGER_NOT_COMPLETE");
-  assert.equal(store.leads.get(leadId).status,"reward_due");
-  assert.ok(store.events.length>=7);
-  assert.ok(store.audits.length>=8);
+  // Post-approval assignment and operational lifecycle are owned by their
+  // dedicated company/assignment endpoints, not the administrator review API.
+  for(const status of ["transferred","in_progress","contract","paid","reward_due","reward_paid","closed"]){
+    const blocked=await repo.reviewLead(leadId,{status,note:"must use dedicated workflow",reviewerSubject:"admin-test",reviewedAt:"2026-12-08T00:05:00.000Z",allowedPreviousStatuses:leadAllowedPreviousStatuses(status)});
+    assert.equal(blocked.conflict,true,status+" must not be writable through admin review");
+    assert.equal(blocked.currentStatus,"approved");
+  }
+  assert.equal(store.leads.get(leadId).status,"approved");
+  assert.equal(store.events.length,2);
+  assert.ok(store.audits.length>=3);
   const reused=await repo.activateInvitation(security.hashOpaque(invitation.token),await hashPassword(password),"2026-12-08T00:05:00.000Z");
   assert.deepEqual(reused,{invalid:true});
 });
