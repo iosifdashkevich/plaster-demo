@@ -332,50 +332,28 @@ for (const portal of [
   });
 }
 
-test("admin document registry allows decisions only for quarantined clean pending versions",()=>{
-  const html=fs.readFileSync(new URL("./admin.html",import.meta.url),"utf8");
-  assert.ok(html.includes('data-tab="documents"'));
-  assert.ok(html.includes('id="documentReviewFilter"'));
-  assert.ok(html.includes('reviewStatus:$(\"documentReviewFilter\").value'));
-  assert.ok(html.includes("version.versionId"),
-    "review UI must use the versionId field returned by the document registry DTO");
-  assert.ok(html.includes('quarantined:"В карантине"')&&html.includes('available:"Опубликован"'),
-    "document lifecycle states must be localized in the admin registry");
-  assert.ok(html.includes('version.reviewStatus==="pending_review"&&version.uploadStatus==="quarantined"&&version.scanStatus==="clean"'),
-    "review controls must require a pending review, quarantined upload and clean scan");
-  assert.ok(html.includes('"/admin/documents/"+encodeURIComponent(item.documentId)+"/versions/"+encodeURIComponent(version.versionId)+"/review"'),
-    "decision must target the exact document version");
-  assert.ok(html.includes('JSON.stringify({decision,note})'),
-    "admin decision and note must be sent to the server");
-  assert.ok(html.includes('note.maxLength=2000'),
-    "review note must respect the server-side maximum length");
-  assert.ok(html.includes('decision==="rejected"&&note.length<3'),
-    "rejection must require a meaningful reason");
-  assert.ok(html.includes('Одобрение не публикует файл и не открывает скачивание'),
-    "approval must remain separate from publication and download");
-  assert.ok(html.includes('await loadAdminDocuments()'),
-    "the document queue must refresh after a successful decision");
-  assert.ok(html.includes('limit:String(pageSize),offset:String(docOffset)'),
-    "admin document queue must use server-side pagination");
-  assert.ok(html.includes('docOffset>0&&docOffset>=docTotal'),
-    "document queue must clamp the page when review decisions remove the last visible records");
-  assert.ok(html.includes('id="adminDocumentPager"')&&html.includes('id="prevAdminDocuments"')&&html.includes('id="nextAdminDocuments"'),
-    "document queue must expose accessible page status and navigation");
-  assert.ok(html.includes('docOffset=0;loadAdminDocuments()'),
-    "changing review filters must return to the first page");
-});
-test("admin document publication is available only after clean scan and explicit approval",()=>{
+test("admin document registry exposes automatic release and emergency access blocking",()=>{
  const html=fs.readFileSync(new URL("./admin.html",import.meta.url),"utf8");
- assert.ok(html.includes('version.reviewStatus==="approved"&&version.uploadStatus==="quarantined"&&version.scanStatus==="clean"'),
-  "publication control must require an approved, clean version still in quarantine");
- assert.ok(html.includes('"/admin/documents/"+encodeURIComponent(item.documentId)+"/versions/"+encodeURIComponent(version.versionId)+"/publish"'),
-  "publication must target the exact document version");
- assert.ok(html.includes("result.cleanupPending?"),
-  "deferred quarantine cleanup must be reported separately from publication failure");
- assert.ok(html.includes('await loadAdminDocuments()'),
-  "document queue must refresh after publication");
- assert.ok(html.includes("Публикация выполняется в закрытое хранилище"),
-  "the admin UI must explain private publication and separate download authorization");
+ assert.ok(html.includes('data-tab="documents"'));
+ assert.ok(html.includes("releaseMode"));
+ assert.ok(html.includes('version.releaseMode==="automatic"'));
+ assert.ok(html.includes('item.accessBlockedAt'));
+ assert.ok(html.includes('toggleAdminDocumentAccess'));
+ assert.ok(html.includes('"/admin/documents/"+encodeURIComponent(item.documentId)+"/access"'));
+ assert.ok(html.includes("JSON.stringify({blocked,note})"));
+ assert.ok(html.includes("Администратор может заблокировать доступ к отдельному документу"));
+ assert.ok(html.includes('id="adminDocumentPager"')&&html.includes('id="prevAdminDocuments"')&&html.includes('id="nextAdminDocuments"'));
+ assert.ok(html.includes("docOffset>0&&docOffset>=docTotal"));
+ assert.ok(!html.includes("/versions/") || !html.includes("/publish"));
+ assert.ok(!html.includes("/versions/") || !html.includes("/review"));
+});
+test("automatic document release is represented as private role-based access, not public publication",()=>{
+ const html=fs.readFileSync(new URL("./admin.html",import.meta.url),"utf8");
+ assert.ok(html.includes("Файлы регистрируются и размещаются автоматически в приватном хранилище"));
+ assert.ok(html.includes("Доступ партнёра и строительной компании определяется правами соответствующей сделки"));
+ assert.ok(html.includes("Антивирусная проверка не выполнялась"));
+ assert.ok(html.includes("это не является подтверждением отсутствия вредоносного содержимого"));
+ assert.ok(html.includes('"/admin/documents/"+encodeURIComponent(item.documentId)+"/access"'));
 });
 test("partner and company document download controls require an available exact version",()=>{
  const partner=fs.readFileSync(new URL("./partner.html",import.meta.url),"utf8");
