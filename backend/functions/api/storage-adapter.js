@@ -47,15 +47,45 @@ export function createS3CompatibleDocumentStorageAdapter({client,bucket,commands
     if (authorized !== true) throw storageError("STORAGE_SCAN_READ_FORBIDDEN");
     if (!validObjectKey(objectKey,"quarantine")) throw storageError("STORAGE_OBJECT_KEY_INVALID");
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(storageError("STORAGE_READ_TIMEOUT")), readTimeoutMs);
+    let body = null;
+    let timer;
+    const timeoutError = storageError("STORAGE_READ_TIMEOUT");
+    timer = setTimeout(() => {
+      controller.abort(timeoutError);
+      // AWS SDK returns a Node readable stream. Destroy it as well as aborting
+      // the request so a stalled body cannot outlive the configured read limit.
+      if (typeof body?.destroy === "function" && !body.destroyed) body.destroy(timeoutError);
+    }, readTimeoutMs);
     let result;
     try {
       result = await client.send(new commands.GetObjectCommand({Bucket:bucket,Key:objectKey}), { abortSignal: controller.signal });
-    } finally {
+      body = result?.Body;
+      if (!body || typeof body[Symbol.asyncIterator] !== "function") {
+        clearTimeout(timer);
+        throw storageError("STORAGE_OBJECT_STREAM_UNAVAILABLE");
+      }
+    } catch (error) {
       clearTimeout(timer);
+      if (controller.signal.aborted) throw timeoutError;
+      throw error;
     }
-    if (!result?.Body || typeof result.Body[Symbol.asyncIterator] !== "function") throw storageError("STORAGE_OBJECT_STREAM_UNAVAILABLE");
-    return result.Body;
+    // Keep the timeout active while the caller consumes the body, not merely
+    // until S3 has returned response headers.
+    return (async function* boundedBody() {
+      try {
+        for await (const chunk of body) {
+          if (controller.signal.aborted) throw timeoutError;
+          yield chunk;
+        }
+        if (controller.signal.aborted) throw timeoutError;
+      } catch (error) {
+        if (controller.signal.aborted) throw timeoutError;
+        throw error;
+      } finally {
+        clearTimeout(timer);
+        if (controller.signal.aborted && typeof body?.destroy === "function" && !body.destroyed) body.destroy(timeoutError);
+      }
+    })();
   }
   async function promoteQuarantinedObject({sourceObjectKey,destinationObjectKey,authorized,scanStatus,reviewStatus,expectedContentLength}={}) {
     if(authorized!==true) throw storageError("STORAGE_PROMOTION_FORBIDDEN");
