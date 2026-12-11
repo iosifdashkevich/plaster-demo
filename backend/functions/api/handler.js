@@ -802,6 +802,67 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (typeof repository.listAdminCommission !== "function") return response(503, { error: "COMMISSION_REPOSITORY_NOT_CONFIGURED" }, origin);
         return response(200, await repository.listAdminCommission(), origin);
       }
+      if (path === "/admin/commission-settlements" && method === "GET") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        if (typeof repository.listAdminCommissionSettlements !== "function")
+          return response(503, { error: "COMMISSION_SETTLEMENT_REPOSITORY_NOT_CONFIGURED" }, origin);
+        return response(200, { settlements: await repository.listAdminCommissionSettlements() }, origin);
+      }
+      const companyCommissionReceiptRoute = /^\\/admin\\/leads\\/([0-9a-f-]{36})\\/commission-receipts$/.exec(path);
+      if (companyCommissionReceiptRoute && method === "POST") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        const body = readBody(event);
+        const amountRaw = String(body.amount ?? "").trim();
+        const amount = Number(amountRaw);
+        const amountHasKopekPrecision = /^(?:\\d+(?:\\.\\d{1,2})?|\\.\\d{1,2})$/.test(amountRaw);
+        const date = cleanString(body.paymentDate, 10);
+        const reference = cleanString(body.reference, 100).trim();
+        const dateValid = /^\\d{4}-\\d{2}-\\d{2}$/.test(date) && date <= currentDateInTimeZone() &&
+          !Number.isNaN(Date.parse(date)) && new Date(date+"T00:00:00Z").toISOString().slice(0,10) === date;
+        if (!amountHasKopekPrecision || !Number.isFinite(amount) || amount <= 0 || amount > 999999999999 ||
+            !dateValid || reference.length < 3)
+          return response(400, { error: "INVALID_COMPANY_COMMISSION_RECEIPT" }, origin);
+        if (typeof repository.recordCompanyCommissionReceipt !== "function")
+          return response(503, { error: "COMMISSION_SETTLEMENT_REPOSITORY_NOT_CONFIGURED" }, origin);
+        const result = await repository.recordCompanyCommissionReceipt({
+          leadId: companyCommissionReceiptRoute[1], amount, paymentDate: date,
+          referenceCipher: security.encrypt(reference),
+          referenceHash: security.hashOpaque(reference.toLowerCase()),
+          actorSubject: principal.userId, recordedAt: new Date().toISOString()
+        });
+        if (!result) return response(404, { error: "COMMISSION_TERMS_NOT_FOUND" }, origin);
+        if (result.conflict) return response(409, { error: result.reason }, origin);
+        return response(201, result, origin);
+      }
+      const partnerCommissionDistributionRoute = /^\\/admin\\/leads\\/([0-9a-f-]{36})\\/partner-distributions$/.exec(path);
+      if (partnerCommissionDistributionRoute && method === "POST") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        const body = readBody(event);
+        const amountRaw = String(body.amount ?? "").trim();
+        const amount = Number(amountRaw);
+        const amountHasKopekPrecision = /^(?:\\d+(?:\\.\\d{1,2})?|\\.\\d{1,2})$/.test(amountRaw);
+        const date = cleanString(body.paymentDate, 10);
+        const reference = cleanString(body.reference, 100).trim();
+        const dateValid = /^\\d{4}-\\d{2}-\\d{2}$/.test(date) && date <= currentDateInTimeZone() &&
+          !Number.isNaN(Date.parse(date)) && new Date(date+"T00:00:00Z").toISOString().slice(0,10) === date;
+        if (!amountHasKopekPrecision || !Number.isFinite(amount) || amount <= 0 || amount > 999999999999 ||
+            !dateValid || reference.length < 3)
+          return response(400, { error: "INVALID_PARTNER_COMMISSION_DISTRIBUTION" }, origin);
+        if (typeof repository.recordPartnerCommissionDistribution !== "function")
+          return response(503, { error: "COMMISSION_SETTLEMENT_REPOSITORY_NOT_CONFIGURED" }, origin);
+        const result = await repository.recordPartnerCommissionDistribution({
+          leadId: partnerCommissionDistributionRoute[1], amount, paymentDate: date,
+          referenceCipher: security.encrypt(reference),
+          referenceHash: security.hashOpaque(reference.toLowerCase()),
+          actorSubject: principal.userId, recordedAt: new Date().toISOString()
+        });
+        if (!result) return response(404, { error: "COMMISSION_TERMS_NOT_FOUND" }, origin);
+        if (result.conflict) return response(409, { error: result.reason }, origin);
+        return response(201, result, origin);
+      }
       const commissionTermsRoute = /^\/admin\/leads\/([0-9a-f-]{36})\/commission$/.exec(path);
       if (commissionTermsRoute && method === "PUT") {
         const principal = await auth?.requireAdmin?.(event);
