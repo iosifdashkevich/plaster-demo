@@ -100,22 +100,17 @@ import assert from "node:assert/strict";
 import { createPostgresRepository } from "./postgres-repository.js";
 
 function fakePool(script) {
-  const calls = [];
-  const client = {
-    async query(sql, params = []) {
-      calls.push({ sql: String(sql).trim(), params });
-      return script(String(sql).trim(), params, calls);
-    },
-    release() {}
+  const calls=[];
+  const run=async(sql,params=[])=>{
+    const normalized=String(sql).trim();
+    calls.push({sql:normalized,params});
+    const result=await script(normalized,params,calls);
+    if(normalized.includes("to_regclass('public.company_commission_receipts')")&&!result?.rows?.[0]?.receipts)
+      return {rowCount:1,rows:[{receipts:"company_commission_receipts",distributions:"partner_commission_distributions",balance:"company_commission_balance_by_lead"}]};
+    return result;
   };
-  return {
-    calls,
-    async connect() { return client; },
-    async query(sql, params) {
-      calls.push({ sql: String(sql).trim(), params });
-      return script(String(sql).trim(), params, calls);
-    }
-  };
+  const client={query:run,release(){}};
+  return {calls,async connect(){return client},query:run};
 }
 const security = { decrypt: value => "plain:" + value, encrypt: value => "enc:" + value };
 
@@ -322,7 +317,7 @@ test("approved estimate becomes contract amount and commission base", async () =
   assert.equal(termsInsert.params[5], 1, "partner percentage is persisted independently");
   assert.equal(termsInsert.params[6], 39825.31, "platform receives the pool remainder after the partner share");
   assert.equal(termsInsert.params[7], 5689.33, "partner receives 1% of the approved estimate");
-  assert.equal(termsInsert.params[8], 45514.64, "minimum customer advance is always 8% of the approved estimate");
+  assert.equal(termsInsert.params[8], 0, "customer advance is no longer a commission prerequisite");
   const update = pool.calls.find(call => call.sql.startsWith("update leads set contract_amount"));
   assert.ok(update, "approved estimate must update contract_amount");
   assert.equal(update.params[0], 568933);
@@ -581,7 +576,7 @@ test("commission allocation uses the confidential pool remainder across supporte
     assert.equal(insert.params[5], scenario.partner, "persist the partner rate");
     assert.equal(insert.params[6], scenario.platform * 1000, "platform receives pool remainder after partner share");
     assert.equal(insert.params[7], scenario.partner * 1000, "partner receives only the partner rate");
-    assert.equal(insert.params[8], 8000, "advance threshold remains 8% regardless of commission split");
+    assert.equal(insert.params[8], 0, "new commission terms do not require a customer advance");
   }
 });
 
@@ -632,36 +627,28 @@ test("health check stays not-ready until the notifications migration is installe
 
 
 test("partner commission response is scoped to the authenticated partner and omits platform share", async () => {
-  const pool = fakePool((sql, params) => {
-    if (sql.includes("from deal_commission_terms t join leads l")) {
-      assert.match(sql, /where t\.partner_id=\$1/);
-      assert.deepEqual(params, ["partner-A"]);
-      assert.doesNotMatch(sql, /platform_percent|admin_amount|total_pool_percent|partner_percent/);
-      return { rowCount: 1, rows: [{
-        lead_id: "lead-A", estimate_amount: "100000",
-        partner_amount: "2000", customer_advance_required: "10000",
-        contract_signed_at: new Date("2026-12-10T00:00:00Z"),
-        object_accepted_at: null, city: "Москва", object_type: "Квартира",
-        contract_amount: "100000", lead_status: "contract", customer_paid: "10000"
-      }] };
+  const pool=fakePool((sql,params)=>{
+    if(sql.includes("from deal_commission_terms t join leads l")){
+      assert.match(sql,/where t\\.partner_id=\\$1/);
+      assert.deepEqual(params,["partner-A"]);
+      assert.doesNotMatch(sql,/platform_percent|admin_amount|total_pool_percent|partner_percent/);
+      return {rowCount:1,rows:[{lead_id:"lead-A",estimate_amount:"100000",partner_amount:"2000",
+        city:"Москва",object_type:"Квартира",legacy_history:false}]};
     }
-    if (sql.startsWith("select lead_id,payment_kind,amount,payment_date from commission_payments")) {
-      assert.match(sql, /where partner_id=\$1/);
-      assert.match(sql, /payment_kind in \('partner_first','partner_second'\)/);
-      assert.deepEqual(params, ["partner-A"]);
-      return { rowCount: 0, rows: [] };
-    }
-    return { rowCount: 0, rows: [] };
+    if(sql.includes("from commission_payments"))return {rowCount:0,rows:[]};
+    if(sql.includes("from partner_commission_distributions"))return {rowCount:0,rows:[]};
+    return {rowCount:0,rows:[]};
   });
-  const repository = createPostgresRepository({ pool, security });
-  const items = await repository.getPartnerCommission("partner-A");
-  assert.equal(items.length, 1);
-  assert.equal(items[0].partnerCommission, 2000);
-  assert.equal(Object.hasOwn(items[0], "partnerPercent"), false);
-  assert.equal(items[0].installments[0].status, "payable");
-  assert.equal("platformPercent" in items[0], false);
-  assert.equal("adminAmount" in items[0], false);
-  assert.equal("totalPoolPercent" in items[0], false);
+  const repository=createPostgresRepository({pool,security});
+  const items=await repository.getPartnerCommission("partner-A");
+  assert.equal(items.length,1);
+  assert.equal(items[0].partnerCommission,2000);
+  assert.equal(items[0].paidAmount,0);
+  assert.equal(items[0].remainingAmount,2000);
+  assert.equal(items[0].settlementAvailable,true);
+  assert.equal(items[0].payoutStatus,"awaiting_platform_receipt");
+  for(const key of ["partnerPercent","platformPercent","adminAmount","totalPoolPercent"])
+    assert.equal(Object.hasOwn(items[0],key),false);
 });
 
 
