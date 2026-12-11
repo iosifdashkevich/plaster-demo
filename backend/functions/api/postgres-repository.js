@@ -1206,6 +1206,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if(!lead.rows[0].company_id)return {conflict:true,reason:"COMMISSION_COMPANY_NOT_ASSIGNED"};
       const terms=await client.query("select estimate_amount,total_pool_percent from deal_commission_terms where lead_id=$1 for update",[leadId]);
       if(!terms.rowCount)return null;
+      const legacy=await client.query("select 1 from commission_payments where lead_id=$1 limit 1",[leadId]);
+      if(legacy.rowCount)return {conflict:true,reason:"LEGACY_COMMISSION_HISTORY_REQUIRES_RECONCILIATION"};
       const poolDue=percentOfMoney(terms.rows[0].estimate_amount,terms.rows[0].total_pool_percent);
       const prior=await client.query("select coalesce(sum(amount),0)::numeric(14,2) total from company_commission_receipts where lead_id=$1",[leadId]);
       const received=Number(prior.rows[0].total||0);
@@ -1228,6 +1230,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if(!lead.rowCount)return null;
       const terms=await client.query("select partner_id,partner_amount from deal_commission_terms where lead_id=$1 for update",[leadId]);
       if(!terms.rowCount)return null;
+      const legacy=await client.query("select 1 from commission_payments where lead_id=$1 limit 1",[leadId]);
+      if(legacy.rowCount)return {conflict:true,reason:"LEGACY_COMMISSION_HISTORY_REQUIRES_RECONCILIATION"};
       const receipts=await client.query("select coalesce(sum(amount),0)::numeric(14,2) total from company_commission_receipts where lead_id=$1",[leadId]);
       const distributions=await client.query("select coalesce(sum(amount),0)::numeric(14,2) total from partner_commission_distributions where lead_id=$1",[leadId]);
       const received=Number(receipts.rows[0].total||0), distributed=Number(distributions.rows[0].total||0);
@@ -1262,7 +1266,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       estimateAmount:Number(row.estimate_amount),poolPercent:Number(row.total_pool_percent),
       poolDue:Number(row.pool_due),poolReceived:Number(row.pool_received),poolOutstanding:Number(row.pool_outstanding),
       partnerEntitlement:Number(row.partner_amount),partnerDistributed:Number(row.partner_distributed),
-      partnerRemaining:Number(row.partner_remaining),platformRetainedFromReceived:Number(row.platform_retained_from_received)
+      partnerRemaining:Number(row.partner_remaining),platformRetainedFromReceived:Number(row.platform_retained_from_received),legacyHistory:Boolean(row.legacy_history)
     }))};
   }
 
