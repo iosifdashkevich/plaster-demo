@@ -25,6 +25,8 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   await pool.query(documentNoScannerMigration);
   const documentAutomaticReleaseMigration = await readFile(new URL("../../migrations/20261221_document_automatic_release_and_access_block.sql", import.meta.url), "utf8");
   await pool.query(documentAutomaticReleaseMigration);
+  const partnerSourceAssignmentMigration = await readFile(new URL("../../migrations/20261225_partner_source_document_assignment.sql", import.meta.url), "utf8");
+  await pool.query(partnerSourceAssignmentMigration);
   const contractAmountGuardMigration = await readFile(new URL("../../migrations/20261215_lead_contract_amount_guard.sql", import.meta.url), "utf8");
   await pool.query(contractAmountGuardMigration);
   const reportReviewGuardMigration = await readFile(new URL("../../migrations/20261216_company_report_review_guard.sql", import.meta.url), "utf8");
@@ -344,10 +346,29 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     assert.equal(Object.hasOwn(partnerCommissionForLead, secretField), false, "partner commission must not expose " + secretField);
   }
   assert.deepEqual(await repository.getPartnerCommission(crypto.randomUUID()), []);
+  const preAssignmentPartnerDocumentId=crypto.randomUUID(),preAssignmentPartnerVersionId=crypto.randomUUID();
+  const preAssignmentPartnerDocument=await repository.createDocumentUploadIntent({
+    documentId:preAssignmentPartnerDocumentId,versionId:preAssignmentPartnerVersionId,leadId,
+    partnerId:activated.partnerId,companyId:null,category:"partner_source_material",
+    audience:"assigned_parties_and_admin",title:"Материалы до назначения компании",
+    filename:"pre-assignment.pdf",contentType:"application/pdf",contentLength:2048,
+    storageKey:`quarantine/${preAssignmentPartnerDocumentId}/${preAssignmentPartnerVersionId}`,
+    uploadExpiresAt:new Date(Date.parse(now)+3600000).toISOString(),actorRole:"partner",
+    actorUserId:"synthetic-pre-assignment-uploader",createdAt:new Date(Date.parse(now)+1900).toISOString()
+  });
+  assert.equal(preAssignmentPartnerDocument.created,true);
   const assigned = await repository.assignLeadToCompany(leadId, companyId, {
     actorSubject: "integration-admin", assignedAt: new Date(Date.parse(now) + 2000).toISOString()
   });
   assert.equal(assigned.status, "transferred");
+  const preAssignmentLinkedDocument=await pool.query(
+    "select company_id from documents where document_id=$1",[preAssignmentPartnerDocumentId]);
+  assert.equal(preAssignmentLinkedDocument.rows[0].company_id,companyId,
+    "partner source material uploaded before assignment must be linked to the company during assignment");
+  const assignmentAudit=await pool.query(
+    "select action from document_audit_events where document_id=$1 and action='document.assigned_company_linked'",
+    [preAssignmentPartnerDocumentId]);
+  assert.equal(assignmentAudit.rowCount,1);
 
   // Document registry: real PostgreSQL tenant isolation, latest-version DTOs and
   // deliberate omission of private storage/hash/review fields.
@@ -388,7 +409,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(preservedDocuments.rows[0].total,4);
 
   const partnerDocuments = await repository.listPartnerDocuments(activated.partnerId,{limit:25,offset:0});
-  assert.equal(partnerDocuments.total,1);
+  assert.equal(partnerDocuments.total,2);
   assert.equal(partnerDocuments.items[0].documentId,partnerDocumentId);
   assert.equal(partnerDocuments.items[0].partnerId,activated.partnerId);
   assert.equal(partnerDocuments.items[0].currentVersion.filename,"synthetic-latest.pdf");
@@ -401,7 +422,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(pendingCompanyDocuments.total,1);
   assert.equal(pendingCompanyDocuments.items[0].documentId,profileDocumentId);
   const verifiedCompanyDocuments = await repository.listCompanyDocuments(companyId,{includeLeadDocuments:true,limit:25,offset:0});
-  assert.equal(verifiedCompanyDocuments.total,3);
+  assert.equal(verifiedCompanyDocuments.total,4);
   const partnerSharedDocumentId=crypto.randomUUID(), partnerSharedVersionId=crypto.randomUUID();
   const partnerSharedIntent=await repository.createDocumentUploadIntent({
     documentId:partnerSharedDocumentId,versionId:partnerSharedVersionId,leadId,partnerId:activated.partnerId,
@@ -423,7 +444,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     "owning partner must retain access to their shared source material");
 
   assert.deepEqual(new Set(verifiedCompanyDocuments.items.map(item=>item.documentId)),
-    new Set([companyDocumentId,profileDocumentId,platformAgreementDocumentId]));
+    new Set([companyDocumentId,profileDocumentId,platformAgreementDocumentId,preAssignmentPartnerDocumentId]));
   assert.equal((await repository.listCompanyDocuments(crypto.randomUUID())).total,0);
 
   await assert.rejects(
@@ -454,7 +475,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   );
 
   const adminDocumentQueue = await repository.listAdminDocuments({reviewStatus:"pending_review",limit:25,offset:0});
-  assert.equal(adminDocumentQueue.total,5);
+  assert.equal(adminDocumentQueue.total,6);
   assert.equal(adminDocumentQueue.items.some(item=>item.documentId===partnerDocumentId&&item.partnerId===activated.partnerId),true);
   assert.equal(adminDocumentQueue.items.some(item=>item.documentId===partnerSharedDocumentId),true);
   for (const item of [...partnerDocuments.items,...verifiedCompanyDocuments.items,...adminDocumentQueue.items]) {
