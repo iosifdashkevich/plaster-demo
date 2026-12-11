@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createHandler, currentDateInTimeZone } from "./handler.js";
 
 const origin = "https://iosifdashkevich.github.io";
+const testSecurity = { encrypt: value => value, contactHash: value => value, hashOpaque: value => value };
 const event = (method, path, body = {}, headers = {}) => ({
   httpMethod: method, path, headers: { origin, ...headers }, body: JSON.stringify(body)
 });
@@ -1445,10 +1446,10 @@ test("admin document publication copies privately, commits availability, then cl
     deleteObject:async args=>{calls.push({type:"cleanup",args});return {deleted:true};}
   };
   const url="/admin/documents/11111111-1111-4111-8111-111111111111/versions/22222222-2222-4222-8222-222222222222/publish";
-  const denied=await createHandler({repository,storage,auth:{requireAdmin:async()=>null}})(event("POST",url));
+  const denied=await createHandler({repository,storage,security:testSecurity,auth:{requireAdmin:async()=>null}})(event("POST",url));
   assert.equal(denied.statusCode,401);
   assert.equal(calls.length,0);
-  const result=await createHandler({repository,storage,auth:{requireAdmin:async()=>({userId:"admin-1"})}})(event("POST",url));
+  const result=await createHandler({repository,storage,security:testSecurity,auth:{requireAdmin:async()=>({userId:"admin-1"})}})(event("POST",url));
   assert.equal(result.statusCode,200);
   assert.equal(JSON.parse(result.body).uploadStatus,"available");
   assert.equal(JSON.parse(result.body).cleanupPending,false);
@@ -1465,7 +1466,7 @@ test("document publication keeps retryable quarantine copy when database commit 
     markDocumentVersionAvailable:async()=>{throw new Error("database unavailable");}};
   const storage={enabled:true,promoteQuarantinedObject:async()=>({sourceRetained:true}),
     deleteObject:async()=>{cleanupCalls++;}};
-  const handler=createHandler({repository,storage,auth:{requireAdmin:async()=>({userId:"admin-1"})}});
+  const handler=createHandler({repository,storage,security:testSecurity,auth:{requireAdmin:async()=>({userId:"admin-1"})}});
   const result=await handler(event("POST","/admin/documents/11111111-1111-4111-8111-111111111111/versions/22222222-2222-4222-8222-222222222222/publish"));
   assert.equal(result.statusCode,500);
   assert.equal(cleanupCalls,0);
@@ -1483,4 +1484,3 @@ test("document publication reports deferred cleanup without revoking committed a
   assert.equal(result.statusCode,200);
   assert.equal(JSON.parse(result.body).cleanupPending,true);
 });
-
