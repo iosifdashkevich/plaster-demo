@@ -22,8 +22,9 @@ The commission feature is additive and uses the existing API and PostgreSQL data
 16. Run `backend/migrations/20261224_company_report_single_contract_base_guard.sql` to require company reports to use one amount for the approved estimate and main contract, and to reject direct-SQL attempts to change that amount. Existing report history is not rewritten.
 17. Run `backend/migrations/20261226_commission_terms_lock_after_company_report.sql` to freeze the approved estimate and commission split once the company submits any financial report. Reports containing only a contact note do not lock terms; existing reports are not rewritten.
 18. Run `backend/migrations/20261227_verified_payment_adjustments.sql` to add the append-only correction journal for verified customer receipts. It does not change existing receipts or activate adjusted-balance calculations in the API; do not use the new table operationally until the repository/API and all financial projections are upgraded in a later release.
-19. Confirm each statement completes successfully. Do not drop or recreate existing tables.
-19. Redeploy/restart the API service only as part of the approved release.
+19. Run `backend/migrations/20261228_verified_payment_net_read_model.sql` to add read-only per-receipt and per-lead net-balance views. This does not switch API calculations or activate adjustments.
+20. Confirm each statement completes successfully. Do not drop or recreate existing tables.
+21. Redeploy/restart the API service only as part of the approved release.
 
 ## Commission and customer-payment rules
 
@@ -58,4 +59,4 @@ Migration `20261227_verified_payment_adjustments.sql` adds `verified_payment_adj
 
 PostgreSQL validates source-payment scope, locks the owning lead and original payment in a consistent order, prevents cumulative adjustments from exceeding the original receipt, rejects future-dated events, and blocks UPDATE/DELETE. The original `verified_payments` row is never modified.
 
-**This is a schema-only foundation, not yet an active financial workflow.** Current API aggregates, eligibility checks, and cabinet projections still read the original verified receipts. Do not insert production adjustments manually and do not treat this table as operational until the subsequent repository/API/read-model release changes all consumers to net verified receipts together.
+**This is a schema/read-model foundation, not yet an active financial workflow.** Migration `20261228_verified_payment_net_read_model.sql` adds `verified_payment_net_by_payment` and `verified_payment_net_by_lead` as read-only projections of gross, refund, reversal, adjusted and net amounts. Current API aggregates, eligibility checks, and cabinet projections still read the original verified receipts. Do not insert production adjustments manually and do not treat this table as operational until the subsequent repository/API release changes all consumers to net verified receipts together.
