@@ -11,6 +11,7 @@ export const DOCUMENT_CATEGORIES = Object.freeze([
   "customer_company_contract",
   "platform_company_contract",
   "partner_company_contract",
+  "platform_company_contract",
   "customer_payment_confirmation",
   "acceptance_act",
   "company_registration",
@@ -82,6 +83,10 @@ export function canCreateDocument(actor, input) {
 
     if (PROFILE_CATEGORIES.has(input.category)) {
       return input.leadId == null;
+    }
+
+    if (input.category === "platform_company_contract") {
+      return isCompanyVerified(actor) && input.leadId == null;
     }
 
     return isCompanyVerified(actor) &&
