@@ -338,6 +338,25 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(chronologyTerms.rows[0].contract_signed_at,null);
   assert.equal(chronologyTerms.rows[0].object_accepted_at,null);
 
+  // Isolate the company-report lock from payments and milestones: this lead has neither.
+  const reportOnlyLockClient=await pool.connect();
+  try {
+    await reportOnlyLockClient.query("BEGIN");
+    await reportOnlyLockClient.query("update leads set company_id=$1,status='transferred' where lead_id=$2",[companyId,chronologyLeadId]);
+    await reportOnlyLockClient.query(
+      `insert into company_deal_reports(lead_id,company_id,partner_id,estimate_amount,contract_amount,created_at)
+       values($1,$2,$3,50000,50000,now())`,
+      [chronologyLeadId,companyId,activated.partnerId]
+    );
+    await assert.rejects(
+      reportOnlyLockClient.query("update deal_commission_terms set partner_percent=3 where lead_id=$1",[chronologyLeadId]),
+      /COMMISSION_TERMS_LOCKED_AFTER_FINANCIAL_EVENT/,
+      "company financial report alone must freeze the approved commission terms"
+    );
+  } finally {
+    await reportOnlyLockClient.query("ROLLBACK");
+    reportOnlyLockClient.release();
+  }
 
   // Partner commission projection must expose only that partner's approved amount and milestones.
   const partnerCommission = await repository.getPartnerCommission(activated.partnerId);
