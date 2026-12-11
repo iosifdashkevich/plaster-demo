@@ -22,6 +22,7 @@ test("contract and commission migration has valid PostgreSQL DO block terminatio
 test("new migration assigns the pool remainder to admin and expands partner range", () => {
   assert.match(residualMigration, /partner_percent between 1 and 3/i);
   assert.match(residualMigration, /total_pool_percent[\s\S]*partner_percent/i);
+  assert.match(residualMigration, /set admin_amount = round\\(t\\.estimate_amount\\*t\\.total_pool_percent\\/100,2\\) - round\\(t\\.estimate_amount\\*t\\.partner_percent\\/100,2\\)/i);
   assert.match(residualMigration, /not exists\s*\(\s*select 1 from commission_payments/i);
 });
 
