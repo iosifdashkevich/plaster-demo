@@ -268,3 +268,51 @@ test("company closeout only announces second partner tranche after Moscow accept
   assert.match(repositorySource, /if\(terms\.rowCount&&milestoneReached\(terms\.rows\[0\]\.object_accepted_at\)\)/);
   assert.doesNotMatch(repositorySource, /if\(terms\.rowCount&&terms\.rows\[0\]\.object_accepted_at\)/);
 });
+
+
+test("financial projections aggregate payment amounts in integer kopeks", async () => {
+  const reportRepo=repositoryWithQueries([
+    {rows:[{report_id:"report-cents",lead_id:"lead-cents",contacted_at:null,estimate_amount:"100.00",
+      contract_amount:"100.00",payment_amount:"1.00",payment_date:"2026-12-10",note_cipher:null,
+      review_status:"confirmed",reviewed_at:null,review_note_cipher:null,created_at:"2026-12-10T10:00:00.000Z",
+      city:"Москва",object_type:"Квартира"}]},
+    {rows:[{total:1}]},
+    {rows:[
+      {payment_id:"receipt-a",report_id:"report-cents",amount:"0.10",payment_date:"2026-12-10"},
+      {payment_id:"receipt-b",report_id:"report-cents",amount:"0.20",payment_date:"2026-12-10"}
+    ]}
+  ]);
+  const companyReport=(await reportRepo.listCompanyDealReports("company-cents",{limit:25,offset:0})).items[0];
+  assert.equal(companyReport.verifiedPaymentAmount,0.30);
+
+  const partnerRepo=repositoryWithQueries([
+    {rows:[{lead_id:"lead-cents",estimate_amount:"100.00",partner_amount:"1.00",
+      customer_advance_required:"8.00",contract_signed_at:null,object_accepted_at:null,
+      city:"Москва",object_type:"Квартира",contract_amount:"100.00",lead_status:"contract",customer_paid:"0"}]},
+    {rows:[
+      {lead_id:"lead-cents",payment_kind:"partner_first",amount:"0.10",payment_date:"2026-12-10"},
+      {lead_id:"lead-cents",payment_kind:"partner_second",amount:"0.20",payment_date:"2026-12-10"}
+    ]}
+  ]);
+  const partner=(await partnerRepo.getPartnerCommission("partner-cents"))[0];
+  assert.equal(partner.paidAmount,0.30);
+  assert.equal(partner.remainingAmount,0.70);
+
+  const adminRepo=repositoryWithQueries([
+    {rows:[{lead_id:"lead-cents",partner_id:"partner-cents",partner_name_cipher:"enc:Partner",
+      company_id:"company-cents",company_name_cipher:"enc:Company",city:"Москва",object_type:"Квартира",
+      lead_status:"contract",contract_amount:"100.00",estimate_amount:"100.00",total_pool_percent:"6",
+      platform_percent:"4",partner_percent:"2",admin_amount:"4.00",partner_amount:"2.00",
+      customer_advance_required:"8.00",customer_paid:"8.00",reported_customer_payment:"8.00",
+      customer_report_count:1,pending_reported_total:"0",pending_report_count:0,
+      confirmed_reported_total:"8.00",confirmed_report_count:1,disputed_reported_total:"0",disputed_report_count:0,
+      contract_signed_at:"2026-12-10T10:00:00.000Z",object_accepted_at:null}]},
+    {rows:[
+      {lead_id:"lead-cents",payment_kind:"admin_single",amount:"0.10",payment_date:"2026-12-10"},
+      {lead_id:"lead-cents",payment_kind:"admin_single",amount:"0.20",payment_date:"2026-12-10"}
+    ]},
+    {rows:[]}
+  ]);
+  const admin=(await adminRepo.listAdminCommission()).items[0];
+  assert.equal(admin.paidAmounts.admin,0.30);
+});
