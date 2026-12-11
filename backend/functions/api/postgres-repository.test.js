@@ -868,3 +868,56 @@ test("upload completion rejects malformed scan evidence before opening a transac
   }),/DOCUMENT_SCAN_EVIDENCE_INVALID/);
   assert.equal(pool.calls.length,0);
 });
+
+test("admin document review locks the exact quarantined clean version and appends an immutable audit event", async () => {
+  const pool=fakePool(sql=>{
+    if(["BEGIN","COMMIT","ROLLBACK"].includes(sql))return {rowCount:0,rows:[]};
+    if(sql.startsWith("select d.document_id,v.document_version_id,v.upload_status"))
+      return {rowCount:1,rows:[{document_id:"doc-1",document_version_id:"version-1",
+        upload_status:"quarantined",scan_status:"clean",review_status:"pending_review"}]};
+    if(sql.startsWith("update document_versions"))return {rowCount:1,rows:[{review_status:"approved"}]};
+    return {rowCount:1,rows:[]};
+  });
+  const repository=createPostgresRepository({pool,security});
+  const result=await repository.reviewDocumentVersion({
+    documentId:"doc-1",versionId:"version-1",decision:"approved",
+    note:"  Проверено  ",actorSubject:"admin-1",reviewedAt:"2026-12-11T12:00:00.000Z"
+  });
+  assert.deepEqual(result,{reviewed:true,decision:"approved",reviewedAt:"2026-12-11T12:00:00.000Z"});
+  const lock=pool.calls.find(call=>call.sql.startsWith("select d.document_id,v.document_version_id,v.upload_status"));
+  assert.match(lock.sql,/for update of d,v/);
+  const update=pool.calls.find(call=>call.sql.startsWith("update document_versions"));
+  assert.deepEqual(update.params,["doc-1","version-1","approved","admin-1","2026-12-11T12:00:00.000Z","enc:Проверено"]);
+  const audit=pool.calls.find(call=>call.sql.startsWith("insert into document_audit_events"));
+  assert.equal(audit.params[3],"review.approved");
+  assert.deepEqual(JSON.parse(audit.params[4]),{decision:"approved",hasNote:true});
+  assert.ok(pool.calls.some(call=>call.sql==="COMMIT"));
+});
+
+test("document review refuses pending uploads and infected documents without writing a decision", async () => {
+  const pool=fakePool(sql=>{
+    if(["BEGIN","COMMIT","ROLLBACK"].includes(sql))return {rowCount:0,rows:[]};
+    if(sql.startsWith("select d.document_id,v.document_version_id,v.upload_status"))
+      return {rowCount:1,rows:[{document_id:"doc-1",document_version_id:"version-1",
+        upload_status:"quarantined",scan_status:"rejected",review_status:"pending_review"}]};
+    return {rowCount:1,rows:[]};
+  });
+  const repository=createPostgresRepository({pool,security});
+  const result=await repository.reviewDocumentVersion({
+    documentId:"doc-1",versionId:"version-1",decision:"rejected",
+    actorSubject:"admin-1",reviewedAt:"2026-12-11T12:00:00.000Z"
+  });
+  assert.deepEqual(result,{notReviewable:true,uploadStatus:"quarantined",scanStatus:"rejected"});
+  assert.equal(pool.calls.some(call=>call.sql.startsWith("update document_versions")),false);
+  assert.equal(pool.calls.some(call=>call.sql.startsWith("insert into document_audit_events")),false);
+});
+
+test("document review validates decision before opening a transaction", async () => {
+  const pool=fakePool(()=>({rowCount:0,rows:[]}));
+  const repository=createPostgresRepository({pool,security});
+  await assert.rejects(repository.reviewDocumentVersion({
+    documentId:"doc-1",versionId:"version-1",decision:"available",
+    actorSubject:"admin-1",reviewedAt:"2026-12-11T12:00:00.000Z"
+  }),/DOCUMENT_REVIEW_INPUT_INVALID/);
+  assert.equal(pool.calls.length,0);
+});
