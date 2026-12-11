@@ -359,8 +359,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       ...reports.rows.flatMap(row => {
         const items = [{
           eventType: "company_report", title: "Отчёт отправлен",
-          description: ["смета " + (row.estimate_amount == null ? "—" : Number(row.estimate_amount).toLocaleString("ru-RU") + " ₽"),
-            "договор " + (row.contract_amount == null ? "—" : Number(row.contract_amount).toLocaleString("ru-RU") + " ₽"),
+          description: ["смета / сумма основного договора " + (row.contract_amount == null ? (row.estimate_amount == null ? "—" : Number(row.estimate_amount).toLocaleString("ru-RU") + " ₽") : Number(row.contract_amount).toLocaleString("ru-RU") + " ₽"),
             row.payment_amount == null ? null : "заявленная оплата " + Number(row.payment_amount).toLocaleString("ru-RU") + " ₽",
             row.payment_date || null, decryptOrNull(row.note_cipher)].filter(Boolean).join(" · "),
           details: { reportId: row.report_id, reviewStatus: row.review_status }, createdAt: iso(row.created_at)
