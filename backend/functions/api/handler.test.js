@@ -26,6 +26,26 @@ test("health reports unconfigured until persistence is connected", async () => {
   });
 });
 
+test("health exposes document capabilities independently and enables uploads only when both providers are ready", async () => {
+  const repository = { ready: true, healthCheck: async () => true, insertApplication: async () => ({}), insertLead: async () => ({}) };
+  const security = { encrypt: value => value, contactHash: value => value, hashOpaque: value => value };
+  const cases = [
+    { storage: true, scanner: false, expected: { documentStorage: true, malwareScanning: false, documentUploads: false } },
+    { storage: false, scanner: true, expected: { documentStorage: false, malwareScanning: true, documentUploads: false } },
+    { storage: true, scanner: true, expected: { documentStorage: true, malwareScanning: true, documentUploads: true } }
+  ];
+  for (const item of cases) {
+    const handler = createHandler({
+      repository, security,
+      storage: { enabled: item.storage },
+      scanner: { enabled: item.scanner }
+    });
+    const result = await handler({ httpMethod: "GET", path: "/health", headers: { origin } });
+    assert.equal(result.statusCode, 200);
+    assert.deepEqual(JSON.parse(result.body).capabilities, item.expected);
+  }
+});
+
 test("rejects foreign browser origins", async () => {
   const res = await createHandler({ repository: { ready: true } })({
     httpMethod: "POST", path: "/partner-applications", headers: { origin: "https://evil.example" }, body: "{}"
