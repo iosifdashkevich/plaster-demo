@@ -1149,7 +1149,7 @@ test("approved lead transfer remains available before the partner document assig
     if(sql.startsWith("select company_id,inn,representative_verification_status from companies"))
       return {rowCount:1,rows:[{company_id:"company-1",inn:"7707083893",representative_verification_status:"verified"}]};
     if(sql.startsWith("select status,company_id,partner_id,consent_version,consent_at from leads"))
-      return {rowCount:1,rows:[{status:"approved",company_id:null,partner_id:"partner-1",consent_version:"partner-referral-consent-v2"}]};
+      return {rowCount:1,rows:[{status:"approved",company_id:null,partner_id:"partner-1",consent_version:"partner-referral-consent-v2",consent_at:"2026-12-10T00:00:00.000Z"}]};
     if(sql.startsWith("select 1 from lead_contract_clearances") || sql.startsWith("select 1 from deal_commission_terms"))
       return {rowCount:1,rows:[{exists:true}]};
     if(sql.startsWith("update leads set company_id")) return {rowCount:1,rows:[]};
@@ -1165,6 +1165,24 @@ test("approved lead transfer remains available before the partner document assig
   });
   assert.deepEqual(result,{leadId:"lead-1",companyId:"company-1",status:"transferred"});
   assert.equal(pool.calls.some(call=>call.sql.startsWith("update documents set company_id")),false);
+});
+
+test("approved lead transfer requires a recorded consent timestamp, not only a consent version", async () => {
+  const pool=fakePool(sql=>{
+    if(["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return {rowCount:0,rows:[]};
+    if(sql.startsWith("select company_id,inn,representative_verification_status from companies"))
+      return {rowCount:1,rows:[{company_id:"company-1",inn:"7707083893",representative_verification_status:"verified"}]};
+    if(sql.startsWith("select status,company_id,partner_id,consent_version,consent_at from leads"))
+      return {rowCount:1,rows:[{status:"approved",company_id:null,partner_id:"partner-1",consent_version:"partner-referral-consent-v2",consent_at:null}]};
+    throw new Error("consent must be rejected before contract and commission lookups: "+sql);
+  });
+  const repository=createPostgresRepository({pool,security});
+  const result=await repository.assignLeadToCompany("lead-1","company-1",{
+    actorSubject:"admin-1",assignedAt:"2026-12-11T10:00:00.000Z"
+  });
+  assert.deepEqual(result,{consentInvalid:true,currentStatus:"approved"});
+  assert.equal(pool.calls.some(call=>call.sql.startsWith("update leads set company_id")),false);
+  assert.equal(pool.calls.some(call=>call.sql.startsWith("insert into user_notifications")),false);
 });
 
 test("approved lead transfer requires signed agreements and commission terms, then atomically notifies both parties", async () => {
