@@ -55,10 +55,10 @@ export async function cleanupExpiredDocumentUploads({
         if (!current) return {skipped:true};
         if (!isExpectedQuarantineKey(candidate, current.objectKey))
           throw new Error("DOCUMENT_CLEANUP_OBJECT_KEY_INVALID");
-        await storage.deleteObject({objectKey:current.objectKey,privileged:true});
         const expirationTime = now();
         if (!(expirationTime instanceof Date) || !Number.isFinite(expirationTime.getTime()))
           throw new Error("DOCUMENT_CLEANUP_CLOCK_INVALID");
+        await storage.deleteObject({objectKey:current.objectKey,privileged:true});
         const marked = await repository.markDocumentUploadExpired({
           documentId:current.documentId,versionId:current.versionId,graceMinutes,actorSubject,expiredAt:expirationTime.toISOString()
         });
