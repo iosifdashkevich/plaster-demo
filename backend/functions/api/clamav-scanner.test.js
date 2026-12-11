@@ -104,3 +104,29 @@ test("ClamAV adapter rejects an object stream whose byte count differs from HEAD
     }), { code: "CLAMAV_OBJECT_LENGTH_MISMATCH" });
   } finally { await daemon.close(); }
 });
+
+
+test("ClamAV timeout aborts a stalled quarantine object stream", async () => {
+  const daemon = await fakeClamd("stream: OK");
+  let source;
+  let destroyed = false;
+  try {
+    const scanObject = createClamAvScanObject({
+      host: daemon.host,
+      port: daemon.port,
+      timeoutMs: 1000,
+      readObject: async () => {
+        source = new Readable({ read() {} });
+        source.on("close", () => { destroyed = true; });
+        return source;
+      }
+    });
+    await assert.rejects(scanObject({
+      objectKey: "quarantine/123e4567-e89b-42d3-a456-426614174000/123e4567-e89b-42d3-a456-426614174001",
+      expectedContentType: "application/pdf",
+      expectedContentLength: pdf.length
+    }), { code: "CLAMAV_TIMEOUT" });
+    assert.equal(source.destroyed, true);
+    assert.equal(destroyed, true);
+  } finally { await daemon.close(); }
+});
