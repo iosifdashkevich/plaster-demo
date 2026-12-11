@@ -1348,6 +1348,9 @@ begin
   if terms_company is distinct from new.company_id then
     raise exception 'COMMISSION_TERMS_COMPANY_MISMATCH';
   end if;
+  if exists(select 1 from commission_payments where lead_id=new.lead_id) then
+    raise exception 'LEGACY_COMMISSION_HISTORY_REQUIRES_RECONCILIATION';
+  end if;
 
   select coalesce(sum(amount),0)::numeric(14,2)
     into already_received
@@ -1383,6 +1386,9 @@ begin
     from deal_commission_terms where lead_id=new.lead_id for update;
   if not found or expected_partner is distinct from new.partner_id then
     raise exception 'COMMISSION_PARTNER_MISMATCH';
+  end if;
+  if exists(select 1 from commission_payments where lead_id=new.lead_id) then
+    raise exception 'LEGACY_COMMISSION_HISTORY_REQUIRES_RECONCILIATION';
   end if;
 
   select coalesce(sum(amount),0)::numeric(14,2)
@@ -1437,7 +1443,8 @@ select
   greatest(round(t.estimate_amount*t.total_pool_percent/100,2)-coalesce(r.received,0),0)::numeric(14,2) as pool_outstanding,
   coalesce(d.distributed,0)::numeric(14,2) as partner_distributed,
   greatest(t.partner_amount-coalesce(d.distributed,0),0)::numeric(14,2) as partner_remaining,
-  (coalesce(r.received,0)-coalesce(d.distributed,0))::numeric(14,2) as platform_retained_from_received
+  (coalesce(r.received,0)-coalesce(d.distributed,0))::numeric(14,2) as platform_retained_from_received,
+  exists(select 1 from commission_payments cp where cp.lead_id=t.lead_id) as legacy_history
 from deal_commission_terms t
 left join (
   select lead_id,sum(amount) received
