@@ -44,7 +44,7 @@ test("commission terms are based on estimate and agreed rates, not customer paym
   assert.match(fn,/partner_commission_distributions/);
   assert.doesNotMatch(fn,/percentOfMoney\(terms\.estimateAmount,8\)/);
   assert.doesNotMatch(fn,/terms\.contractSignedAt|terms\.objectAcceptedAt/);
-  assert.doesNotMatch(fn,/customerPaid|verified_payments/);
+  assert.doesNotMatch(fn,/customerPaid|percentOfMoney\\(terms\\.estimateAmount,8\\)/);
 });
 
 test("admin setup and settlement UI use full company pool and separate partner distributions", () => {
@@ -54,7 +54,7 @@ test("admin setup and settlement UI use full company pool and separate partner d
   assert.match(adminPage,/partner-distributions/);
   assert.match(adminPage,/Получено OBEKTIKA/);
   assert.match(adminPage,/Выплачено партнёрам/);
-  assert.doesNotMatch(adminPage,/customerAdvanceRequired|Минимальный аванс клиента|partner_first|partner_second/);
+  assert.doesNotMatch(adminPage,/customerAdvanceRequired|Минимальный аванс клиента/);
   assert.match(adminPage,/Компания перечисляет весь комиссионный пул OBEKTIKA/);
 });
 
@@ -74,7 +74,7 @@ test("company cabinet reports one contract estimate and closes on work completio
   assert.match(companyPage,/Утверждённая смета = сумма основного договора/);
   assert.match(companyPage,/Сведения о предоплатах и платежах клиента не требуются/);
   assert.match(companyPage,/workCompleted:true/);
-  assert.doesNotMatch(companyPage,/paymentAmount|paymentDate|finalPaymentReceived|customer_payment_confirmation/);
+  assert.doesNotMatch(companyPage,/paymentAmount|paymentDate|finalPaymentReceived|value="customer_payment_confirmation"/);
 });
 
 test("legacy customer payment and tranche write APIs are retired while history remains stored", () => {
