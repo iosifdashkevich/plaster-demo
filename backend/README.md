@@ -180,7 +180,52 @@ Required runtime secrets: `DATABASE_URL`, `PII_ENCRYPTION_KEY`, and `PII_LOOKUP_
 - Do not enable real sending until the sender domain and billing mode have been verified in the authenticated NotiSend account.
 
 
-## Yandex Object Storage (S3-compatible)
+## Selectel S3 Object Storage (primary provider)
+
+The primary document-storage integration is Selectel S3. It reuses the provider-neutral `functions/api/storage-adapter.js`; upload authorization, quarantine keys, 15 MB validation, SHA-256 verification, automatic publication and private download authorization remain unchanged. The previous Yandex adapter is retained as a legacy alternative and is not selected when `DOCUMENT_STORAGE_PROVIDER=selectel_s3`.
+
+Backend-only environment configuration:
+
+- `DOCUMENT_STORAGE_PROVIDER=selectel_s3`
+- `DOCUMENT_STORAGE_BUCKET` — dedicated private bucket name.
+- `DOCUMENT_STORAGE_ACCESS_KEY_ID` — Selectel S3 Access Key.
+- `DOCUMENT_STORAGE_SECRET_ACCESS_KEY` — Selectel S3 Secret Key; secret manager only.
+- `DOCUMENT_STORAGE_ENDPOINT=https://s3.ru-1.storage.selcloud.ru` — optional; the first integration is pinned to the verified ru-1 endpoint.
+- `DOCUMENT_STORAGE_REGION=ru-1` — optional; signing region for the ru-1 pool.
+- `DOCUMENT_STORAGE_VERSIONING_MODE=disabled` — set only after confirming the bucket's versioning is disabled; required before the quarantine cleanup worker can physically delete objects.
+
+The adapter uses virtual-hosted addressing and AWS Signature Version 4 presigned URLs. Selectel documents support for private-by-default requests, S3 CORS, bucket policies, object copy, and conditional writes including `If-None-Match`. Selectel's S3 API does not support bucket ACL or bucket-side encryption configuration; do not send ACL or server-side-encryption headers. Do not enable versioning or Object Lock for the initial pilot.
+
+#### Mandatory quarantine write protection
+
+The upload adapter signs every quarantine PUT with `If-None-Match: *`. Add the following **additional Deny statement** to the bucket policy, preserving any existing least-privilege statements. This prevents a caller from writing to `quarantine/*` without the conditional header:
+
+```json
+{
+  "Sid": "DenyQuarantinePutWithoutIfNoneMatch",
+  "Effect": "Deny",
+  "Principal": "*",
+  "Action": "s3:PutObject",
+  "Resource": "arn:aws:s3:::YOUR_BUCKET_NAME/quarantine/*",
+  "Condition": {
+    "Null": {
+      "s3:if-none-match": "true"
+    }
+  }
+}
+```
+
+Replace `YOUR_BUCKET_NAME` with the actual bucket name. Do not apply this rule to `documents/*`: the backend publishes approved objects using server-side CopyObject. After setup, verify with synthetic data that the first signed PUT succeeds, a second PUT to the same key returns `412 Precondition Failed`, and the backend can copy the approved test object into `documents/`.
+
+For browser-direct uploads, apply `backend/selectel-s3-cors.json` to the bucket after checking the exact deployed frontend origins. It allows only PUT from the listed OBEKTIKA origins and permits only `Content-Type` and `If-None-Match` request headers. No wildcard origin is used.
+
+Create the bucket as **private**, in a Russian region/pool selected for the deployment. Choose standard storage for frequently accessed deal documents; storage class cannot be changed after bucket creation. Create a dedicated S3 service user/key with only the required bucket access. Never put credentials in frontend configuration, repository files, or chat.
+
+The Selectel S3 product documentation states that S3 is designed to meet 152-FZ by default; this does not replace OBEKTIKA's own assessment of data location, access, backup/restore, retention and deletion obligations. Verify the selected pool and backup/restore procedure before real personal data is stored.
+
+The adapter deliberately does not enable scanning. When no scanner is configured, the existing workflow records `not_scanned`, verifies actual file bytes/signature/size/SHA-256 and automatically publishes eligible files to the private `documents/` prefix after approval. Do not describe `not_scanned` as malware-clean. Use synthetic documents during initial integration.
+
+## Yandex Object Storage (S3-compatible; legacy)
 
 The provider-specific adapter is in `functions/api/yandex-s3-storage.js`. It uses AWS SDK for JavaScript v3 against the official Yandex endpoint and keeps document authorization, quarantine keys, short-lived presigned URLs and release checks in the provider-neutral `storage-adapter.js`.
 
@@ -265,11 +310,11 @@ Official provider references:
 
 
 ### Running the quarantine cleanup worker
-The worker can be invoked as a one-shot scheduled process after Yandex storage, the required database migrations, and backup/localization gates are approved. Antivirus is not a prerequisite for the agreed synthetic pilot; uploads without a configured scanner remain explicitly marked `not_scanned`:
+The worker can be invoked as a one-shot scheduled process after the selected S3 storage, the required database migrations, and backup/localization gates are approved. Antivirus is not a prerequisite for the agreed synthetic pilot; uploads without a configured scanner remain explicitly marked `not_scanned`:
 ```sh
 npm run cleanup-document-uploads
 ```
-It requires the same backend-only PostgreSQL, PII encryption/HMAC, and Yandex S3 environment variables as the API. It exits non-zero if the private storage provider is not configured. Schedule it from a trusted private job runner (for example, a private cloud job/cron); do not expose it as an unauthenticated HTTP endpoint. Start with a 15-minute grace period and bounded batches; monitor the JSON summary and retry failures. The command is not currently scheduled or enabled. It cleans expired `pending_upload` intents and retries deletion of quarantine copies after successful publication. The published `documents/` object remains authoritative; quarantine deletion is recorded only after the private delete succeeds. Infected/rejected objects remain excluded until a separate legally approved retention period and evidence-preservation policy are defined.
+It requires the same backend-only PostgreSQL, PII encryption/HMAC, and configured S3 provider environment variables as the API. It exits non-zero if the private storage provider is not configured. Schedule it from a trusted private job runner (for example, a private cloud job/cron); do not expose it as an unauthenticated HTTP endpoint. Start with a 15-minute grace period and bounded batches; monitor the JSON summary and retry failures. The command is not currently scheduled or enabled. It cleans expired `pending_upload` intents and retries deletion of quarantine copies after successful publication. The published `documents/` object remains authoritative; quarantine deletion is recorded only after the private delete succeeds. Infected/rejected objects remain excluded until a separate legally approved retention period and evidence-preservation policy are defined.
 
 
 ### Cleanup worker input and deletion-scope hardening
