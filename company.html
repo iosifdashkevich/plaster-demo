@@ -113,7 +113,7 @@ let companyUploadLeads=[];
 const COMPANY_PAGE_SIZE=25;
 let companyLeadOffset=0,companyLeadTotal=0,companyReportOffset=0,companyReportTotal=0;
 
-const labels={transferred:"Ожидает решения",in_progress:"В работе",contract:"Договор заключён",paid:"Объект закрыт — работы завершены, расчёт подтверждён",rejected:"Отклонена",closed:"Закрыта без сделки"};
+const labels={transferred:"Ожидает решения",in_progress:"В работе",contract:"Договор заключён",paid:"Объект закрыт — работы завершены",rejected:"Отклонена",closed:"Закрыта без сделки"};
 function status(message,area="appStatus"){ $(area).textContent=message||""; }
 function expireCompanySession(){token="";removeSessionToken();obNotifyClear();showApp();status("Сессия истекла. Войдите снова.","loginStatus")}
 function request(path,options={}){const requestToken=token;return fetch(API+path,{...options,headers:{"content-type":"application/json",...(requestToken?{authorization:"Bearer "+requestToken}:{}),...(options.headers||{})}}).then(async r=>{let data={};try{data=await r.json()}catch{}if(requestToken&&token!==requestToken)throw new Error("SESSION_CHANGED");if(r.status===401&&requestToken)expireCompanySession();if(!r.ok)throw new Error(data.error||"REQUEST_FAILED");return data})}
@@ -158,50 +158,43 @@ function card(lead){
  return article;
 }
 function createClosureForm(lead){
- const form=el("form","report-form"),heading=el("h4","","Закрытие объекта");
+ const form=el("form","report-form"),heading=el("h4","","Завершение работ на объекте");
  form.append(heading);
- const rule=el("p","report-status","Отметьте оба условия только после фактического завершения работ и получения всей оставшейся оплаты по основному договору. Дополнительные работы не меняют комиссионную базу.");
- form.append(rule);
- const checks=[];
- [["workCompleted","Работы на объекте завершены"],["finalPaymentReceived","Остаток оплаты по основному договору поступил полностью"]].forEach(([name,label])=>{
-  const wrap=el("label","report-field report-check"),input=document.createElement("input"),text=el("span","",label);
-  input.type="checkbox";input.name=name;input.required=true;wrap.append(input,text);form.append(wrap);checks.push(input);
- });
- const submit=el("button","","Подтвердить завершение и полный расчёт"),message=el("p","report-status");
+ form.append(el("p","report-status","Подтвердите завершение работ. Информация о расчётах клиента со строительной компанией в OBEKTIKA не передаётся и для закрытия объекта не требуется."));
+ const wrap=el("label","report-field report-check"),input=document.createElement("input"),text=el("span","","Работы на объекте завершены");
+ input.type="checkbox";input.required=true;wrap.append(input,text);form.append(wrap);
+ const submit=el("button","","Подтвердить завершение работ"),message=el("p","report-status");
  submit.type="submit";form.append(submit,message);
  form.addEventListener("submit",async event=>{
-  event.preventDefault();
-  if(!checks.every(input=>input.checked)){message.textContent="Для закрытия необходимо подтвердить оба условия.";return;}
+  event.preventDefault();if(!input.checked){message.textContent="Подтвердите завершение работ.";return;}
   const confirmedAt=new Date().toLocaleString("ru-RU");
-  const note="Подтверждение строительной компании: работы на объекте завершены; остаток оплаты по основному договору получен полностью. Дата и время фиксации: "+confirmedAt+".";
-  const accepted=await plasterConfirm("Будет зафиксирован статус «Оплата подтверждена». Убедитесь, что работы действительно завершены и остаток оплаты поступил.",{title:"Закрыть объект",confirmText:"Подтвердить",destructive:false});
+  const note="Строительная компания подтвердила завершение работ на объекте. Дата и время: "+confirmedAt+".";
+  const accepted=await plasterConfirm("Зафиксировать завершение работ на объекте?",{title:"Закрыть объект",confirmText:"Подтвердить",destructive:false});
   if(!accepted)return;
-  submit.disabled=true;message.textContent="Фиксируем закрытие…";
-  try{await request("/company/leads/"+lead.leadId,{method:"PATCH",body:JSON.stringify({status:"paid",note,workCompleted:true,finalPaymentReceived:true})});status("Компания подтвердила завершение работ и полный расчёт. Администратор проверит комиссию и выплату.");await loadLeads();}
-  catch(error){message.textContent="Не удалось закрыть объект: "+error.message;}
+  submit.disabled=true;message.textContent="Фиксируем завершение…";
+  try{await request("/company/leads/"+lead.leadId,{method:"PATCH",body:JSON.stringify({status:"paid",note,workCompleted:true})});status("Завершение работ зафиксировано. Комиссионные расчёты OBEKTIKA ведутся отдельно от клиентских платежей.");await loadLeads();}
+  catch(error){message.textContent="Не удалось зафиксировать завершение: "+error.message;}
   finally{submit.disabled=false;}
  });
  return form;
 }
 function createDealReportForm(leadId){
  const form=el("form","report-form"),heading=el("h4","","Отчёт по сделке");
+ form.append(heading);
  const fields=[
   ["contactedAt","Дата и время контакта","datetime-local"],
-  ["contractEstimateAmount","Утверждённая смета / сумма основного договора, ₽","number"],
-  ["paymentAmount","Фактически полученная предоплата / оплата, ₽","number"],
-  ["paymentDate","Дата оплаты","date"]
+  ["contractEstimateAmount","Утверждённая смета = сумма основного договора, ₽","number"]
  ];
- form.append(heading);
- const rule=el("p","report-status","Указывайте одну сумму: утверждённая смета и сумма основного договора — один и тот же показатель. Указывайте фактически полученную предоплату и каждое последующее поступление отдельно с датой. Минимальный порог для открытия первой выплаты партнёру — 8% от утверждённой сметы; администратор проверит отчёт и подтверждение платежа. Дополнительные работы сверх основного договора не входят в комиссионную базу. Даты договора, приёмки и оплаты указываются только сегодняшние или будущие — задним числом нельзя.");
+ const rule=el("p","report-status","Укажите утверждённую смету. Она же является суммой основного договора и единственной базой расчёта комиссии OBEKTIKA. Дополнительные работы вне утверждённой сметы в комиссионную базу не входят. Сведения о предоплатах и платежах клиента не требуются.");
  form.append(rule);
  fields.forEach(([name,label,type])=>{
   const wrap=el("label","report-field",label),input=document.createElement("input");
   input.name=name;input.type=type;input.required=false;
-  if(type==="number"){input.min="0";input.step="0.01";input.inputMode="decimal";}if(name==="paymentDate"){const parts=new Intl.DateTimeFormat("en-US",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());const values=Object.fromEntries(parts.map(part=>[part.type,part.value]));const today=values.year+"-"+values.month+"-"+values.day;input.min=today;input.value=today;input.setAttribute("aria-label","Дата оплаты — сегодня или будущая дата");}
+  if(type==="number"){input.min="0.01";input.step="0.01";input.inputMode="decimal";}
   wrap.append(input);form.append(wrap);
  });
- const noteLabel=el("label","report-field","Комментарий"),note=document.createElement("textarea");
- note.name="note";note.maxLength=1000;note.rows=2;note.placeholder="Краткая информация о ходе сделки";
+ const noteLabel=el("label","report-field","Комментарий о ходе сделки"),note=document.createElement("textarea");
+ note.name="note";note.maxLength=1000;note.rows=2;note.placeholder="Краткая информация о договоре или ходе работ";
  noteLabel.append(note);form.append(noteLabel);
  const submit=el("button","","Отправить отчёт"),message=el("p","report-status");
  submit.type="submit";form.append(submit,message);
@@ -209,14 +202,11 @@ function createDealReportForm(leadId){
   e.preventDefault();const data=new FormData(form),value=name=>String(data.get(name)||"").trim();
   const body={};
   if(value("contactedAt"))body.contactedAt=new Date(value("contactedAt")).toISOString();
-  ["contractEstimateAmount","paymentAmount"].forEach(name=>{if(value(name)!=="")body[name]=Number(value(name));});
-  if(value("paymentDate"))body.paymentDate=value("paymentDate");
+  if(value("contractEstimateAmount"))body.contractEstimateAmount=Number(value("contractEstimateAmount"));
   if(value("note"))body.note=value("note");
-  if(!Object.keys(body).length){message.textContent="Заполните хотя бы одно поле отчёта.";return;}
-  if(body.paymentAmount!==undefined&&!body.paymentDate){message.textContent="Для суммы оплаты укажите дату оплаты.";return;}
-  if(Number(body.paymentAmount)>0&&body.contractEstimateAmount===undefined){message.textContent="Перед отражением предоплаты укажите сумму основного договора.";return;}
+  if(!Object.keys(body).length){message.textContent="Укажите сумму утверждённой сметы, дату контакта или комментарий.";return;}
   submit.disabled=true;message.textContent="Отправляем…";
-  try{const result=await request("/company/leads/"+leadId+"/report",{method:"POST",body:JSON.stringify(body)});form.reset();await Promise.all([loadLeads(),loadCompanyReports()]);status("Отчёт отправлен и ожидает проверки администратора.");}
+  try{await request("/company/leads/"+leadId+"/report",{method:"POST",body:JSON.stringify(body)});form.reset();await Promise.all([loadLeads(),loadCompanyReports()]);status("Отчёт по сделке отправлен администратору.");}
   catch(err){message.textContent="Не удалось отправить отчёт: "+err.message;}
   finally{submit.disabled=false;}
  });
@@ -316,9 +306,10 @@ function reportCard(report){
  head.append(el("h3","","Отчёт · "+created),el("span","tag",reportReviewLabels[report.reviewStatus]||report.reviewStatus||"Статус не указан"));
  article.append(head);
  const meta=el("div","meta");
- [["Заявка",String(report.leadId||"—").slice(0,8)],["Город",report.city],["Смета / сумма основного договора",money(report.contractAmount??report.estimateAmount)],["Сообщённая оплата",money(report.paymentAmount)],["Дата оплаты",displayDate(report.paymentDate)],["Подтверждено в платёжном реестре",money(report.verifiedPaymentAmount)],["Платёжных записей",String(report.verifiedPaymentCount||0)]].forEach(([label,value])=>{const box=el("div"),small=el("small","",label),strong=el("strong","",value||"—");box.append(small,strong);meta.append(box)});
+ [["Заявка",String(report.leadId||"—").slice(0,8)],["Город",report.city],["Утверждённая смета = сумма основного договора",money(report.contractAmount??report.estimateAmount)]].forEach(([label,value])=>{
+  const box=el("div"),small=el("small","",label),strong=el("strong","",value||"—");box.append(small,strong);meta.append(box);
+ });
  article.append(meta);
- (report.verifiedPayments||[]).forEach(payment=>article.append(el("p","statusline","Подтверждённый платёж · "+money(payment.amount)+" · "+displayDate(payment.paymentDate))));
  if(report.note)article.append(el("p","statusline","Комментарий компании: "+report.note));
  if(report.reviewNote)article.append(el("p","statusline","Комментарий администратора: "+report.reviewNote));
  if(report.reviewedAt)article.append(el("p","statusline","Проверено: "+displayDate(report.reviewedAt,{withTime:true})));
