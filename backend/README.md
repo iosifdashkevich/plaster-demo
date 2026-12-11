@@ -158,7 +158,8 @@ The API now has a standard Node.js HTTP entrypoint at `functions/api/server.js`.
 - Health endpoint: `GET /health` (returns ready only after the required PostgreSQL tables are reachable)
 - Container build context: repository root
 - Dockerfile: `backend/Dockerfile`
-- Container listens on `PORT` (defaults to `10000`)
+- EthioDeploy deployment: use the repository root as the build context and `backend/Dockerfile` as the Dockerfile; ensure the service routes traffic to the injected `PORT` (fallback `3000`).
+- Container listens on the injected `PORT` (defaults to `3000`); the Docker image exposes `3000`.
 
 Required runtime secrets: `DATABASE_URL`, `PII_ENCRYPTION_KEY`, and `PII_LOOKUP_HMAC_KEY`. `PGSSL_CA` is optional and enables explicit server-certificate verification when a trusted CA is available. Never commit these values or place them in client-side HTML.
 
