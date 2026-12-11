@@ -23,6 +23,8 @@ test("server-side hashing verifies actual file signatures instead of trusting br
  const {adapter:pngAdapter}=makeAdapter({sourceType:"image/png",sourceBytes:Buffer.concat([Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]),Buffer.alloc(1016,0x41)])});
  const png=await pngAdapter.hashQuarantineObject({objectKey:`quarantine/${documentId}/${versionId}`,expectedContentLength:1024,authorized:true});
  assert.equal(png.contentType,"image/png");
+ const {adapter:mismatchAdapter}=makeAdapter({sourceType:"application/pdf",sourceBytes:Buffer.concat([Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]),Buffer.alloc(1016,0x41)])});
+ await assert.rejects(mismatchAdapter.hashQuarantineObject({objectKey:`quarantine/${documentId}/${versionId}`,expectedContentLength:1024,authorized:true}),/STORAGE_CONTENT_TYPE_MISMATCH/);
 });
 
 test("head inspection checks actual length and returns safe scan inputs",async()=>{const {adapter}=makeAdapter();const r=await adapter.inspectQuarantineObject({objectKey:`quarantine/${documentId}/${versionId}`,expectedContentLength:1024});assert.deepEqual(r,{contentLength:1024,contentType:"application/pdf",checksumSha256:"checksum"});await assert.rejects(adapter.inspectQuarantineObject({objectKey:"quarantine/../../public"}),/STORAGE_OBJECT_KEY_INVALID/);await assert.rejects(adapter.inspectQuarantineObject({objectKey:`quarantine/${documentId}/${versionId}`,expectedContentLength:999}),/STORAGE_OBJECT_LENGTH_MISMATCH/);});
