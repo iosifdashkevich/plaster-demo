@@ -20,7 +20,7 @@ create table if not exists deal_commission_terms (
   updated_at timestamptz not null default now(),
   check (customer_advance_required <= estimate_amount),
   check (round(admin_percent + partner_percent,2)<=round(total_pool_percent,2)),
-  check (round(admin_amount,2)=round(estimate_amount*(total_pool_percent-partner_percent)/100,2)),
+  check (round(admin_amount,2)=round(estimate_amount*total_pool_percent/100,2)-round(estimate_amount*partner_percent/100,2)),
   check (round(partner_amount,2)=round(estimate_amount*partner_percent/100,2)),
   check (round(admin_amount+partner_amount,2)=round(estimate_amount*total_pool_percent/100,2))
 );
