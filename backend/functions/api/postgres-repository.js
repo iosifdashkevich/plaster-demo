@@ -1606,7 +1606,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   }
 
   async function completeDocumentUpload({documentId,versionId,actorSubject,sha256Hex,scanStatus,detectedContentType,completedAt}={}) {
-    if (!/^[0-9a-f]{64}$/.test(sha256Hex || "") || !["clean","rejected"].includes(scanStatus) ||
+    if (!/^[0-9a-f]{64}$/.test(sha256Hex || "") || !["clean","rejected","not_scanned"].includes(scanStatus) ||
         !["application/pdf","image/jpeg","image/png","image/webp"].includes(detectedContentType)) {
       throw new Error("DOCUMENT_SCAN_EVIDENCE_INVALID");
     }
@@ -1621,19 +1621,28 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if(current.rows[0].upload_status!=="pending_upload")return {conflict:true};
       const updated=await client.query(
         `update document_versions
-         set sha256_hex=$3,upload_status='quarantined',scan_status=$4,uploaded_at=$5,scan_completed_at=$5
+         set sha256_hex=$3,upload_status='quarantined',scan_status=$4,uploaded_at=$5,scan_completed_at=case when $4 in ('clean','rejected') then $5 else null end
          where document_version_id=$2 and document_id=$1 and upload_status='pending_upload'
          returning document_version_id`,
         [documentId,versionId,sha256Hex,scanStatus,completedAt]
       );
       if(!updated.rowCount)return {conflict:true};
       const details=JSON.stringify({scanStatus,detectedContentType,sha256Hex});
-      await client.query(
-        `insert into document_audit_events(document_id,document_version_id,actor_subject,action,details,created_at)
-         values($1,$2,$3,'upload.completed',$4::jsonb,$5),
-               ($1,$2,$3,'scan.completed',$4::jsonb,$5)`,
-        [documentId,versionId,actorSubject,details,completedAt]
-      );
+      if(scanStatus==="not_scanned") {
+        await client.query(
+          `insert into document_audit_events(document_id,document_version_id,actor_subject,action,details,created_at)
+           values($1,$2,$3,'upload.completed',$4::jsonb,$5),
+                 ($1,$2,$3,'scan.skipped',$4::jsonb,$5)`,
+          [documentId,versionId,actorSubject,details,completedAt]
+        );
+      } else {
+        await client.query(
+          `insert into document_audit_events(document_id,document_version_id,actor_subject,action,details,created_at)
+           values($1,$2,$3,'upload.completed',$4::jsonb,$5),
+                 ($1,$2,$3,'scan.completed',$4::jsonb,$5)`,
+          [documentId,versionId,actorSubject,details,completedAt]
+        );
+      }
       return {completed:true,scanStatus};
     });
   }
@@ -1747,7 +1756,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       available:true,sourceObjectKey:row.storage_key,destinationObjectKey:row.published_storage_key,
       contentLength:Number(row.byte_size),sha256Hex:row.sha256_hex,uploadStatus:row.upload_status
     };
-    if(row.upload_status!=="quarantined" || row.scan_status!=="clean" || row.review_status!=="approved")
+    if(row.upload_status!=="quarantined" || !["clean","not_scanned"].includes(row.scan_status) || row.review_status!=="approved")
       return {notPublishable:true,uploadStatus:row.upload_status,scanStatus:row.scan_status,reviewStatus:row.review_status};
     return {
       sourceObjectKey:row.storage_key,destinationObjectKey:`documents/${documentId}/${versionId}`,
@@ -1771,7 +1780,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const row=current.rows[0];
       if(row.upload_status==="available" && row.published_storage_key===publishedStorageKey)
         return {published:true,alreadyPublished:true,publishedAt};
-      if(row.upload_status!=="quarantined" || row.scan_status!=="clean" || row.review_status!=="approved")
+      if(row.upload_status!=="quarantined" || !["clean","not_scanned"].includes(row.scan_status) || row.review_status!=="approved")
         return {notPublishable:true};
       const updated=await client.query(
         `update document_versions set upload_status='available',published_storage_key=$3
@@ -1805,7 +1814,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       );
       if(!current.rowCount)return {notFound:true};
       const row=current.rows[0];
-      if(row.upload_status!=="quarantined" || row.scan_status!=="clean")
+      if(row.upload_status!=="quarantined" || !["clean","not_scanned"].includes(row.scan_status))
         return {notReviewable:true,uploadStatus:row.upload_status,scanStatus:row.scan_status};
       if(row.review_status!=="pending_review")return {conflict:true,reviewStatus:row.review_status};
       const updated=await client.query(
@@ -1949,7 +1958,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         mimeType:row.detected_mime_type,byteSize:Number(row.byte_size),uploadStatus:row.upload_status,
         scanStatus:row.scan_status,reviewStatus:row.review_status}
     };
-    if(row.upload_status!=="available"||row.scan_status!=="clean"||row.review_status!=="approved"||
+    if(row.upload_status!=="available"||!["clean","not_scanned"].includes(row.scan_status)||row.review_status!=="approved"||
        typeof row.published_storage_key!=="string"||!row.published_storage_key)
       return {notAvailable:true,document};
     return {document,objectKey:row.published_storage_key,contentType:row.detected_mime_type,
@@ -1964,7 +1973,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         `select d.document_id,v.document_version_id,v.upload_status,v.scan_status,v.review_status
          from documents d join document_versions v on v.document_id=d.document_id
          where d.document_id=$1 and v.document_version_id=$2 and d.deleted_at is null
-           and v.upload_status='available' and v.scan_status='clean' and v.review_status='approved'
+           and v.upload_status='available' and v.scan_status in ('clean','not_scanned') and v.review_status='approved'
            and (
              $3='admin'
              or ($3='partner' and d.partner_id=$4 and d.lead_id is not null
