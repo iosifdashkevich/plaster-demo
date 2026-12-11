@@ -1468,24 +1468,35 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return {created:Number(result.rowCount||0)};
   }
   async function getPartnerCommission(partnerId) {
-    const rows=await pool.query(`select t.lead_id,t.estimate_amount,t.partner_amount,t.customer_advance_required,
-      t.contract_signed_at,t.object_accepted_at,l.city,l.object_type,l.contract_amount,l.status as lead_status,
-      coalesce(v.total,0)::numeric(14,2) customer_paid
+    const readiness=await commissionSettlementSchemaReady();
+    const rows=await pool.query(`select t.lead_id,t.estimate_amount,t.partner_amount,l.city,l.object_type,
+      exists(select 1 from commission_payments cp where cp.lead_id=t.lead_id) as legacy_history
       from deal_commission_terms t join leads l on l.lead_id=t.lead_id
-      left join (select lead_id,sum(amount) total from verified_payments group by lead_id) v on v.lead_id=t.lead_id
       where t.partner_id=$1 order by t.updated_at desc`,[partnerId]);
-    const payments=await pool.query("select lead_id,payment_kind,amount,payment_date from commission_payments where partner_id=$1 and payment_kind in ('partner_first','partner_second')",[partnerId]);
-    const byLead={};for(const p of payments.rows){(byLead[p.lead_id] ||= {})[p.payment_kind]={amount:Number(p.amount),paymentDate:p.payment_date};}
-    return rows.rows.map(t=>{
-      const paid=byLead[t.lead_id]||{}, first=paid.partner_first||null, second=paid.partner_second||null;
-      const firstExpected=halfMoney(t.partner_amount), secondExpected=fromKopeks(toKopeks(t.partner_amount)-toKopeks(firstExpected));
-      const advanceReady=milestoneReached(t.contract_signed_at)&&toKopeks(t.customer_paid)>0&&toKopeks(t.customer_paid)>=toKopeks(t.customer_advance_required||0);
-      const secondReady=Boolean(first)&&t.lead_status==="paid"&&milestoneReached(t.object_accepted_at)&&toKopeks(t.contract_amount)>0&&toKopeks(t.customer_paid)>=toKopeks(t.contract_amount);
-      return {leadId:t.lead_id,city:t.city,objectType:t.object_type,estimateAmount:Number(t.estimate_amount),
-        partnerCommission:Number(t.partner_amount),paidAmount:sumMoney([first?.amount||0,second?.amount||0]),
-        remainingAmount:fromKopeks(Math.max(0,toKopeks(t.partner_amount)-toKopeks(first?.amount||0)-toKopeks(second?.amount||0))),
-        installments:[{kind:"partner_first",amount:firstExpected,status:first?"paid":advanceReady?"payable":"pending",paidAt:first?.paymentDate||null},
-          {kind:"partner_second",amount:secondExpected,status:second?"paid":secondReady?"payable":"pending",paidAt:second?.paymentDate||null}]};
+    const legacyPayments=await pool.query(
+      "select lead_id,coalesce(sum(amount),0)::numeric(14,2) amount,max(payment_date) last_payment_date from commission_payments where partner_id=$1 and payment_kind in ('partner_first','partner_second') group by lead_id",
+      [partnerId]);
+    const legacyByLead=new Map(legacyPayments.rows.map(row=>[row.lead_id,{amount:Number(row.amount||0),date:row.last_payment_date}]));
+    let newPaymentsByLead=new Map();
+    if(readiness){
+      const payments=await pool.query(
+        "select lead_id,coalesce(sum(amount),0)::numeric(14,2) amount,max(payment_date) last_payment_date from partner_commission_distributions where partner_id=$1 group by lead_id",
+        [partnerId]);
+      newPaymentsByLead=new Map(payments.rows.map(row=>[row.lead_id,{amount:Number(row.amount||0),date:row.last_payment_date}]));
+    }
+    return rows.rows.map(row=>{
+      const legacy=Boolean(row.legacy_history);
+      const payment=legacy?legacyByLead.get(row.lead_id):newPaymentsByLead.get(row.lead_id);
+      const paidAmount=payment?.amount||0;
+      const entitlement=Number(row.partner_amount||0);
+      return {
+        leadId:row.lead_id,city:row.city,objectType:row.object_type,
+        estimateAmount:Number(row.estimate_amount),partnerCommission:entitlement,
+        paidAmount,remainingAmount:fromKopeks(Math.max(0,toKopeks(entitlement)-toKopeks(paidAmount))),
+        lastPaymentDate:payment?.date||null,legacyHistory:legacy,
+        settlementAvailable:readiness&&!legacy,
+        payoutStatus:legacy?"historical":!readiness?"migration_pending":paidAmount>=entitlement?"paid":paidAmount>0?"partially_paid":"awaiting_platform_receipt"
+      };
     });
   }
 
