@@ -140,6 +140,20 @@ test("document registry schema keeps file objects private and audit history appe
 });
 
 
+
+test("partner source documents become company-visible only after their lead is assigned", async () => {
+  const migration = await readFile(new URL("../../migrations/20261225_partner_source_document_assignment.sql", import.meta.url), "utf8");
+  for (const token of [
+    "document.assigned_company_linked",
+    "old.category <> 'partner_source_material'",
+    "old.audience <> 'assigned_parties_and_admin'",
+    "DOCUMENT_COMPANY_ASSIGNMENT_MISMATCH"
+  ]) assert.ok(migration.includes(token), "assignment migration must include " + token);
+  assert.match(schema, /document\\.assigned_company_linked/);
+  assert.match(schema, /DOCUMENT_COMPANY_ASSIGNMENT_MISMATCH/);
+  assert.match(migration, /update documents d[\\s\\S]*d\\.audience='assigned_parties_and_admin'[\\s\\S]*l\\.company_id is not null/i);
+});
+
 test("company reports enforce one canonical estimate and main-contract amount", async () => {
   const migration = await readFile(new URL("../../migrations/20261224_company_report_single_contract_base_guard.sql", import.meta.url), "utf8");
   for (const source of [schema, migration]) {
