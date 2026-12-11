@@ -23,7 +23,7 @@ test("health reports unconfigured until persistence is connected", async () => {
     documentStorage: false,
     malwareScanning: false,
     documentUploads: false,
-    documentManualReview: false
+    documentAutomaticRelease: false
   });
 });
 
@@ -31,9 +31,9 @@ test("health reports private uploads independently from optional antivirus scann
   const repository = { ready: true, healthCheck: async () => true, insertApplication: async () => ({}), insertLead: async () => ({}) };
   const security = { encrypt: value => value, contactHash: value => value, hashOpaque: value => value };
   const cases = [
-    { storage: true, scanner: false, expected: { documentStorage: true, malwareScanning: false, documentUploads: true, documentManualReview: true } },
-    { storage: false, scanner: true, expected: { documentStorage: false, malwareScanning: true, documentUploads: false, documentManualReview: false } },
-    { storage: true, scanner: true, expected: { documentStorage: true, malwareScanning: true, documentUploads: true, documentManualReview: false } }
+    { storage: true, scanner: false, expected: { documentStorage: true, malwareScanning: false, documentUploads: true, documentAutomaticRelease: true } },
+    { storage: false, scanner: true, expected: { documentStorage: false, malwareScanning: true, documentUploads: false, documentAutomaticRelease: false } },
+    { storage: true, scanner: true, expected: { documentStorage: true, malwareScanning: true, documentUploads: true, documentAutomaticRelease: false } }
   ];
   for (const item of cases) {
     const handler = createHandler({
