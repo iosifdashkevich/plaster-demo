@@ -1176,6 +1176,26 @@ test("verified company document listing enables only repository-scoped assigned 
   assert.equal(documents.every(item=>Object.hasOwn(item,"companyId")===false),true);
 });
 
+test("document access block endpoint is admin-only and validates the requested state",async()=>{
+ let saved;
+ const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+  setDocumentAccessBlocked:async args=>(saved=args,{changed:true,blocked:args.blocked})};
+ const url="/admin/documents/11111111-1111-4111-8111-111111111111/access";
+ const denied=await createHandler({repository,auth:{requireAdmin:async()=>null},security:testSecurity})(
+  event("PATCH",url,{blocked:true,note:"подозрительный файл"}));
+ assert.equal(denied.statusCode,401);
+ assert.equal(saved,undefined);
+ const handler=createHandler({repository,auth:{requireAdmin:async()=>({userId:"admin-1"})},security:testSecurity});
+ const invalid=await handler(event("PATCH",url,{blocked:"yes"}));
+ assert.equal(invalid.statusCode,400);
+ const allowed=await handler(event("PATCH",url,{blocked:true,note:"подозрительный файл"}));
+ assert.equal(allowed.statusCode,200);
+ assert.equal(saved.actorSubject,"admin-1");
+ assert.equal(saved.blocked,true);
+ assert.equal(saved.note,"подозрительный файл");
+ assert.equal(JSON.parse(allowed.body).blocked,true);
+});
+
 test("admin document queue is admin-only and validates review filters", async () => {
   let filters;
   const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
