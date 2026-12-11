@@ -93,7 +93,7 @@
 <div class="field"><label for="companyPassword">Пароль (минимум 12 символов)</label><input id="companyPassword" type="password" required minlength="12" maxlength="256" autocomplete="new-password"></div></div>
 <div class="field full" style="align-self:end"><button class="btn" type="submit" id="createCompanyBtn" disabled>Создать профиль и учётную запись</button></div>
 </form><p id="companyArchivePager" class="muted"></p><div id="companies" class="list"></div></section>
-<section class="panel hidden" id="commissionTab"><div class="head"><h2>Комиссии и выплаты</h2><button class="btn secondary" id="reloadCommission">Обновить</button></div><div id="commissionSummary" class="list"><p class="muted">Загрузите финансовые условия.</p></div><h3>Детализация по заявкам</h3><div id="commissionList" class="list"><p class="muted">Загрузите финансовые условия.</p></div></section><section class="panel hidden" id="reportsTab"><div class="head"><h2>Отчёты компаний</h2><button class="btn secondary" id="reloadReports">Обновить</button></div><p class="muted">Сведения о контактах, сметах, договорах и оплатах, сообщённые компанией. Суммы не считаются подтверждёнными платежами до отдельной сверки.</p><section class="panel"><div class="head"><h2>Подтверждённые оплаты</h2><button class="btn secondary" id="reloadPayments">Обновить</button></div><p class="muted">Только платежи, внесённые администратором после проверки отчёта. Повторный платёж по тому же идентификатору не зарегистрируется.</p><div id="verifiedPayments" class="list"><p class="muted">Загрузите список.</p></div></section><div class="field"><label for="reportFilter">Состояние сверки</label><select id="reportFilter"><option value="pending_review">Ожидают сверки</option><option value="">Все</option><option value="confirmed">Подтверждены</option><option value="disputed">Есть расхождения</option></select></div><div id="companyReports" class="list"></div></section><section class="panel hidden" id="documentsTab"><div class="head"><h2>Реестр документов</h2><button class="btn secondary" id="reloadDocuments" type="button">Обновить</button></div><p class="muted">Файлы регистрируются и размещаются автоматически в приватном хранилище. Доступ партнёра и строительной компании определяется правами соответствующей сделки. Администратор может заблокировать доступ к отдельному документу.</p><div id="adminDocuments" class="list"><p class="muted">Загрузите очередь документов.</p></div><div class="head" style="margin-top:14px"><p id="adminDocumentPager" class="muted" aria-live="polite">0 документов</p><div class="actions"><button class="btn secondary" id="prevAdminDocuments" type="button" disabled>Назад</button><button class="btn secondary" id="nextAdminDocuments" type="button" disabled>Далее</button></div></div></section></section>
+<section class="panel hidden" id="commissionTab"><div class="head"><h2>Комиссии и расчёты OBEKTIKA</h2><button class="btn secondary" id="reloadCommission">Обновить</button></div><section class="card"><h3>Поступления от строительных компаний и распределение партнёрам</h3><p class="muted">Компания перечисляет весь комиссионный пул OBEKTIKA. Администратор фиксирует поступление, затем отдельно отмечает фактические выплаты партнёрам. Клиентские платежи в этом реестре не участвуют.</p><div id="commissionSettlementSummary" class="list"><p class="muted">Загрузка финансового реестра…</p></div><div id="commissionSettlementList" class="list"></div></section><details class="card" id="legacyCommissionDetails"><summary>Исторический финансовый механизм и старые записи</summary><p class="muted">Ниже сохранён прежний реестр для сверки истории. Он ещё содержит старые пороги по клиентским платежам и не является новым порядком расчётов OBEKTIKA.</p><div id="commissionSummary" class="list"><p class="muted">Загрузите исторические записи.</p></div><h3>Историческая детализация</h3><div id="commissionList" class="list"><p class="muted">Загрузите исторические записи.</p></div></details></section><section class="panel hidden" id="reportsTab"><div class="head"><h2>Отчёты компаний</h2><button class="btn secondary" id="reloadReports">Обновить</button></div><p class="muted">Сведения о контактах, сметах, договорах и оплатах, сообщённые компанией. Суммы не считаются подтверждёнными платежами до отдельной сверки.</p><section class="panel"><div class="head"><h2>Подтверждённые оплаты</h2><button class="btn secondary" id="reloadPayments">Обновить</button></div><p class="muted">Только платежи, внесённые администратором после проверки отчёта. Повторный платёж по тому же идентификатору не зарегистрируется.</p><div id="verifiedPayments" class="list"><p class="muted">Загрузите список.</p></div></section><div class="field"><label for="reportFilter">Состояние сверки</label><select id="reportFilter"><option value="pending_review">Ожидают сверки</option><option value="">Все</option><option value="confirmed">Подтверждены</option><option value="disputed">Есть расхождения</option></select></div><div id="companyReports" class="list"></div></section><section class="panel hidden" id="documentsTab"><div class="head"><h2>Реестр документов</h2><button class="btn secondary" id="reloadDocuments" type="button">Обновить</button></div><p class="muted">Файлы регистрируются и размещаются автоматически в приватном хранилище. Доступ партнёра и строительной компании определяется правами соответствующей сделки. Администратор может заблокировать доступ к отдельному документу.</p><div id="adminDocuments" class="list"><p class="muted">Загрузите очередь документов.</p></div><div class="head" style="margin-top:14px"><p id="adminDocumentPager" class="muted" aria-live="polite">0 документов</p><div class="actions"><button class="btn secondary" id="prevAdminDocuments" type="button" disabled>Назад</button><button class="btn secondary" id="nextAdminDocuments" type="button" disabled>Далее</button></div></div></section></section>
 </main><div class="toast" id="toast" role="status"></div>
 <script>
 function plasterConfirm(message,{title="Подтвердите действие",confirmText="Подтвердить",destructive=true}={}){
@@ -275,6 +275,77 @@ async function recordCommission(kind,leadId,amount){
  const ref=prompt("Уникальный идентификатор перевода из банковской выписки:","");if(ref===null||ref.trim().length<3){notice("Нужен идентификатор платежа.",true);return}
  if(!await plasterConfirm("Подтвердить, что перевод "+Number(amount).toLocaleString("ru-RU")+" ₽ действительно выполнен? Это отметит фактическую выплату в реестре."))return;
  try{await api("/admin/commission-payments",{method:"POST",body:JSON.stringify({leadId,paymentKind:kind,amount:Number(amount),paymentDate:date,reference:ref.trim()})});toast("Комиссионная выплата зафиксирована");await loadCommission()}catch(e){notice("Выплату не удалось зарегистрировать: "+e.message,true)}
+}
+async function recordCommissionSettlement(kind,leadId,maxAmount){
+ const raw=prompt(kind==="receipt"?"Сумма комиссии, фактически поступившей от строительной компании:":"Сумма фактической выплаты партнёру:",String(maxAmount||""));
+ if(raw===null)return;
+ const amount=Number(raw.trim().replace(",","."));
+ if(!Number.isFinite(amount)||amount<=0||Math.round(amount*100)!==amount*100||amount>maxAmount){
+  notice("Укажите сумму с точностью до копеек, не превышающую доступный остаток.",true);return;
+ }
+ const today=businessDateISO();
+ const date=await chooseDate(kind==="receipt"?"Дата поступления комиссии от компании":"Дата фактической выплаты партнёру",
+  {max:today,value:today});
+ if(date===null)return;
+ const reference=prompt("Уникальный идентификатор перевода из банковской выписки:","");
+ if(reference===null||reference.trim().length<3){notice("Нужен идентификатор банковского перевода.",true);return}
+ const confirmed=await plasterConfirm(kind==="receipt"
+  ?"Подтвердить фактическое поступление "+money(amount)+" от строительной компании на счёт OBEKTIKA?"
+  :"Подтвердить, что партнёру фактически перечислено "+money(amount)+"?");
+ if(!confirmed)return;
+ const endpoint=kind==="receipt"?"commission-receipts":"partner-distributions";
+ try{
+  await api("/admin/leads/"+encodeURIComponent(leadId)+"/"+endpoint,{method:"POST",
+   body:JSON.stringify({amount,paymentDate:date,reference:reference.trim()})});
+  toast(kind==="receipt"?"Поступление комиссии зафиксировано":"Выплата партнёру зафиксирована");
+  await loadCommissionSettlements();
+ }catch(error){notice("Операцию не удалось зарегистрировать: "+error.message,true)}
+}
+async function loadCommissionSettlements(){
+ const summary=$("commissionSettlementSummary"),root=$("commissionSettlementList");
+ summary.replaceChildren(el("p","muted","Загружаем реестр поступлений и распределений…"));root.replaceChildren();
+ try{
+  const data=await api("/admin/commission-settlements");
+  if(!data.available){
+   summary.replaceChildren(el("p","muted","Новая финансовая схема подготовлена, но миграция реестров ещё не применена к базе данных. Старые данные сохранены; новые операции пока недоступны."));
+   return;
+  }
+  const items=data.settlements||[];
+  const totals=items.reduce((acc,item)=>{
+   acc.due=addMoney(acc.due,item.poolDue);acc.received=addMoney(acc.received,item.poolReceived);
+   acc.outstanding=addMoney(acc.outstanding,item.poolOutstanding);acc.partner=addMoney(acc.partner,item.partnerDistributed);
+   acc.retained=addMoney(acc.retained,item.platformRetainedFromReceived);return acc;
+  },{due:0,received:0,outstanding:0,partner:0,retained:0});
+  const metric=(label,value)=>{const card=el("article","card");card.append(el("h3","",label),el("strong","",money(value)));summary.append(card)};
+  metric("Комиссия начислена строительным компаниям",totals.due);
+  metric("Получено OBEKTIKA",totals.received);
+  metric("Остаток к получению от компаний",totals.outstanding);
+  metric("Выплачено партнёрам",totals.partner);
+  metric("Остаток платформы из поступившей комиссии",totals.retained);
+  if(!items.length){root.append(el("p","muted","Пока нет сделок с утверждёнными комиссионными условиями."));return}
+  items.forEach(item=>{
+   const card=el("article","card"),head=el("div","head");
+   head.append(el("h3","", "Сделка · "+(item.city||"город не указан")+" · "+(item.objectType||"объект")));
+   card.append(head,field("Строительная компания",item.companyName||"Не указана"),
+    field("Партнёр",item.partnerName||item.partnerId),field("Утверждённая смета = сумма договора",money(item.estimateAmount)),
+    field("Комиссионный пул",item.poolPercent+"% · "+money(item.poolDue)),
+    field("Получено от строительной компании",money(item.poolReceived)),
+    field("Осталось получить",money(item.poolOutstanding)),
+    field("Партнёрская доля по условиям",money(item.partnerEntitlement)),
+    field("Фактически распределено партнёру",money(item.partnerDistributed)),
+    field("Остаток партнёрской доли",money(item.partnerRemaining)),
+    field("Остаток платформы из полученной комиссии",money(item.platformRetainedFromReceived)));
+   if(item.poolOutstanding>0){
+    card.append(actionButton("Зафиксировать поступление от компании","",()=>recordCommissionSettlement("receipt",item.leadId,item.poolOutstanding)));
+   }
+   const availableForPartner=Math.max(0,Math.min(item.partnerRemaining,item.poolReceived-item.partnerDistributed));
+   if(availableForPartner>0){
+    card.append(actionButton("Зафиксировать выплату партнёру · до "+money(availableForPartner),"secondary",
+     ()=>recordCommissionSettlement("distribution",item.leadId,availableForPartner)));
+   }
+   root.append(card);
+  });
+ }catch(error){summary.replaceChildren(el("p","muted","Новый финансовый реестр пока недоступен: "+error.message))}
 }
 async function loadCommission(){
  const root=$("commissionList"),summary=$("commissionSummary");root.replaceChildren(el("p","muted","Загружаем…"));summary.replaceChildren();
