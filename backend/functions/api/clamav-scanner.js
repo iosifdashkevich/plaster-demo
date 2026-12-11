@@ -102,7 +102,9 @@ export function createClamAvScanObject({
         if (prefix.length < 32) prefix = Buffer.concat([prefix, chunk.subarray(0, 32 - prefix.length)]);
         const size = Buffer.alloc(4);
         size.writeUInt32BE(chunk.length, 0);
-        if (!socket.write(size) || !socket.write(chunk)) {
+        socket.write(size);
+        const canContinue = socket.write(chunk);
+        if (!canContinue) {
           await new Promise((resolve, reject) => {
             socket.once("drain", resolve);
             socket.once("error", () => reject(scannerError("CLAMAV_CONNECTION_FAILED")));
