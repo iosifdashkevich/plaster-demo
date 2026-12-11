@@ -1253,7 +1253,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
             typeof repository.markDocumentVersionAvailable !== "function")
           return response(503, { error: "DOCUMENT_PUBLICATION_NOT_CONFIGURED" }, origin);
         const documentId=documentPublishMatch[1], versionId=documentPublishMatch[2];
-        return await repository.withDocumentPublicationLock({documentId,versionId}, async () => {
+        const lockResult=await repository.withDocumentPublicationLock({documentId,versionId}, async () => {
           let publication;
           try { publication=await repository.getDocumentPublicationIntent({documentId,versionId}); }
           catch(error) {
@@ -1298,6 +1298,9 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
             publishedStorageKey:destinationObjectKey,cleanupPending
           },origin);
         });
+        if(lockResult?.locked===false)
+          return response(409,{error:"DOCUMENT_PUBLICATION_IN_PROGRESS"},origin);
+        return lockResult?.result;
       }
 
       const documentReviewMatch = path.match(/^\/admin\/documents\/([0-9a-f-]{36})\/versions\/([0-9a-f-]{36})\/review$/i);
