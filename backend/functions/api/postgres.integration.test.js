@@ -38,6 +38,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const commissionPayoutIntegrityMigration = await readFile(new URL("../../migrations/20261219_commission_payout_integrity_guard.sql", import.meta.url), "utf8");
   const commissionPayoutActualDateMigration = await readFile(new URL("../../migrations/20261223_commission_payout_actual_date_guard.sql", import.meta.url), "utf8");
   const commissionTermsCompanyReportLockMigration = await readFile(new URL("../../migrations/20261226_commission_terms_lock_after_company_report.sql", import.meta.url), "utf8");
+  const verifiedPaymentAdjustmentsMigration = await readFile(new URL("../../migrations/20261227_verified_payment_adjustments.sql", import.meta.url), "utf8");
   await pool.query("TRUNCATE document_audit_events, document_versions, documents, api_rate_limits, auth_sessions, partner_invitations, lead_status_events, rewards, audit_log, leads, partners, users, partner_applications RESTART IDENTITY CASCADE");
 
   const security = {
@@ -279,6 +280,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   await pool.query(commissionPayoutIntegrityMigration);
   await pool.query(commissionPayoutActualDateMigration);
   await pool.query(commissionTermsCompanyReportLockMigration);
+  await pool.query(verifiedPaymentAdjustmentsMigration);
   const migratedUnpaidTerms = await pool.query("select platform_percent,admin_amount,partner_amount from deal_commission_terms where lead_id=$1",[leadId]);
   assert.equal(Number(migratedUnpaidTerms.rows[0].platform_percent),4);
   assert.equal(Number(migratedUnpaidTerms.rows[0].admin_amount),4000);
@@ -1241,4 +1243,77 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   });
   assert.equal(companyRestored.status, "active");
   assert.equal(await authService.authenticate({ headers: { authorization: "Bearer " + companyToken } }), null);
+
+  // Append-only customer receipt corrections are isolated from the original verified receipt.
+  const receiptAdjustmentBase = {
+    paymentId: finalCustomerPayment.paymentId,
+    reportId: finalReport.reportId,
+    leadId,
+    companyId,
+    partnerId: activated.partnerId
+  };
+  const refundAdjustment = await pool.query(
+    `insert into verified_payment_adjustments
+      (payment_id,report_id,lead_id,company_id,partner_id,adjustment_kind,amount,adjustment_date,
+       reference_cipher,reference_hash,reason_cipher,idempotency_key,created_by)
+     values ($1,$2,$3,$4,$5,'refund',3000,$6,$7,$8,$9,$10,'integration-admin')
+     returning adjustment_id`,
+    [receiptAdjustmentBase.paymentId,receiptAdjustmentBase.reportId,leadId,companyId,activated.partnerId,
+      paymentDate,security.encrypt("synthetic-customer-refund"),security.hashOpaque("synthetic-customer-refund"),
+      security.encrypt("Synthetic verified customer refund"),"refund-"+crypto.randomUUID()]
+  );
+  assert.ok(refundAdjustment.rows[0].adjustment_id);
+  const reversalAdjustment = await pool.query(
+    `insert into verified_payment_adjustments
+      (payment_id,report_id,lead_id,company_id,partner_id,adjustment_kind,amount,adjustment_date,
+       reason_cipher,idempotency_key,created_by)
+     values ($1,$2,$3,$4,$5,'reversal',2000,$6,$7,$8,'integration-admin')
+     returning adjustment_id`,
+    [receiptAdjustmentBase.paymentId,receiptAdjustmentBase.reportId,leadId,companyId,activated.partnerId,
+      paymentDate,security.encrypt("Synthetic correction of an erroneous receipt confirmation"),"reversal-"+crypto.randomUUID()]
+  );
+  assert.ok(reversalAdjustment.rows[0].adjustment_id);
+  const adjustedReceipt = await pool.query(
+    "select amount,(select coalesce(sum(amount),0) from verified_payment_adjustments where payment_id=$1) adjusted from verified_payments where payment_id=$1",
+    [finalCustomerPayment.paymentId]
+  );
+  assert.equal(Number(adjustedReceipt.rows[0].amount),18300,"the original receipt must remain unchanged");
+  assert.equal(Number(adjustedReceipt.rows[0].adjusted),5000);
+  await assert.rejects(pool.query(
+    `insert into verified_payment_adjustments
+      (payment_id,report_id,lead_id,company_id,partner_id,adjustment_kind,amount,adjustment_date,
+       reason_cipher,idempotency_key,created_by)
+     values ($1,$2,$3,$4,$5,'reversal',13301,$6,$7,$8,'integration-admin')`,
+    [receiptAdjustmentBase.paymentId,receiptAdjustmentBase.reportId,leadId,companyId,activated.partnerId,
+      paymentDate,security.encrypt("Over-adjustment must be rejected"),"over-"+crypto.randomUUID()]
+  ),/VERIFIED_PAYMENT_ADJUSTMENT_EXCEEDS_SOURCE/);
+  await assert.rejects(pool.query(
+    "update verified_payment_adjustments set amount=1 where adjustment_id=$1",
+    [refundAdjustment.rows[0].adjustment_id]
+  ),/VERIFIED_PAYMENT_ADJUSTMENT_IMMUTABLE/);
+  await assert.rejects(pool.query(
+    "delete from verified_payment_adjustments where adjustment_id=$1",
+    [refundAdjustment.rows[0].adjustment_id]
+  ),/VERIFIED_PAYMENT_ADJUSTMENT_IMMUTABLE/);
+  const concurrentAdjustmentResults = await Promise.all([1,2].map(index=>pool.query(
+    `insert into verified_payment_adjustments
+      (payment_id,report_id,lead_id,company_id,partner_id,adjustment_kind,amount,adjustment_date,
+       reason_cipher,idempotency_key,created_by)
+     values ($1,$2,$3,$4,$5,'reversal',7000,$6,$7,$8,'integration-admin')`,
+    [receiptAdjustmentBase.paymentId,receiptAdjustmentBase.reportId,leadId,companyId,activated.partnerId,
+      paymentDate,security.encrypt("Concurrent adjustment "+index),"concurrent-"+crypto.randomUUID()]
+  ).then(()=>({ok:true})).catch(error=>({ok:false,code:error.message}))));
+  assert.equal(concurrentAdjustmentResults.filter(result=>result.ok).length,1);
+  assert.equal(concurrentAdjustmentResults.filter(result=>!result.ok&&/VERIFIED_PAYMENT_ADJUSTMENT_EXCEEDS_SOURCE/.test(result.code)).length,1);
+  const finalAdjustedReceipt = await pool.query(
+    "select coalesce(sum(amount),0)::numeric(14,2) adjusted from verified_payment_adjustments where payment_id=$1",
+    [finalCustomerPayment.paymentId]
+  );
+  assert.equal(Number(finalAdjustedReceipt.rows[0].adjusted),12000);
+  const originalReceiptStillPresent = await pool.query(
+    "select amount,reference_hash from verified_payments where payment_id=$1",[finalCustomerPayment.paymentId]
+  );
+  assert.equal(Number(originalReceiptStillPresent.rows[0].amount),18300);
+  assert.equal(originalReceiptStillPresent.rows[0].reference_hash,security.hashOpaque("synthetic-final-customer-payment"));
+
 });
