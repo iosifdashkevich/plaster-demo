@@ -1131,7 +1131,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const accepted=milestoneReached(terms.object_accepted_at || nextAccepted);
       const paidResult=await client.query("select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where lead_id=$1",[leadId]);
       const customerPaid=Number(paidResult.rows[0].total||0), required=Number(terms.customer_advance_required||0);
-      if (signed && customerPaid>0 && customerPaid>=required) {
+      if (signed && toKopeks(customerPaid)>0 && toKopeks(customerPaid)>=toKopeks(required)) {
         await client.query(`insert into user_notifications
           (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
           select u.user_id,'partner','commission.partner_first_payable','Доступна первая выплата комиссии',
@@ -1142,7 +1142,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
           on conflict (dedupe_key) do nothing`,[leadId,recordedAt,terms.partner_id]);
       }
       const contractAmount=Number(lead.rows[0].contract_amount||0);
-      if (accepted && lead.rows[0].status==="paid" && contractAmount>0 && customerPaid>=contractAmount) {
+      if (accepted && lead.rows[0].status==="paid" && toKopeks(contractAmount)>0 && toKopeks(customerPaid)>=toKopeks(contractAmount)) {
         const firstInstallment=await client.query("select 1 from commission_payments where lead_id=$1 and payment_kind='partner_first' limit 1",[leadId]);
         if(firstInstallment.rowCount) {
         await client.query(`insert into user_notifications
@@ -1171,10 +1171,10 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const terms=t.rows[0];
       const verified=await client.query("select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where lead_id=$1",[leadId]);
       const customerPaid=Number(verified.rows[0].total||0);
-      const advanceReady=milestoneReached(terms.contract_signed_at)&&customerPaid>0&&customerPaid>=Number(terms.customer_advance_required||0);
+      const advanceReady=milestoneReached(terms.contract_signed_at)&&toKopeks(customerPaid)>0&&toKopeks(customerPaid)>=toKopeks(terms.customer_advance_required||0);
       const lead=await client.query("select status,contract_amount from leads where lead_id=$1",[leadId]);
       const contract=Number(lead.rows[0]?.contract_amount||0);
-      const closeoutReady=lead.rows[0]?.status==="paid"&&contract>0&&customerPaid>=contract;
+      const closeoutReady=lead.rows[0]?.status==="paid"&&toKopeks(contract)>0&&toKopeks(customerPaid)>=toKopeks(contract);
       let expected=0,eligible=false;
       if(kind==="admin_single"){expected=Number(terms.admin_amount);eligible=advanceReady;}
       if(kind==="partner_first"){expected=halfMoney(terms.partner_amount);eligible=advanceReady;}
