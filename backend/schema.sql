@@ -669,7 +669,7 @@ create table if not exists document_versions (
   detected_mime_type text not null,
   byte_size bigint not null check (byte_size > 0),
   -- Digest is unknown at intent creation; trusted server-side inspection fills it after upload.
-  sha256_hex char(64) check (sha256_hex is null or sha256_hex ~ '^[0-9a-f]{64}
+  sha256_hex char(64) check (sha256_hex is null or (sha256_hex ~ '^[0-9a-f]{64}$')),
   upload_status text not null default 'pending_upload'
     check (upload_status in ('pending_upload','uploaded','quarantined','available','failed')),
   scan_status text not null default 'pending'
