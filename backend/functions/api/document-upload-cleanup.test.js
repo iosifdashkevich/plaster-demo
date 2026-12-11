@@ -19,7 +19,7 @@ function fixture(overrides={}) {
   return {repository,storage,calls};
 }
 
-test("cleanup rechecks expiry under the version lock before deleting quarantine object",async()=>{
+test("cleanup rechecks expiry under the version lock before deleting the exact quarantine object",async()=>{
   const {repository,storage,calls}=fixture();
   const result=await cleanupExpiredDocumentUploads({repository,storage,now:()=>new Date("2026-12-11T12:00:00.000Z")});
   assert.deepEqual(result,{candidates:1,deleted:1,skipped:0,failed:0,errors:[]});
@@ -44,12 +44,29 @@ test("cleanup never deletes when the per-version lock is busy",async()=>{
   assert.equal(calls.deleted.length,0);
 });
 
-test("cleanup rejects non-quarantine object keys",async()=>{
-  const {repository,storage,calls}=fixture({getExpiredDocumentUploadCleanupIntent:async()=>({...item,objectKey:"documents/a/b"})});
+test("cleanup rejects a quarantine key that does not match the candidate identity",async()=>{
+  const {repository,storage,calls}=fixture({getExpiredDocumentUploadCleanupIntent:async()=>({...item,objectKey:"quarantine/33333333-3333-4333-8333-333333333333/44444444-4444-4444-8444-444444444444"})});
   const result=await cleanupExpiredDocumentUploads({repository,storage});
   assert.equal(result.failed,1);
+  assert.equal(result.errors[0].code,"DOCUMENT_CLEANUP_OBJECT_KEY_INVALID");
   assert.equal(calls.deleted.length,0);
   assert.equal(calls.marked.length,0);
+});
+
+test("cleanup rejects malformed candidate identities without locking or deleting",async()=>{
+  const {repository,storage,calls}=fixture({listExpiredDocumentUploadIntents:async()=>[{...item,documentId:"../other"}]});
+  const result=await cleanupExpiredDocumentUploads({repository,storage});
+  assert.equal(result.failed,1);
+  assert.equal(result.errors[0].code,"DOCUMENT_CLEANUP_CANDIDATE_INVALID");
+  assert.equal(calls.fresh,0);
+  assert.equal(calls.deleted.length,0);
+});
+
+test("cleanup validates batch and grace bounds before querying the repository",async()=>{
+  const {repository,storage,calls}=fixture();
+  await assert.rejects(()=>cleanupExpiredDocumentUploads({repository,storage,limit:501}),/DOCUMENT_CLEANUP_BATCH_SIZE_INVALID/);
+  await assert.rejects(()=>cleanupExpiredDocumentUploads({repository,storage,graceMinutes:0}),/DOCUMENT_CLEANUP_GRACE_INVALID/);
+  assert.equal(calls.fresh,0);
 });
 
 test("cleanup records failure and can safely retry after an object deletion error",async()=>{
