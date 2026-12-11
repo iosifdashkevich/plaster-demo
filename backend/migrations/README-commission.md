@@ -35,7 +35,7 @@ The commission feature is additive and uses the existing API and PostgreSQL data
 - The administrator records a commission transfer only after it has actually been sent, using its bank reference/date. Customer payments to the construction company and commission transfers are separate ledgers.
 - Partner API returns only the partner's own rate, total, installments, paid and remaining amounts. It does not expose the confidential pool or platform share.
 - Commission terms become immutable after the first verified customer payment or recorded contract/acceptance milestone; payout records are append-only. PostgreSQL independently blocks changes to locked financial terms and already-recorded milestone dates.
-- The API and PostgreSQL both validate commission payouts. The database guard rechecks the lead/partner relationship, signed contract, 8% verified advance, accepted object and full verified contract payment for the second tranche, and the exact amount of each payout. It also rejects backdated payout dates and empty bank references.
+- The API and PostgreSQL both validate commission payouts. The database guard rechecks the lead/partner relationship, signed contract, 8% verified advance, accepted object and full verified contract payment for the second tranche, and the exact amount of each payout. It rejects future-dated payout entries and empty bank references; historical transfer dates may be entered later because the immutable `recorded_at` timestamp preserves when the administrator entered the record.
 
 The migrations do not create real payments, confirm company reports, or mark any existing lead as paid.
 
