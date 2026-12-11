@@ -13,9 +13,18 @@ export function parseCleanupInteger(value, fallback, minimum, maximum, errorCode
   return parsed;
 }
 
+export function assertCleanupBucketVersioningDisabled(env = process.env) {
+  // S3 DeleteObject may only create a delete marker when bucket versioning is
+  // enabled. Never run either cleanup path until the operator has verified
+  // versioning is disabled in the Yandex console.
+  if (String(env.DOCUMENT_STORAGE_VERSIONING_MODE || "").trim().toLowerCase() !== "disabled")
+    throw new Error("DOCUMENT_CLEANUP_BUCKET_VERSIONING_NOT_CONFIRMED_DISABLED");
+}
+
 export async function runDocumentUploadCleanup({env=process.env,logger=console}={}) {
   const required=["DATABASE_URL","PII_ENCRYPTION_KEY","PII_LOOKUP_HMAC_KEY"];
   if(required.some(key=>!env[key])) throw new Error("DOCUMENT_CLEANUP_ENVIRONMENT_INCOMPLETE");
+  assertCleanupBucketVersioningDisabled(env);
   const limit=parseCleanupInteger(env.DOCUMENT_CLEANUP_BATCH_SIZE,100,1,500,"DOCUMENT_CLEANUP_BATCH_SIZE_INVALID");
   const graceMinutes=parseCleanupInteger(env.DOCUMENT_CLEANUP_GRACE_MINUTES,15,1,1440,"DOCUMENT_CLEANUP_GRACE_INVALID");
   const pool=new Pool({
