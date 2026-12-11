@@ -164,7 +164,7 @@ async function reviewAdminDocument(item,version,decision,noteField,actions){
 async function loadAdminDocuments(){
  const root=$("adminDocuments");if(!root)return;root.replaceChildren(el("p","muted","Загружаем реестр документов…"));
  try{
-  const pageSize=25,query=new URLSearchParams({reviewStatus:$("documentReviewFilter").value,limit:String(pageSize),offset:String(docOffset)}),data=await api("/admin/documents?"+query),documents=Array.isArray(data.documents)?data.documents:[];docTotal=Number(data.total)||0;root.replaceChildren();
+  const pageSize=25,query=new URLSearchParams({reviewStatus:$("documentReviewFilter").value,limit:String(pageSize),offset:String(docOffset)}),data=await api("/admin/documents?"+query),documents=Array.isArray(data.documents)?data.documents:[];docTotal=Number(data.total)||0;if(docOffset>0&&docOffset>=docTotal){docOffset=Math.max(0,Math.floor(Math.max(docTotal-1,0)/pageSize)*pageSize);return loadAdminDocuments()}root.replaceChildren();
   const from=docTotal?docOffset+1:0,to=docOffset+documents.length;$("adminDocumentPager").textContent=from+"–"+to+" из "+docTotal+" документов";$("prevAdminDocuments").disabled=docOffset===0;$("nextAdminDocuments").disabled=docOffset+documents.length>=docTotal;
   if(!documents.length){root.append(el("p","muted","Документы по выбранному фильтру не найдены."));return;}
   documents.forEach(item=>{
