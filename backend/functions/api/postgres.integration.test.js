@@ -402,14 +402,35 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     [partnerDocumentId,"private/object/"+partnerDocumentId+"/v2",
       crypto.createHash("sha256").update("synthetic-document-latest").digest("hex"),now]
   );
+  const legacySharedDocumentId=crypto.randomUUID();
+  await pool.query(
+    `insert into documents(document_id,lead_id,partner_id,company_id,category,audience,title,created_by)
+     values($1,$2,$3,null,'partner_source_material','assigned_parties_and_admin','Старые материалы партнёра','legacy-partner')`,
+    [legacySharedDocumentId,leadId,activated.partnerId]
+  );
+  await pool.query(
+    `insert into document_versions(document_id,version_number,storage_key,original_filename,
+      detected_mime_type,byte_size,sha256_hex,uploaded_by)
+     values($1,1,$2,'legacy-shared.pdf','application/pdf',2048,$3,'legacy-partner')`,
+    [legacySharedDocumentId,"quarantine/"+legacySharedDocumentId+"/legacy-v1",
+      crypto.createHash("sha256").update("legacy-shared-document").digest("hex")]
+  );
 
-  // Reapplying the additive migration must preserve existing metadata and versions.
+  // Reapplying the foundation migration must preserve metadata; the later assignment
+  // migration then safely backfills explicitly shared partner documents.
   await pool.query(documentRegistryMigration);
+  await pool.query(partnerSourceAssignmentMigration);
+  const legacyLinkedDocument=await pool.query("select company_id from documents where document_id=$1",[legacySharedDocumentId]);
+  assert.equal(legacyLinkedDocument.rows[0].company_id,companyId);
+  const legacyLinkAudit=await pool.query(
+    "select 1 from document_audit_events where document_id=$1 and action='document.assigned_company_linked'",
+    [legacySharedDocumentId]);
+  assert.equal(legacyLinkAudit.rowCount,1);
   const preservedDocuments=await pool.query("select count(*)::int total from documents");
-  assert.equal(preservedDocuments.rows[0].total,5);
+  assert.equal(preservedDocuments.rows[0].total,6);
 
   const partnerDocuments = await repository.listPartnerDocuments(activated.partnerId,{limit:25,offset:0});
-  assert.equal(partnerDocuments.total,2);
+  assert.equal(partnerDocuments.total,3);
   const partnerDocumentRecord=partnerDocuments.items.find(item=>item.documentId===partnerDocumentId);
   assert.ok(partnerDocumentRecord);
   assert.equal(partnerDocumentRecord.partnerId,activated.partnerId);
@@ -423,7 +444,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(pendingCompanyDocuments.total,1);
   assert.equal(pendingCompanyDocuments.items[0].documentId,profileDocumentId);
   const verifiedCompanyDocuments = await repository.listCompanyDocuments(companyId,{includeLeadDocuments:true,limit:25,offset:0});
-  assert.equal(verifiedCompanyDocuments.total,4);
+  assert.equal(verifiedCompanyDocuments.total,5);
   const partnerSharedDocumentId=crypto.randomUUID(), partnerSharedVersionId=crypto.randomUUID();
   const partnerSharedIntent=await repository.createDocumentUploadIntent({
     documentId:partnerSharedDocumentId,versionId:partnerSharedVersionId,leadId,partnerId:activated.partnerId,
@@ -445,7 +466,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     "owning partner must retain access to their shared source material");
 
   assert.deepEqual(new Set(verifiedCompanyDocuments.items.map(item=>item.documentId)),
-    new Set([companyDocumentId,profileDocumentId,platformAgreementDocumentId,preAssignmentPartnerDocumentId]));
+    new Set([companyDocumentId,profileDocumentId,platformAgreementDocumentId,preAssignmentPartnerDocumentId,legacySharedDocumentId]));
   assert.equal((await repository.listCompanyDocuments(crypto.randomUUID())).total,0);
 
   await assert.rejects(
@@ -486,7 +507,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   );
 
   const adminDocumentQueue = await repository.listAdminDocuments({reviewStatus:"pending_review",limit:25,offset:0});
-  assert.equal(adminDocumentQueue.total,6);
+  assert.equal(adminDocumentQueue.total,7);
   assert.equal(adminDocumentQueue.items.some(item=>item.documentId===partnerDocumentId&&item.partnerId===activated.partnerId),true);
   assert.equal(adminDocumentQueue.items.some(item=>item.documentId===partnerSharedDocumentId),true);
   for (const item of [...partnerDocuments.items,...verifiedCompanyDocuments.items,...adminDocumentQueue.items]) {
