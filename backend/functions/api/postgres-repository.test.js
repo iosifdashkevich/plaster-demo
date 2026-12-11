@@ -917,11 +917,11 @@ test("upload completion atomically records digest, quarantine status, scan resul
   assert.ok(pool.calls.some(call=>call.sql==="COMMIT"));
 });
 
-test("upload completion cannot overwrite a version that is no longer pending", async () => {
+test("upload completion is idempotent after quarantine and returns the existing scan state", async () => {
   const pool=fakePool(sql=>{
     if(["BEGIN","COMMIT","ROLLBACK"].includes(sql))return {rowCount:0,rows:[]};
     if(sql.startsWith("select d.document_id,v.document_version_id"))return {rowCount:1,rows:[{
-      document_id:"doc-1",document_version_id:"version-1",upload_status:"quarantined"
+      document_id:"doc-1",document_version_id:"version-1",upload_status:"quarantined",scan_status:"not_scanned"
     }]};
     return {rowCount:0,rows:[]};
   });
@@ -930,7 +930,7 @@ test("upload completion cannot overwrite a version that is no longer pending", a
     documentId:"doc-1",versionId:"version-1",actorSubject:"user-1",sha256Hex:"a".repeat(64),
     scanStatus:"clean",detectedContentType:"application/pdf",completedAt:"2026-12-11T12:00:00.000Z"
   });
-  assert.deepEqual(result,{conflict:true});
+  assert.deepEqual(result,{completed:true,alreadyCompleted:true,scanStatus:"not_scanned"});
   assert.equal(pool.calls.some(call=>call.sql.startsWith("update document_versions")),false);
 });
 
@@ -1067,6 +1067,25 @@ test("document download lookup scopes tenant and returns only a released exact v
  assert.equal(result.filename,"estimate.pdf");
  assert.match(pool.calls[0].sql,/d\.partner_id=\$4/);
  assert.deepEqual(pool.calls[0].params,["doc-1","version-1","partner","partner-1",null]);
+});
+
+test("admin can block and restore document access with append-only audit events",async()=>{
+ const pool=fakePool(sql=>{
+  if(["BEGIN","COMMIT","ROLLBACK"].includes(sql))return {rowCount:0,rows:[]};
+  if(sql.startsWith("select access_blocked_at from documents"))return {rowCount:1,rows:[{access_blocked_at:null}]};
+  if(sql.startsWith("update documents set access_blocked_at"))return {rowCount:1,rows:[{document_id:"doc-1"}]};
+  return {rowCount:1,rows:[]};
+ });
+ const repository=createPostgresRepository({pool,security});
+ const result=await repository.setDocumentAccessBlocked({documentId:"doc-1",blocked:true,
+  actorSubject:"admin-1",note:"жалоба клиента",changedAt:"2026-12-11T12:00:00.000Z"});
+ assert.deepEqual(result,{changed:true,blocked:true,changedAt:"2026-12-11T12:00:00.000Z"});
+ const update=pool.calls.find(call=>call.sql.startsWith("update documents set access_blocked_at"));
+ assert.deepEqual(update.params,["doc-1","2026-12-11T12:00:00.000Z","admin-1","enc:жалоба клиента"]);
+ const audit=pool.calls.find(call=>call.sql.startsWith("insert into document_audit_events"));
+ assert.equal(audit.params[2],"document.access_blocked");
+ assert.deepEqual(JSON.parse(audit.params[3]),{hasNote:true});
+ assert.ok(pool.calls.some(call=>call.sql==="COMMIT"));
 });
 
 test("document access grant rechecks published tenant scope and writes immutable audit in one transaction",async()=>{
