@@ -1189,6 +1189,71 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     });
   }
 
+  async function recordCompanyCommissionReceipt({leadId,amount,paymentDate,referenceCipher,referenceHash,actorSubject,recordedAt}) {
+    return withTransaction(async client=>{
+      const lead=await client.query("select company_id from leads where lead_id=$1 for update",[leadId]);
+      if(!lead.rowCount)return null;
+      if(!lead.rows[0].company_id)return {conflict:true,reason:"COMMISSION_COMPANY_NOT_ASSIGNED"};
+      const terms=await client.query("select estimate_amount,total_pool_percent from deal_commission_terms where lead_id=$1 for update",[leadId]);
+      if(!terms.rowCount)return null;
+      const poolDue=percentOfMoney(terms.rows[0].estimate_amount,terms.rows[0].total_pool_percent);
+      const prior=await client.query("select coalesce(sum(amount),0)::numeric(14,2) total from company_commission_receipts where lead_id=$1",[leadId]);
+      const received=Number(prior.rows[0].total||0);
+      if(toKopeks(received)+toKopeks(amount)>toKopeks(poolDue))
+        return {conflict:true,reason:"COMMISSION_RECEIPTS_EXCEED_POOL"};
+      const inserted=await client.query(
+        `insert into company_commission_receipts(lead_id,company_id,amount,payment_date,reference_cipher,reference_hash,recorded_by,recorded_at)
+         values($1,$2,$3,$4,$5,$6,$7,$8) on conflict do nothing returning receipt_id`,
+        [leadId,lead.rows[0].company_id,amount,paymentDate,referenceCipher,referenceHash,actorSubject,recordedAt]);
+      if(!inserted.rowCount)return {conflict:true,reason:"COMMISSION_RECEIPT_REFERENCE_ALREADY_REGISTERED"};
+      return {receiptId:inserted.rows[0].receipt_id,leadId,companyId:lead.rows[0].company_id,amount,paymentDate,
+        totalReceived:sumMoney([received,amount]),poolDue,poolOutstanding:fromKopeks(Math.max(0,toKopeks(poolDue)-toKopeks(received)-toKopeks(amount)))};
+    });
+  }
+
+  async function recordPartnerCommissionDistribution({leadId,amount,paymentDate,referenceCipher,referenceHash,actorSubject,recordedAt}) {
+    return withTransaction(async client=>{
+      const lead=await client.query("select lead_id from leads where lead_id=$1 for update",[leadId]);
+      if(!lead.rowCount)return null;
+      const terms=await client.query("select partner_id,partner_amount from deal_commission_terms where lead_id=$1 for update",[leadId]);
+      if(!terms.rowCount)return null;
+      const receipts=await client.query("select coalesce(sum(amount),0)::numeric(14,2) total from company_commission_receipts where lead_id=$1",[leadId]);
+      const distributions=await client.query("select coalesce(sum(amount),0)::numeric(14,2) total from partner_commission_distributions where lead_id=$1",[leadId]);
+      const received=Number(receipts.rows[0].total||0), distributed=Number(distributions.rows[0].total||0);
+      if(toKopeks(distributed)+toKopeks(amount)>toKopeks(terms.rows[0].partner_amount))
+        return {conflict:true,reason:"PARTNER_DISTRIBUTIONS_EXCEED_ENTITLEMENT"};
+      if(toKopeks(distributed)+toKopeks(amount)>toKopeks(received))
+        return {conflict:true,reason:"PARTNER_DISTRIBUTIONS_EXCEED_RECEIVED_COMMISSION"};
+      const inserted=await client.query(
+        `insert into partner_commission_distributions(lead_id,partner_id,amount,payment_date,reference_cipher,reference_hash,recorded_by,recorded_at)
+         values($1,$2,$3,$4,$5,$6,$7,$8) on conflict do nothing returning distribution_id`,
+        [leadId,terms.rows[0].partner_id,amount,paymentDate,referenceCipher,referenceHash,actorSubject,recordedAt]);
+      if(!inserted.rowCount)return {conflict:true,reason:"PARTNER_DISTRIBUTION_REFERENCE_ALREADY_REGISTERED"};
+      return {distributionId:inserted.rows[0].distribution_id,leadId,partnerId:terms.rows[0].partner_id,amount,paymentDate,
+        totalDistributed:sumMoney([distributed,amount]),partnerEntitlement:Number(terms.rows[0].partner_amount),
+        companyCommissionReceived:received};
+    });
+  }
+
+  async function listAdminCommissionSettlements() {
+    const result=await pool.query(`select b.*,l.city,l.object_type,l.status as lead_status,
+      p.name_cipher partner_name_cipher,c.name_cipher company_name_cipher
+      from company_commission_balance_by_lead b
+      join leads l on l.lead_id=b.lead_id
+      join partners p on p.partner_id=b.partner_id
+      left join companies c on c.company_id=b.company_id
+      order by l.created_at desc`);
+    return result.rows.map(row=>({
+      leadId:row.lead_id,companyId:row.company_id,partnerId:row.partner_id,
+      city:row.city,objectType:row.object_type,leadStatus:row.lead_status,
+      partnerName:decryptOrNull(row.partner_name_cipher),companyName:decryptOrNull(row.company_name_cipher),
+      estimateAmount:Number(row.estimate_amount),poolPercent:Number(row.total_pool_percent),
+      poolDue:Number(row.pool_due),poolReceived:Number(row.pool_received),poolOutstanding:Number(row.pool_outstanding),
+      partnerEntitlement:Number(row.partner_amount),partnerDistributed:Number(row.partner_distributed),
+      partnerRemaining:Number(row.partner_remaining),platformRetainedFromReceived:Number(row.platform_retained_from_received)
+    }));
+  }
+
   async function recordCommissionPayment({leadId,kind,amount,paymentDate,referenceCipher,referenceHash,actorSubject,recordedAt}) {
     return withTransaction(async client=>{
       // Serialize term edits and payouts on the same lead row, always locking lead before terms.
@@ -2172,5 +2237,5 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return {deleted:Number(result.rowCount||0)};
   }
 
-  return { listPendingPublishedQuarantineCleanup, getPendingPublishedQuarantineCleanup, markDocumentQuarantineCleanupComplete, listExpiredDocumentUploadIntents, getExpiredDocumentUploadCleanupIntent, markDocumentUploadExpired, getAccountByEmailHash, setPendingAccountEmail, createAuthEmailToken, markAuthEmailOutboxSent, markAuthEmailOutboxFailed, consumeAuthEmailToken, createDocumentUploadIntent, getDocumentUploadIntent, completeDocumentUpload, withDocumentPublicationLock, getDocumentPublicationIntent, markDocumentVersionAvailable, reviewDocumentVersion, getDocumentDownloadIntent, setDocumentAccessBlocked, recordDocumentAccessGrant, listPartnerDocuments, listCompanyDocuments, listAdminDocuments, createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, deleteAllNotifications, reconcilePartnerCommissionNotifications, recordCommissionMilestones, ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, listCompanyLeadEvents, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listPartnerLeadEvents, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
+  return { listPendingPublishedQuarantineCleanup, getPendingPublishedQuarantineCleanup, markDocumentQuarantineCleanupComplete, listExpiredDocumentUploadIntents, getExpiredDocumentUploadCleanupIntent, markDocumentUploadExpired, getAccountByEmailHash, setPendingAccountEmail, createAuthEmailToken, markAuthEmailOutboxSent, markAuthEmailOutboxFailed, consumeAuthEmailToken, createDocumentUploadIntent, getDocumentUploadIntent, completeDocumentUpload, withDocumentPublicationLock, getDocumentPublicationIntent, markDocumentVersionAvailable, reviewDocumentVersion, getDocumentDownloadIntent, setDocumentAccessBlocked, recordDocumentAccessGrant, listPartnerDocuments, listCompanyDocuments, listAdminDocuments, createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, deleteAllNotifications, reconcilePartnerCommissionNotifications, recordCommissionMilestones, ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, listCompanyLeadEvents, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCompanyCommissionReceipt, recordPartnerCommissionDistribution, listAdminCommissionSettlements, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listPartnerLeadEvents, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }
