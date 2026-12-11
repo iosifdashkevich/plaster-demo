@@ -41,6 +41,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const verifiedPaymentAdjustmentsMigration = await readFile(new URL("../../migrations/20261227_verified_payment_adjustments.sql", import.meta.url), "utf8");
   const verifiedPaymentNetReadModelMigration = await readFile(new URL("../../migrations/20261228_verified_payment_net_read_model.sql", import.meta.url), "utf8");
   const companyCommissionSettlementMigration = await readFile(new URL("../../migrations/20261229_company_commission_settlement_ledgers.sql", import.meta.url), "utf8");
+  const removeCustomerAdvanceGateMigration = await readFile(new URL("../../migrations/20261230_remove_customer_advance_commission_gate.sql", import.meta.url), "utf8");
   await pool.query("TRUNCATE document_audit_events, document_versions, documents, api_rate_limits, auth_sessions, partner_invitations, lead_status_events, rewards, audit_log, leads, partners, users, partner_applications RESTART IDENTITY CASCADE");
 
   const security = {
@@ -285,6 +286,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   await pool.query(verifiedPaymentAdjustmentsMigration);
   await pool.query(verifiedPaymentNetReadModelMigration);
   await pool.query(companyCommissionSettlementMigration);
+  await pool.query(removeCustomerAdvanceGateMigration);
   const migratedUnpaidTerms = await pool.query("select platform_percent,admin_amount,partner_amount from deal_commission_terms where lead_id=$1",[leadId]);
   assert.equal(Number(migratedUnpaidTerms.rows[0].platform_percent),4);
   assert.equal(Number(migratedUnpaidTerms.rows[0].admin_amount),4000);
