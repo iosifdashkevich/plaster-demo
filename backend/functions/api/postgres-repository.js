@@ -1082,8 +1082,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if (terms.objectAcceptedAt && terms.contractSignedAt &&
           new Date(terms.objectAcceptedAt).getTime() < new Date(terms.contractSignedAt).getTime())
         return {conflict:true,reason:"OBJECT_ACCEPTANCE_CANNOT_PRECEDE_CONTRACT"};
-      // Freeze the approved estimate and commission split once any customer money,
-      // contract milestone, or commission payout has been recorded.
+      // Freeze the approved estimate and commission split once company financial facts,
+      // customer money, a contract milestone, or a commission payout has been recorded.
       const locked=await client.query(
         `select 1 from commission_payments where lead_id=$1
          union all select 1 from verified_payments where lead_id=$1
