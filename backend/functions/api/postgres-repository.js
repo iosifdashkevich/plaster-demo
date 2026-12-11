@@ -1647,7 +1647,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     } finally {
       if(locked) {
         try {
-          await client.query("select pg_advisory_unlock(hashtextextended($1, 0))",[lockKey]);
+          const released=await client.query("select pg_advisory_unlock(hashtextextended($1, 0)) as unlocked",[lockKey]);
+          if(released.rows?.[0]?.unlocked!==true) throw new Error("DOCUMENT_PUBLICATION_LOCK_RELEASE_FAILED");
           client.release();
         } catch(error) {
           // Destroy a connection whose session lock could not be released;
