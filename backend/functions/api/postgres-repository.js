@@ -860,11 +860,12 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if (!["in_progress","contract","paid","reward_due"].includes(locked.rows[0].status))
         return { conflict: true, currentStatus: locked.rows[0].status };
       const approvedContract=Number(locked.rows[0].contract_amount||0);
-      if (report.contractAmount!==null && Number(report.contractAmount)!==approvedContract)
+      const approvedContractKopeks=toKopeks(approvedContract);
+      if (report.contractAmount!==null && toKopeks(report.contractAmount)!==approvedContractKopeks)
         return { conflict:true,reason:"REPORT_CONTRACT_AMOUNT_MISMATCH" };
-      if (report.estimateAmount!==null && Number(report.estimateAmount)!==approvedContract)
+      if (report.estimateAmount!==null && toKopeks(report.estimateAmount)!==approvedContractKopeks)
         return { conflict:true,reason:"REPORT_ESTIMATE_AMOUNT_MISMATCH" };
-      if (Number(report.paymentAmount||0)>0 && (approvedContract<=0 || Number(report.contractAmount)!==approvedContract))
+      if (toKopeks(report.paymentAmount||0)>0 && (approvedContractKopeks<=0 || toKopeks(report.contractAmount)!==approvedContractKopeks))
         return { conflict:true,reason:"APPROVED_CONTRACT_REQUIRED_BEFORE_PAYMENT_REPORT" };
       const inserted = await client.query(
         `insert into company_deal_reports
