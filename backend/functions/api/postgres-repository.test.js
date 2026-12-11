@@ -318,7 +318,7 @@ test("approved estimate becomes contract amount and commission base", async () =
   assert.equal(termsInsert.params[6], 39825.31, "platform receives the pool remainder after the partner share");
   assert.equal(termsInsert.params[7], 5689.33, "partner receives 1% of the approved estimate");
   assert.equal(termsInsert.params[8], "admin-1");
-  assert.match(termsInsert.sql,/values\\(\\$1,\\$2,\\$3,\\$4,\\$5,\\$6,\\$7,\\$8,0,null,null,\\$9,\\$10\\)/i);
+  assert.ok(termsInsert.sql.includes("values($1,$2,$3,$4,$5,$6,$7,$8,0,null,null,$9,$10)"));
   const update = pool.calls.find(call => call.sql.startsWith("update leads set contract_amount"));
   assert.ok(update, "approved estimate must update contract_amount");
   assert.equal(update.params[0], 568933);
@@ -578,7 +578,7 @@ test("commission allocation uses the confidential pool remainder across supporte
     assert.equal(insert.params[6], scenario.platform * 1000, "platform receives pool remainder after partner share");
     assert.equal(insert.params[7], scenario.partner * 1000, "partner receives only the partner rate");
     assert.equal(insert.params[8], "admin-1");
-    assert.match(insert.sql,/values\\(\\$1,\\$2,\\$3,\\$4,\\$5,\\$6,\\$7,\\$8,0,null,null,\\$9,\\$10\\)/i);
+    assert.ok(insert.sql.includes("values($1,$2,$3,$4,$5,$6,$7,$8,0,null,null,$9,$10)"));
   }
 });
 
