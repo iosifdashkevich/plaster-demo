@@ -30,7 +30,7 @@ begin
   from public.deal_commission_terms t
   where not exists (select 1 from public.commission_payments p where p.lead_id=t.lead_id)
     and (t.platform_percent not between 2 and 7
-      or round(t.admin_amount,2) is distinct from round(t.estimate_amount*t.platform_percent/100,2)
+      or round(t.admin_amount,2) is distinct from round(t.estimate_amount*t.total_pool_percent/100,2)-round(t.estimate_amount*t.partner_percent/100,2)
       or round(t.partner_amount,2) is distinct from round(t.estimate_amount*t.partner_percent/100,2)
       or round(t.admin_amount+t.partner_amount,2) is distinct from round(t.estimate_amount*t.total_pool_percent/100,2));
 
