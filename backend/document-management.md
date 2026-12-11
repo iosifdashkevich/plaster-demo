@@ -57,7 +57,7 @@ Rejected or failed versions remain in the audit history and are not served. The 
 - Company cabinet renders its own registration/authority files while representative verification is pending; the API exposes assigned-deal documents and the platform agreement only after verification.
 - Administrator cabinet has a dedicated Documents tab with a review-status filter and tenant/deal identifiers for administrative triage.
 - All three views show latest version, filename, category, size, upload/scan/review states and date. They do not expose object keys, checksums, storage URLs or private repository fields.
-- The administrator review API is implemented, but the cabinet does not yet expose approve/reject controls. No upload, download or preview controls are available because the production storage provider and scanner are not enabled.
+- The administrator cabinet exposes approve/reject controls only for the exact version whose upload is quarantined and whose malware scan is clean. Rejection requires a reason; the optional review note is encrypted server-side. The decision is confirmed in the UI and the queue refreshes after the server response. Approval does not publish the file or grant download access. No upload, download or preview controls are available because the production storage provider and scanner are not enabled.
 - Missing document-registry migration has a dedicated explanatory empty/error state.
 
 ## Remaining API/storage sequence
