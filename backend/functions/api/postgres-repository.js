@@ -1050,6 +1050,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
 
 
   async function saveCommissionTerms(leadId, terms) {
+    if(!await commissionSettlementSchemaReady())return {conflict:true,reason:"COMMISSION_SETTLEMENT_NOT_MIGRATED"};
     return withTransaction(async client => {
       const lead = await client.query("select partner_id,company_id,status from leads where lead_id=$1 for update",[leadId]);
       if (!lead.rowCount) return null;
