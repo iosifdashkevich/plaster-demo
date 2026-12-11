@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createPostgresRepository } from "./postgres-repository.js";
+import { readFile } from "node:fs/promises";
 
 function repositoryWithQueries(responses) {
   let index = 0;
@@ -353,4 +354,10 @@ test("recorded odd-kopek partner installments reconcile to the exact commission"
   assert.equal(commission.paidAmount,0.05);
   assert.equal(commission.remainingAmount,0);
   assert.deepEqual(commission.installments.map(item=>item.status),["paid","paid"]);
+});
+
+test("partner portal does not describe unequal odd-kopeck installments as equal halves", async () => {
+  const page = await readFile(new URL("../../../partner.html", import.meta.url), "utf8");
+  assert.match(page, /i\.kind===\"partner_first\"\?\"Первый транш\":\"Второй транш\"/);
+  assert.doesNotMatch(page, /Первая половина \(50%\)|Вторая половина \(50%\)/);
 });
