@@ -9,10 +9,31 @@ const pdf = Buffer.from("%PDF-1.7\\nOBEKTIKA test fixture");
 async function fakeClamd(answer) {
   const server = net.createServer(socket => {
     let buffer = Buffer.alloc(0);
+    let commandRead = false;
+    let replied = false;
     socket.on("data", chunk => {
+      if (replied) return;
       buffer = Buffer.concat([buffer, chunk]);
-      if (buffer.includes(Buffer.from([0,0,0,0]))) {
-        socket.end(Buffer.from(answer + "\0", "utf8"));
+      if (!commandRead) {
+        const terminator = buffer.indexOf(0);
+        if (terminator < 0) return;
+        const command = buffer.subarray(0, terminator).toString("ascii");
+        if (command !== "zINSTREAM") {
+          socket.destroy();
+          return;
+        }
+        buffer = buffer.subarray(terminator + 1);
+        commandRead = true;
+      }
+      while (commandRead && buffer.length >= 4) {
+        const frameLength = buffer.readUInt32BE(0);
+        if (frameLength === 0) {
+          replied = true;
+          socket.end(Buffer.from(answer + "\\0", "utf8"));
+          return;
+        }
+        if (buffer.length < 4 + frameLength) return;
+        buffer = buffer.subarray(4 + frameLength);
       }
     });
   });
