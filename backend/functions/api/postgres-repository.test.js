@@ -1125,3 +1125,60 @@ test("expired document upload finalization uses database grace, fails pending ve
   assert.equal(audit.params[3],JSON.stringify({reason:"signed_upload_expired",uploadExpiresAt:"2026-12-10T00:00:00.000Z"}));
   assert.equal(pool.calls[1].params[2],25);
 });
+
+
+test("approved lead transfer requires signed agreements and commission terms, then atomically notifies both parties", async () => {
+  const pool=fakePool(sql=>{
+    if(["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return {rowCount:0,rows:[]};
+    if(sql.startsWith("select company_id,inn,representative_verification_status from companies"))
+      return {rowCount:1,rows:[{company_id:"company-1",inn:"7707083893",representative_verification_status:"verified"}]};
+    if(sql.startsWith("select status,company_id,partner_id,consent_version,consent_at from leads"))
+      return {rowCount:1,rows:[{status:"approved",company_id:null,partner_id:"partner-1",consent_version:"partner-referral-consent-v2",consent_at:"2026-12-10T00:00:00.000Z"}]};
+    if(sql.startsWith("select 1 from lead_contract_clearances"))
+      return {rowCount:1,rows:[{exists:true}]};
+    if(sql.startsWith("select 1 from deal_commission_terms"))
+      return {rowCount:1,rows:[{exists:true}]};
+    if(sql.startsWith("update leads set company_id"))
+      return {rowCount:1,rows:[]};
+    if(sql.startsWith("insert into lead_status_events") || sql.startsWith("insert into audit_log") || sql.startsWith("insert into user_notifications"))
+      return {rowCount:1,rows:[]};
+    throw new Error("unexpected assignment query: "+sql);
+  });
+  const repository=createPostgresRepository({pool,security});
+  const result=await repository.assignLeadToCompany("lead-1","company-1",{
+    actorSubject:"admin-1",assignedAt:"2026-12-11T10:00:00.000Z"
+  });
+  assert.deepEqual(result,{leadId:"lead-1",companyId:"company-1",status:"transferred"});
+  const transfer=pool.calls.find(call=>call.sql.startsWith("update leads set company_id"));
+  assert.deepEqual(transfer.params,["company-1","2026-12-11T10:00:00.000Z","lead-1"]);
+  const event=pool.calls.find(call=>call.sql.startsWith("insert into lead_status_events"));
+  assert.deepEqual(event.params.slice(0,4),["lead-1","approved","transferred","admin-1"]);
+  const audit=pool.calls.find(call=>call.sql.startsWith("insert into audit_log"));
+  assert.match(audit.sql,/lead\.company_assigned/);
+  const notifications=pool.calls.find(call=>call.sql.startsWith("insert into user_notifications"));
+  assert.match(notifications.sql,/u\.role='partner'/);
+  assert.match(notifications.sql,/u\.role='company'/);
+  assert.match(notifications.sql,/on conflict \(dedupe_key\) do nothing/);
+  assert.ok(pool.calls.some(call=>call.sql==="COMMIT"),"lead transfer and its notifications must commit together");
+});
+
+test("approved lead transfer remains blocked until commission terms are saved", async () => {
+  const pool=fakePool(sql=>{
+    if(["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return {rowCount:0,rows:[]};
+    if(sql.startsWith("select company_id,inn,representative_verification_status from companies"))
+      return {rowCount:1,rows:[{company_id:"company-1",inn:"7707083893",representative_verification_status:"verified"}]};
+    if(sql.startsWith("select status,company_id,partner_id,consent_version,consent_at from leads"))
+      return {rowCount:1,rows:[{status:"approved",company_id:null,partner_id:"partner-1",consent_version:"partner-referral-consent-v2",consent_at:"2026-12-10T00:00:00.000Z"}]};
+    if(sql.startsWith("select 1 from lead_contract_clearances")) return {rowCount:1,rows:[{exists:true}]};
+    if(sql.startsWith("select 1 from deal_commission_terms")) return {rowCount:0,rows:[]};
+    throw new Error("unexpected assignment query: "+sql);
+  });
+  const repository=createPostgresRepository({pool,security});
+  const result=await repository.assignLeadToCompany("lead-1","company-1",{
+    actorSubject:"admin-1",assignedAt:"2026-12-11T10:00:00.000Z"
+  });
+  assert.deepEqual(result,{commissionTermsMissing:true,currentStatus:"approved"});
+  assert.equal(pool.calls.some(call=>call.sql.startsWith("update leads set company_id")),false);
+  assert.equal(pool.calls.some(call=>call.sql.startsWith("insert into user_notifications")),false);
+  assert.ok(pool.calls.some(call=>call.sql==="ROLLBACK"));
+});
