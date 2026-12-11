@@ -5,9 +5,10 @@ import { readFile } from "node:fs/promises";
 
 function makeRepository(queryHandler) {
   const calls=[];
+  const run=async(sql,params=[])=>{calls.push({sql:String(sql),params});return queryHandler(String(sql),params,calls)};
   const pool={
-    connect:async()=>({query:async(sql,params=[])=>queryHandler(String(sql),params,calls),release(){}}),
-    query:async(sql,params=[])=>queryHandler(String(sql),params,calls)
+    connect:async()=>({query:run,release(){}}),
+    query:run
   };
   const security={encrypt:value=>"enc:"+value,decrypt:value=>value==null?null:String(value).replace(/^enc:/,"")};
   return {repo:createPostgresRepository({pool,security}),calls};
