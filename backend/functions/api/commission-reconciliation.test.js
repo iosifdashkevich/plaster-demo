@@ -146,6 +146,40 @@ test("partner commission projection is tenant-scoped and excludes platform and b
 });
 
 
+test("administrator ledger does not accrue or expose second partner tranche before first payout", async () => {
+  const pool={
+    connect:async()=>({query:async()=>({rows:[]}),release(){}}),
+    query:async(sql)=>{
+      if(String(sql).includes("from deal_commission_terms t join leads l")) return {rows:[{
+        lead_id:"lead-sequence",partner_id:"partner-sequence",partner_name_cipher:"enc:Partner",
+        company_id:"company-sequence",company_name_cipher:"enc:Company",city:"Москва",object_type:"Квартира",
+        lead_status:"paid",contract_amount:"100000",estimate_amount:"100000",total_pool_percent:"6",
+        platform_percent:"4",partner_percent:"2",admin_amount:"4000",partner_amount:"2000",
+        customer_advance_required:"8000",customer_paid:"100000",reported_customer_payment:"100000",
+        customer_report_count:1,pending_reported_total:"0",pending_report_count:0,
+        confirmed_reported_total:"100000",confirmed_report_count:1,
+        disputed_reported_total:"0",disputed_report_count:0,
+        contract_signed_at:"2026-12-09T12:00:00.000Z",
+        object_accepted_at:"2026-12-10T12:00:00.000Z"
+      }]};
+      if(String(sql).startsWith("select lead_id,payment_kind")) return {rows:[]};
+      if(String(sql).startsWith("select payment_id,report_id")) return {rows:[{
+        payment_id:"customer-sequence",report_id:"report-sequence",lead_id:"lead-sequence",
+        company_id:"company-sequence",amount:"100000",payment_date:"2026-12-10",
+        reference_cipher:"enc:customer-ref",created_by:"admin",created_at:"2026-12-10T12:00:00.000Z"
+      }]};
+      return {rows:[]};
+    }
+  };
+  const security={encrypt:value=>"enc:"+value,decrypt:value=>String(value).replace(/^enc:/,"")};
+  const repo=createPostgresRepository({pool,security,clock:()=>new Date("2026-12-11T09:00:00.000Z")});
+  const item=(await repo.listAdminCommission()).items[0];
+  assert.deepEqual(item.accruedAmounts,{admin:4000,partner:1000});
+  assert.equal(item.eligibility.partner_second,false);
+  assert.deepEqual(item.remainingPayableAmounts,{admin:4000,partner:1000});
+  assert.deepEqual(item.notYetAccruedAmounts,{admin:0,partner:1000});
+});
+
 test("administrator commission ledger reconciles accrued, paid, remaining and unverified customer amounts", async () => {
   const calls=[];
   const pool={
