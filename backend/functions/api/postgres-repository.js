@@ -1040,7 +1040,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       contractAmount:row.contract_amount==null?null:Number(row.contract_amount),
       paymentAmount:row.payment_amount==null?null:Number(row.payment_amount),paymentDate:row.payment_date,
       note:decryptOrNull(row.note_cipher),reviewStatus:row.review_status,reviewedBy:row.reviewed_by,reviewedAt:iso(row.reviewed_at),reviewNote:decryptOrNull(row.review_note_cipher),createdAt:iso(row.created_at),
-      verifiedPaymentAmount:(paymentsByReport[row.report_id]||[]).reduce((sum,p)=>sum+p.amount,0),
+      verifiedPaymentAmount:sumMoney((paymentsByReport[row.report_id]||[]).map(p=>p.amount)),
       verifiedPaymentCount:(paymentsByReport[row.report_id]||[]).length,verifiedPayments:paymentsByReport[row.report_id]||[]
     })),total:count.rows[0].total};
   }
