@@ -32,6 +32,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const platformRemainderMigration = await readFile(new URL("../../migrations/20261210_platform_remainder_commission.sql", import.meta.url), "utf8");
   const partnerInstallmentSequenceMigration = await readFile(new URL("../../migrations/20261217_partner_installment_sequence_guard.sql", import.meta.url), "utf8");
   const commissionPayoutIntegrityMigration = await readFile(new URL("../../migrations/20261219_commission_payout_integrity_guard.sql", import.meta.url), "utf8");
+  const commissionPayoutActualDateMigration = await readFile(new URL("../../migrations/20261223_commission_payout_actual_date_guard.sql", import.meta.url), "utf8");
   await pool.query("TRUNCATE document_audit_events, document_versions, documents, api_rate_limits, auth_sessions, partner_invitations, lead_status_events, rewards, audit_log, leads, partners, users, partner_applications RESTART IDENTITY CASCADE");
 
   const security = {
@@ -44,6 +45,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(await repository.healthCheck(), true);
   const now = new Date().toISOString();
   const paymentDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow" }).format(new Date());
+  const pastPaymentDate = new Date(Date.parse(paymentDate+"T12:00:00Z")-86400000).toISOString().slice(0,10);
   const applicationId = crypto.randomUUID();
   await repository.insertApplication({
     applicationId, nameCipher: security.encrypt("Synthetic Partner"), contactCipher: security.encrypt("+79990000001"),
@@ -270,6 +272,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   await pool.query(platformRemainderMigration);
   await pool.query(partnerInstallmentSequenceMigration);
   await pool.query(commissionPayoutIntegrityMigration);
+  await pool.query(commissionPayoutActualDateMigration);
   const migratedUnpaidTerms = await pool.query("select platform_percent,admin_amount,partner_amount from deal_commission_terms where lead_id=$1",[leadId]);
   assert.equal(Number(migratedUnpaidTerms.rows[0].platform_percent),4);
   assert.equal(Number(migratedUnpaidTerms.rows[0].admin_amount),4000);
@@ -805,9 +808,16 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 17000).toISOString()
   });
   assert.equal(wrongAmount.reason, "COMMISSION_PAYMENT_AMOUNT_MISMATCH");
+  const futurePaymentDate = new Date(Date.parse(paymentDate+"T12:00:00Z")+86400000).toISOString().slice(0,10);
+  await assert.rejects(pool.query(
+    `insert into commission_payments(lead_id,partner_id,payment_kind,amount,payment_date,reference_cipher,reference_hash,recorded_by)
+     values($1,$2,'admin_single',4000,$5,$3,$4,'integration-admin')`,
+    [leadId,activated.partnerId,security.encrypt("synthetic-future-commission-transfer"),
+      security.hashOpaque("synthetic-future-commission-transfer"),futurePaymentDate]
+  ),/COMMISSION_PAYMENT_DATE_IN_FUTURE/);
   const concurrentCommissionReference = "synthetic-concurrent-commission-bank-reference";
   const concurrentAdminPayouts = await Promise.all([1,2].map(index => repository.recordCommissionPayment({
-    leadId, kind: "admin_single", amount: 4000, paymentDate,
+    leadId, kind: "admin_single", amount: 4000, paymentDate: pastPaymentDate,
     referenceCipher: security.encrypt(concurrentCommissionReference),
     referenceHash: security.hashOpaque(concurrentCommissionReference),
     actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 18000 + index * 1000).toISOString()
