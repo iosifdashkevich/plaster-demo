@@ -911,9 +911,11 @@ test("upload completion atomically records digest, quarantine status, scan resul
   const update=pool.calls.find(call=>call.sql.startsWith("update document_versions"));
   assert.match(update.sql,/upload_status='quarantined'/);
   assert.match(update.sql,/sha256_hex=\$3/);
+  assert.match(update.sql,/reviewed_by=case when \$4 in/);
   const audit=pool.calls.find(call=>call.sql.startsWith("insert into document_audit_events"));
   assert.match(audit.sql,/upload\.completed/);
   assert.match(audit.sql,/scan\.completed/);
+  assert.match(audit.sql,/document\.auto_released/);
   assert.ok(pool.calls.some(call=>call.sql==="COMMIT"));
 });
 
