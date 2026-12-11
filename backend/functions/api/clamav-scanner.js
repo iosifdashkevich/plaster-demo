@@ -88,9 +88,17 @@ export function createClamAvScanObject({
       }
       if (response.includes("\0")) resolveResponse(response.slice(0, response.indexOf("\0")));
     });
-    socket.on("error", () => rejectResponse(scannerError("CLAMAV_CONNECTION_FAILED")));
+    socket.on("error", () => {
+      const error = scannerError("CLAMAV_CONNECTION_FAILED");
+      abortSource(error);
+      rejectResponse(error);
+    });
     socket.on("close", () => {
-      if (!response.includes("\0")) rejectResponse(scannerError("CLAMAV_RESPONSE_TRUNCATED"));
+      if (!response.includes("\0")) {
+        const error = scannerError("CLAMAV_RESPONSE_TRUNCATED");
+        abortSource(error);
+        rejectResponse(error);
+      }
     });
 
     try {
