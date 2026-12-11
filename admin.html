@@ -210,7 +210,7 @@ async function loadAdminDocuments(){
     card.append(publishActions,el("p","muted","Публикация выполняется в закрытое хранилище. Скачивание откроется только после отдельной проверки прав доступа."));
    }else if(version.uploadStatus==="available"){
     card.append(el("p","muted","Документ опубликован. Доступ к скачиванию регулируется отдельной проверкой прав."));
-    if(item.documentId&&version.versionId){const downloadActions=el("div","actions"),download=actionButton("Скачать документ","secondary",button=>downloadAdminDocument(item,version,button));downloadActions.append(download);card.append(downloadActions)}
+    if(item.documentId&&version.versionId){const downloadActions=el("div","actions"),download=actionButton("Скачать документ","secondary",()=>downloadAdminDocument(item,version,download));downloadActions.append(download);card.append(downloadActions)}
    }else{
     card.append(el("p","muted","Публикация и скачивание остаются закрытыми до выполнения всех проверок."));
    }
