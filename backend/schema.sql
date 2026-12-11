@@ -1073,7 +1073,7 @@ create table if not exists verified_payment_adjustments (
   idempotency_key text not null,
   created_by text not null,
   created_at timestamptz not null default now(),
-  unique(payment_id,idempotency_key),
+  constraint verified_payment_adjustments_idempotency_uidx unique(payment_id,idempotency_key),
   check (
     (adjustment_kind='refund'
       and length(trim(coalesce(reference_cipher,'')))>0
