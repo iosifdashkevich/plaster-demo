@@ -2,6 +2,8 @@
 
 The commission feature is additive and uses the existing API and PostgreSQL database. The migrations below are release artifacts only; do not run them against production until the release is approved, a database backup is verified, and the hosting/data-localization checks are complete.
 
+> **Migration safety:** this commission-specific sequence includes historical transition migrations from the retired customer-payment-gated and two-installment model. The current operating model is defined in the section below and is the only active business rule. The historical 8% advance and payout-tranche guards must not remain active after the final transition migration. The repository does not record which migrations have already been applied to the live database; inspect the actual PostgreSQL schema first and apply only missing migrations. Never execute this sequence blindly or automatically. Document-registry and email-identity migrations are listed separately in `backend/README.md`.
+
 ## Apply the database migrations
 
 1. Open the PostgreSQL database connected to the existing API service.
