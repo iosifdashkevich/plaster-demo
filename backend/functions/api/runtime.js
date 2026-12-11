@@ -8,6 +8,7 @@ import { createAuthService } from "./auth.js";
 import { createNotiSendMailer } from "./notisend.js";
 import { createEmailAuthService } from "./email-auth.js";
 import { createYandexS3DocumentStorageAdapter } from "./yandex-s3-storage.js";
+import { createSelectelS3DocumentStorageAdapter } from "./selectel-s3-storage.js";
 import { createDisabledDocumentScanner, createDocumentScannerAdapter } from "./document-scanner.js";
 import { createClamAvScanObject } from "./clamav-scanner.js";
 
@@ -67,7 +68,10 @@ export function createRuntime({ pool, env = process.env } = {}) {
   const emailAuth = createEmailAuthService({
     repository, security, mailer, publicUrl: env.APP_PUBLIC_URL || "https://obektika.ru"
   });
-  const storage = createYandexS3DocumentStorageAdapter({ env }); // Disabled unless an explicit Yandex S3 configuration is supplied.
+  const storageProvider = String(env.DOCUMENT_STORAGE_PROVIDER || "").trim().toLowerCase();
+  const storage = storageProvider === "selectel_s3"
+    ? createSelectelS3DocumentStorageAdapter({ env })
+    : createYandexS3DocumentStorageAdapter({ env }); // Legacy Yandex provider remains available; empty provider is fail-closed.
   const scannerProvider = String(env.DOCUMENT_SCANNER_PROVIDER || "").trim().toLowerCase();
   let scanner = createDisabledDocumentScanner();
   if (scannerProvider && scannerProvider !== "clamav") throw new Error("DOCUMENT_SCANNER_PROVIDER_UNSUPPORTED");
