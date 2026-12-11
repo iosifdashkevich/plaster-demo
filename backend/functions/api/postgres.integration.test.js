@@ -810,10 +810,10 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const companyPaymentView=await repository.listCompanyDealReports(companyId,{limit:20,offset:0});
   const companyPaymentReport=companyPaymentView.items.find(item=>item.reportId===dealReport.reportId);
   assert.ok(companyPaymentReport);
-  assert.equal(companyPaymentReport.verifiedPaymentAmount,50000);
-  assert.equal(companyPaymentReport.verifiedPaymentCount,3);
-  assert.ok(companyPaymentReport.verifiedPayments.every(payment=>!Object.hasOwn(payment,"reference")&&!Object.hasOwn(payment,"recordedBy")&&!Object.hasOwn(payment,"recordedAt")),
-    "company view must not expose bank references or internal operator metadata");
+  assert.equal(Object.hasOwn(companyPaymentReport,"verifiedPaymentAmount"),false);
+  assert.equal(Object.hasOwn(companyPaymentReport,"verifiedPaymentCount"),false);
+  assert.equal(Object.hasOwn(companyPaymentReport,"verifiedPayments"),false,
+    "active company report view must not expose customer payment reconciliation data");
   const adminPaymentView=await repository.listAdminVerifiedPayments({limit:100,offset:0});
   assert.equal(adminPaymentView.items.find(payment=>payment.paymentId===verified.paymentId).reference,"synthetic-bank-reference-002",
     "admin retains access to decrypted bank references for reconciliation");
@@ -940,13 +940,8 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
      values($1,$2,$3,$4,20000,'2026-12-08',$5,$6,'integration-admin')`,
     [unusedCrossReport.reportId,leadId,companyId,activated.partnerId,security.encrypt("over-contract-direct-insert"),security.hashOpaque("over-contract-direct-insert")]
   ),/VERIFIED_PAYMENT_EXCEEDS_APPROVED_CONTRACT/);
-  // A verified payment updates the financial ledger only; the company must separately confirm work completion.
+  // Customer payment ledger rows do not control the new company work-completion status.
   assert.equal(canonicalPaid.rows[0].status,"contract");
-  const prematureCloseout=await repository.updateCompanyLead(leadId,companyId,{
-    status:"paid",note:"synthetic premature closeout",workCompleted:true,finalPaymentReceived:true,
-    actorSubject:"synthetic-company-user",updatedAt:new Date(Date.parse(now)+12000).toISOString()
-  });
-  assert.equal(prematureCloseout.closeoutNotVerified,true);
   await assert.rejects(pool.query("update verified_payments set amount=1 where payment_id=$1",[verified.paymentId]),/VERIFIED_PAYMENT_IMMUTABLE/);
 
   // Commission payout gates, exact tranche amounts, idempotency and post-payout locking.
@@ -1024,7 +1019,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(finalCustomerPayment.totalPaid, 100000);
   assert.equal(finalCustomerPayment.fullPaymentVerified, true);
   const successfulCloseout = await repository.updateCompanyLead(leadId, companyId, {
-    status: "paid", note: "Synthetic verified closeout", workCompleted: true, finalPaymentReceived: true,
+    status: "paid", note: "Synthetic work completion", workCompleted: true,
     actorSubject: "synthetic-company-user", updatedAt: new Date(Date.parse(now) + 24000).toISOString()
   });
   assert.equal(successfulCloseout.status, "paid");
@@ -1036,8 +1031,9 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   });
   assert.equal(prematureSecondPayout.reason,"PARTNER_FIRST_INSTALLMENT_REQUIRED");
   const commissionBeforeFirst=(await repository.getPartnerCommission(activated.partnerId)).find(item=>item.leadId===leadId);
-  assert.equal(commissionBeforeFirst.installments[1].status,"pending",
-    "the second tranche must remain unavailable until the first tranche is recorded");
+  assert.equal(commissionBeforeFirst.legacyHistory,true,
+    "deals with old payout records remain visible as historical until reconciled");
+  assert.equal(commissionBeforeFirst.payoutStatus,"historical");
   assert.equal((await repository.listNotifications(partnerUserId,{limit:100,offset:0})).items
     .filter(item=>item.eventType==="commission.partner_second_payable"&&item.entityId===leadId).length,0,
     "the second-tranche notification must wait for the first payout");
