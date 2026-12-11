@@ -192,3 +192,18 @@ Yandex Object Storage documents `aws:kms` as its explicit S3 server-side-encrypt
 **The scanner remains disabled.** Enabling the S3 provider alone does not enable uploads: upload-intent and completion routes continue to fail closed until an actual malware/content scanner is configured and tested. Do not enable the provider in a live host or upload real personal documents as part of this code-only change. The test suite uses a fake SDK and synthetic data; it does not contact Yandex or validate cloud credentials.
 
 For browser-direct presigned uploads, configure bucket CORS only after the final trusted frontend origins are confirmed. Allow only the required origins, `PUT`, and the exact headers used by the upload flow; never use wildcard origins for private documents. Before real-data use, scope `storage.editor` to this bucket rather than inheriting it from the whole folder, review Russian personal-data localization and backups, and verify retention/deletion controls.
+
+
+### Yandex setup and cost controls
+
+For the first synthetic-data test, create one dedicated bucket in the `ru-central1` region and one dedicated service account. Assign `storage.editor` **to that bucket only**, not to the folder or cloud. This role is needed by the current lifecycle because the backend reads metadata, uploads quarantine objects, copies approved objects and deletes objects during controlled cleanup. Do not assign `storage.admin` to the runtime service account. Yandex documents bucket-level role assignment and the scope of `storage.editor` in its access-management guide.
+
+Yandex recommends IAM-token authentication as the more secure S3 API option. The current adapter uses a static access key held only in backend secrets; this is a deliberate first integration path, not a claim that static keys are the strongest available option. A later hardening pass can replace it with short-lived/ephemeral credentials without changing the provider-neutral document lifecycle.
+
+The free monthly allowance is limited: 1 GB of standard storage, 10,000 PUT/POST/PATCH/LIST operations and 100,000 GET/HEAD/OPTIONS operations. Usage beyond those allowances is billed at the applicable rates. A free allowance is not an unlimited free cloud account. Set a billing budget/alert before creating cloud resources and keep the first tests small and synthetic.
+
+Official provider references:
+- S3 API endpoint, authentication and service-account setup: https://yandex.cloud/ru/docs/storage/s3/
+- Assigning a role to one bucket: https://yandex.cloud/ru/docs/storage/operations/buckets/iam-access
+- Object Storage role capabilities: https://yandex.cloud/ru/docs/storage/security/
+- Current free monthly allowance and billing rules: https://yandex.cloud/ru/docs/billing/concepts/serverless-free-tier
