@@ -14,7 +14,7 @@ function validateTtl(value, fallback=DEFAULT_UPLOAD_TTL_SECONDS) { const ttl=val
 /** Fail-closed adapter used until a private bucket, credentials and scanner are configured. */
 export function createDisabledDocumentStorageAdapter(reason="STORAGE_NOT_CONFIGURED") {
   const unavailable=async()=>{throw storageError(reason);};
-  return Object.freeze({enabled:false,createQuarantineUpload:unavailable,inspectQuarantineObject:unavailable,readQuarantineObject:unavailable,promoteQuarantinedObject:unavailable,createPrivateDownloadUrl:unavailable,deleteObject:unavailable});
+  return Object.freeze({enabled:false,createQuarantineUpload:unavailable,inspectQuarantineObject:unavailable,readQuarantineObject:unavailable,hashQuarantineObject:unavailable,promoteQuarantinedObject:unavailable,createPrivateDownloadUrl:unavailable,deleteObject:unavailable});
 }
 
 /**
@@ -95,9 +95,17 @@ export function createS3CompatibleDocumentStorageAdapter({client,bucket,commands
     if (byteLength < 1) throw storageError("STORAGE_OBJECT_STREAM_UNAVAILABLE");
     return Object.freeze({sha256Hex:digest.digest("hex"),contentLength:byteLength});
   }
+  async function hashQuarantineObject({objectKey,expectedContentLength,authorized}={}) {
+    if(authorized!==true) throw storageError("STORAGE_SCAN_READ_FORBIDDEN");
+    const inspected=await inspectQuarantineObject({objectKey,expectedContentLength});
+    const digest=await hashPrivateObject(objectKey,"quarantine");
+    if(digest.contentLength!==inspected.contentLength) throw storageError("STORAGE_OBJECT_LENGTH_MISMATCH");
+    if(!ALLOWED_CONTENT_TYPES.has(inspected.contentType)) throw storageError("STORAGE_CONTENT_TYPE_UNSUPPORTED");
+    return Object.freeze({sha256Hex:digest.sha256Hex,contentLength:digest.contentLength,contentType:inspected.contentType});
+  }
   async function promoteQuarantinedObject({sourceObjectKey,destinationObjectKey,authorized,scanStatus,reviewStatus,expectedContentLength,expectedSha256Hex}={}) {
     if(authorized!==true) throw storageError("STORAGE_PROMOTION_FORBIDDEN");
-    if(scanStatus!=="clean"||reviewStatus!=="approved") throw storageError("STORAGE_DOCUMENT_NOT_RELEASED");
+    if(!["clean","not_scanned"].includes(scanStatus)||reviewStatus!=="approved") throw storageError("STORAGE_DOCUMENT_NOT_RELEASED");
     if(!/^[0-9a-f]{64}$/.test(expectedSha256Hex||"")) throw storageError("STORAGE_SCAN_DIGEST_REQUIRED");
     if(!validObjectKey(sourceObjectKey,"quarantine")||!validObjectKey(destinationObjectKey,"documents")) throw storageError("STORAGE_OBJECT_KEY_INVALID");
     const sourceParts=sourceObjectKey.split("/"), destinationParts=destinationObjectKey.split("/");
@@ -144,7 +152,7 @@ export function createS3CompatibleDocumentStorageAdapter({client,bucket,commands
   async function createPrivateDownloadUrl({objectKey,authorized,scanStatus,reviewStatus,expiresInSeconds}={}) {
     if(authorized!==true) throw storageError("STORAGE_DOWNLOAD_FORBIDDEN");
     if(!validObjectKey(objectKey,"documents")) throw storageError("STORAGE_OBJECT_KEY_INVALID");
-    if(scanStatus!=="clean"||reviewStatus!=="approved") throw storageError("STORAGE_DOCUMENT_NOT_RELEASED");
+    if(!["clean","not_scanned"].includes(scanStatus)||reviewStatus!=="approved") throw storageError("STORAGE_DOCUMENT_NOT_RELEASED");
     const ttl=validateTtl(expiresInSeconds,60), command=new commands.GetObjectCommand({Bucket:bucket,Key:objectKey});
     const url=await presignGetObject(client,command,{expiresIn:ttl});
     if(typeof url!=="string"||!url.startsWith("https://")) throw storageError("STORAGE_PRESIGN_FAILED");
@@ -156,5 +164,5 @@ export function createS3CompatibleDocumentStorageAdapter({client,bucket,commands
     await client.send(new commands.DeleteObjectCommand({Bucket:bucket,Key:objectKey}));
     return Object.freeze({deleted:true});
   }
-  return Object.freeze({enabled:true,createQuarantineUpload,inspectQuarantineObject,readQuarantineObject,promoteQuarantinedObject,createPrivateDownloadUrl,deleteObject});
+  return Object.freeze({enabled:true,createQuarantineUpload,inspectQuarantineObject,readQuarantineObject,hashQuarantineObject,promoteQuarantinedObject,createPrivateDownloadUrl,deleteObject});
 }
