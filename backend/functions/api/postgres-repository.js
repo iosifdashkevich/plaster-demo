@@ -1526,6 +1526,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   async function createDocumentUploadIntent(record) {
     return withTransaction(async client => {
       let partnerId = record.partnerId || null;
+      let companyId = record.companyId || null;
       const partnerCategories = new Set(["partner_source_material"]);
       const companyCategories = new Set([
         "company_estimate","customer_company_contract","partner_company_contract",
@@ -1556,6 +1557,9 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         if (record.actorRole === "partner" && lead.partner_id !== record.partnerId) return { forbidden: true };
         if (record.actorRole === "company" && lead.company_id !== record.companyId) return { forbidden: true };
         partnerId = lead.partner_id;
+        // Partner source material is shared with the company assigned to this lead.
+        // Persist the assignment from the locked lead row; never trust a client-supplied company ID.
+        if (record.actorRole === "partner") companyId = lead.company_id;
       } else if (record.actorRole !== "company" ||
           !["company_registration","representative_authority"].includes(record.category) || !record.companyId) {
         return { forbidden: true };
