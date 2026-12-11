@@ -296,3 +296,11 @@ It requires the same backend-only PostgreSQL, PII encryption/HMAC, and Yandex S3
 - The isolated retention evaluator now additionally requires a valid document UUID and version UUID, an exact `quarantine/{documentId}/{versionId}` key match, `upload_status=quarantined`, and a well-formed 64-character SHA-256 digest.
 - This prevents an available/published object, a mismatched storage key, or an unbound/invalid object digest from entering the administrative retention-review queue even if other policy fields appear eligible.
 - These are in-memory evaluator checks only; the evaluator remains disconnected from database queries, API routes and deletion workers. No storage operation or deletion capability was added.
+
+
+### Independent retention disposition guard — 2026-12-11
+- Added a separate pure validator for the administrator's disposition after a rejected document becomes eligible for retention review.
+- Requires a currently eligible review case, an enabled versioned policy, a reviewer identity distinct from the policy approver, a valid non-future decision timestamp, explicit legalHold=false, a UUID audit-event reference, and an allowlisted disposition/reason-code pair.
+- Supported dispositions are retain, legal_review, and approve_erasure_review. The last one is explicitly only a review outcome and still returns deletionAuthorized=false; a distinct future erasure authorization and version-aware storage workflow would be required.
+- Added regression coverage for independence, policy version, legal hold, timestamps, audit reference, reason/disposition consistency, and the non-deletion boundary.
+- The module is isolated and is not connected to DB/API/storage or any scheduler. No legal retention period is assumed and no deletion, migration, cloud setting or production behavior is enabled.
