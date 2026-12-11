@@ -1812,6 +1812,81 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return {items:rows.rows.map(adminDocumentDto),total:count.rows[0].total};
   }
 
+  async function getDocumentDownloadIntent({documentId,versionId,actorRole,partnerId,companyId}={}) {
+    if(!["admin","partner","company"].includes(actorRole))return {notFound:true};
+    const result=await pool.query(
+      `select d.document_id,d.lead_id,d.partner_id,d.company_id,d.category,d.audience,d.title,d.deleted_at,
+              v.document_version_id,v.original_filename,v.detected_mime_type,v.byte_size,
+              v.upload_status,v.scan_status,v.review_status,v.published_storage_key
+       from documents d join document_versions v on v.document_id=d.document_id
+       where d.document_id=$1 and v.document_version_id=$2 and d.deleted_at is null
+         and (
+           $3='admin'
+           or ($3='partner' and d.partner_id=$4 and d.lead_id is not null
+             and d.audience in ('partner_and_admin','assigned_parties_and_admin'))
+           or ($3='company' and d.company_id=$5 and (
+             (d.category in ('company_registration','representative_authority')
+               and d.lead_id is null and d.audience='company_and_admin')
+             or (d.category='platform_company_contract' and d.lead_id is null
+               and d.audience='company_and_admin')
+             or (d.lead_id is not null and d.audience in ('company_and_admin','assigned_parties_and_admin')
+               and exists(select 1 from leads l where l.lead_id=d.lead_id and l.company_id=$5))
+           ))
+         )
+       limit 1`,
+      [documentId,versionId,actorRole,partnerId||null,companyId||null]
+    );
+    const row=result.rows[0];
+    if(!row)return {notFound:true};
+    const document={
+      documentId:row.document_id,leadId:row.lead_id,partnerId:row.partner_id,companyId:row.company_id,
+      category:row.category,audience:row.audience,title:row.title,deletedAt:row.deleted_at,
+      currentVersion:{versionId:row.document_version_id,filename:row.original_filename,
+        mimeType:row.detected_mime_type,byteSize:Number(row.byte_size),uploadStatus:row.upload_status,
+        scanStatus:row.scan_status,reviewStatus:row.review_status}
+    };
+    if(row.upload_status!=="available"||row.scan_status!=="clean"||row.review_status!=="approved"||
+       typeof row.published_storage_key!=="string"||!row.published_storage_key)
+      return {notAvailable:true,document};
+    return {document,objectKey:row.published_storage_key,contentType:row.detected_mime_type,
+      filename:row.original_filename};
+  }
+
+  async function recordDocumentAccessGrant({documentId,versionId,actorSubject,actorRole,partnerId,companyId,grantedAt}={}) {
+    if(!["admin","partner","company"].includes(actorRole)||typeof actorSubject!=="string"||!actorSubject.trim())
+      throw new Error("DOCUMENT_ACCESS_INPUT_INVALID");
+    return withTransaction(async client=>{
+      const current=await client.query(
+        `select d.document_id,v.document_version_id,v.upload_status,v.scan_status,v.review_status
+         from documents d join document_versions v on v.document_id=d.document_id
+         where d.document_id=$1 and v.document_version_id=$2 and d.deleted_at is null
+           and v.upload_status='available' and v.scan_status='clean' and v.review_status='approved'
+           and (
+             $3='admin'
+             or ($3='partner' and d.partner_id=$4 and d.lead_id is not null
+               and d.audience in ('partner_and_admin','assigned_parties_and_admin'))
+             or ($3='company' and d.company_id=$5 and (
+               (d.category in ('company_registration','representative_authority')
+                 and d.lead_id is null and d.audience='company_and_admin')
+               or (d.category='platform_company_contract' and d.lead_id is null
+                 and d.audience='company_and_admin')
+               or (d.lead_id is not null and d.audience in ('company_and_admin','assigned_parties_and_admin')
+                 and exists(select 1 from leads l where l.lead_id=d.lead_id and l.company_id=$5))
+             ))
+           )
+         for update of d,v`,
+        [documentId,versionId,actorRole,partnerId||null,companyId||null]
+      );
+      if(!current.rowCount)return {notFound:true};
+      await client.query(
+        `insert into document_audit_events(document_id,document_version_id,actor_subject,action,details,created_at)
+         values($1,$2,$3,'access.granted',$4::jsonb,$5)`,
+        [documentId,versionId,actorSubject,JSON.stringify({role:actorRole}),grantedAt]
+      );
+      return {granted:true};
+    });
+  }
+
   async function createNotification(record) {
     const result = await pool.query(
       `insert into user_notifications
@@ -1855,5 +1930,5 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return {deleted:Number(result.rowCount||0)};
   }
 
-  return { getAccountByEmailHash, setPendingAccountEmail, createAuthEmailToken, markAuthEmailOutboxSent, markAuthEmailOutboxFailed, consumeAuthEmailToken, createDocumentUploadIntent, getDocumentUploadIntent, completeDocumentUpload, getDocumentPublicationIntent, markDocumentVersionAvailable, reviewDocumentVersion, listPartnerDocuments, listCompanyDocuments, listAdminDocuments, createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, deleteAllNotifications, reconcilePartnerCommissionNotifications, recordCommissionMilestones, ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, listCompanyLeadEvents, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listPartnerLeadEvents, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
+  return { getAccountByEmailHash, setPendingAccountEmail, createAuthEmailToken, markAuthEmailOutboxSent, markAuthEmailOutboxFailed, consumeAuthEmailToken, createDocumentUploadIntent, getDocumentUploadIntent, completeDocumentUpload, getDocumentPublicationIntent, markDocumentVersionAvailable, reviewDocumentVersion, getDocumentDownloadIntent, recordDocumentAccessGrant, listPartnerDocuments, listCompanyDocuments, listAdminDocuments, createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, deleteAllNotifications, reconcilePartnerCommissionNotifications, recordCommissionMilestones, ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, listCompanyLeadEvents, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listPartnerLeadEvents, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }
