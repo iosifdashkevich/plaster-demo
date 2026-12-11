@@ -353,6 +353,7 @@ test("admin can reissue an invitation only through approved application reposito
   assert.equal(res.statusCode, 200);
   assert.equal(appId, "123e4567-e89b-12d3-a456-426614174000");
   assert.equal(JSON.parse(res.body).invitation.link.includes("#activate?token="), true);
+  assert.equal(JSON.parse(res.body).invitation.link.startsWith("https://partner.obektika.ru/partner.html#activate?token="), true);
 });
 
 test("partner profile endpoint uses authenticated partner ID and returns referral code", async () => {
