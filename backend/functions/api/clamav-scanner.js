@@ -50,6 +50,11 @@ export function createClamAvScanObject({
     if (!source || typeof source[Symbol.asyncIterator] !== "function") throw scannerError("CLAMAV_OBJECT_STREAM_INVALID");
 
     const socket = connect({ host: host.trim(), port });
+    let fatalError = null;
+    const abortSource = error => {
+      if (!fatalError) fatalError = error;
+      if (typeof source.destroy === "function" && !source.destroyed) source.destroy();
+    };
     const digest = crypto.createHash("sha256");
     let bytesRead = 0;
     let prefix = Buffer.alloc(0);
@@ -66,8 +71,10 @@ export function createClamAvScanObject({
     // so that early validation failures never leak an unhandled promise.
     daemonResult.catch(function ignoreEarlyDaemonFailure() {});
     const timer = setTimeout(() => {
+      const error = scannerError("CLAMAV_TIMEOUT");
+      abortSource(error);
+      rejectResponse(error);
       socket.destroy();
-      rejectResponse(scannerError("CLAMAV_TIMEOUT"));
     }, timeoutMs);
     timer.unref?.();
 
@@ -102,8 +109,7 @@ export function createClamAvScanObject({
         if (prefix.length < 32) prefix = Buffer.concat([prefix, chunk.subarray(0, 32 - prefix.length)]);
         const size = Buffer.alloc(4);
         size.writeUInt32BE(chunk.length, 0);
-        socket.write(size);
-        const canContinue = socket.write(chunk);
+        const canContinue = socket.write(Buffer.concat([size, chunk]));
         if (!canContinue) {
           await new Promise((resolve, reject) => {
             socket.once("drain", resolve);
@@ -112,6 +118,7 @@ export function createClamAvScanObject({
         }
       }
 
+      if (fatalError) throw fatalError;
       if (bytesRead !== expectedContentLength) throw scannerError("CLAMAV_OBJECT_LENGTH_MISMATCH");
       const detectedContentType = detectContentType(prefix);
       if (!detectedContentType || detectedContentType !== expectedContentType) throw scannerError("CLAMAV_CONTENT_TYPE_MISMATCH");
@@ -122,8 +129,10 @@ export function createClamAvScanObject({
       if (/^stream: .+ FOUND$/.test(answer)) return Object.freeze({ status: "infected", sha256Hex, detectedContentType });
       throw scannerError("CLAMAV_RESPONSE_INVALID");
     } catch (error) {
+      abortSource(fatalError || error);
       socket.destroy();
-      throw error?.code ? error : scannerError("CLAMAV_SCAN_FAILED");
+      const failure = fatalError || error;
+      throw failure?.code ? failure : scannerError("CLAMAV_SCAN_FAILED");
     } finally {
       clearTimeout(timer);
       if (!socket.destroyed) socket.end();
