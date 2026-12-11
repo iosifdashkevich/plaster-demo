@@ -65,7 +65,7 @@ Required for account activation and transactional authentication email:
 - `NOTISEND_API_TOKEN` — NotiSend API token; backend secret only.
 - `NOTISEND_FROM_EMAIL` — verified sender address on the OBEKTIKA domain.
 - `NOTISEND_PAYMENT_MODE` — explicit provider billing mode: `subscriber_priority`, `credit_priority`, `subscriber` or `credit`. Never rely on the provider default.
-- `APP_PUBLIC_URL` — public HTTPS origin used to construct account links, currently `https://iosifdashkevich.github.io/plaster-demo`; switch to `https://obektika.ru` only after the custom domain is confirmed to serve this same GitHub Pages build.
+- `APP_PUBLIC_URL` — public HTTPS origin used to construct account links; runtime fallback is `https://obektika.ru`. The account page currently returns HTTP 404 on the published site because `account.html` is only present in the release branch. Do not enable real verification/reset email delivery until the release is published and `https://obektika.ru/account.html` returns HTTP 200. The GitHub Pages path is not a valid fallback until it also serves the account page.
 
 Optional email setting:
 - `NOTISEND_FROM_NAME` — sender display name; defaults to `OBEKTIKA`.
@@ -96,7 +96,8 @@ export BOOTSTRAP_ADMIN_PASSWORD='use-a-unique-password-at-least-12-characters'
 export NOTISEND_API_TOKEN='...'
 export NOTISEND_FROM_EMAIL='security@your-verified-obektika-domain'
 export NOTISEND_PAYMENT_MODE='credit' # choose the billing mode approved in NotiSend
-export APP_PUBLIC_URL='https://iosifdashkevich.github.io/plaster-demo'
+# Set only after https://obektika.ru/account.html is publicly available (HTTP 200)
+export APP_PUBLIC_URL='https://obektika.ru'
 npm run bootstrap-admin
 unset BOOTSTRAP_ADMIN_PASSWORD BOOTSTRAP_ADMIN_EMAIL BOOTSTRAP_ADMIN_PHONE NOTISEND_API_TOKEN
 ```
