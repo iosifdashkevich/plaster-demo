@@ -35,6 +35,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const repository = createPostgresRepository({ pool, security });
   assert.equal(await repository.healthCheck(), true);
   const now = new Date().toISOString();
+  const paymentDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow" }).format(new Date());
   const applicationId = crypto.randomUUID();
   await repository.insertApplication({
     applicationId, nameCipher: security.encrypt("Synthetic Partner"), contactCipher: security.encrypt("+79990000001"),
@@ -589,8 +590,8 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(thresholdPayment.amount,0.01);assert.equal(thresholdPayment.totalPaid,8000);
   await assert.rejects(pool.query(
     `insert into commission_payments(lead_id,partner_id,payment_kind,amount,payment_date,reference_cipher,reference_hash,recorded_by)
-     values($1,$2,'partner_first',999,'2026-12-10',$3,$4,'integration-admin')`,
-    [leadId,activated.partnerId,security.encrypt("invalid-direct-commission-payout"),security.hashOpaque("invalid-direct-commission-payout")]
+     values($1,$2,'partner_first',999,$5,$3,$4,'integration-admin')`,
+    [leadId,activated.partnerId,security.encrypt("invalid-direct-commission-payout"),security.hashOpaque("invalid-direct-commission-payout"),paymentDate]
   ),/COMMISSION_PAYMENT_AMOUNT_MISMATCH/);
   const changedTermsAfterCustomerPayment=await repository.saveCommissionTerms(leadId,{
     estimateAmount:110000,totalPoolPercent:6,partnerPercent:2,companyId,
@@ -773,7 +774,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(commissionTerms.adminAmount, 4000);
   assert.equal(commissionTerms.partnerAmount, 2000);
   const prematureSecond = await repository.recordCommissionPayment({
-    leadId, kind: "partner_second", amount: 1000, paymentDate: "2026-12-10",
+    leadId, kind: "partner_second", amount: 1000, paymentDate,
     referenceCipher: security.encrypt("synthetic-second-premature"),
     referenceHash: security.hashOpaque("synthetic-second-premature"),
     actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 16000).toISOString()
@@ -781,7 +782,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(prematureSecond.reason, "PARTNER_FIRST_INSTALLMENT_REQUIRED");
   await assert.rejects(pool.query(
     `insert into commission_payments(lead_id,partner_id,payment_kind,amount,payment_date,reference_cipher,reference_hash,recorded_by)
-     values($1,$2,'partner_second',1000,'2026-12-10',$3,$4,'integration-admin')`,
+     values($1,$2,'partner_second',1000,$5,$3,$4,'integration-admin')`,
     [leadId,activated.partnerId,security.encrypt("synthetic-direct-premature-second"),security.hashOpaque("synthetic-direct-premature-second")]
   ),/PARTNER_FIRST_INSTALLMENT_REQUIRED/);
   await assert.rejects(pool.query(
@@ -790,7 +791,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     [leadId,crypto.randomUUID(),security.encrypt("synthetic-wrong-partner-first"),security.hashOpaque("synthetic-wrong-partner-first")]
   ),/COMMISSION_PAYMENT_PARTNER_MISMATCH/);
   const wrongAmount = await repository.recordCommissionPayment({
-    leadId, kind: "admin_single", amount: 3999, paymentDate: "2026-12-10",
+    leadId, kind: "admin_single", amount: 3999, paymentDate,
     referenceCipher: security.encrypt("synthetic-admin-wrong-amount"),
     referenceHash: security.hashOpaque("synthetic-admin-wrong-amount"),
     actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 17000).toISOString()
@@ -798,7 +799,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(wrongAmount.reason, "COMMISSION_PAYMENT_AMOUNT_MISMATCH");
   const concurrentCommissionReference = "synthetic-concurrent-commission-bank-reference";
   const concurrentAdminPayouts = await Promise.all([1,2].map(index => repository.recordCommissionPayment({
-    leadId, kind: "admin_single", amount: 4000, paymentDate: "2026-12-10",
+    leadId, kind: "admin_single", amount: 4000, paymentDate,
     referenceCipher: security.encrypt(concurrentCommissionReference),
     referenceHash: security.hashOpaque(concurrentCommissionReference),
     actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 18000 + index * 1000).toISOString()
@@ -808,7 +809,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const adminPayout = concurrentAdminPayouts.find(result => result?.amount === 4000);
   assert.ok(adminPayout?.paymentId);
   const reusedCommissionReference = await repository.recordCommissionPayment({
-    leadId, kind: "partner_first", amount: 1000, paymentDate: "2026-12-10",
+    leadId, kind: "partner_first", amount: 1000, paymentDate,
     referenceCipher: security.encrypt(concurrentCommissionReference),
     referenceHash: security.hashOpaque(concurrentCommissionReference),
     actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 19500).toISOString()
@@ -820,7 +821,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const finalReport = await repository.insertCompanyDealReport(leadId, companyId, {
     contactedAt: new Date(Date.parse(now) + 22000).toISOString(),
     estimateAmount: 100000, contractAmount: 100000, paymentAmount: 18300,
-    paymentDate: "2026-12-10", noteCipher: security.encrypt("Synthetic final customer installment")
+    paymentDate, noteCipher: security.encrypt("Synthetic final customer installment")
   }, { actorSubject: "synthetic-company-user", createdAt: new Date(Date.parse(now) + 22500).toISOString() });
   assert.ok(finalReport.reportId);
   const finalReview = await repository.reviewCompanyDealReport(finalReport.reportId, {
@@ -829,7 +830,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   });
   assert.equal(finalReview.status, "confirmed");
   const finalCustomerPayment = await repository.registerVerifiedPayment({
-    reportId: finalReport.reportId, amount: 18300, paymentDate: "2026-12-10",
+    reportId: finalReport.reportId, amount: 18300, paymentDate,
     referenceCipher: security.encrypt("synthetic-final-customer-payment"),
     referenceHash: security.hashOpaque("synthetic-final-customer-payment"),
     actorSubject: "integration-admin", createdAt: new Date(Date.parse(now) + 23500).toISOString()
@@ -856,7 +857,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     "the second-tranche notification must wait for the first payout");
 
   const partnerFirstPayout = await repository.recordCommissionPayment({
-    leadId, kind: "partner_first", amount: 1000, paymentDate: "2026-12-10",
+    leadId, kind: "partner_first", amount: 1000, paymentDate,
     referenceCipher: security.encrypt("synthetic-partner-first-payout"),
     referenceHash: security.hashOpaque("synthetic-partner-first-payout"),
     actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 24100).toISOString()
@@ -881,7 +882,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal((await repository.listNotifications(inactivePartnerUserId,{limit:100,offset:0})).items
     .some(item=>item.eventType==="commission.partner_second_payable"&&item.entityId===leadId),false);
   const partnerSecondPayout = await repository.recordCommissionPayment({
-    leadId, kind: "partner_second", amount: 1000, paymentDate: "2026-12-10",
+    leadId, kind: "partner_second", amount: 1000, paymentDate,
     referenceCipher: security.encrypt("synthetic-partner-second-payout"),
     referenceHash: security.hashOpaque("synthetic-partner-second-payout"),
     actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 24500).toISOString()
