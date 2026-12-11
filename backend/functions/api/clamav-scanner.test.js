@@ -130,3 +130,26 @@ test("ClamAV timeout aborts a stalled quarantine object stream", async () => {
     assert.equal(destroyed, true);
   } finally { await daemon.close(); }
 });
+
+
+test("ClamAV disconnect aborts a stalled quarantine object stream immediately", async () => {
+  const server = net.createServer(socket => socket.destroy());
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const source = new Readable({ read() {} });
+  try {
+    const scanObject = createClamAvScanObject({
+      host: "127.0.0.1",
+      port: server.address().port,
+      timeoutMs: 5000,
+      readObject: async () => source
+    });
+    await assert.rejects(scanObject({
+      objectKey: "quarantine/123e4567-e89b-42d3-a456-426614174000/123e4567-e89b-42d3-a456-426614174001",
+      expectedContentType: "application/pdf",
+      expectedContentLength: pdf.length
+    }), error => ["CLAMAV_CONNECTION_FAILED", "CLAMAV_RESPONSE_TRUNCATED"].includes(error.code));
+    assert.equal(source.destroyed, true);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+});
