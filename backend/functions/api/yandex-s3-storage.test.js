@@ -37,7 +37,7 @@ test("Yandex S3 provider remains disabled when no provider is selected", async (
 
 test("Yandex S3 provider rejects unknown providers and incomplete secrets", () => {
   assert.throws(() => createYandexS3DocumentStorageAdapter({
-    env: { DOCUMENT_STORAGE_PROVIDER: "aws_s3", ...validEnv }, sdk: fakeSdk().sdk
+    env: { ...validEnv, DOCUMENT_STORAGE_PROVIDER: "aws_s3" }, sdk: fakeSdk().sdk
   }), /DOCUMENT_STORAGE_PROVIDER_UNSUPPORTED/);
   assert.throws(() => createYandexS3DocumentStorageAdapter({
     env: { DOCUMENT_STORAGE_PROVIDER: "yandex_s3", DOCUMENT_STORAGE_BUCKET: validEnv.DOCUMENT_STORAGE_BUCKET }, sdk: fakeSdk().sdk
