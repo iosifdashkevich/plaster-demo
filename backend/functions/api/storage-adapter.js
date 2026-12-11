@@ -7,6 +7,15 @@ const ALLOWED_CONTENT_TYPES = new Set(["application/pdf","image/jpeg","image/png
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function storageError(code) { const error = new Error(code); error.code = code; return error; }
 function isObjectNotFound(error) { return error?.$metadata?.httpStatusCode === 404 || error?.name === "NotFound" || error?.name === "NoSuchKey" || error?.code === "NotFound" || error?.code === "NoSuchKey"; }
+function detectContentTypeFromSignature(bytes) {
+  if (!Buffer.isBuffer(bytes)) return null;
+  if (bytes.subarray(0,5).toString("ascii") === "%PDF-") return "application/pdf";
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+  if (bytes.length >= 8 && bytes.subarray(0,8).equals(Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]))) return "image/png";
+  if (bytes.length >= 12 && bytes.subarray(0,4).toString("ascii") === "RIFF" &&
+      bytes.subarray(8,12).toString("ascii") === "WEBP") return "image/webp";
+  return null;
+}
 function validUuid(value) { return typeof value === "string" && UUID_PATTERN.test(value); }
 function validObjectKey(value, prefix) { if (typeof value !== "string") return false; const parts=value.split("/"); return parts.length===3 && parts[0]===prefix && validUuid(parts[1]) && validUuid(parts[2]); }
 function validateTtl(value, fallback=DEFAULT_UPLOAD_TTL_SECONDS) { const ttl=value??fallback; if(!Number.isInteger(ttl)||ttl<MIN_UPLOAD_TTL_SECONDS||ttl>MAX_UPLOAD_TTL_SECONDS) throw storageError("STORAGE_TTL_OUT_OF_RANGE"); return ttl; }
@@ -86,14 +95,18 @@ export function createS3CompatibleDocumentStorageAdapter({client,bucket,commands
   async function hashPrivateObject(objectKey,allowedPrefix) {
     const digest = createHash("sha256");
     let byteLength = 0;
+    let signature = Buffer.alloc(0);
     for await (const chunk of await readPrivateObject({objectKey,authorized:true,allowedPrefix})) {
       const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
       byteLength += bytes.length;
       if (byteLength > MAX_DOCUMENT_BYTES) throw storageError("STORAGE_CONTENT_LENGTH_INVALID");
+      if (signature.length < 12) signature = Buffer.concat([signature,bytes.subarray(0,12-signature.length)]);
       digest.update(bytes);
     }
     if (byteLength < 1) throw storageError("STORAGE_OBJECT_STREAM_UNAVAILABLE");
-    return Object.freeze({sha256Hex:digest.digest("hex"),contentLength:byteLength});
+    const detectedContentType = detectContentTypeFromSignature(signature);
+    if (!detectedContentType) throw storageError("STORAGE_FILE_SIGNATURE_UNSUPPORTED");
+    return Object.freeze({sha256Hex:digest.digest("hex"),contentLength:byteLength,detectedContentType});
   }
   async function hashQuarantineObject({objectKey,expectedContentLength,authorized}={}) {
     if(authorized!==true) throw storageError("STORAGE_SCAN_READ_FORBIDDEN");
@@ -101,7 +114,8 @@ export function createS3CompatibleDocumentStorageAdapter({client,bucket,commands
     const digest=await hashPrivateObject(objectKey,"quarantine");
     if(digest.contentLength!==inspected.contentLength) throw storageError("STORAGE_OBJECT_LENGTH_MISMATCH");
     if(!ALLOWED_CONTENT_TYPES.has(inspected.contentType)) throw storageError("STORAGE_CONTENT_TYPE_UNSUPPORTED");
-    return Object.freeze({sha256Hex:digest.sha256Hex,contentLength:digest.contentLength,contentType:inspected.contentType});
+    if(digest.detectedContentType!==inspected.contentType) throw storageError("STORAGE_CONTENT_TYPE_MISMATCH");
+    return Object.freeze({sha256Hex:digest.sha256Hex,contentLength:digest.contentLength,contentType:digest.detectedContentType});
   }
   async function promoteQuarantinedObject({sourceObjectKey,destinationObjectKey,authorized,scanStatus,reviewStatus,expectedContentLength,expectedSha256Hex}={}) {
     if(authorized!==true) throw storageError("STORAGE_PROMOTION_FORBIDDEN");
@@ -112,7 +126,7 @@ export function createS3CompatibleDocumentStorageAdapter({client,bucket,commands
     if(sourceParts[1]!==destinationParts[1]||sourceParts[2]!==destinationParts[2]) throw storageError("STORAGE_OBJECT_ID_MISMATCH");
     const source=await inspectQuarantineObject({objectKey:sourceObjectKey,expectedContentLength});
     const sourceDigest=await hashPrivateObject(sourceObjectKey,"quarantine");
-    if(sourceDigest.contentLength!==source.contentLength||sourceDigest.sha256Hex!==expectedSha256Hex)
+    if(sourceDigest.contentLength!==source.contentLength||sourceDigest.sha256Hex!==expectedSha256Hex||sourceDigest.detectedContentType!==source.contentType)
       throw storageError("STORAGE_SCAN_DIGEST_MISMATCH");
     const verifyDestination = destination => {
       if(destination?.ContentLength!==source.contentLength||
@@ -129,7 +143,7 @@ export function createS3CompatibleDocumentStorageAdapter({client,bucket,commands
       const existing=await client.send(new commands.HeadObjectCommand({Bucket:bucket,Key:destinationObjectKey}));
       verifyDestination(existing);
       const existingDigest=await hashPrivateObject(destinationObjectKey,"documents");
-      if(existingDigest.contentLength!==source.contentLength||existingDigest.sha256Hex!==expectedSha256Hex)
+      if(existingDigest.contentLength!==source.contentLength||existingDigest.sha256Hex!==expectedSha256Hex||existingDigest.detectedContentType!==source.contentType)
         throw storageError("STORAGE_PROMOTION_VERIFICATION_FAILED");
       return Object.freeze({objectKey:destinationObjectKey,sourceObjectKey,contentLength:existing.ContentLength,sourceRetained:true,alreadyPromoted:true});
     } catch(error) {
@@ -143,7 +157,7 @@ export function createS3CompatibleDocumentStorageAdapter({client,bucket,commands
     const destination=await client.send(new commands.HeadObjectCommand({Bucket:bucket,Key:destinationObjectKey}));
     verifyDestination(destination);
     const destinationDigest=await hashPrivateObject(destinationObjectKey,"documents");
-    if(destinationDigest.contentLength!==source.contentLength||destinationDigest.sha256Hex!==expectedSha256Hex)
+    if(destinationDigest.contentLength!==source.contentLength||destinationDigest.sha256Hex!==expectedSha256Hex||destinationDigest.detectedContentType!==source.contentType)
       throw storageError("STORAGE_PROMOTION_VERIFICATION_FAILED");
     // Keep the quarantine source until the caller has committed upload_status=available.
     // If the database transaction fails, the operation can be retried without data loss.
