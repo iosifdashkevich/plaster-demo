@@ -17,6 +17,14 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   await pool.query(schema);
   const documentRegistryMigration = await readFile(new URL("../../migrations/20261211_document_registry_foundation.sql", import.meta.url), "utf8");
   await pool.query(documentRegistryMigration);
+  const documentPublicationMigration = await readFile(new URL("../../migrations/20261218_document_publication_state.sql", import.meta.url), "utf8");
+  await pool.query(documentPublicationMigration);
+  const documentUploadExpiryMigration = await readFile(new URL("../../migrations/20261218_document_upload_expiry.sql", import.meta.url), "utf8");
+  await pool.query(documentUploadExpiryMigration);
+  const documentNoScannerMigration = await readFile(new URL("../../migrations/20261220_document_manual_review_without_scanner.sql", import.meta.url), "utf8");
+  await pool.query(documentNoScannerMigration);
+  const documentAutomaticReleaseMigration = await readFile(new URL("../../migrations/20261221_document_automatic_release_and_access_block.sql", import.meta.url), "utf8");
+  await pool.query(documentAutomaticReleaseMigration);
   const contractAmountGuardMigration = await readFile(new URL("../../migrations/20261215_lead_contract_amount_guard.sql", import.meta.url), "utf8");
   await pool.query(contractAmountGuardMigration);
   const reportReviewGuardMigration = await readFile(new URL("../../migrations/20261216_company_report_review_guard.sql", import.meta.url), "utf8");
