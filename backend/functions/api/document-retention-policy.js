@@ -2,6 +2,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_RETENTION_DAYS = 36500;
 
 function validDate(value) {
+  if (value == null || value === "") return null;
   const date = value instanceof Date ? value : new Date(value);
   return Number.isFinite(date.getTime()) ? date : null;
 }
