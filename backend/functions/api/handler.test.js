@@ -1816,7 +1816,7 @@ test("commission settlement ledger endpoints are admin-only and keep customer pa
     ready: true,
     insertApplication: async value => value,
     insertLead: async value => value,
-    listAdminCommissionSettlements: async () => [{ leadId: "11111111-1111-4111-8111-111111111111", poolDue: 6000, poolReceived: 6000 }],
+    listAdminCommissionSettlements: async () => ({ available: true, settlements: [{ leadId: "11111111-1111-4111-8111-111111111111", poolDue: 6000, poolReceived: 6000 }] }),
     recordCompanyCommissionReceipt: async value => { calls.push({ kind: "companyReceipt", value }); return { receiptId: "receipt-1", ...value }; },
     recordPartnerCommissionDistribution: async value => { calls.push({ kind: "partnerDistribution", value }); return { distributionId: "distribution-1", ...value }; }
   };
@@ -1832,6 +1832,7 @@ test("commission settlement ledger endpoints are admin-only and keep customer pa
   const handler = createHandler({ repository, security, auth: { requireAdmin: async () => ({ userId: "admin-1" }) } });
   const list = await handler(event("GET", "/admin/commission-settlements"));
   assert.equal(list.statusCode, 200);
+  assert.equal(JSON.parse(list.body).available, true);
   assert.equal(JSON.parse(list.body).settlements[0].poolDue, 6000);
 
   const leadId = "11111111-1111-4111-8111-111111111111";
