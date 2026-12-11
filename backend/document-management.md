@@ -52,6 +52,7 @@ The system does not expose public URLs. `not_scanned` is never renamed to `clean
 - Administrators can block or restore participant access to an individual document. The optional reason is encrypted before persistence; the immutable audit log records `document.access_blocked` or `document.access_unblocked`.
 - Administrators retain access to blocked files for investigation.
 - The old review/publish API routes remain for compatibility with historical records during this draft transition, but the current cabinet no longer presents them as required workflow steps. New eligible uploads use automatic release.
+- The completion endpoint deletes the quarantine source after the published copy is committed. If deletion or its database acknowledgement fails, the scheduled cleanup worker retries it under the same per-version lock and records an audit event after success.
 
 ## API endpoints
 
@@ -83,6 +84,7 @@ The additive document migrations must be reviewed and applied in order only afte
 3. `20261218_document_upload_expiry.sql`
 4. `20261220_document_manual_review_without_scanner.sql` — allows the explicit `not_scanned` state without treating it as clean.
 5. `20261221_document_automatic_release_and_access_block.sql` — adds administrative access-block state and audit actions for automatic release/rejection.
+6. `20261222_document_quarantine_cleanup_retry.sql` — tracks successful deletion of the original quarantine copy and enables safe background retries; it does not alter the published document.
 
 No migration has been applied to production. Before enabling the runtime storage adapter, explicitly approve:
 - a Russian-data-localized storage region and contractual data-processing terms;
