@@ -479,7 +479,11 @@ async function restorePartner(partnerId,name){
  catch(e){notice("Не удалось восстановить партнёра: "+e.message,true)}
 }
 function money(value){return Number(value||0).toLocaleString("ru-RU",{maximumFractionDigits:2})+" ₽"}
-function moneyCents(value){const amount=Number(value??0);return Number.isFinite(amount)?Math.round(amount*100):0}\nfunction addMoney(a,b){return (moneyCents(a)+moneyCents(b))/100}\nfunction subtractMoney(a,b){return Math.max(0,moneyCents(a)-moneyCents(b))/100}\nfunction percentMoney(amount,percent){return Math.round(moneyCents(amount)*Number(percent)/100)/100}\nfunction halfMoney(amount){return Math.round(moneyCents(amount)*50/100)/100}
+function moneyCents(value){const amount=Number(value??0);return Number.isFinite(amount)?Math.round(amount*100):0}
+function addMoney(a,b){return (moneyCents(a)+moneyCents(b))/100}
+function subtractMoney(a,b){return Math.max(0,moneyCents(a)-moneyCents(b))/100}
+function percentMoney(amount,percent){return Math.round(moneyCents(amount)*Number(percent)/100)/100}
+function halfMoney(amount){return Math.round(moneyCents(amount)*50/100)/100}
 function commissionStatus(t,kind,amount){
  const paid=(t.payments||[]).find(p=>p.kind===kind);
  if(paid)return "Подтверждено: "+money(paid.amount)+" · "+(paid.paymentDate||"дата не указана");
