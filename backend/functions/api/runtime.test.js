@@ -30,7 +30,13 @@ test("runtime wires a persistent repository and reports health only when configu
   const handler = createRuntime({ pool, env });
   const result = await handler({ httpMethod: "GET", path: "/health" });
   assert.equal(result.statusCode, 503);
-  assert.equal(JSON.parse(result.body).status, "not_ready");
+  const payload = JSON.parse(result.body);
+  assert.equal(payload.status, "not_ready");
+  assert.deepEqual(payload.capabilities, {
+    documentStorage: false,
+    malwareScanning: false,
+    documentUploads: false
+  });
 });
 
 test("runtime refuses to enable ClamAV unless the Yandex quarantine stream is configured", () => {
