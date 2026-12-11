@@ -1,0 +1,125 @@
+-- OBEKTIKA PostgreSQL migration-state inventory (READ ONLY).
+-- Safe to run in the connected database console: SELECT statements only.
+-- This does not apply migrations, create objects, change data, or lock business rows.
+--
+-- IMPORTANT:
+--   1. The repository currently has no authoritative migration ledger.
+--   2. These markers show whether expected schema objects/definitions exist now.
+--   3. A present marker does not prove which script created it; a later migration may
+--      replace a function/constraint. Compare this output with the migration files.
+--   4. Do not execute migrations based only on this report. Take a verified backup
+--      and review the exact current schema and data before any approved rollout.
+
+with checks(migration, marker, present) as (
+  select 'migration-ledger', 'public.schema_migrations table',
+         to_regclass('public.schema_migrations') is not null
+  union all
+  select 'migration-ledger', 'public.migration_history table',
+         to_regclass('public.migration_history') is not null
+  union all
+  select '20261208_company_registry_profile', 'companies.representative_verification_status',
+         exists(select 1 from information_schema.columns where table_schema='public' and table_name='companies' and column_name='representative_verification_status')
+  union all
+  select '20261208_partner_archive_status', 'partners_status_check contains archived',
+         exists(select 1 from pg_constraint where conrelid=to_regclass('public.partners') and conname='partners_status_check' and pg_get_constraintdef(oid) ilike '%archived%')
+  union all
+  select '20261209_company_phone_client_email', 'companies.company_phone_cipher',
+         exists(select 1 from information_schema.columns where table_schema='public' and table_name='companies' and column_name='company_phone_cipher')
+  union all
+  select '20261209_company_phone_client_email', 'leads.client_email_cipher',
+         exists(select 1 from information_schema.columns where table_schema='public' and table_name='leads' and column_name='client_email_cipher')
+  union all
+  select '20261209_lead_contract_clearance', 'lead_contract_clearances table',
+         to_regclass('public.lead_contract_clearances') is not null
+  union all
+  select '20261210_user_notifications', 'user_notifications table',
+         to_regclass('public.user_notifications') is not null
+  union all
+  select '20261210_platform_remainder_commission', 'deal_commission_terms.platform_percent',
+         exists(select 1 from information_schema.columns where table_schema='public' and table_name='deal_commission_terms' and column_name='platform_percent')
+  union all
+  select '20261211_document_registry_foundation', 'documents table',
+         to_regclass('public.documents') is not null
+  union all
+  select '20261211_document_registry_foundation', 'document_versions table',
+         to_regclass('public.document_versions') is not null
+  union all
+  select '20261211_document_registry_foundation', 'document_audit_events table',
+         to_regclass('public.document_audit_events') is not null
+  union all
+  select '20261213_verified_payment_integrity_guard', 'verified_payment_integrity_guard trigger',
+         exists(select 1 from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relname='verified_payments' and t.tgname='verified_payment_integrity_guard' and not t.tgisinternal)
+  union all
+  select '20261214_account_email_identity', 'users.login_hash',
+         exists(select 1 from information_schema.columns where table_schema='public' and table_name='users' and column_name='login_hash')
+  union all
+  select '20261214_account_email_identity', 'users.pending_email_hash',
+         exists(select 1 from information_schema.columns where table_schema='public' and table_name='users' and column_name='pending_email_hash')
+  union all
+  select '20261214_account_email_identity', 'auth_email_tokens table',
+         to_regclass('public.auth_email_tokens') is not null
+  union all
+  select '20261214_account_email_identity', 'transactional_email_outbox table',
+         to_regclass('public.transactional_email_outbox') is not null
+  union all
+  select '20261215_lead_contract_amount_guard', 'lead_commission_contract_amount_guard trigger',
+         exists(select 1 from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relname='leads' and t.tgname='lead_commission_contract_amount_guard' and not t.tgisinternal)
+  union all
+  select '20261216_company_report_review_guard', 'company_deal_report_facts_immutable trigger',
+         exists(select 1 from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relname='company_deal_reports' and t.tgname='company_deal_report_facts_immutable' and not t.tgisinternal)
+  union all
+  select '20261217_partner_installment_sequence_guard', 'partner_installment_sequence_guard trigger (legacy history)',
+         exists(select 1 from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relname='commission_payments' and t.tgname='partner_installment_sequence_guard' and not t.tgisinternal)
+  union all
+  select '20261218_document_publication_state', 'document_versions.published_storage_key',
+         exists(select 1 from information_schema.columns where table_schema='public' and table_name='document_versions' and column_name='published_storage_key')
+  union all
+  select '20261218_document_upload_expiry', 'document_versions.upload_expires_at',
+         exists(select 1 from information_schema.columns where table_schema='public' and table_name='document_versions' and column_name='upload_expires_at')
+  union all
+  select '20261219_commission_payout_integrity_guard', 'commission_payout_integrity_guard trigger (legacy history)',
+         exists(select 1 from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relname='commission_payments' and t.tgname='commission_payout_integrity_guard' and not t.tgisinternal)
+  union all
+  select '20261220_document_manual_review_without_scanner', 'document_versions scan_status allows not_scanned',
+         exists(select 1 from pg_constraint where conrelid=to_regclass('public.document_versions') and conname='document_versions_scan_status_check' and pg_get_constraintdef(oid) ilike '%not_scanned%')
+  union all
+  select '20261221_document_automatic_release_and_access_block', 'documents.access_blocked_at',
+         exists(select 1 from information_schema.columns where table_schema='public' and table_name='documents' and column_name='access_blocked_at')
+  union all
+  select '20261222_document_quarantine_cleanup_retry', 'document_versions.quarantine_deleted_at',
+         exists(select 1 from information_schema.columns where table_schema='public' and table_name='document_versions' and column_name='quarantine_deleted_at')
+  union all
+  select '20261223_commission_payout_actual_date_guard', 'commission_payout_integrity_guard function references actual payout-date logic',
+         exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='enforce_commission_payout_integrity' and pg_get_functiondef(p.oid) ilike '%CURRENT_DATE%')
+  union all
+  select '20261224_company_report_single_contract_base_guard', 'company_report_single_contract_base_guard trigger',
+         exists(select 1 from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relname='company_deal_reports' and t.tgname='company_report_single_contract_base_guard' and not t.tgisinternal)
+  union all
+  select '20261226_commission_terms_lock_after_company_report', 'commission terms lock function references new settlement ledgers',
+         exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='protect_commission_terms_after_payment' and pg_get_functiondef(p.oid) ilike '%company_commission_receipts%' and pg_get_functiondef(p.oid) ilike '%partner_commission_distributions%')
+  union all
+  select '20261229_company_commission_settlement_ledgers', 'company_commission_receipts table',
+         to_regclass('public.company_commission_receipts') is not null
+  union all
+  select '20261229_company_commission_settlement_ledgers', 'partner_commission_distributions table',
+         to_regclass('public.partner_commission_distributions') is not null
+  union all
+  select '20261230_remove_customer_advance_commission_gate', 'customer_advance_required default is zero',
+         exists(select 1 from information_schema.columns where table_schema='public' and table_name='deal_commission_terms' and column_name='customer_advance_required' and column_default in ('0','0::numeric'))
+  union all
+  select '20261230_remove_customer_advance_commission_gate', 'nonnegative customer_advance compatibility constraint',
+         exists(select 1 from pg_constraint where conrelid=to_regclass('public.deal_commission_terms') and conname='deal_commission_terms_customer_advance_nonnegative')
+  union all
+  select '20261230_remove_customer_advance_commission_gate', 'obsolete 8-percent advance constraint absent',
+         not exists(select 1 from pg_constraint where conrelid=to_regclass('public.deal_commission_terms') and conname='deal_commission_terms_min_advance_8pct')
+)
+select migration, marker, present
+from checks
+order by migration, marker;
+
+-- Separate optional detail: list all public migration-like tables, if any.
+select n.nspname as schema_name, c.relname as table_name
+from pg_class c
+join pg_namespace n on n.oid=c.relnamespace
+where c.relkind='r' and n.nspname='public' and c.relname ilike '%migration%'
+order by c.relname;
