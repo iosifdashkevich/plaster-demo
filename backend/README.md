@@ -290,3 +290,9 @@ It requires the same backend-only PostgreSQL, PII encryption/HMAC, and Yandex S3
 - The evaluator only returns whether an item may enter a separate administrator retention review. It explicitly never authorizes deletion. Any eventual erasure must be a distinct audited action after legal/evidence review and a version-aware storage decision.
 - Added tests for active/unknown holds, missing approval/duration/anchor, future approval, active periods, terminal-state selection and the non-deletion boundary.
 - This is an isolated policy primitive, not connected to the live API, database or cleanup worker. No retention schedule, legal hold, migration, cloud setting, scheduler, object deletion or production behavior has been enabled. A legally approved schedule and persistent hold metadata remain prerequisites for integration.
+
+
+### Retention candidate integrity checks — 2026-12-11
+- The isolated retention evaluator now additionally requires a valid document UUID and version UUID, an exact `quarantine/{documentId}/{versionId}` key match, `upload_status=quarantined`, and a well-formed 64-character SHA-256 digest.
+- This prevents an available/published object, a mismatched storage key, or an unbound/invalid object digest from entering the administrative retention-review queue even if other policy fields appear eligible.
+- These are in-memory evaluator checks only; the evaluator remains disconnected from database queries, API routes and deletion workers. No storage operation or deletion capability was added.
