@@ -1630,6 +1630,43 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     });
   }
 
+  async function reviewDocumentVersion({documentId,versionId,decision,note="",actorSubject,reviewedAt}={}) {
+    if (!["approved","rejected"].includes(decision) || typeof actorSubject !== "string" || !actorSubject.trim())
+      throw new Error("DOCUMENT_REVIEW_INPUT_INVALID");
+    const noteText=typeof note === "string" ? note.trim().slice(0,2000) : "";
+    const noteCipher=noteText ? security.encrypt(noteText) : null;
+    return withTransaction(async client => {
+      const current=await client.query(
+        `select d.document_id,v.document_version_id,v.upload_status,v.scan_status,v.review_status
+         from documents d join document_versions v on v.document_id=d.document_id
+         where d.document_id=$1 and v.document_version_id=$2 and d.deleted_at is null
+         for update of d,v`,
+        [documentId,versionId]
+      );
+      if(!current.rowCount)return {notFound:true};
+      const row=current.rows[0];
+      if(row.upload_status!=="quarantined" || row.scan_status!=="clean")
+        return {notReviewable:true,uploadStatus:row.upload_status,scanStatus:row.scan_status};
+      if(row.review_status!=="pending_review")return {conflict:true,reviewStatus:row.review_status};
+      const updated=await client.query(
+        `update document_versions
+         set review_status=$3,reviewed_by=$4,reviewed_at=$5,review_note_cipher=$6
+         where document_id=$1 and document_version_id=$2 and review_status='pending_review'
+         returning review_status`,
+        [documentId,versionId,decision,actorSubject,reviewedAt,noteCipher]
+      );
+      if(!updated.rowCount)return {conflict:true};
+      const action=decision==="approved"?"review.approved":"review.rejected";
+      const details=JSON.stringify({decision,hasNote:Boolean(noteText)});
+      await client.query(
+        `insert into document_audit_events(document_id,document_version_id,actor_subject,action,details,created_at)
+         values($1,$2,$3,$4,$5::jsonb,$6)`,
+        [documentId,versionId,actorSubject,action,details,reviewedAt]
+      );
+      return {reviewed:true,decision,reviewedAt};
+    });
+  }
+
   // Metadata-only document registry reads. Private storage keys, hashes and review notes
   // are intentionally excluded from every DTO returned to browser clients.
   const documentSelect = `
@@ -1759,5 +1796,5 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return {deleted:Number(result.rowCount||0)};
   }
 
-  return { getAccountByEmailHash, setPendingAccountEmail, createAuthEmailToken, markAuthEmailOutboxSent, markAuthEmailOutboxFailed, consumeAuthEmailToken, createDocumentUploadIntent, getDocumentUploadIntent, completeDocumentUpload, listPartnerDocuments, listCompanyDocuments, listAdminDocuments, createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, deleteAllNotifications, reconcilePartnerCommissionNotifications, recordCommissionMilestones, ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, listCompanyLeadEvents, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listPartnerLeadEvents, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
+  return { getAccountByEmailHash, setPendingAccountEmail, createAuthEmailToken, markAuthEmailOutboxSent, markAuthEmailOutboxFailed, consumeAuthEmailToken, createDocumentUploadIntent, getDocumentUploadIntent, completeDocumentUpload, reviewDocumentVersion, listPartnerDocuments, listCompanyDocuments, listAdminDocuments, createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, deleteAllNotifications, reconcilePartnerCommissionNotifications, recordCommissionMilestones, ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, listCompanyLeadEvents, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listPartnerLeadEvents, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }
