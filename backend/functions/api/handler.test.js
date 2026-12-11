@@ -1479,7 +1479,7 @@ test("document publication reports deferred cleanup without revoking committed a
     markDocumentVersionAvailable:async()=>({published:true})};
   const storage={enabled:true,promoteQuarantinedObject:async()=>({sourceRetained:true}),
     deleteObject:async()=>{throw new Error("cleanup unavailable");}};
-  const result=await createHandler({repository,storage,auth:{requireAdmin:async()=>({userId:"admin-1"})}})(
+  const result=await createHandler({repository,storage,security:testSecurity,auth:{requireAdmin:async()=>({userId:"admin-1"})}})(
     event("POST","/admin/documents/11111111-1111-4111-8111-111111111111/versions/22222222-2222-4222-8222-222222222222/publish"));
   assert.equal(result.statusCode,200);
   assert.equal(JSON.parse(result.body).cleanupPending,true);
