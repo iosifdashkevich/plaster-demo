@@ -20,8 +20,9 @@ The commission feature is additive and uses the existing API and PostgreSQL data
 14. Run `backend/migrations/20261219_commission_payout_integrity_guard.sql` to enforce payout eligibility, exact installment amounts, signed/accepted milestone dates, verified customer-payment thresholds, and an initial payout-date rule. Step 15 supersedes that date rule so actual historical transfers can be entered later while future dates remain blocked. Existing payout history is not modified.
 15. Run `backend/migrations/20261223_commission_payout_actual_date_guard.sql` to reject future-dated commission payouts while allowing an administrator to enter the actual historical bank-transfer date later. The immutable `recorded_at` field preserves the entry timestamp; existing payout history is not modified.
 16. Run `backend/migrations/20261224_company_report_single_contract_base_guard.sql` to require company reports to use one amount for the approved estimate and main contract, and to reject direct-SQL attempts to change that amount. Existing report history is not rewritten.
-17. Confirm each statement completes successfully. Do not drop or recreate existing tables.
-18. Redeploy/restart the API service only as part of the approved release.
+17. Run `backend/migrations/20261226_commission_terms_lock_after_company_report.sql` to freeze the approved estimate and commission split once the company submits any financial report. Reports containing only a contact note do not lock terms; existing reports are not rewritten.
+18. Confirm each statement completes successfully. Do not drop or recreate existing tables.
+19. Redeploy/restart the API service only as part of the approved release.
 
 ## Commission and customer-payment rules
 
@@ -36,7 +37,7 @@ The commission feature is additive and uses the existing API and PostgreSQL data
 - The second half becomes payable only after object acceptance and cumulative verified customer payments reach the full approved contract amount.
 - The administrator records a commission transfer only after it has actually been sent, using its bank reference/date. Customer payments to the construction company and commission transfers are separate ledgers.
 - Partner API returns only the partner's own rate, total, installments, paid and remaining amounts. It does not expose the confidential pool or platform share.
-- Commission terms become immutable after the first verified customer payment or recorded contract/acceptance milestone; payout records are append-only. PostgreSQL independently blocks changes to locked financial terms and already-recorded milestone dates.
+- Commission terms become immutable after a company submits financial facts, the first verified customer payment, or a recorded contract/acceptance milestone; payout records are append-only. Contact-only reports do not freeze the approved estimate. PostgreSQL independently blocks changes to locked financial terms and already-recorded milestone dates.
 - The API and PostgreSQL both validate commission payouts. The database guard rechecks the lead/partner relationship, signed contract, 8% verified advance, accepted object and full verified contract payment for the second tranche, and the exact amount of each payout. It rejects future-dated payout entries and empty bank references; historical transfer dates may be entered later because the immutable `recorded_at` timestamp preserves when the administrator entered the record.
 
 The migrations do not create real payments, confirm company reports, or mark any existing lead as paid.
