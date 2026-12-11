@@ -629,7 +629,7 @@ test("health check stays not-ready until the notifications migration is installe
 test("partner commission response is scoped to the authenticated partner and omits platform share", async () => {
   const pool=fakePool((sql,params)=>{
     if(sql.includes("from deal_commission_terms t join leads l")){
-      assert.match(sql,/where t\\.partner_id=\\$1/);
+      assert.ok(sql.includes("where t.partner_id=$1"));
       assert.deepEqual(params,["partner-A"]);
       assert.doesNotMatch(sql,/platform_percent|admin_amount|total_pool_percent|partner_percent/);
       return {rowCount:1,rows:[{lead_id:"lead-A",estimate_amount:"100000",partner_amount:"2000",
