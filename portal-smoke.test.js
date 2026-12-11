@@ -321,8 +321,8 @@ for (const portal of [
     assert.ok(html.includes(portal.refresh),"panel must provide a refresh control");
     assert.ok(html.includes("DOCUMENT_REGISTRY_MIGRATION_REQUIRED"),"missing-migration state must be handled clearly");
     if(portal.file==="admin.html"){
-      assert.ok(html.includes("Доступ к скачиванию регулируется отдельной проверкой прав")||html.includes("Публикация и скачивание остаются закрытыми"),
-        "admin UI must distinguish publication from access authorization");
+      assert.ok(html.includes("Заблокировать доступ")&&html.includes("item.accessBlockedAt"),
+        "admin UI must expose exception-only access blocking without mandatory per-file publication");
     }else{
       assert.ok(html.includes("Скачать можно только опубликованные версии"),
         "company UI must gate download controls to published versions");
