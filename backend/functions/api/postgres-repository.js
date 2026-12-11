@@ -1054,20 +1054,15 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const lead = await client.query("select partner_id,company_id,status from leads where lead_id=$1 for update",[leadId]);
       if (!lead.rowCount) return null;
       const partnerId=lead.rows[0].partner_id, companyId=terms.companyId;
-      if (terms.objectAcceptedAt && !terms.contractSignedAt)
-        return {conflict:true,reason:"CONTRACT_SIGNATURE_REQUIRED_BEFORE_ACCEPTANCE"};
-      if (terms.objectAcceptedAt && terms.contractSignedAt &&
-          new Date(terms.objectAcceptedAt).getTime() < new Date(terms.contractSignedAt).getTime())
-        return {conflict:true,reason:"OBJECT_ACCEPTANCE_CANNOT_PRECEDE_CONTRACT"};
-      // Freeze the approved estimate and commission split once company financial facts,
-      // customer money, a contract milestone, or a commission payout has been recorded.
+      // The approved estimate is the contract amount and the only commission base.
+      // Freeze terms after a company report or any old/new commission movement, never
+      // because of customer payment events (which OBEKTIKA does not process).
       const locked=await client.query(
         `select 1 from commission_payments where lead_id=$1
-         union all select 1 from verified_payments where lead_id=$1
+         union all select 1 from company_commission_receipts where lead_id=$1
+         union all select 1 from partner_commission_distributions where lead_id=$1
          union all select 1 from company_deal_reports where lead_id=$1
-            and (estimate_amount is not null or contract_amount is not null or coalesce(payment_amount,0)>0)
-         union all select 1 from deal_commission_terms where lead_id=$1
-           and (contract_signed_at is not null or object_accepted_at is not null)
+            and (estimate_amount is not null or contract_amount is not null)
          limit 1`,[leadId]);
       if(locked.rowCount)return {conflict:true,reason:"COMMISSION_TERMS_LOCKED_AFTER_FINANCIAL_EVENT"};
       if (lead.rows[0].status !== "approved") return {conflict:true,reason:"COMMISSION_TERMS_MUST_BE_LOCKED_BEFORE_TRANSFER"};
@@ -1076,27 +1071,22 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if (!company.rowCount) return {conflict:true,reason:"ACTIVE_COMPANY_NOT_FOUND"};
       if (lead.rows[0].company_id && lead.rows[0].company_id !== companyId) return {conflict:true,reason:"COMMISSION_COMPANY_MISMATCH"};
       const platformPercent=Number(terms.totalPoolPercent)-Number(terms.partnerPercent);
-      // Round the full pool and partner share to kopeks first; derive the
-      // platform remainder from those rounded amounts so the ledger always balances.
       const totalPoolAmount=percentOfMoney(terms.estimateAmount,terms.totalPoolPercent);
       const partnerAmount=percentOfMoney(terms.estimateAmount,terms.partnerPercent);
       const adminAmount=fromKopeks(toKopeks(totalPoolAmount)-toKopeks(partnerAmount));
-      // Enforce the minimum independently of the HTTP layer: 8% of the approved estimate.
-      const customerAdvanceRequired=percentOfMoney(terms.estimateAmount,8);
       const saved=await client.query(
         `insert into deal_commission_terms
          (lead_id,partner_id,company_id,estimate_amount,total_pool_percent,partner_percent,admin_amount,partner_amount,customer_advance_required,contract_signed_at,object_accepted_at,confirmed_by,confirmed_at,updated_at)
-         values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13)
+         values($1,$2,$3,$4,$5,$6,$7,$8,0,null,null,$9,$10,$10)
          on conflict(lead_id) do update set company_id=excluded.company_id,estimate_amount=excluded.estimate_amount,
          total_pool_percent=excluded.total_pool_percent,partner_percent=excluded.partner_percent,
-         admin_amount=excluded.admin_amount,partner_amount=excluded.partner_amount,customer_advance_required=excluded.customer_advance_required,
-         contract_signed_at=excluded.contract_signed_at,object_accepted_at=excluded.object_accepted_at,
+         admin_amount=excluded.admin_amount,partner_amount=excluded.partner_amount,customer_advance_required=0,
+         contract_signed_at=null,object_accepted_at=null,
          confirmed_by=excluded.confirmed_by,confirmed_at=excluded.confirmed_at,updated_at=excluded.updated_at
          where deal_commission_terms.partner_id=excluded.partner_id returning *`,
         [leadId,partnerId,companyId,terms.estimateAmount,terms.totalPoolPercent,terms.partnerPercent,
-         adminAmount,partnerAmount,customerAdvanceRequired,terms.contractSignedAt,terms.objectAcceptedAt,terms.actorSubject,terms.confirmedAt]);
+         adminAmount,partnerAmount,terms.actorSubject,terms.confirmedAt]);
       if(!saved.rowCount)return {conflict:true,reason:"COMMISSION_PARTNER_MISMATCH"};
-      // Approved estimate is the signed contract amount and the sole commission base.
       await client.query("update leads set contract_amount=$1,updated_at=$2 where lead_id=$3",
         [terms.estimateAmount,terms.confirmedAt,leadId]);
       await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values($1,'commission.terms_saved','lead',$2,$3::jsonb)",
@@ -1104,11 +1094,9 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       return {leadId,estimateAmount:Number(saved.rows[0].estimate_amount),totalPoolPercent:Number(saved.rows[0].total_pool_percent),
         platformPercent:Number(saved.rows[0].platform_percent),partnerPercent:Number(saved.rows[0].partner_percent),
         adminAmount:Number(saved.rows[0].admin_amount),partnerAmount:Number(saved.rows[0].partner_amount),
-        customerAdvanceRequired:Number(saved.rows[0].customer_advance_required),contractSignedAt:iso(saved.rows[0].contract_signed_at),
-        objectAcceptedAt:iso(saved.rows[0].object_accepted_at)};
+        customerAdvanceRequired:0,contractSignedAt:null,objectAcceptedAt:null};
     });
   }
-
   async function recordCommissionMilestones(leadId, { contractSignedAt, objectAcceptedAt, actorSubject, recordedAt }) {
     return withTransaction(async client => {
       const lead = await client.query("select status,contract_amount from leads where lead_id=$1 for update",[leadId]);
