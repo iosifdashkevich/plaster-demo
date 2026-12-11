@@ -82,3 +82,8 @@ Legacy customer payment and legacy commission payout write endpoints return HTTP
 Run `20261230_remove_customer_advance_commission_gate.sql` after `20261229_company_commission_settlement_ledgers.sql`.
 
 It removes the old 8% customer-advance minimum constraint, sets the compatibility field default to zero, retains a nonnegative check, and updates the commission-terms immutability trigger to protect the new company-to-platform receipts and partner distributions. Historical values and payment rows are not rewritten or deleted. New commission terms no longer depend on customer advances or contract/acceptance milestone dates.
+
+
+## Migration 20261231 — enforce the approved pool range
+
+Run `20261231_commission_pool_5_8.sql` after the commission formula and settlement migrations. It replaces the legacy 5–10% check with the approved 5–8% constraint. The current production inventory found no terms outside that range. The migration validates the new constraint and does not rewrite financial records.
