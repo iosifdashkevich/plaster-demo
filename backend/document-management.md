@@ -26,7 +26,7 @@ Eligible files are automatically copied to their deterministic private `document
 - Partners can submit source material only for their own lead and can read only documents explicitly shared with their partner scope.
 - A company representative whose verification is pending may submit and read only their own company's registration/authority documents. They cannot access lead documents.
 - A verified, active company can submit deal documents only for leads assigned to that company and can read only its own explicitly shared documents. Its own OBEKTIKA agency agreement (`platform_company_contract`) is visible after representative verification even though it is not attached to a lead.
-- Client/customer documents must not be exposed to unrelated partners or companies. The authenticated API must tenant-scope the database query before applying the document access predicate.
+- Company estimates, customer-company contracts, partner-company contracts and acceptance acts are shared with the partner and company assigned to that lead. Customer payment confirmations, company registration/authority files and the OBEKTIKA-company agreement remain company/admin-only. Client/customer documents must not be exposed to unrelated partners or companies. The authenticated API must tenant-scope the database query before applying the document access predicate.
 - The internal storage key, provider credentials, signed URLs and raw private metadata must never be returned as ordinary document metadata.
 - An administrator access block is checked both by the role policy and again inside the database transaction that records a download grant. The API cannot issue a participant download URL after a block.
 
