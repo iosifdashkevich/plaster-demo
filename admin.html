@@ -121,7 +121,7 @@ function writeAdminToken(value){try{sessionStorage.setItem(tokenKey,value);retur
 function removeAdminToken(){try{sessionStorage.removeItem(tokenKey)}catch{}}
 let token=readAdminToken(),appOffset=0,leadOffset=0,docOffset=0,docTotal=0,appTotal=null,leadTotal=null,companies=[],companyRegistry=null,companyVerificationOverrides=new Map();
 const $=id=>document.getElementById(id);
-const statusNames={pending_review:"На проверке",approved:"Одобрена",rejected:"Отклонена",needs_info:"Нужно уточнение",submitted:"Новая",duplicate_check:"Проверка дубля",duplicate:"Дубль",transferred:"Передана",in_progress:"В работе",contract:"Договор",paid:"Оплачено",reward_due:"К выплате",reward_paid:"Отметка статуса — проверьте реестр выплат",closed:"Закрыта"};
+const statusNames={pending_review:"На проверке",approved:"Одобрена",rejected:"Отклонена",needs_info:"Нужно уточнение",submitted:"Новая",duplicate_check:"Проверка дубля",duplicate:"Дубль",transferred:"Передана",in_progress:"В работе",contract:"Договор",paid:"Объект завершён",reward_due:"Комиссия ожидает распределения",reward_paid:"Комиссия партнёра выплачена",closed:"Закрыта"};
 function toast(msg){$("toast").textContent=msg;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),3000)}
 function notice(msg,error=false,success=false){$("notice").textContent=msg;$("notice").classList.toggle("error",error);$("notice").classList.toggle("success",success&&!error);$("notice").classList.remove("hidden")}
 function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=String(text);return n}
