@@ -1070,64 +1070,70 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           companyVerified = profile.representativeVerificationStatus === "verified";
         }
 
-        try { upload = await repository.getDocumentUploadIntent({ documentId, versionId, actorRole, tenantId, userId }); }
-        catch (error) {
-          if (error?.code === "42P01" || error?.code === "42703")
-            return response(503, { error: "DOCUMENT_REGISTRY_MIGRATION_REQUIRED" }, origin);
-          throw error;
-        }
-        if (!upload) return response(404, { error: "DOCUMENT_UPLOAD_NOT_FOUND" }, origin);
-        if (actorRole === "company" && upload.leadId && !companyVerified) {
-          return response(403, { error: "COMPANY_REPRESENTATIVE_NOT_VERIFIED" }, origin);
-        }
-        let object;
-        try {
-          object = await storage.inspectQuarantineObject({
-            objectKey: upload.objectKey, expectedContentLength: upload.contentLength
-          });
-        } catch (error) {
-          if (error?.code === "STORAGE_OBJECT_LENGTH_MISMATCH")
+        if(typeof repository.withDocumentPublicationLock!=="function")
+          return response(503,{error:"DOCUMENT_VERSION_LOCK_NOT_CONFIGURED"},origin);
+        const locked=await repository.withDocumentPublicationLock({documentId,versionId},async()=>{
+          try { upload = await repository.getDocumentUploadIntent({ documentId, versionId, actorRole, tenantId, userId }); }
+          catch (error) {
+            if (error?.code === "42P01" || error?.code === "42703")
+              return response(503, { error: "DOCUMENT_REGISTRY_MIGRATION_REQUIRED" }, origin);
+            throw error;
+          }
+          if (!upload) return response(404, { error: "DOCUMENT_UPLOAD_NOT_FOUND" }, origin);
+          if (actorRole === "company" && upload.leadId && !companyVerified) {
+            return response(403, { error: "COMPANY_REPRESENTATIVE_NOT_VERIFIED" }, origin);
+          }
+          let object;
+          try {
+            object = await storage.inspectQuarantineObject({
+              objectKey: upload.objectKey, expectedContentLength: upload.contentLength
+            });
+          } catch (error) {
+            if (error?.code === "STORAGE_OBJECT_LENGTH_MISMATCH")
+              return response(409, { error: "DOCUMENT_UPLOAD_LENGTH_MISMATCH" }, origin);
+            return response(503, { error: "DOCUMENT_INSPECTION_UNAVAILABLE" }, origin);
+          }
+          // Verify the stored object size before passing any bytes to the malware scanner.
+          if (object.contentLength !== upload.contentLength)
             return response(409, { error: "DOCUMENT_UPLOAD_LENGTH_MISMATCH" }, origin);
-          return response(503, { error: "DOCUMENT_INSPECTION_UNAVAILABLE" }, origin);
-        }
-        // Verify the stored object size before passing any bytes to the malware scanner.
-        if (object.contentLength !== upload.contentLength)
-          return response(409, { error: "DOCUMENT_UPLOAD_LENGTH_MISMATCH" }, origin);
-        let scan;
-        try {
-          scan = await scanner.scanQuarantineObject({
-            objectKey: upload.objectKey, expectedContentType: upload.contentType,
-            expectedContentLength: upload.contentLength
-          });
-        } catch {
-          return response(503, { error: "DOCUMENT_INSPECTION_UNAVAILABLE" }, origin);
-        }
-        if (!scan || !["clean","infected","error"].includes(scan.status) ||
-            !/^[0-9a-f]{64}$/.test(scan.sha256Hex || "") ||
-            (scan.status !== "error" && !["application/pdf","image/jpeg","image/png","image/webp"].includes(scan.detectedContentType)) ||
-            (scan.status === "clean" && scan.detectedContentType !== upload.contentType))
-          return response(503, { error: "DOCUMENT_SCAN_EVIDENCE_INVALID" }, origin);
-        if (scan.status === "error")
-          return response(503, { error: "DOCUMENT_SCAN_UNAVAILABLE" }, origin);
-        let result;
-        try {
-          result = await repository.completeDocumentUpload({
-            documentId, versionId, actorSubject: userId, sha256Hex: scan.sha256Hex,
-            scanStatus: scan.status === "clean" ? "clean" : "rejected",
-            detectedContentType: scan.detectedContentType, completedAt: new Date().toISOString()
-          });
-        } catch (error) {
-          if (error?.code === "42P01" || error?.code === "42703")
-            return response(503, { error: "DOCUMENT_REGISTRY_MIGRATION_REQUIRED" }, origin);
-          throw error;
-        }
-        if (result?.notFound) return response(404, { error: "DOCUMENT_UPLOAD_NOT_FOUND" }, origin);
-        if (result?.conflict) return response(409, { error: "DOCUMENT_UPLOAD_ALREADY_FINALIZED" }, origin);
-        if (!result?.completed) return response(503, { error: "DOCUMENT_UPLOAD_FINALIZATION_FAILED" }, origin);
-        return response(200, {
-          documentId, versionId, uploadStatus: "quarantined",
-          scanStatus: result.scanStatus, reviewStatus: "pending_review"
-        }, origin);
+          let scan;
+          try {
+            scan = await scanner.scanQuarantineObject({
+              objectKey: upload.objectKey, expectedContentType: upload.contentType,
+              expectedContentLength: upload.contentLength
+            });
+          } catch {
+            return response(503, { error: "DOCUMENT_INSPECTION_UNAVAILABLE" }, origin);
+          }
+          if (!scan || !["clean","infected","error"].includes(scan.status) ||
+              !/^[0-9a-f]{64}$/.test(scan.sha256Hex || "") ||
+              (scan.status !== "error" && !["application/pdf","image/jpeg","image/png","image/webp"].includes(scan.detectedContentType)) ||
+              (scan.status === "clean" && scan.detectedContentType !== upload.contentType))
+            return response(503, { error: "DOCUMENT_SCAN_EVIDENCE_INVALID" }, origin);
+          if (scan.status === "error")
+            return response(503, { error: "DOCUMENT_SCAN_UNAVAILABLE" }, origin);
+          let result;
+          try {
+            result = await repository.completeDocumentUpload({
+              documentId, versionId, actorSubject: userId, sha256Hex: scan.sha256Hex,
+              scanStatus: scan.status === "clean" ? "clean" : "rejected",
+              detectedContentType: scan.detectedContentType, completedAt: new Date().toISOString()
+            });
+          } catch (error) {
+            if (error?.code === "42P01" || error?.code === "42703")
+              return response(503, { error: "DOCUMENT_REGISTRY_MIGRATION_REQUIRED" }, origin);
+            throw error;
+          }
+          if (result?.notFound) return response(404, { error: "DOCUMENT_UPLOAD_NOT_FOUND" }, origin);
+          if (result?.conflict) return response(409, { error: "DOCUMENT_UPLOAD_ALREADY_FINALIZED" }, origin);
+          if (!result?.completed) return response(503, { error: "DOCUMENT_UPLOAD_FINALIZATION_FAILED" }, origin);
+          return response(200, {
+            documentId, versionId, uploadStatus: "quarantined",
+            scanStatus: result.scanStatus, reviewStatus: "pending_review"
+          }, origin);
+        });
+        if(locked?.locked===false) return response(409,{error:"DOCUMENT_UPLOAD_OPERATION_IN_PROGRESS"},origin);
+        return locked.result;
       }
 
       if (method === "GET" && path === "/partner/documents") {
