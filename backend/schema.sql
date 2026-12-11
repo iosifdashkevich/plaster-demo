@@ -1301,6 +1301,19 @@ alter table deal_commission_terms
 alter table deal_commission_terms
   alter column customer_advance_required set default 0;
 
+do $
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conname='deal_commission_terms_customer_advance_nonnegative'
+      and conrelid='deal_commission_terms'::regclass
+  ) then
+    alter table deal_commission_terms
+      add constraint deal_commission_terms_customer_advance_nonnegative
+      check (customer_advance_required >= 0);
+  end if;
+end $;
+
 create or replace function protect_commission_terms_after_payment() returns trigger
 language plpgsql as $terms_guard$
 begin
