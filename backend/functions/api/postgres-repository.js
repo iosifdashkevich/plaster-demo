@@ -1643,8 +1643,15 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       return await operation();
     } finally {
       if(locked) {
-        try { await client.query("select pg_advisory_unlock(hashtextextended($1, 0))",[lockKey]); }
-        finally { client.release(); }
+        try {
+          await client.query("select pg_advisory_unlock(hashtextextended($1, 0))",[lockKey]);
+          client.release();
+        } catch(error) {
+          // Destroy a connection whose session lock could not be released;
+          // returning it to the pool could strand the lock for another request.
+          client.release(error);
+          throw error;
+        }
       } else client.release();
     }
   }
