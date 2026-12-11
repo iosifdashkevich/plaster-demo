@@ -279,8 +279,9 @@ async function recordCommission(kind,leadId,amount){
 async function recordCommissionSettlement(kind,leadId,maxAmount){
  const raw=prompt(kind==="receipt"?"Сумма комиссии, фактически поступившей от строительной компании:":"Сумма фактической выплаты партнёру:",String(maxAmount||""));
  if(raw===null)return;
- const amount=Number(raw.trim().replace(",","."));
- if(!Number.isFinite(amount)||amount<=0||Math.round(amount*100)!==amount*100||amount>maxAmount){
+ const amountText=raw.trim().replace(",",".");
+ const amount=Number(amountText);
+ if(!/^(?:\\d+(?:\\.\\d{1,2})?|\\.\\d{1,2})$/.test(amountText)||!Number.isFinite(amount)||amount<=0||amount>maxAmount){
   notice("Укажите сумму с точностью до копеек, не превышающую доступный остаток.",true);return;
  }
  const today=businessDateISO();
