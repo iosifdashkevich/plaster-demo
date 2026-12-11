@@ -638,6 +638,13 @@ create table if not exists documents (
   created_by text not null,
   created_at timestamptz not null default now(),
   deleted_at timestamptz,
+  access_blocked_at timestamptz,
+  access_blocked_by text,
+  access_block_note_cipher text,
+  check (
+    (access_blocked_at is null and access_blocked_by is null)
+    or (access_blocked_at is not null and access_blocked_by is not null)
+  ),
   check (lead_id is not null or category in ('company_registration','representative_authority','platform_company_contract')),
   check (
     (category not in ('company_registration','representative_authority')
@@ -844,7 +851,11 @@ create table if not exists document_audit_events (
     'review.rejected',
     'document.published',
     'document.soft_deleted',
-    'access.granted'
+    'access.granted',
+    'document.auto_released',
+    'document.auto_rejected',
+    'document.access_blocked',
+    'document.access_unblocked'
   )),
   details jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
