@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 const DEFAULT_UPLOAD_TTL_SECONDS = 120;
 const MIN_UPLOAD_TTL_SECONDS = 60;
 const MAX_UPLOAD_TTL_SECONDS = 300;
@@ -43,34 +44,26 @@ export function createS3CompatibleDocumentStorageAdapter({client,bucket,commands
     if(!Number.isSafeInteger(result?.ContentLength)||result.ContentLength<1||result.ContentLength>MAX_DOCUMENT_BYTES||(expectedContentLength!=null&&result.ContentLength!==expectedContentLength)) throw storageError("STORAGE_OBJECT_LENGTH_MISMATCH");
     return Object.freeze({contentLength:result.ContentLength,contentType:typeof result.ContentType==="string"?result.ContentType:null,checksumSha256:typeof result.ChecksumSHA256==="string"?result.ChecksumSHA256:null});
   }
-  async function readQuarantineObject({objectKey,authorized}={}) {
+  async function readPrivateObject({objectKey,authorized,allowedPrefix}={}) {
     if (authorized !== true) throw storageError("STORAGE_SCAN_READ_FORBIDDEN");
-    if (!validObjectKey(objectKey,"quarantine")) throw storageError("STORAGE_OBJECT_KEY_INVALID");
+    if (!validObjectKey(objectKey,allowedPrefix)) throw storageError("STORAGE_OBJECT_KEY_INVALID");
     const controller = new AbortController();
     let body = null;
-    let timer;
     const timeoutError = storageError("STORAGE_READ_TIMEOUT");
-    timer = setTimeout(() => {
+    const timer = setTimeout(() => {
       controller.abort(timeoutError);
-      // AWS SDK returns a Node readable stream. Destroy it as well as aborting
-      // the request so a stalled body cannot outlive the configured read limit.
       if (typeof body?.destroy === "function" && !body.destroyed) body.destroy(timeoutError);
     }, readTimeoutMs);
     let result;
     try {
       result = await client.send(new commands.GetObjectCommand({Bucket:bucket,Key:objectKey}), { abortSignal: controller.signal });
       body = result?.Body;
-      if (!body || typeof body[Symbol.asyncIterator] !== "function") {
-        clearTimeout(timer);
-        throw storageError("STORAGE_OBJECT_STREAM_UNAVAILABLE");
-      }
+      if (!body || typeof body[Symbol.asyncIterator] !== "function") throw storageError("STORAGE_OBJECT_STREAM_UNAVAILABLE");
     } catch (error) {
       clearTimeout(timer);
       if (controller.signal.aborted) throw timeoutError;
       throw error;
     }
-    // Keep the timeout active while the caller consumes the body, not merely
-    // until S3 has returned response headers.
     return (async function* boundedBody() {
       try {
         for await (const chunk of body) {
@@ -87,13 +80,32 @@ export function createS3CompatibleDocumentStorageAdapter({client,bucket,commands
       }
     })();
   }
-  async function promoteQuarantinedObject({sourceObjectKey,destinationObjectKey,authorized,scanStatus,reviewStatus,expectedContentLength}={}) {
+  async function readQuarantineObject({objectKey,authorized}={}) {
+    return readPrivateObject({objectKey,authorized,allowedPrefix:"quarantine"});
+  }
+  async function hashPrivateObject(objectKey,allowedPrefix) {
+    const digest = createHash("sha256");
+    let byteLength = 0;
+    for await (const chunk of await readPrivateObject({objectKey,authorized:true,allowedPrefix})) {
+      const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      byteLength += bytes.length;
+      if (byteLength > MAX_DOCUMENT_BYTES) throw storageError("STORAGE_CONTENT_LENGTH_INVALID");
+      digest.update(bytes);
+    }
+    if (byteLength < 1) throw storageError("STORAGE_OBJECT_STREAM_UNAVAILABLE");
+    return Object.freeze({sha256Hex:digest.digest("hex"),contentLength:byteLength});
+  }
+  async function promoteQuarantinedObject({sourceObjectKey,destinationObjectKey,authorized,scanStatus,reviewStatus,expectedContentLength,expectedSha256Hex}={}) {
     if(authorized!==true) throw storageError("STORAGE_PROMOTION_FORBIDDEN");
     if(scanStatus!=="clean"||reviewStatus!=="approved") throw storageError("STORAGE_DOCUMENT_NOT_RELEASED");
+    if(!/^[0-9a-f]{64}$/.test(expectedSha256Hex||"")) throw storageError("STORAGE_SCAN_DIGEST_REQUIRED");
     if(!validObjectKey(sourceObjectKey,"quarantine")||!validObjectKey(destinationObjectKey,"documents")) throw storageError("STORAGE_OBJECT_KEY_INVALID");
     const sourceParts=sourceObjectKey.split("/"), destinationParts=destinationObjectKey.split("/");
     if(sourceParts[1]!==destinationParts[1]||sourceParts[2]!==destinationParts[2]) throw storageError("STORAGE_OBJECT_ID_MISMATCH");
     const source=await inspectQuarantineObject({objectKey:sourceObjectKey,expectedContentLength});
+    const sourceDigest=await hashPrivateObject(sourceObjectKey,"quarantine");
+    if(sourceDigest.contentLength!==source.contentLength||sourceDigest.sha256Hex!==expectedSha256Hex)
+      throw storageError("STORAGE_SCAN_DIGEST_MISMATCH");
     const verifyDestination = destination => {
       if(destination?.ContentLength!==source.contentLength||
         (source.contentType!==null&&destination?.ContentType!==source.contentType)||
@@ -108,6 +120,9 @@ export function createS3CompatibleDocumentStorageAdapter({client,bucket,commands
     try {
       const existing=await client.send(new commands.HeadObjectCommand({Bucket:bucket,Key:destinationObjectKey}));
       verifyDestination(existing);
+      const existingDigest=await hashPrivateObject(destinationObjectKey,"documents");
+      if(existingDigest.contentLength!==source.contentLength||existingDigest.sha256Hex!==expectedSha256Hex)
+        throw storageError("STORAGE_PROMOTION_VERIFICATION_FAILED");
       return Object.freeze({objectKey:destinationObjectKey,sourceObjectKey,contentLength:existing.ContentLength,sourceRetained:true,alreadyPromoted:true});
     } catch(error) {
       if(error?.code==="STORAGE_PROMOTION_VERIFICATION_FAILED" || !isObjectNotFound(error)) throw error;
@@ -119,6 +134,9 @@ export function createS3CompatibleDocumentStorageAdapter({client,bucket,commands
     }));
     const destination=await client.send(new commands.HeadObjectCommand({Bucket:bucket,Key:destinationObjectKey}));
     verifyDestination(destination);
+    const destinationDigest=await hashPrivateObject(destinationObjectKey,"documents");
+    if(destinationDigest.contentLength!==source.contentLength||destinationDigest.sha256Hex!==expectedSha256Hex)
+      throw storageError("STORAGE_PROMOTION_VERIFICATION_FAILED");
     // Keep the quarantine source until the caller has committed upload_status=available.
     // If the database transaction fails, the operation can be retried without data loss.
     return Object.freeze({objectKey:destinationObjectKey,sourceObjectKey,contentLength:destination.ContentLength,sourceRetained:true});
