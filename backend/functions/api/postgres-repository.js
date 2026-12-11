@@ -1721,6 +1721,49 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     });
   }
 
+  async function listPendingPublishedQuarantineCleanup({limit=100}={}) {
+    const safeLimit=Math.min(Math.max(Number.parseInt(limit,10)||100,1),500);
+    const result=await pool.query(
+      `select d.document_id,v.document_version_id,v.storage_key
+       from documents d join document_versions v on v.document_id=d.document_id
+       where d.deleted_at is null and v.upload_status='available'
+         and v.quarantine_deleted_at is null
+       order by v.uploaded_at asc limit $1`,[safeLimit]
+    );
+    return result.rows.map(row=>({documentId:row.document_id,versionId:row.document_version_id,objectKey:row.storage_key}));
+  }
+
+  async function getPendingPublishedQuarantineCleanup({documentId,versionId}={}) {
+    const result=await pool.query(
+      `select v.storage_key from documents d join document_versions v on v.document_id=d.document_id
+       where d.document_id=$1 and v.document_version_id=$2 and d.deleted_at is null
+         and v.upload_status='available' and v.quarantine_deleted_at is null limit 1`,
+      [documentId,versionId]
+    );
+    const row=result.rows[0];
+    return row?{documentId,versionId,objectKey:row.storage_key}:null;
+  }
+
+  async function markDocumentQuarantineCleanupComplete({documentId,versionId,actorSubject='system:document-upload-cleanup',cleanedAt=clock()}={}) {
+    if(typeof actorSubject!=='string'||!actorSubject.trim()||actorSubject.length>200) throw new Error('DOCUMENT_CLEANUP_ACTOR_INVALID');
+    return withTransaction(async client=>{
+      const updated=await client.query(
+        `update document_versions v set quarantine_deleted_at=$3
+         from documents d where d.document_id=$1 and v.document_id=d.document_id
+           and v.document_version_id=$2 and v.upload_status='available' and v.quarantine_deleted_at is null
+         returning v.document_version_id`,[documentId,versionId,cleanedAt]
+      );
+      if(!updated.rowCount) {
+        const current=await client.query(`select v.quarantine_deleted_at,v.upload_status from documents d join document_versions v on v.document_id=d.document_id where d.document_id=$1 and v.document_version_id=$2`,[documentId,versionId]);
+        if(current.rows[0]?.upload_status==='available'&&current.rows[0]?.quarantine_deleted_at) return {cleaned:true,alreadyCleaned:true};
+        return {cleaned:false};
+      }
+      await client.query(`insert into document_audit_events(document_id,document_version_id,actor_subject,action,details,created_at) values($1,$2,$3,'document.quarantine_cleaned',$4::jsonb,$5)`,
+        [documentId,versionId,actorSubject,JSON.stringify({quarantineDeleted:true}),cleanedAt]);
+      return {cleaned:true,alreadyCleaned:false};
+    });
+  }
+
   async function withDocumentPublicationLock({documentId,versionId}={}, operation) {
     if(typeof documentId!=="string"||!documentId||typeof versionId!=="string"||!versionId||typeof operation!=="function")
       throw new Error("DOCUMENT_PUBLICATION_LOCK_INPUT_INVALID");
@@ -2087,5 +2130,5 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return {deleted:Number(result.rowCount||0)};
   }
 
-  return { listExpiredDocumentUploadIntents, getExpiredDocumentUploadCleanupIntent, markDocumentUploadExpired, getAccountByEmailHash, setPendingAccountEmail, createAuthEmailToken, markAuthEmailOutboxSent, markAuthEmailOutboxFailed, consumeAuthEmailToken, createDocumentUploadIntent, getDocumentUploadIntent, completeDocumentUpload, withDocumentPublicationLock, getDocumentPublicationIntent, markDocumentVersionAvailable, reviewDocumentVersion, getDocumentDownloadIntent, setDocumentAccessBlocked, recordDocumentAccessGrant, listPartnerDocuments, listCompanyDocuments, listAdminDocuments, createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, deleteAllNotifications, reconcilePartnerCommissionNotifications, recordCommissionMilestones, ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, listCompanyLeadEvents, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listPartnerLeadEvents, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
+  return { listPendingPublishedQuarantineCleanup, getPendingPublishedQuarantineCleanup, markDocumentQuarantineCleanupComplete, listExpiredDocumentUploadIntents, getExpiredDocumentUploadCleanupIntent, markDocumentUploadExpired, getAccountByEmailHash, setPendingAccountEmail, createAuthEmailToken, markAuthEmailOutboxSent, markAuthEmailOutboxFailed, consumeAuthEmailToken, createDocumentUploadIntent, getDocumentUploadIntent, completeDocumentUpload, withDocumentPublicationLock, getDocumentPublicationIntent, markDocumentVersionAvailable, reviewDocumentVersion, getDocumentDownloadIntent, setDocumentAccessBlocked, recordDocumentAccessGrant, listPartnerDocuments, listCompanyDocuments, listAdminDocuments, createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, deleteAllNotifications, reconcilePartnerCommissionNotifications, recordCommissionMilestones, ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, listCompanyLeadEvents, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listPartnerLeadEvents, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }
