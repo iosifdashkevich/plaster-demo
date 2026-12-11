@@ -17,7 +17,13 @@ test("no-backdating date uses the platform business timezone and supports region
 test("health reports unconfigured until persistence is connected", async () => {
   const res = await createHandler()({ httpMethod: "GET", path: "/health", headers: { origin } });
   assert.equal(res.statusCode, 503);
-  assert.equal(JSON.parse(res.body).status, "not_ready");
+  const payload = JSON.parse(res.body);
+  assert.equal(payload.status, "not_ready");
+  assert.deepEqual(payload.capabilities, {
+    documentStorage: false,
+    malwareScanning: false,
+    documentUploads: false
+  });
 });
 
 test("rejects foreign browser origins", async () => {
