@@ -428,7 +428,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const invitation = await repository.reissueInvitation(invitationReissue[1], { reviewerSubject: principal.userId, reviewedAt: new Date().toISOString() });
         if (!invitation) return response(404, { error: "APPLICATION_NOT_FOUND" }, origin);
         if (invitation.conflict) return response(409, { error: invitation.reason || "APPLICATION_NOT_APPROVED", currentStatus: invitation.currentStatus }, origin);
-        const link = invitationUrl("https://iosifdashkevich.github.io/plaster-demo/partner.html", invitation.token);
+        const link = invitationUrl("https://partner.obektika.ru/partner.html", invitation.token);
         return response(200, { invitation: { partnerName: invitation.partnerName, contact: invitation.contact, expiresAt: invitation.expiresAt, link } }, origin);
       }
       const applicationReview = /^\/admin\/applications\/([0-9a-f-]{36})$/.exec(path);
@@ -448,7 +448,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (!isValidApplicationTransition(result.previousStatus, result.status)) {
           return response(409, { error: "INVALID_APPLICATION_TRANSITION", currentStatus: result.previousStatus ?? null }, origin);
         }
-        const invitationLink = result.invitation ? invitationUrl("https://iosifdashkevich.github.io/plaster-demo/partner.html", result.invitation.token) : null;
+        const invitationLink = result.invitation ? invitationUrl("https://partner.obektika.ru/partner.html", result.invitation.token) : null;
         return response(200, { applicationId: result.applicationId, status: result.status, invitation: result.invitation ? { partnerName: result.invitation.partnerName, contact: result.invitation.contact, expiresAt: result.invitation.expiresAt, link: invitationLink } : null }, origin);
       }
       if (path === "/admin/verified-payments" && method === "GET") {
