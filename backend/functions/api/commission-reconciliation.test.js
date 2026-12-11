@@ -318,3 +318,39 @@ test("financial projections aggregate payment amounts in integer kopeks", async 
   assert.equal(admin.unverifiedReportedCustomerPaymentAmount,0.01);
   assert.equal(admin.reconciliation.customerVerifiedAboveConfirmedReports,true);
 });
+
+test("odd-kopek partner commission is split without losing or creating a kopek", async () => {
+  const repo = repositoryWithQueries([
+    { rows: [{
+      lead_id:"lead-odd-cents",estimate_amount:"5.00",partner_amount:"0.05",
+      customer_advance_required:"0.08",contract_signed_at:"2026-12-10T12:00:00.000Z",
+      object_accepted_at:null,city:"Москва",object_type:"Квартира",contract_amount:"5.00",
+      lead_status:"contract",customer_paid:"0.08"
+    }] },
+    { rows: [] }
+  ]);
+  const [commission] = await repo.getPartnerCommission("partner-odd-cents");
+  assert.equal(commission.partnerCommission,0.05);
+  assert.deepEqual(commission.installments.map(item=>item.amount),[0.03,0.02]);
+  assert.equal(Math.round(commission.installments.reduce((sum,item)=>sum+Math.round(item.amount*100),0)),5);
+  assert.equal(commission.remainingAmount,0.05);
+});
+
+test("recorded odd-kopek partner installments reconcile to the exact commission", async () => {
+  const repo = repositoryWithQueries([
+    { rows: [{
+      lead_id:"lead-odd-paid",estimate_amount:"5.00",partner_amount:"0.05",
+      customer_advance_required:"0.08",contract_signed_at:"2026-12-10T12:00:00.000Z",
+      object_accepted_at:null,city:"Москва",object_type:"Квартира",contract_amount:"5.00",
+      lead_status:"contract",customer_paid:"0.08"
+    }] },
+    { rows: [
+      {lead_id:"lead-odd-paid",payment_kind:"partner_first",amount:"0.03",payment_date:"2026-12-10"},
+      {lead_id:"lead-odd-paid",payment_kind:"partner_second",amount:"0.02",payment_date:"2026-12-10"}
+    ] }
+  ]);
+  const [commission] = await repo.getPartnerCommission("partner-odd-paid");
+  assert.equal(commission.paidAmount,0.05);
+  assert.equal(commission.remainingAmount,0);
+  assert.deepEqual(commission.installments.map(item=>item.status),["paid","paid"]);
+});
