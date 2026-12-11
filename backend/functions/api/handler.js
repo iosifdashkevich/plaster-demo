@@ -1091,7 +1091,9 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           return response(503, { error: "DOCUMENT_INSPECTION_UNAVAILABLE" }, origin);
         }
         if (!scan || !["clean","infected","error"].includes(scan.status) ||
-            !/^[0-9a-f]{64}$/.test(scan.sha256Hex || ""))
+            !/^[0-9a-f]{64}$/.test(scan.sha256Hex || "") ||
+            (scan.status !== "error" && !["application/pdf","image/jpeg","image/png","image/webp"].includes(scan.detectedContentType)) ||
+            (scan.status === "clean" && scan.detectedContentType !== upload.contentType))
           return response(503, { error: "DOCUMENT_SCAN_EVIDENCE_INVALID" }, origin);
         if (scan.status === "error")
           return response(503, { error: "DOCUMENT_SCAN_UNAVAILABLE" }, origin);
