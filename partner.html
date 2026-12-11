@@ -148,17 +148,31 @@ function subtractMoney(a,b){return Math.max(0,moneyCents(a)-moneyCents(b))/100}
 function payoutDate(value){if(!value)return "";const s=String(value);const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s);if(m)return `${m[3]}.${m[2]}.${m[1]}`;const d=new Date(value);return Number.isNaN(d.getTime())?"Дата уточняется":new Intl.DateTimeFormat("ru-RU",{dateStyle:"short",timeStyle:"short"}).format(d)}
 async function loadPartnerCommission(){
  const box=$("#partnerCommission");box.replaceChildren();const summary=$("#partnerPayoutSummary");summary.replaceChildren();
- try{const data=await api("/partner/commission");const items=data.commissions||[];
- if(!items.length){const p=document.createElement("p");p.className="form-note";p.textContent="Комиссионные условия по вашим сделкам пока не заданы.";box.append(p);const empty=document.createElement("p");empty.className="form-note";empty.textContent="Выплачено: 0 ₽ · Ожидает выплаты: 0 ₽ · Остаток: 0 ₽";summary.append(empty);return}
- const totalPaid=sumMoney(items.map(c=>c.paidAmount||0));const totalRemaining=sumMoney(items.map(c=>c.remainingAmount||0));const readyToPay=sumMoney(items.flatMap(c=>Array.isArray(c.installments)?c.installments.filter(i=>i.status==="payable").map(i=>i.amount||0):[]));const waitingForCondition=subtractMoney(totalRemaining,readyToPay);
- const payoutStats=[["Уже выплачено",totalPaid],["Ожидает выплаты",readyToPay],["Остаток комиссии",totalRemaining]];payoutStats.forEach(([label,value])=>{const stat=document.createElement("div");stat.className="stat";const name=document.createElement("span");name.textContent=label;const amount=document.createElement("strong");amount.textContent=money(value)+" ₽";stat.append(name,amount);summary.append(stat)});const note=document.createElement("p");note.className="form-note";note.style.gridColumn="1/-1";note.textContent=waitingForCondition>0?"Остаток, ожидающий выполнения условий: "+money(waitingForCondition)+" ₽.":"Все условия по оставшимся траншам выполнены.";summary.append(note);
- items.forEach(c=>{const card=document.createElement("article");card.className="leaditem";
- const title=document.createElement("h3");title.textContent=(c.city||"Объект")+" · "+(c.objectType||"");card.append(title);
- const p=document.createElement("p");p.textContent="Утверждённая смета / сумма договора: "+money(c.estimateAmount)+" ₽. Дополнительные работы сверх утверждённой сметы в комиссию не входят.";card.append(p);
- const amount=document.createElement("p");amount.textContent="Ваша комиссия: "+money(c.partnerCommission)+" ₽";card.append(amount);
- const paid=document.createElement("p");paid.textContent="Выплачено: "+money(c.paidAmount)+" ₽ · Остаток: "+money(c.remainingAmount)+" ₽";card.append(paid);
- (Array.isArray(c.installments)?c.installments:[]).forEach(i=>{const row=document.createElement("p");const label=i.kind==="partner_first"?"Первый транш":"Второй транш";const status=i.status==="paid"?"Выплачена":i.status==="payable"?"Условие выполнено, ожидает выплаты":"Ожидает условия";row.textContent=label+": "+money(i.amount)+" ₽ · "+status+(i.paidAt?" · "+payoutDate(i.paidAt):"");card.append(row)});
- box.append(card)});
+ try{
+  const data=await api("/partner/commission"),items=data.commissions||[];
+  if(!items.length){const p=document.createElement("p");p.className="form-note";p.textContent="Комиссионные условия по вашим сделкам пока не заданы.";box.append(p);summary.append(Object.assign(document.createElement("p"),{className:"form-note",textContent:"Выплаты появятся после поступления комиссии от строительной компании на платформу."}));return}
+  const totalPaid=sumMoney(items.map(c=>c.paidAmount||0)),totalRemaining=sumMoney(items.map(c=>c.remainingAmount||0));
+  const stats=[["Уже выплачено",totalPaid],["Остаток вашей комиссии",totalRemaining]];
+  stats.forEach(([label,value])=>{const stat=document.createElement("div");stat.className="stat";const name=document.createElement("span");name.textContent=label;const amount=document.createElement("strong");amount.textContent=money(value)+" ₽";stat.append(name,amount);summary.append(stat)});
+  const note=document.createElement("p");note.className="form-note";note.style.gridColumn="1/-1";
+  note.textContent="Строительная компания перечисляет комиссию OBEKTIKA. Платформа самостоятельно распределяет вашу согласованную долю и фиксирует фактические выплаты. Клиентские платежи не влияют на выплату вашей комиссии.";
+  summary.append(note);
+  items.forEach(item=>{
+   const card=document.createElement("article");card.className="leaditem";
+   const title=document.createElement("h3");title.textContent=(item.city||"Объект")+" · "+(item.objectType||"");card.append(title);
+   const base=document.createElement("p");base.textContent="Утверждённая смета / сумма договора: "+money(item.estimateAmount)+" ₽. Дополнительные работы вне сметы в комиссию не входят.";card.append(base);
+   const entitlement=document.createElement("p");entitlement.textContent="Ваша согласованная комиссия: "+money(item.partnerCommission)+" ₽";card.append(entitlement);
+   const paid=document.createElement("p");paid.textContent="Фактически выплачено OBEKTIKA: "+money(item.paidAmount)+" ₽ · Остаток: "+money(item.remainingAmount)+" ₽";card.append(paid);
+   const status=document.createElement("p");status.className="form-note";
+   if(item.legacyHistory)status.textContent="Исторические выплаты из прежнего реестра. По этой сделке новые операции не проводятся до сверки истории.";
+   else if(!item.settlementAvailable)status.textContent="Новый реестр выплат будет доступен после включения обновлённой финансовой схемы.";
+   else if(item.payoutStatus==="paid")status.textContent="Ваша комиссия выплачена полностью.";
+   else if(item.payoutStatus==="partially_paid")status.textContent="Часть комиссии перечислена. Оставшаяся сумма ожидает распределения платформой.";
+   else status.textContent="Ожидается поступление комиссионного пула от строительной компании и последующее распределение платформой.";
+   card.append(status);
+   if(item.lastPaymentDate){const date=document.createElement("p");date.className="form-note";date.textContent="Последняя выплата: "+payoutDate(item.lastPaymentDate);card.append(date)}
+   box.append(card);
+  });
  }catch(e){const p=document.createElement("p");p.className="form-note";p.textContent="Не удалось загрузить комиссии. Попробуйте обновить кабинет.";box.append(p)}
 }
 
