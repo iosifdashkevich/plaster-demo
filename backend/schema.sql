@@ -860,7 +860,8 @@ create table if not exists document_audit_events (
     'document.auto_released',
     'document.auto_rejected',
     'document.access_blocked',
-    'document.access_unblocked'
+    'document.access_unblocked',
+    'document.quarantine_cleaned'
   )),
   details jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
