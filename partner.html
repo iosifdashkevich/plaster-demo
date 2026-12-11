@@ -167,8 +167,9 @@ async function loadPartnerCommission(){
    if(item.legacyHistory)status.textContent="Исторические выплаты из прежнего реестра. По этой сделке новые операции не проводятся до сверки истории.";
    else if(!item.settlementAvailable)status.textContent="Новый реестр выплат будет доступен после включения обновлённой финансовой схемы.";
    else if(item.payoutStatus==="paid")status.textContent="Ваша комиссия выплачена полностью.";
-   else if(item.payoutStatus==="partially_paid")status.textContent="Часть комиссии перечислена. Оставшаяся сумма ожидает распределения платформой.";
-   else status.textContent="Ожидается поступление комиссионного пула от строительной компании и последующее распределение платформой.";
+   else if(item.payoutStatus==="partially_paid")status.textContent="Часть вашей комиссии перечислена. Оставшаяся сумма ожидает распределения платформой.";
+   else if(item.payoutStatus==="awaiting_distribution")status.textContent="OBEKTIKA получила комиссию от строительной компании. Ваша согласованная доля ожидает перечисления.";
+   else status.textContent="Ожидается поступление комиссионного пула от строительной компании на платформу.";
    card.append(status);
    if(item.lastPaymentDate){const date=document.createElement("p");date.className="form-note";date.textContent="Последняя выплата: "+payoutDate(item.lastPaymentDate);card.append(date)}
    box.append(card);
