@@ -29,7 +29,7 @@ async function fakeClamd(answer) {
         const frameLength = buffer.readUInt32BE(0);
         if (frameLength === 0) {
           replied = true;
-          socket.end(Buffer.from(answer + "\\0", "utf8"));
+          socket.end(Buffer.from(answer + "\0", "utf8"));
           return;
         }
         if (buffer.length < 4 + frameLength) return;
