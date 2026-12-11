@@ -82,8 +82,10 @@ export function createClamAvScanObject({
     socket.on("data", chunk => {
       response += chunk;
       if (response.length > 4096) {
+        const error = scannerError("CLAMAV_RESPONSE_INVALID");
+        abortSource(error);
         socket.destroy();
-        rejectResponse(scannerError("CLAMAV_RESPONSE_INVALID"));
+        rejectResponse(error);
         return;
       }
       if (response.includes("\0")) resolveResponse(response.slice(0, response.indexOf("\0")));
