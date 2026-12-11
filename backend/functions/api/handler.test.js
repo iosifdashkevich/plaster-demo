@@ -1428,3 +1428,59 @@ test("admin document review cannot override a version that has not passed scanni
   assert.equal(result.statusCode,409);
   assert.equal(JSON.parse(result.body).error,"DOCUMENT_VERSION_NOT_READY_FOR_REVIEW");
 });
+test("admin document publication copies privately, commits availability, then cleans quarantine", async () => {
+  const calls=[];
+  const repository={
+    ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    getDocumentPublicationIntent:async args=>{
+      assert.deepEqual(args,{documentId:"11111111-1111-4111-8111-111111111111",versionId:"22222222-2222-4222-8222-222222222222"});
+      return {sourceObjectKey:"quarantine/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
+        destinationObjectKey:"documents/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
+        contentLength:1024,uploadStatus:"quarantined"};
+    },
+    markDocumentVersionAvailable:async args=>{calls.push({type:"database",args});return {published:true};}
+  };
+  const storage={enabled:true,
+    promoteQuarantinedObject:async args=>{calls.push({type:"copy",args});return {sourceRetained:true};},
+    deleteObject:async args=>{calls.push({type:"cleanup",args});return {deleted:true};}
+  };
+  const url="/admin/documents/11111111-1111-4111-8111-111111111111/versions/22222222-2222-4222-8222-222222222222/publish";
+  const denied=await createHandler({repository,storage,auth:{requireAdmin:async()=>null}})(event("POST",url));
+  assert.equal(denied.statusCode,401);
+  assert.equal(calls.length,0);
+  const result=await createHandler({repository,storage,auth:{requireAdmin:async()=>({userId:"admin-1"})}})(event("POST",url));
+  assert.equal(result.statusCode,200);
+  assert.equal(JSON.parse(result.body).uploadStatus,"available");
+  assert.equal(JSON.parse(result.body).cleanupPending,false);
+  assert.deepEqual(calls.map(x=>x.type),["copy","database","cleanup"]);
+  assert.equal(calls[1].args.publishedStorageKey,"documents/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222");
+  assert.equal(calls[2].args.objectKey,"quarantine/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222");
+});
+
+test("document publication keeps retryable quarantine copy when database commit fails", async () => {
+  let cleanupCalls=0;
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    getDocumentPublicationIntent:async()=>({sourceObjectKey:"quarantine/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
+      destinationObjectKey:"documents/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",contentLength:1024}),
+    markDocumentVersionAvailable:async()=>{throw new Error("database unavailable");}};
+  const storage={enabled:true,promoteQuarantinedObject:async()=>({sourceRetained:true}),
+    deleteObject:async()=>{cleanupCalls++;}};
+  const handler=createHandler({repository,storage,auth:{requireAdmin:async()=>({userId:"admin-1"})}});
+  const result=await handler(event("POST","/admin/documents/11111111-1111-4111-8111-111111111111/versions/22222222-2222-4222-8222-222222222222/publish"));
+  assert.equal(result.statusCode,500);
+  assert.equal(cleanupCalls,0);
+});
+
+test("document publication reports deferred cleanup without revoking committed availability", async () => {
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    getDocumentPublicationIntent:async()=>({sourceObjectKey:"quarantine/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
+      destinationObjectKey:"documents/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",contentLength:1024}),
+    markDocumentVersionAvailable:async()=>({published:true})};
+  const storage={enabled:true,promoteQuarantinedObject:async()=>({sourceRetained:true}),
+    deleteObject:async()=>{throw new Error("cleanup unavailable");}};
+  const result=await createHandler({repository,storage,auth:{requireAdmin:async()=>({userId:"admin-1"})}})(
+    event("POST","/admin/documents/11111111-1111-4111-8111-111111111111/versions/22222222-2222-4222-8222-222222222222/publish"));
+  assert.equal(result.statusCode,200);
+  assert.equal(JSON.parse(result.body).cleanupPending,true);
+});
+
