@@ -64,7 +64,7 @@ export function createClamAvScanObject({
     // A scan can fail before the daemon responds (for example, malformed file
     // signature or truncated object). Attach a rejection observer immediately
     // so that early validation failures never leak an unhandled promise.
-    daemonResult.catch(() => {});
+    daemonResult.catch(function ignoreEarlyDaemonFailure() {});
     const timer = setTimeout(() => {
       socket.destroy();
       rejectResponse(scannerError("CLAMAV_TIMEOUT"));
