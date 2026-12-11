@@ -320,7 +320,10 @@ for (const portal of [
     assert.ok(html.includes(portal.endpoint),"panel must call its role-scoped metadata endpoint");
     assert.ok(html.includes(portal.refresh),"panel must provide a refresh control");
     assert.ok(html.includes("DOCUMENT_REGISTRY_MIGRATION_REQUIRED"),"missing-migration state must be handled clearly");
-    assert.ok(html.includes("Загрузка и скачивание")||html.includes("Загрузка, скачивание"),"UI must state that binary actions remain disabled");
+    const binaryActionsDisabled=portal.file==="admin.html"
+      ?html.includes("Публикация и скачивание пока отключены")
+      :(html.includes("Загрузка и скачивание")||html.includes("Загрузка, скачивание"));
+    assert.ok(binaryActionsDisabled,"UI must state that unavailable binary actions remain disabled");
   });
 }
 
