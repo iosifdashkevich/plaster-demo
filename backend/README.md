@@ -268,3 +268,10 @@ It requires the same backend-only PostgreSQL, PII encryption/HMAC, and Yandex S3
 - Every candidate identity must be a UUID, and the fresh database object key must exactly equal `quarantine/{documentId}/{versionId}`. A valid-looking quarantine key for a different document/version is rejected before storage deletion.
 - The worker validates the injected clock before writing the expiry audit timestamp. Failures after object deletion remain retryable because the database state is not marked failed unless the audited transition succeeds.
 - These checks further constrain the private cleanup process; they do not enable or schedule it, change bucket policy, or authorize document retention/deletion outside expired pending uploads.
+
+
+### Yandex bucket versioning gate for cleanup
+- Before enabling the cleanup worker, verify the bucket's versioning state in the Yandex Cloud console and record it in the infrastructure checklist.
+- A plain S3 `DeleteObject` request against a versioned bucket may create a delete marker while retaining the prior object version. Therefore a successful delete response alone is not proof of physical erasure.
+- Until a version-aware deletion workflow, retention rules and evidence policy are approved and tested, the cleanup worker must only be enabled against a bucket confirmed to have versioning disabled. Do not enable versioning as an ad-hoc recovery measure: Yandex does not allow disabling it after it has been enabled (it can only be paused).
+- This is a manual infrastructure gate; no bucket setting has been read or changed by this code update.
