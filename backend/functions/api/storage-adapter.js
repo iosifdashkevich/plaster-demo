@@ -20,8 +20,9 @@ export function createDisabledDocumentStorageAdapter(reason="STORAGE_NOT_CONFIGU
  * the API remains provider-neutral and testable without cloud credentials.
  * Authorization remains the API/policy layer's responsibility.
  */
-export function createS3CompatibleDocumentStorageAdapter({client,bucket,commands,presignPutObject,presignGetObject,clock=()=>new Date(),serverSideEncryption="AES256",enabled=false}={}) {
+export function createS3CompatibleDocumentStorageAdapter({client,bucket,commands,presignPutObject,presignGetObject,clock=()=>new Date(),serverSideEncryption="AES256",readTimeoutMs=30_000,enabled=false}={}) {
   if(!enabled) return createDisabledDocumentStorageAdapter();
+  if(!Number.isInteger(readTimeoutMs)||readTimeoutMs<1000||readTimeoutMs>120000) throw storageError("STORAGE_READ_TIMEOUT_INVALID");
   if(!client?.send||typeof bucket!=="string"||!bucket.trim()||typeof commands?.PutObjectCommand!=="function"||typeof commands?.HeadObjectCommand!=="function"||typeof commands?.GetObjectCommand!=="function"||typeof commands?.DeleteObjectCommand!=="function"||typeof commands?.CopyObjectCommand!=="function"||typeof presignPutObject!=="function"||typeof presignGetObject!=="function") throw storageError("STORAGE_ADAPTER_DEPENDENCIES_REQUIRED");
 
   async function createQuarantineUpload({documentId,versionId,contentType,contentLength,authorized,expiresInSeconds}={}) {
@@ -44,7 +45,15 @@ export function createS3CompatibleDocumentStorageAdapter({client,bucket,commands
   async function readQuarantineObject({objectKey,authorized}={}) {
     if (authorized !== true) throw storageError("STORAGE_SCAN_READ_FORBIDDEN");
     if (!validObjectKey(objectKey,"quarantine")) throw storageError("STORAGE_OBJECT_KEY_INVALID");
-    const result = await client.send(new commands.GetObjectCommand({Bucket:bucket,Key:objectKey}));
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(storageError("STORAGE_READ_TIMEOUT")), readTimeoutMs);
+    timer.unref?.();
+    let result;
+    try {
+      result = await client.send(new commands.GetObjectCommand({Bucket:bucket,Key:objectKey}), { abortSignal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+    }
     if (!result?.Body || typeof result.Body[Symbol.asyncIterator] !== "function") throw storageError("STORAGE_OBJECT_STREAM_UNAVAILABLE");
     return result.Body;
   }
