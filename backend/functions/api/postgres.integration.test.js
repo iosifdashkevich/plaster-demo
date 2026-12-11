@@ -427,6 +427,48 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     assert.equal(Object.hasOwn(item.currentVersion || {},"reviewNoteCipher"),false);
   }
 
+  // Administrator review is version-specific, requires a clean quarantined object,
+  // and stores the optional review note encrypted while appending an immutable event.
+  await pool.query(
+    "update document_versions set upload_status='quarantined',scan_status='clean',uploaded_at=$2,scan_completed_at=$2 where document_version_id=$1",
+    [documentVersionIds[0],now]
+  );
+  const approvedDocumentVersion=await repository.reviewDocumentVersion({
+    documentId:partnerDocumentId,versionId:documentVersionIds[0],decision:"approved",
+    note:"Synthetic review note",actorSubject:"integration-admin",
+    reviewedAt:new Date(Date.parse(now)+2500).toISOString()
+  });
+  assert.equal(approvedDocumentVersion.reviewed,true);
+  assert.equal(approvedDocumentVersion.decision,"approved");
+  const persistedReview=await pool.query(
+    "select review_status,reviewed_by,review_note_cipher from document_versions where document_version_id=$1",
+    [documentVersionIds[0]]
+  );
+  assert.equal(persistedReview.rows[0].review_status,"approved");
+  assert.equal(persistedReview.rows[0].reviewed_by,"integration-admin");
+  assert.notEqual(persistedReview.rows[0].review_note_cipher,"Synthetic review note");
+  assert.equal(security.decrypt(persistedReview.rows[0].review_note_cipher),"Synthetic review note");
+  const reviewAudit=await pool.query(
+    "select action,details from document_audit_events where document_version_id=$1 and action='review.approved'",
+    [documentVersionIds[0]]
+  );
+  assert.equal(reviewAudit.rowCount,1);
+  assert.deepEqual(reviewAudit.rows[0].details,{decision:"approved",hasNote:true});
+  assert.deepEqual(await repository.reviewDocumentVersion({
+    documentId:partnerDocumentId,versionId:documentVersionIds[0],decision:"rejected",
+    actorSubject:"integration-admin",reviewedAt:new Date(Date.parse(now)+2600).toISOString()
+  }),{conflict:true,reviewStatus:"approved"});
+
+  await pool.query(
+    "update document_versions set upload_status='quarantined',scan_status='rejected',uploaded_at=$2,scan_completed_at=$2 where document_version_id=$1",
+    [documentVersionIds[1],now]
+  );
+  const infectedReview=await repository.reviewDocumentVersion({
+    documentId:companyDocumentId,versionId:documentVersionIds[1],decision:"rejected",
+    actorSubject:"integration-admin",reviewedAt:new Date(Date.parse(now)+2700).toISOString()
+  });
+  assert.deepEqual(infectedReview,{notReviewable:true,uploadStatus:"quarantined",scanStatus:"rejected"});
+
 
   const companyLeads = await repository.listCompanyLeads(companyId, { limit: 20, offset: 0 });
   assert.equal(companyLeads.total, 1);
