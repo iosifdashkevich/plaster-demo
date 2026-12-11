@@ -5,6 +5,7 @@ const MAX_DOCUMENT_BYTES = 15 * 1024 * 1024;
 const ALLOWED_CONTENT_TYPES = new Set(["application/pdf","image/jpeg","image/png","image/webp"]);
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function storageError(code) { const error = new Error(code); error.code = code; return error; }
+function isObjectNotFound(error) { return error?.$metadata?.httpStatusCode === 404 || error?.name === "NotFound" || error?.name === "NoSuchKey" || error?.code === "NotFound" || error?.code === "NoSuchKey"; }
 function validUuid(value) { return typeof value === "string" && UUID_PATTERN.test(value); }
 function validObjectKey(value, prefix) { if (typeof value !== "string") return false; const parts=value.split("/"); return parts.length===3 && parts[0]===prefix && validUuid(parts[1]) && validUuid(parts[2]); }
 function validateTtl(value, fallback=DEFAULT_UPLOAD_TTL_SECONDS) { const ttl=value??fallback; if(!Number.isInteger(ttl)||ttl<MIN_UPLOAD_TTL_SECONDS||ttl>MAX_UPLOAD_TTL_SECONDS) throw storageError("STORAGE_TTL_OUT_OF_RANGE"); return ttl; }
@@ -63,17 +64,31 @@ export function createS3CompatibleDocumentStorageAdapter({client,bucket,commands
     const sourceParts=sourceObjectKey.split("/"), destinationParts=destinationObjectKey.split("/");
     if(sourceParts[1]!==destinationParts[1]||sourceParts[2]!==destinationParts[2]) throw storageError("STORAGE_OBJECT_ID_MISMATCH");
     const source=await inspectQuarantineObject({objectKey:sourceObjectKey,expectedContentLength});
+    const verifyDestination = destination => {
+      if(destination?.ContentLength!==source.contentLength||
+        (source.contentType!==null&&destination?.ContentType!==source.contentType)||
+        (source.checksumSha256!==null&&destination?.ChecksumSHA256!==source.checksumSha256)) {
+        throw storageError("STORAGE_PROMOTION_VERIFICATION_FAILED");
+      }
+      return destination;
+    };
+    // A previous attempt may have copied the immutable version before its DB
+    // transaction committed. Reuse only an exact matching private object.
+    // Any other HEAD error is propagated; it must never be mistaken for absence.
+    try {
+      const existing=await client.send(new commands.HeadObjectCommand({Bucket:bucket,Key:destinationObjectKey}));
+      verifyDestination(existing);
+      return Object.freeze({objectKey:destinationObjectKey,sourceObjectKey,contentLength:existing.ContentLength,sourceRetained:true,alreadyPromoted:true});
+    } catch(error) {
+      if(error?.code==="STORAGE_PROMOTION_VERIFICATION_FAILED" || !isObjectNotFound(error)) throw error;
+    }
     const copySource=encodeURIComponent(bucket)+"/"+sourceObjectKey.split("/").map(encodeURIComponent).join("/");
     await client.send(new commands.CopyObjectCommand({
       Bucket:bucket,Key:destinationObjectKey,CopySource:copySource,
       ...(serverSideEncryption?{ServerSideEncryption:serverSideEncryption}:{}),MetadataDirective:"COPY"
     }));
     const destination=await client.send(new commands.HeadObjectCommand({Bucket:bucket,Key:destinationObjectKey}));
-    if(destination?.ContentLength!==source.contentLength||
-      (source.contentType!==null&&destination?.ContentType!==source.contentType)||
-      (source.checksumSha256!==null&&destination?.ChecksumSHA256!==source.checksumSha256)) {
-      throw storageError("STORAGE_PROMOTION_VERIFICATION_FAILED");
-    }
+    verifyDestination(destination);
     // Keep the quarantine source until the caller has committed upload_status=available.
     // If the database transaction fails, the operation can be retried without data loss.
     return Object.freeze({objectKey:destinationObjectKey,sourceObjectKey,contentLength:destination.ContentLength,sourceRetained:true});
