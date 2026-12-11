@@ -7,7 +7,7 @@ import { createPostgresAuthStores } from "./postgres-auth-store.js";
 import { createAuthService } from "./auth.js";
 import { createNotiSendMailer } from "./notisend.js";
 import { createEmailAuthService } from "./email-auth.js";
-import { createDisabledDocumentStorageAdapter } from "./storage-adapter.js";
+import { createYandexS3DocumentStorageAdapter } from "./yandex-s3-storage.js";
 import { createDisabledDocumentScanner } from "./document-scanner.js";
 
 /**
@@ -66,7 +66,7 @@ export function createRuntime({ pool, env = process.env } = {}) {
   const emailAuth = createEmailAuthService({
     repository, security, mailer, publicUrl: env.APP_PUBLIC_URL || "https://iosifdashkevich.github.io/plaster-demo"
   });
-  const storage = createDisabledDocumentStorageAdapter(); // Explicitly fail closed until an approved private provider is configured.
+  const storage = createYandexS3DocumentStorageAdapter({ env }); // Disabled unless an explicit Yandex S3 configuration is supplied.
   const scanner = createDisabledDocumentScanner(); // No upload intent without an approved content scanner.
   return createHandler({ repository, auth, limiter, security, emailAuth, storage, scanner, bootstrapSecret: env.ADMIN_BOOTSTRAP_TOKEN || "" });
 }
