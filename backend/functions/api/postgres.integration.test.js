@@ -402,6 +402,26 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(pendingCompanyDocuments.items[0].documentId,profileDocumentId);
   const verifiedCompanyDocuments = await repository.listCompanyDocuments(companyId,{includeLeadDocuments:true,limit:25,offset:0});
   assert.equal(verifiedCompanyDocuments.total,3);
+  const partnerSharedDocumentId=crypto.randomUUID(), partnerSharedVersionId=crypto.randomUUID();
+  const partnerSharedIntent=await repository.createDocumentUploadIntent({
+    documentId:partnerSharedDocumentId,versionId:partnerSharedVersionId,leadId,partnerId:activated.partnerId,
+    companyId:null,category:"partner_source_material",audience:"assigned_parties_and_admin",
+    title:"Материалы партнёра для назначенной компании",filename:"partner-source.pdf",
+    contentType:"application/pdf",contentLength:2048,storageKey:`quarantine/${partnerSharedDocumentId}/${partnerSharedVersionId}`,
+    uploadExpiresAt:new Date(Date.parse(now)+3600000).toISOString(),actorRole:"partner",
+    actorUserId:"synthetic-partner-uploader",createdAt:new Date(Date.parse(now)+2400).toISOString()
+  });
+  assert.equal(partnerSharedIntent.created,true);
+  const partnerSharedCompanyRow=await pool.query("select company_id from documents where document_id=$1",[partnerSharedDocumentId]);
+  assert.equal(partnerSharedCompanyRow.rows[0].company_id,companyId,
+    "partner source material must inherit the assigned company from the locked lead, not client input");
+  const companyVisiblePartnerDocs=await repository.listCompanyDocuments(companyId,{includeLeadDocuments:true,limit:25,offset:0});
+  assert.ok(companyVisiblePartnerDocs.items.some(item=>item.documentId===partnerSharedDocumentId),
+    "assigned company must see partner source material shared with assigned parties");
+  const partnerVisibleSharedDocs=await repository.listPartnerDocuments(activated.partnerId,{limit:25,offset:0});
+  assert.ok(partnerVisibleSharedDocs.items.some(item=>item.documentId===partnerSharedDocumentId),
+    "owning partner must retain access to their shared source material");
+
   assert.deepEqual(new Set(verifiedCompanyDocuments.items.map(item=>item.documentId)),
     new Set([companyDocumentId,profileDocumentId,platformAgreementDocumentId]));
   assert.equal((await repository.listCompanyDocuments(crypto.randomUUID())).total,0);
