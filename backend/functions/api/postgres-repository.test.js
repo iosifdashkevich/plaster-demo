@@ -1071,7 +1071,7 @@ test("document download lookup scopes tenant and returns only a released exact v
  assert.deepEqual(pool.calls[0].params,["doc-1","version-1","partner","partner-1",null]);
 });
 
-test("admin can block and restore document access with append-only audit events",async()=>{
+test("admin can block document access with append-only audit events",async()=>{
  const pool=fakePool(sql=>{
   if(["BEGIN","COMMIT","ROLLBACK"].includes(sql))return {rowCount:0,rows:[]};
   if(sql.startsWith("select access_blocked_at from documents"))return {rowCount:1,rows:[{access_blocked_at:null}]};
