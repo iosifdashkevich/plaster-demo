@@ -1061,10 +1061,13 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if (!company.rowCount) return {conflict:true,reason:"ACTIVE_COMPANY_NOT_FOUND"};
       if (lead.rows[0].company_id && lead.rows[0].company_id !== companyId) return {conflict:true,reason:"COMMISSION_COMPANY_MISMATCH"};
       const platformPercent=Number(terms.totalPoolPercent)-Number(terms.partnerPercent);
-      const adminAmount=Math.round(terms.estimateAmount*platformPercent)/100;
+      // Round the full pool and partner share to kopeks first; derive the
+      // platform remainder from those rounded amounts so the ledger always balances.
+      const totalPoolAmount=Math.round(Number(terms.estimateAmount)*Number(terms.totalPoolPercent))/100;
+      const partnerAmount=Math.round(Number(terms.estimateAmount)*Number(terms.partnerPercent))/100;
+      const adminAmount=totalPoolAmount-partnerAmount;
       // Enforce the minimum independently of the HTTP layer: 8% of the approved estimate.
       const customerAdvanceRequired=Math.round(Number(terms.estimateAmount)*8)/100;
-      const partnerAmount=Math.round(terms.estimateAmount*terms.partnerPercent)/100;
       const saved=await client.query(
         `insert into deal_commission_terms
          (lead_id,partner_id,company_id,estimate_amount,total_pool_percent,partner_percent,admin_amount,partner_amount,customer_advance_required,contract_signed_at,object_accepted_at,confirmed_by,confirmed_at,updated_at)
