@@ -403,11 +403,12 @@ test("company deal report is scoped to authenticated tenant and submitted for re
   const auth={requireRole:async()=>({companyId:"company-authenticated",userId:"company-user",status:"active"})};
   const leadId="123e4567-e89b-12d3-a456-426614174000";
   const res=await createHandler({repository,auth,security})(
-    event("POST","/company/leads/"+leadId+"/report",{contractAmount:120000,paymentAmount:20000,paymentDate:currentDateInTimeZone(),note:"First installment"})
+    event("POST","/company/leads/"+leadId+"/report",{contractEstimateAmount:120000,paymentAmount:20000,paymentDate:currentDateInTimeZone(),note:"First installment"})
   );
   assert.equal(res.statusCode,201);
   assert.equal(captured.companyId,"company-authenticated");
   assert.equal(captured.report.contractAmount,120000);
+  assert.equal(captured.report.estimateAmount,120000);
   assert.equal(captured.report.paymentAmount,20000);
   assert.equal(captured.report.noteCipher,"encrypted:First installment");
   assert.equal(captured.meta.actorSubject,"company-user");
@@ -460,16 +461,37 @@ test("company deal report rejects fractions of a kopek before repository write",
   const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
   for (const amount of [100.001, 12.345, "7.001"]) {
     const res=await createHandler({repository,auth,security})(
-      event("POST","/company/leads/123e4567-e89b-12d3-a456-426614174000/report",{estimateAmount:amount})
+      event("POST","/company/leads/123e4567-e89b-12d3-a456-426614174000/report",{contractEstimateAmount:amount})
     );
     assert.equal(res.statusCode,400);
     assert.equal(JSON.parse(res.body).error,"INVALID_DEAL_REPORT");
   }
   const valid=await createHandler({repository,auth,security})(
-    event("POST","/company/leads/123e4567-e89b-12d3-a456-426614174000/report",{estimateAmount:12.34})
+    event("POST","/company/leads/123e4567-e89b-12d3-a456-426614174000/report",{contractEstimateAmount:12.34})
   );
   assert.equal(valid.statusCode,201);
   assert.equal(called,true);
+});
+
+test("company deal report rejects split or divergent estimate and contract values", async () => {
+  let called=false;
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    getCompanyProfile:async()=>({status:"active",representativeVerificationStatus:"verified"}),
+    insertCompanyDealReport:async()=>{called=true;return {reportId:"report-valid",reviewStatus:"pending_review"}}};
+  const auth={requireRole:async()=>({companyId:"company-1",userId:"user-1",status:"active"})};
+  const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
+  const handler=createHandler({repository,auth,security});
+  for (const body of [
+    {estimateAmount:100000},
+    {contractAmount:100000},
+    {estimateAmount:100000,contractAmount:100001},
+    {contractEstimateAmount:100000,estimateAmount:100000,contractAmount:100001}
+  ]) {
+    const res=await handler(event("POST","/company/leads/123e4567-e89b-12d3-a456-426614174000/report",body));
+    assert.equal(res.statusCode,400);
+    assert.equal(JSON.parse(res.body).error,"INVALID_DEAL_REPORT");
+  }
+  assert.equal(called,false);
 });
 
 test("company deal report requires payment date for reported payment", async () => {
