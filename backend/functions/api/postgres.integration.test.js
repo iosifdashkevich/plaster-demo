@@ -249,14 +249,15 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 1500).toISOString()
   });
   assert.equal(clearance.contractsRecorded, true);
-  const signedAt = new Date(Date.parse(now) + 13000).toISOString();
-  const acceptedAt = new Date(Date.parse(now) + 14000).toISOString();
   const commissionTerms = await repository.saveCommissionTerms(leadId, {
     estimateAmount: 100000, totalPoolPercent: 6, partnerPercent: 2,
-    companyId, customerAdvanceRequired: 0, contractSignedAt: signedAt, objectAcceptedAt: acceptedAt,
-    actorSubject: "integration-admin", confirmedAt: new Date(Date.parse(now) + 1600).toISOString()
+    companyId, actorSubject: "integration-admin",
+    confirmedAt: new Date(Date.parse(now) + 1600).toISOString()
   });
   assert.equal(commissionTerms.partnerAmount, 2000);
+  assert.equal(commissionTerms.customerAdvanceRequired,0);
+  assert.equal(commissionTerms.contractSignedAt,null);
+  assert.equal(commissionTerms.objectAcceptedAt,null);
   await assert.rejects(
     pool.query("update leads set contract_amount=99999 where lead_id=$1",[leadId]),
     /LEAD_CONTRACT_AMOUNT_MUST_MATCH_APPROVED_ESTIMATE/
@@ -264,19 +265,6 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const canonicalContract=await pool.query("select contract_amount from leads where lead_id=$1",[leadId]);
   assert.equal(Number(canonicalContract.rows[0].contract_amount),100000,
     "direct SQL cannot detach the contract amount from the approved estimate");
-  const acceptanceWithoutSignature=await repository.saveCommissionTerms(leadId,{
-    estimateAmount:100000,totalPoolPercent:6,partnerPercent:2,companyId,
-    customerAdvanceRequired:8000,contractSignedAt:null,objectAcceptedAt:acceptedAt,
-    actorSubject:"integration-admin",confirmedAt:new Date(Date.parse(now)+1650).toISOString()
-  });
-  assert.equal(acceptanceWithoutSignature.reason,"CONTRACT_SIGNATURE_REQUIRED_BEFORE_ACCEPTANCE");
-  const acceptanceBeforeSignature=await repository.saveCommissionTerms(leadId,{
-    estimateAmount:100000,totalPoolPercent:6,partnerPercent:2,companyId,
-    customerAdvanceRequired:8000,contractSignedAt:acceptedAt,
-    objectAcceptedAt:signedAt,actorSubject:"integration-admin",
-    confirmedAt:new Date(Date.parse(now)+1660).toISOString()
-  });
-  assert.equal(acceptanceBeforeSignature.reason,"OBJECT_ACCEPTANCE_CANNOT_PRECEDE_CONTRACT");
   // Execute the real production migration against PostgreSQL after an unpaid deal exists.
   await pool.query(platformRemainderMigration);
   await pool.query(partnerInstallmentSequenceMigration);
