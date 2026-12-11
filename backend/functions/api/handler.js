@@ -1170,6 +1170,63 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           .map(({ partnerId, companyId, ...document }) => document);
         return response(200, { documents, total: result.total, limit, offset }, origin);
       }
+
+      const documentPublishMatch = path.match(/^\\/admin\\/documents\\/([0-9a-f-]{36})\\/versions\\/([0-9a-f-]{36})\\/publish$/i);
+      if (method === "POST" && documentPublishMatch) {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal?.userId) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        if (storage?.enabled !== true || typeof storage.promoteQuarantinedObject !== "function" ||
+            typeof storage.deleteObject !== "function")
+          return response(503, { error: "DOCUMENT_STORAGE_NOT_CONFIGURED" }, origin);
+        if (typeof repository.getDocumentPublicationIntent !== "function" ||
+            typeof repository.markDocumentVersionAvailable !== "function")
+          return response(503, { error: "DOCUMENT_PUBLICATION_NOT_CONFIGURED" }, origin);
+        const documentId=documentPublishMatch[1], versionId=documentPublishMatch[2];
+        let publication;
+        try { publication=await repository.getDocumentPublicationIntent({documentId,versionId}); }
+        catch(error) {
+          if(error?.code==="42P01" || error?.code==="42703")
+            return response(503,{error:"DOCUMENT_REGISTRY_MIGRATION_REQUIRED"},origin);
+          throw error;
+        }
+        if(publication?.notFound)return response(404,{error:"DOCUMENT_VERSION_NOT_FOUND"},origin);
+        if(publication?.notPublishable)return response(409,{error:"DOCUMENT_VERSION_NOT_APPROVED_FOR_PUBLICATION"},origin);
+        const sourceObjectKey=publication.sourceObjectKey;
+        const destinationObjectKey=publication.destinationObjectKey;
+        if(!publication.available) {
+          try {
+            await storage.promoteQuarantinedObject({
+              sourceObjectKey,destinationObjectKey,authorized:true,
+              scanStatus:"clean",reviewStatus:"approved",expectedContentLength:publication.contentLength
+            });
+          } catch(error) {
+            return response(503,{error:"DOCUMENT_PRIVATE_COPY_FAILED"},origin);
+          }
+          let marked;
+          try {
+            marked=await repository.markDocumentVersionAvailable({
+              documentId,versionId,publishedStorageKey:destinationObjectKey,
+              actorSubject:principal.userId,publishedAt:new Date().toISOString()
+            });
+          } catch(error) {
+            if(error?.code==="42P01" || error?.code==="42703")
+              return response(503,{error:"DOCUMENT_REGISTRY_MIGRATION_REQUIRED"},origin);
+            throw error;
+          }
+          if(marked?.notFound)return response(404,{error:"DOCUMENT_VERSION_NOT_FOUND"},origin);
+          if(marked?.notPublishable || marked?.conflict)
+            return response(409,{error:"DOCUMENT_PUBLICATION_STATE_CONFLICT"},origin);
+          if(!marked?.published)return response(503,{error:"DOCUMENT_PUBLICATION_FAILED"},origin);
+        }
+        let cleanupPending=false;
+        try { await storage.deleteObject({objectKey:sourceObjectKey,privileged:true}); }
+        catch { cleanupPending=true; }
+        return response(200,{
+          documentId,versionId,uploadStatus:"available",
+          publishedStorageKey:destinationObjectKey,cleanupPending
+        },origin);
+      }
+
       const documentReviewMatch = path.match(/^\/admin\/documents\/([0-9a-f-]{36})\/versions\/([0-9a-f-]{36})\/review$/i);
       if (method === "POST" && documentReviewMatch) {
         const principal = await auth?.requireAdmin?.(event);
