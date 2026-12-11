@@ -140,11 +140,46 @@ card.append(actions);return card}
 function adminDocumentLabel(value){return ({partner_source_material:"Материалы партнёра",company_estimate:"Смета",customer_company_contract:"Договор с клиентом",platform_company_contract:"Договор с OBEKTIKA",partner_company_contract:"Договор с партнёром",customer_payment_confirmation:"Подтверждение оплаты",acceptance_act:"Акт приёмки",company_registration:"Регистрационные документы",representative_authority:"Полномочия представителя"})[value]||value||"Документ"}
 function adminDocumentStatus(value){return ({pending_upload:"Ожидает загрузки",uploaded:"Загружен",pending:"Ожидает проверки",clean:"Проверен",infected:"Обнаружена угроза",failed:"Ошибка проверки",pending_review:"На проверке",approved:"Одобрен",rejected:"Отклонён"})[value]||value||"Не указан"}
 function adminDocumentError(code){if(code==="DOCUMENT_REGISTRY_MIGRATION_REQUIRED")return "Реестр документов станет доступен после установки миграции базы данных.";if(code==="DOCUMENT_REGISTRY_NOT_CONFIGURED")return "Реестр документов пока не настроен на сервере.";return "Не удалось загрузить очередь документов. Попробуйте обновить раздел."}
+async function reviewAdminDocument(item,version,decision,noteField,actions){
+ const note=noteField?.value?.trim()||"";
+ if(decision==="rejected"&&note.length<3){notice("Для отклонения укажите причину не короче 3 символов.",true);noteField?.focus();return}
+ const approve=decision==="approved";
+ const message=approve
+  ?"Одобрить именно эту проверенную версию документа? Одобрение не публикует файл и не открывает скачивание."
+  :"Отклонить эту версию документа? Укажите понятную причину для аудита.";
+ if(!await plasterConfirm(message,{title:approve?"Одобрение документа":"Отклонение документа",confirmText:approve?"Одобрить":"Отклонить",destructive:!approve}))return;
+ if(actions){[...actions.querySelectorAll("button")].forEach(button=>button.disabled=true)}
+ try{
+  await api("/admin/documents/"+encodeURIComponent(item.documentId)+"/versions/"+encodeURIComponent(version.documentVersionId)+"/review",{
+   method:"POST",body:JSON.stringify({decision,note})
+  });
+  toast(approve?"Версия документа одобрена":"Версия документа отклонена");
+  await loadAdminDocuments();
+ }catch(error){
+  if(actions)[...actions.querySelectorAll("button")].forEach(button=>button.disabled=false);
+  const message=error.message==="DOCUMENT_VERSION_NOT_REVIEWABLE"?"Версия больше не доступна для проверки или проверка уже выполнена. Обновите список.":error.message==="DOCUMENT_VERSION_NOT_FOUND"?"Версия документа не найдена. Обновите список.":"Не удалось сохранить решение: "+error.message;
+  notice(message,true);
+ }
+}
 async function loadAdminDocuments(){
  const root=$("adminDocuments");if(!root)return;root.replaceChildren(el("p","muted","Загружаем реестр документов…"));
- try{const query=new URLSearchParams({reviewStatus:$("documentReviewFilter").value,limit:"100",offset:"0"}),data=await api("/admin/documents?"+query),documents=Array.isArray(data.documents)?data.documents:[];root.replaceChildren();
+ try{
+  const query=new URLSearchParams({reviewStatus:$("documentReviewFilter").value,limit:"100",offset:"0"}),data=await api("/admin/documents?"+query),documents=Array.isArray(data.documents)?data.documents:[];root.replaceChildren();
   if(!documents.length){root.append(el("p","muted","Документы по выбранному фильтру не найдены."));return;}
-  documents.forEach(item=>{const version=item.currentVersion||{},card=el("article","card"),head=el("div","head"),title=el("h3","",item.title||version.filename||adminDocumentLabel(item.category));head.append(title,el("span","status "+(version.reviewStatus==="approved"?"approved":version.reviewStatus==="rejected"?"rejected":"pending_review"),adminDocumentStatus(version.reviewStatus)));card.append(head,field("Категория",adminDocumentLabel(item.category)),field("Файл",version.filename||"Файл ещё не загружен"),field("Версия",version.versionNumber||"—"),field("Размер",version.byteSize?Math.round(version.byteSize/1024)+" КБ":"—"),field("Загрузка",adminDocumentStatus(version.uploadStatus)),field("Антивирусная проверка",adminDocumentStatus(version.scanStatus)),field("Создан",item.createdAt?new Date(item.createdAt).toLocaleString("ru-RU"):"—"),field("Партнёр",item.partnerId||"—"),field("Компания",item.companyId||"—"),field("Сделка",item.leadId||"—"));root.append(card)});
+  documents.forEach(item=>{
+   const version=item.currentVersion||{},card=el("article","card"),head=el("div","head"),title=el("h3","",item.title||version.filename||adminDocumentLabel(item.category));
+   head.append(title,el("span","status "+(version.reviewStatus==="approved"?"approved":version.reviewStatus==="rejected"?"rejected":"pending_review"),adminDocumentStatus(version.reviewStatus)));
+   card.append(head,field("Категория",adminDocumentLabel(item.category)),field("Файл",version.filename||"Файл ещё не загружен"),field("Версия",version.versionNumber||"—"),field("Размер",version.byteSize?Math.round(version.byteSize/1024)+" КБ":"—"),field("Загрузка",adminDocumentStatus(version.uploadStatus)),field("Антивирусная проверка",adminDocumentStatus(version.scanStatus)),field("Создан",item.createdAt?new Date(item.createdAt).toLocaleString("ru-RU"):"—"),field("Партнёр",item.partnerId||"—"),field("Компания",item.companyId||"—"),field("Сделка",item.leadId||"—"));
+   if(version.reviewStatus==="pending_review"&&version.uploadStatus==="quarantined"&&version.scanStatus==="clean"&&item.documentId&&version.documentVersionId){
+    const review=el("section","field"),label=el("label","","Решение администратора"),note=el("textarea");note.placeholder="Комментарий к проверке; при отклонении укажите причину (не менее 3 символов).";note.maxLength=2000;note.setAttribute("aria-label","Комментарий к проверке документа");
+    const actions=el("div","actions");actions.append(actionButton("Одобрить версию","",()=>reviewAdminDocument(item,version,"approved",note,actions)),actionButton("Отклонить версию","danger",()=>reviewAdminDocument(item,version,"rejected",note,actions)));
+    review.append(label,note,actions);card.append(review);
+   }else if(version.reviewStatus==="pending_review"){
+    card.append(el("p","muted","Решение недоступно: требуется завершённая загрузка в карантин и успешная антивирусная проверка. Файл остаётся закрытым."));
+   }
+   card.append(el("p","muted","Одобрение фиксирует решение по версии и аудитирует действие. Публикация и скачивание остаются отдельными закрытыми этапами."));
+   root.append(card);
+  });
  }catch(error){root.replaceChildren(el("p","muted",adminDocumentError(error.message)))}
 }
 
