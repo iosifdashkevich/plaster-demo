@@ -36,7 +36,7 @@ export function createS3CompatibleDocumentStorageAdapter({client,bucket,commands
     const command=new commands.PutObjectCommand({Bucket:bucket,Key:objectKey,ContentType:contentType,ContentLength:contentLength,IfNoneMatch:"*",...(serverSideEncryption?{ServerSideEncryption:serverSideEncryption}:{})});
     const url=await presignPutObject(client,command,{expiresIn:ttl});
     if(typeof url!=="string"||!url.startsWith("https://")) throw storageError("STORAGE_PRESIGN_FAILED");
-    return Object.freeze({objectKey,uploadUrl:url,expiresAt:new Date(clock().getTime()+ttl*1000).toISOString(),requiredHeaders:Object.freeze({"content-type":contentType,"content-length":String(contentLength),"if-none-match":"*"})});
+    return Object.freeze({objectKey,uploadUrl:url,expiresAt:new Date(clock().getTime()+ttl*1000).toISOString(),requiredHeaders:Object.freeze({"content-type":contentType,"if-none-match":"*"})});
   }
   async function inspectQuarantineObject({objectKey,expectedContentLength}={}) {
     if(!validObjectKey(objectKey,"quarantine")) throw storageError("STORAGE_OBJECT_KEY_INVALID");
