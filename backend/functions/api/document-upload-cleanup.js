@@ -32,7 +32,7 @@ export async function cleanupExpiredDocumentUploads({
           throw new Error("DOCUMENT_CLEANUP_OBJECT_KEY_INVALID");
         await storage.deleteObject({objectKey:current.objectKey,privileged:true});
         const marked = await repository.markDocumentUploadExpired({
-          documentId:current.documentId,versionId:current.versionId,actorSubject,expiredAt:now().toISOString()
+          documentId:current.documentId,versionId:current.versionId,graceMinutes,actorSubject,expiredAt:now().toISOString()
         });
         if (!marked?.expired) throw new Error("DOCUMENT_CLEANUP_STATE_TRANSITION_FAILED");
         return {deleted:true};
