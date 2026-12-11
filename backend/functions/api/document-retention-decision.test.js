@@ -6,7 +6,7 @@ const eligibility = { eligibleForAdminReview: true, deletionAuthorized: false };
 const policy = { enabled: true, version: "2026-12-11.1", approvedBy: "admin:policy-owner" };
 const decision = {
   actorSubject: "admin:reviewer",
-  decidedAt: "2026-12-11T10:00:00.000Z",
+  decidedAt: "2026-12-10T10:00:00.000Z",
   legalHold: false,
   auditEventId: "33333333-3333-4333-8333-333333333333",
   disposition: "approve_erasure_review",
