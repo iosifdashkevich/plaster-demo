@@ -942,8 +942,9 @@ test("document publication commits exact private destination and append-only aud
   assert.deepEqual(update.params,["11111111-1111-4111-8111-111111111111","22222222-2222-4222-8222-222222222222",
     "documents/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222"]);
   const audit=pool.calls.find(call=>call.sql.startsWith("insert into document_audit_events"));
-  assert.equal(audit.params[3],"document.published");
-  assert.deepEqual(JSON.parse(audit.params[4]),{uploadStatus:"available"});
+  assert.equal(audit.params[2],"admin-1");
+  assert.deepEqual(JSON.parse(audit.params[3]),{uploadStatus:"available"});
+  assert.equal(audit.params[4],"2026-12-18T12:00:00.000Z");
   assert.ok(pool.calls.some(call=>call.sql==="COMMIT"));
 });
 
@@ -974,4 +975,3 @@ test("document publication rejects a destination key not bound to the exact docu
   }),/DOCUMENT_PUBLICATION_INPUT_INVALID/);
   assert.equal(pool.calls.length,0);
 });
-
