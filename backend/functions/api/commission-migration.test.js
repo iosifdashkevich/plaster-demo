@@ -27,6 +27,15 @@ test("new migration assigns the pool remainder to admin and expands partner rang
   assert.match(residualMigration, /not exists\s*\(\s*select 1 from commission_payments/i);
 });
 
+test("admin payout calendar permits historical transfer dates but blocks future dates", () => {
+  const start=adminPage.indexOf("async function recordCommission(");
+  const end=adminPage.indexOf("async function loadCommission(",start);
+  const payoutUi=adminPage.slice(start,end);
+  assert.match(payoutUi,/фактическую дату перевода/i);
+  assert.match(payoutUi,/\{max:today,value:today\}/);
+  assert.doesNotMatch(payoutUi,/\{min:today,value:today\}/);
+});
+
 test("partner commission policy consistently allows the agreed 1–3 percent range", () => {
   assert.ok(adminPage.includes("Ставка партнёра, 1–3%:"));
   assert.ok(adminPage.includes("partner>3"));
