@@ -126,6 +126,41 @@ test("quarantine object retrieval has a bounded abortable request", async () => 
  assert.equal(receivedSignal.aborted,true);
 });
 
+test("quarantine body streaming remains bounded after S3 response headers arrive", async () => {
+ let rejectNext;
+ let destroyed = false;
+ const body = {
+  [Symbol.asyncIterator]() {
+   return {
+    next: () => new Promise((_resolve,reject) => { rejectNext=reject; }),
+    return: async () => ({done:true})
+   };
+  },
+  destroy(error) {
+   destroyed = true;
+   rejectNext?.(error);
+  }
+ };
+ class PutObjectCommand { constructor(input) { this.input=input; } }
+ class HeadObjectCommand { constructor(input) { this.input=input; } }
+ class GetObjectCommand { constructor(input) { this.input=input; } }
+ class DeleteObjectCommand { constructor(input) { this.input=input; } }
+ class CopyObjectCommand { constructor(input) { this.input=input; } }
+ const client={send:async()=>({Body:body})};
+ const adapter=createS3CompatibleDocumentStorageAdapter({
+  client,bucket:"obektika-private-test",readTimeoutMs:1000,
+  commands:{PutObjectCommand,HeadObjectCommand,GetObjectCommand,DeleteObjectCommand,CopyObjectCommand},
+  presignPutObject:async()=> "https://storage.example/upload",
+  presignGetObject:async()=> "https://storage.example/download",enabled:true
+ });
+ const stream=await adapter.readQuarantineObject({
+  objectKey:`quarantine/${documentId}/${versionId}`,authorized:true
+ });
+ await assert.rejects((async()=>{for await (const _chunk of stream) {}})(),
+  error=>error?.code==="STORAGE_READ_TIMEOUT");
+ assert.equal(destroyed,true);
+});
+
 test("storage rejects unsafe quarantine read timeout configuration", () => {
  assert.throws(()=>createS3CompatibleDocumentStorageAdapter({enabled:true,readTimeoutMs:500}),/STORAGE_READ_TIMEOUT_INVALID/);
 });
