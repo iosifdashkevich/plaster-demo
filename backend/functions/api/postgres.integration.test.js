@@ -179,101 +179,6 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   });
   assert.equal(reVerification.status, "verified");
 
-  // Document registry: real PostgreSQL tenant isolation, latest-version DTOs and
-  // deliberate omission of private storage/hash/review fields.
-  const partnerDocumentId = crypto.randomUUID();
-  const companyDocumentId = crypto.randomUUID();
-  const profileDocumentId = crypto.randomUUID();
-  const platformAgreementDocumentId = crypto.randomUUID();
-  const documentVersionIds = [crypto.randomUUID(),crypto.randomUUID(),crypto.randomUUID(),crypto.randomUUID()];
-  await pool.query(
-    `insert into documents(document_id,lead_id,partner_id,company_id,category,audience,title,created_by)
-     values ($1,$4,$5,null,'partner_source_material','partner_and_admin','Материалы клиента','partner-session'),
-            ($2,$4,$5,$6,'company_estimate','company_and_admin','Утверждённая смета','company-session'),
-            ($3,null,null,$6,'company_registration','company_and_admin','Регистрационные документы','company-session'),
-            ($7,null,null,$6,'platform_company_contract','company_and_admin','Договор с платформой','company-session')`,
-    [partnerDocumentId,companyDocumentId,profileDocumentId,leadId,activated.partnerId,companyId,platformAgreementDocumentId]
-  );
-  for (const [index,documentId] of [partnerDocumentId,companyDocumentId,profileDocumentId,platformAgreementDocumentId].entries()) {
-    await pool.query(
-      `insert into document_versions(document_version_id,document_id,version_number,storage_key,
-        original_filename,detected_mime_type,byte_size,sha256_hex,uploaded_by)
-       values ($1,$2,1,$3,$4,'application/pdf',2048,$5,$6)`,
-      [documentVersionIds[index],documentId,"private/object/"+documentId,"synthetic-"+index+".pdf",
-       crypto.createHash("sha256").update("synthetic-document-"+index).digest("hex"),"synthetic-uploader"]
-    );
-  }
-
-  await pool.query(
-    `insert into document_versions(document_id,version_number,storage_key,original_filename,
-      detected_mime_type,byte_size,sha256_hex,upload_status,uploaded_by,uploaded_at)
-     values ($1,2,$2,'synthetic-latest.pdf','application/pdf',3072,$3,'uploaded','synthetic-uploader',$4)`,
-    [partnerDocumentId,"private/object/"+partnerDocumentId+"/v2",
-      crypto.createHash("sha256").update("synthetic-document-latest").digest("hex"),now]
-  );
-
-  // Reapplying the additive migration must preserve existing metadata and versions.
-  await pool.query(documentRegistryMigration);
-  const preservedDocuments=await pool.query("select count(*)::int total from documents");
-  assert.equal(preservedDocuments.rows[0].total,4);
-
-  const partnerDocuments = await repository.listPartnerDocuments(activated.partnerId,{limit:25,offset:0});
-  assert.equal(partnerDocuments.total,1);
-  assert.equal(partnerDocuments.items[0].documentId,partnerDocumentId);
-  assert.equal(partnerDocuments.items[0].partnerId,activated.partnerId);
-  assert.equal(partnerDocuments.items[0].currentVersion.filename,"synthetic-latest.pdf");
-  assert.equal(partnerDocuments.items[0].currentVersion.versionNumber,2);
-  assert.equal(partnerDocuments.items[0].currentVersion.uploadStatus,"uploaded");
-  assert.equal(Object.hasOwn(partnerDocuments.items[0].currentVersion,"storageKey"),false);
-  assert.equal((await repository.listPartnerDocuments(crypto.randomUUID())).total,0);
-
-  const pendingCompanyDocuments = await repository.listCompanyDocuments(companyId,{includeLeadDocuments:false,limit:25,offset:0});
-  assert.equal(pendingCompanyDocuments.total,1);
-  assert.equal(pendingCompanyDocuments.items[0].documentId,profileDocumentId);
-  const verifiedCompanyDocuments = await repository.listCompanyDocuments(companyId,{includeLeadDocuments:true,limit:25,offset:0});
-  assert.equal(verifiedCompanyDocuments.total,3);
-  assert.deepEqual(new Set(verifiedCompanyDocuments.items.map(item=>item.documentId)),
-    new Set([companyDocumentId,profileDocumentId,platformAgreementDocumentId]));
-  assert.equal((await repository.listCompanyDocuments(crypto.randomUUID())).total,0);
-
-  await assert.rejects(
-    pool.query("update documents set title='tampered title' where document_id=$1",[partnerDocumentId]),
-    /DOCUMENT_IDENTITY_IMMUTABLE/
-  );
-  await assert.rejects(
-    pool.query("update document_versions set storage_key='public/tampered' where document_version_id=$1",[documentVersionIds[0]]),
-    /DOCUMENT_VERSION_CONTENT_IMMUTABLE/
-  );
-  await assert.rejects(
-    pool.query("update document_versions set review_status='approved',reviewed_by='integration-admin',reviewed_at=$2 where document_version_id=$1",
-      [documentVersionIds[0],now]),
-    /DOCUMENT_REVIEW_REQUIRES_CLEAN_SCAN/
-  );
-  const documentAuditEventId=crypto.randomUUID();
-  await pool.query(
-    "insert into document_audit_events(event_id,document_id,actor_subject,action) values ($1,$2,'integration-admin','document.created')",
-    [documentAuditEventId,partnerDocumentId]
-  );
-  await assert.rejects(
-    pool.query("update document_audit_events set action='upload.failed' where event_id=$1",[documentAuditEventId]),
-    /DOCUMENT_AUDIT_APPEND_ONLY/
-  );
-  await assert.rejects(
-    pool.query("delete from document_audit_events where event_id=$1",[documentAuditEventId]),
-    /DOCUMENT_AUDIT_APPEND_ONLY/
-  );
-
-  const adminDocumentQueue = await repository.listAdminDocuments({reviewStatus:"pending_review",limit:25,offset:0});
-  assert.equal(adminDocumentQueue.total,4);
-  assert.equal(adminDocumentQueue.items.some(item=>item.documentId===partnerDocumentId&&item.partnerId===activated.partnerId),true);
-  for (const item of [...partnerDocuments.items,...verifiedCompanyDocuments.items,...adminDocumentQueue.items]) {
-    const serialized=JSON.stringify(item);
-    assert.equal(serialized.includes("private/object/"),false);
-    assert.equal(Object.hasOwn(item,"sha256Hex"),false);
-    assert.equal(Object.hasOwn(item.currentVersion || {},"reviewNoteCipher"),false);
-  }
-
-
   // Real PostgreSQL notification isolation: one account cannot list or mark another
   // account's notification, even when it knows the notification UUID.
   const partnerUserRow = await pool.query("select user_id from users where partner_id=$1 and role='partner' and active=true", [activated.partnerId]);
@@ -427,6 +332,102 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     actorSubject: "integration-admin", assignedAt: new Date(Date.parse(now) + 2000).toISOString()
   });
   assert.equal(assigned.status, "transferred");
+
+  // Document registry: real PostgreSQL tenant isolation, latest-version DTOs and
+  // deliberate omission of private storage/hash/review fields.
+  const partnerDocumentId = crypto.randomUUID();
+  const companyDocumentId = crypto.randomUUID();
+  const profileDocumentId = crypto.randomUUID();
+  const platformAgreementDocumentId = crypto.randomUUID();
+  const documentVersionIds = [crypto.randomUUID(),crypto.randomUUID(),crypto.randomUUID(),crypto.randomUUID()];
+  await pool.query(
+    `insert into documents(document_id,lead_id,partner_id,company_id,category,audience,title,created_by)
+     values ($1,$4,$5,null,'partner_source_material','partner_and_admin','Материалы клиента','partner-session'),
+            ($2,$4,$5,$6,'company_estimate','company_and_admin','Утверждённая смета','company-session'),
+            ($3,null,null,$6,'company_registration','company_and_admin','Регистрационные документы','company-session'),
+            ($7,null,null,$6,'platform_company_contract','company_and_admin','Договор с платформой','company-session')`,
+    [partnerDocumentId,companyDocumentId,profileDocumentId,leadId,activated.partnerId,companyId,platformAgreementDocumentId]
+  );
+  for (const [index,documentId] of [partnerDocumentId,companyDocumentId,profileDocumentId,platformAgreementDocumentId].entries()) {
+    await pool.query(
+      `insert into document_versions(document_version_id,document_id,version_number,storage_key,
+        original_filename,detected_mime_type,byte_size,sha256_hex,uploaded_by)
+       values ($1,$2,1,$3,$4,'application/pdf',2048,$5,$6)`,
+      [documentVersionIds[index],documentId,"private/object/"+documentId,"synthetic-"+index+".pdf",
+       crypto.createHash("sha256").update("synthetic-document-"+index).digest("hex"),"synthetic-uploader"]
+    );
+  }
+
+  await pool.query(
+    `insert into document_versions(document_id,version_number,storage_key,original_filename,
+      detected_mime_type,byte_size,sha256_hex,upload_status,uploaded_by,uploaded_at)
+     values ($1,2,$2,'synthetic-latest.pdf','application/pdf',3072,$3,'uploaded','synthetic-uploader',$4)`,
+    [partnerDocumentId,"private/object/"+partnerDocumentId+"/v2",
+      crypto.createHash("sha256").update("synthetic-document-latest").digest("hex"),now]
+  );
+
+  // Reapplying the additive migration must preserve existing metadata and versions.
+  await pool.query(documentRegistryMigration);
+  const preservedDocuments=await pool.query("select count(*)::int total from documents");
+  assert.equal(preservedDocuments.rows[0].total,4);
+
+  const partnerDocuments = await repository.listPartnerDocuments(activated.partnerId,{limit:25,offset:0});
+  assert.equal(partnerDocuments.total,1);
+  assert.equal(partnerDocuments.items[0].documentId,partnerDocumentId);
+  assert.equal(partnerDocuments.items[0].partnerId,activated.partnerId);
+  assert.equal(partnerDocuments.items[0].currentVersion.filename,"synthetic-latest.pdf");
+  assert.equal(partnerDocuments.items[0].currentVersion.versionNumber,2);
+  assert.equal(partnerDocuments.items[0].currentVersion.uploadStatus,"uploaded");
+  assert.equal(Object.hasOwn(partnerDocuments.items[0].currentVersion,"storageKey"),false);
+  assert.equal((await repository.listPartnerDocuments(crypto.randomUUID())).total,0);
+
+  const pendingCompanyDocuments = await repository.listCompanyDocuments(companyId,{includeLeadDocuments:false,limit:25,offset:0});
+  assert.equal(pendingCompanyDocuments.total,1);
+  assert.equal(pendingCompanyDocuments.items[0].documentId,profileDocumentId);
+  const verifiedCompanyDocuments = await repository.listCompanyDocuments(companyId,{includeLeadDocuments:true,limit:25,offset:0});
+  assert.equal(verifiedCompanyDocuments.total,3);
+  assert.deepEqual(new Set(verifiedCompanyDocuments.items.map(item=>item.documentId)),
+    new Set([companyDocumentId,profileDocumentId,platformAgreementDocumentId]));
+  assert.equal((await repository.listCompanyDocuments(crypto.randomUUID())).total,0);
+
+  await assert.rejects(
+    pool.query("update documents set title='tampered title' where document_id=$1",[partnerDocumentId]),
+    /DOCUMENT_IDENTITY_IMMUTABLE/
+  );
+  await assert.rejects(
+    pool.query("update document_versions set storage_key='public/tampered' where document_version_id=$1",[documentVersionIds[0]]),
+    /DOCUMENT_VERSION_CONTENT_IMMUTABLE/
+  );
+  await assert.rejects(
+    pool.query("update document_versions set review_status='approved',reviewed_by='integration-admin',reviewed_at=$2 where document_version_id=$1",
+      [documentVersionIds[0],now]),
+    /DOCUMENT_REVIEW_REQUIRES_CLEAN_SCAN/
+  );
+  const documentAuditEventId=crypto.randomUUID();
+  await pool.query(
+    "insert into document_audit_events(event_id,document_id,actor_subject,action) values ($1,$2,'integration-admin','document.created')",
+    [documentAuditEventId,partnerDocumentId]
+  );
+  await assert.rejects(
+    pool.query("update document_audit_events set action='upload.failed' where event_id=$1",[documentAuditEventId]),
+    /DOCUMENT_AUDIT_APPEND_ONLY/
+  );
+  await assert.rejects(
+    pool.query("delete from document_audit_events where event_id=$1",[documentAuditEventId]),
+    /DOCUMENT_AUDIT_APPEND_ONLY/
+  );
+
+  const adminDocumentQueue = await repository.listAdminDocuments({reviewStatus:"pending_review",limit:25,offset:0});
+  assert.equal(adminDocumentQueue.total,4);
+  assert.equal(adminDocumentQueue.items.some(item=>item.documentId===partnerDocumentId&&item.partnerId===activated.partnerId),true);
+  for (const item of [...partnerDocuments.items,...verifiedCompanyDocuments.items,...adminDocumentQueue.items]) {
+    const serialized=JSON.stringify(item);
+    assert.equal(serialized.includes("private/object/"),false);
+    assert.equal(Object.hasOwn(item,"sha256Hex"),false);
+    assert.equal(Object.hasOwn(item.currentVersion || {},"reviewNoteCipher"),false);
+  }
+
+
   const companyLeads = await repository.listCompanyLeads(companyId, { limit: 20, offset: 0 });
   assert.equal(companyLeads.total, 1);
   assert.equal(companyLeads.items[0].clientPhone, "+70000000001");
