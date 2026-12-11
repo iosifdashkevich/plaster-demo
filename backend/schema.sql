@@ -641,7 +641,7 @@ create table if not exists documents (
   access_blocked_at timestamptz,
   access_blocked_by text,
   access_block_note_cipher text,
-  check (
+  constraint documents_access_block_state_check check (
     (access_blocked_at is null and access_blocked_by is null)
     or (access_blocked_at is not null and access_blocked_by is not null)
   ),
