@@ -273,5 +273,11 @@ It requires the same backend-only PostgreSQL, PII encryption/HMAC, and Yandex S3
 ### Yandex bucket versioning gate for cleanup
 - Before enabling the cleanup worker, verify the bucket's versioning state in the Yandex Cloud console and record it in the infrastructure checklist.
 - A plain S3 `DeleteObject` request against a versioned bucket may create a delete marker while retaining the prior object version. Therefore a successful delete response alone is not proof of physical erasure.
-- Until a version-aware deletion workflow, retention rules and evidence policy are approved and tested, the cleanup worker must only be enabled against a bucket confirmed to have versioning disabled. Do not enable versioning as an ad-hoc recovery measure: Yandex does not allow disabling it after it has been enabled (it can only be paused).
+- Until a version-aware deletion workflow, retention rules and evidence policy are approved and tested, the cleanup worker must only be enabled against a bucket confirmed to have versioning status `VERSIONING_DISABLED`. `VERSIONING_SUSPENDED` is not sufficient: previously versioned objects retain their version IDs and history, and ordinary DeleteObject does not physically erase those old versions. Do not enable versioning as an ad-hoc recovery measure: Yandex does not allow returning an enabled bucket to `VERSIONING_DISABLED` (it can only be paused).
 - This is a manual infrastructure gate; no bucket setting has been read or changed by this code update.
+
+
+### Storage deletion capability boundary
+- The provider-neutral storage adapter now permits privileged deletion only for exact UUID-shaped `quarantine/{documentId}/{versionId}` keys. It rejects the `documents/` prefix even for privileged callers. The current call sites (expired-upload cleanup and post-publication quarantine cleanup) operate only on quarantine objects.
+- This is an application-level boundary, not a substitute for bucket IAM. The runtime service account and bucket policy must still be scoped to the minimum required actions.
+- For physical deletion by ordinary `DeleteObject`, verify the bucket is `VERSIONING_DISABLED`, not merely suspended. Yandex documents that pausing versioning leaves existing version IDs intact; version-specific erasure requires a separate version-aware process and approved retention policy.
