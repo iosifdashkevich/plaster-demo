@@ -1625,8 +1625,9 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const updated=await client.query(
         `update document_versions
          set sha256_hex=$3,upload_status='quarantined',scan_status=$4,
-             review_status=case when $4 in ('clean','not_scanned') then 'approved' else 'rejected' end,
-             reviewed_by='system:auto_upload',reviewed_at=$5,uploaded_at=$5,
+             review_status=case when $4 in ('clean','not_scanned') then 'approved' else 'pending_review' end,
+             reviewed_by=case when $4 in ('clean','not_scanned') then 'system:auto_upload' else null end,
+             reviewed_at=case when $4 in ('clean','not_scanned') then $5 else null end,uploaded_at=$5,
              scan_completed_at=case when $4 in ('clean','rejected') then $5 else null end
          where document_version_id=$2 and document_id=$1 and upload_status='pending_upload'
          returning document_version_id`,
