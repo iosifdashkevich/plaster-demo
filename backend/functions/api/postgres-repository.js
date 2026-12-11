@@ -1590,7 +1590,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
        from documents d join document_versions v on v.document_id=d.document_id
        where d.document_id=$1 and v.document_version_id=$2 and ${tenantColumn}=$3
          and v.uploaded_by=$4 and v.upload_status in ('pending_upload','quarantined','available')
-         and (v.upload_expires_at is null or v.upload_expires_at > now() - interval '15 minutes')
+         and (v.upload_status <> 'pending_upload' or v.upload_expires_at is null or v.upload_expires_at > now() - interval '15 minutes')
          and d.deleted_at is null and ${categoryClause}
        limit 1`,
       [documentId,versionId,tenantId,userId]
