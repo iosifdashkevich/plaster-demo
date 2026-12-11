@@ -1006,7 +1006,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
             representativeVerificationStatus: profile.representativeVerificationStatus || "unverified",
             userId: principal.userId };
           actorRole = "company";
-          audience = ["company_registration","representative_authority","platform_company_contract","customer_payment_confirmation"].includes(category)
+          audience = ["company_registration","representative_authority","platform_company_contract"].includes(category)
             ? "company_and_admin"
             : ["company_estimate","customer_company_contract","partner_company_contract","acceptance_act"].includes(category)
               ? "assigned_parties_and_admin" : "company_and_admin";
