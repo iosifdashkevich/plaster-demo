@@ -508,7 +508,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (!result) return response(404, { error: "COMPANY_REPORT_NOT_FOUND" }, origin);
         if (result.conflict) return response(409, { error: "REPORT_ALREADY_REVIEWED", currentStatus: result.currentStatus }, origin);
         return response(200, { reportId: result.reportId, reviewStatus: result.status, reviewedAt: result.reviewedAt,
-          message: status === "confirmed" ? "Report reviewed; payment is not verified by this action." : "Report disputed." }, origin);
+          message: status === "confirmed" ? "Company deal report reviewed; approved contract estimate remains the commission base." : "Report disputed." }, origin);
       }
       if (path === "/admin/overview" && method === "GET") {
         const principal = await auth?.requireAdmin?.(event);
