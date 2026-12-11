@@ -76,8 +76,7 @@ test("admin report review shows verified payments for each report, not reported 
 test("commission eligibility and accrual honor the configured customer advance threshold", async () => {
   const repositorySource = await (await import("node:fs/promises")).readFile(new URL("./postgres-repository.js", import.meta.url), "utf8");
   assert.match(repositorySource, /toKopeks\(customerPaid\)>0&&toKopeks\(customerPaid\)>=toKopeks\(terms\.customer_advance_required\|\|0\)/);
-  assert.match(repositorySource, /Number\(t\.customer_paid\)>=Number\(t\.customer_advance_required\|\|0\)/);
-  assert.match(repositorySource, /Number\(t\.customer_paid\)>0&&Number\(t\.customer_paid\)>=Number\(t\.customer_advance_required\|\|0\)/);
+  assert.match(repositorySource, /const advanceReady=milestoneReached\(t\.contract_signed_at\)&&toKopeks\(customerPaid\)>0&&toKopeks\(customerPaid\)>=toKopeks\(t\.customer_advance_required\|\|0\)/);
 });
 
 
