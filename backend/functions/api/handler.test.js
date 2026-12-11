@@ -1329,14 +1329,18 @@ test("upload completion inspects private object and scans bytes before finalizin
       assert.deepEqual(args,{documentId:"11111111-1111-4111-8111-111111111111",
         versionId:"22222222-2222-4222-8222-222222222222",actorRole:"partner",tenantId:"partner-1",userId:"user-1"});
       return {documentId:args.documentId,versionId:args.versionId,objectKey:"quarantine/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
-        contentType:"application/pdf",contentLength:1024,leadId:"lead-1"};
+        contentType:"application/pdf",contentLength:1024,uploadStatus:"pending_upload",leadId:"lead-1"};
     },
-    completeDocumentUpload: async record => { finalized=record; return {completed:true,scanStatus:record.scanStatus}; }
+    completeDocumentUpload: async record => { finalized=record; return {completed:true,scanStatus:record.scanStatus}; },
+    getDocumentPublicationIntent:async()=>({sourceObjectKey:"quarantine/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
+      destinationObjectKey:"documents/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
+      contentLength:1024,sha256Hex:"a".repeat(64),scanStatus:"clean"}),
+    markDocumentVersionAvailable:async()=>({published:true})
   };
   const auth={requirePartner:async()=>({partnerId:"partner-1",userId:"user-1",status:"active"})};
   const storage={enabled:true,inspectQuarantineObject:async args=>{
     inspected=args;return {contentLength:1024,contentType:"application/pdf"};
-  }};
+  },promoteQuarantinedObject:async()=>({sourceRetained:true}),deleteObject:async()=>({deleted:true})};
   const scanner={enabled:true,scanQuarantineObject:async args=>{
     scanned=args;return {status:"clean",sha256Hex:"a".repeat(64),detectedContentType:"application/pdf"};
   }};
@@ -1344,7 +1348,8 @@ test("upload completion inspects private object and scans bytes before finalizin
     event("POST","/documents/11111111-1111-4111-8111-111111111111/versions/22222222-2222-4222-8222-222222222222/complete-upload")
   );
   assert.equal(res.statusCode,200);
-  assert.equal(JSON.parse(res.body).uploadStatus,"quarantined");
+  assert.equal(JSON.parse(res.body).uploadStatus,"available");
+  assert.equal(JSON.parse(res.body).releaseMode,"automatic");
   assert.equal(JSON.parse(res.body).scanStatus,"clean");
   assert.equal(inspected.expectedContentLength,1024);
   assert.equal(scanned.expectedContentType,"application/pdf");
@@ -1377,12 +1382,17 @@ test("document upload without antivirus is hashed server-side and explicitly mar
     withDocumentPublicationLock:async(_,operation)=>({locked:true,result:await operation()}),
     getDocumentUploadIntent:async args=>({documentId:args.documentId,versionId:args.versionId,
       objectKey:`quarantine/${args.documentId}/${args.versionId}`,contentType:"application/pdf",
-      contentLength:1024,leadId:"lead-1"}),
-    completeDocumentUpload:async record=>{finalized=record;return {completed:true,scanStatus:record.scanStatus};}};
+      contentLength:1024,uploadStatus:"pending_upload",leadId:"lead-1"}),
+    completeDocumentUpload:async record=>{finalized=record;return {completed:true,scanStatus:record.scanStatus};},
+    getDocumentPublicationIntent:async()=>({sourceObjectKey:"quarantine/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
+      destinationObjectKey:"documents/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
+      contentLength:1024,sha256Hex:"a".repeat(64),scanStatus:"not_scanned"}),
+    markDocumentVersionAvailable:async()=>({published:true})};
   const auth={requirePartner:async()=>({partnerId:"partner-1",userId:"user-1",status:"active"})};
   const storage={enabled:true,inspectQuarantineObject:async()=>({contentLength:1024,contentType:"application/pdf"}),
     hashQuarantineObject:async args=>{hashCalls++;assert.equal(args.authorized,true);return {
-      sha256Hex:"a".repeat(64),contentLength:1024,contentType:"application/pdf"};}};
+      sha256Hex:"a".repeat(64),contentLength:1024,contentType:"application/pdf"};},
+    promoteQuarantinedObject:async()=>({sourceRetained:true}),deleteObject:async()=>({deleted:true})};
   const scanner={enabled:false,scanQuarantineObject:async()=>{scanCalls++;throw new Error("must not scan");}};
   const result=await createHandler({repository,auth,storage,scanner,
     security:{encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x}})(
@@ -1394,6 +1404,8 @@ test("document upload without antivirus is hashed server-side and explicitly mar
   assert.equal(finalized.sha256Hex,"a".repeat(64));
   assert.ok(finalized.completedAt);
   assert.equal(JSON.parse(result.body).scanStatus,"not_scanned");
+  assert.equal(JSON.parse(result.body).uploadStatus,"available");
+  assert.equal(JSON.parse(result.body).releaseMode,"automatic");
 });
 
 test("document upload cannot be finalized when malware scanning is unavailable or evidence is invalid", async () => {
@@ -1430,7 +1442,7 @@ test("infected document is quarantined as rejected and never marked clean", asyn
     withDocumentPublicationLock: async (_, operation) => ({locked:true,result:await operation()}),
     getDocumentUploadIntent:async args=>({documentId:args.documentId,versionId:args.versionId,
       objectKey:"quarantine/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
-      contentType:"application/pdf",contentLength:1024,leadId:"lead-1"}),
+      contentType:"application/pdf",contentLength:1024,uploadStatus:"pending_upload",leadId:"lead-1"}),
     completeDocumentUpload:async record=>{finalized=record;return {completed:true,scanStatus:record.scanStatus};}};
   const auth={requirePartner:async()=>({partnerId:"partner-1",userId:"user-1",status:"active"})};
   const storage={enabled:true,inspectQuarantineObject:async()=>({contentLength:1024})};
@@ -1438,9 +1450,9 @@ test("infected document is quarantined as rejected and never marked clean", asyn
   const res=await createHandler({repository,auth,storage,scanner,security:{encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x}})(
     event("POST","/documents/11111111-1111-4111-8111-111111111111/versions/22222222-2222-4222-8222-222222222222/complete-upload")
   );
-  assert.equal(res.statusCode,200);
+  assert.equal(res.statusCode,422);
   assert.equal(finalized.scanStatus,"rejected");
-  assert.equal(JSON.parse(res.body).scanStatus,"rejected");
+  assert.equal(JSON.parse(res.body).error,"DOCUMENT_UPLOAD_REJECTED");
 });
 
 test("scanner outage does not finalize or release uploaded content", async () => {
@@ -1449,7 +1461,7 @@ test("scanner outage does not finalize or release uploaded content", async () =>
     withDocumentPublicationLock: async (_, operation) => ({locked:true,result:await operation()}),
     getDocumentUploadIntent:async args=>({documentId:args.documentId,versionId:args.versionId,
       objectKey:"quarantine/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
-      contentType:"application/pdf",contentLength:1024,leadId:"lead-1"}),
+      contentType:"application/pdf",contentLength:1024,uploadStatus:"pending_upload",leadId:"lead-1"}),
     completeDocumentUpload:async()=>{finalized=true;return {completed:true};}};
   const auth={requirePartner:async()=>({partnerId:"partner-1",userId:"user-1",status:"active"})};
   const storage={enabled:true,inspectQuarantineObject:async()=>({contentLength:1024})};
@@ -1481,7 +1493,7 @@ test("upload completion refuses an object with a different size before scanning"
     withDocumentPublicationLock: async (_, operation) => ({locked:true,result:await operation()}),
     getDocumentUploadIntent:async args=>({documentId:args.documentId,versionId:args.versionId,
       objectKey:"quarantine/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
-      contentType:"application/pdf",contentLength:1024,leadId:"lead-1"}),
+      contentType:"application/pdf",contentLength:1024,uploadStatus:"pending_upload",leadId:"lead-1"}),
     completeDocumentUpload:async()=>{finalizeCalls++;return {completed:true};}};
   const auth={requirePartner:async()=>({partnerId:"partner-1",userId:"user-1",status:"active"})};
   const storage={enabled:true,inspectQuarantineObject:async()=>({contentLength:2048})};
