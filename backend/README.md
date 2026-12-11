@@ -246,3 +246,10 @@ Official provider references:
 - Assigning a role to one bucket: https://yandex.cloud/ru/docs/storage/operations/buckets/iam-access
 - Object Storage role capabilities: https://yandex.cloud/ru/docs/storage/security/
 - Current free monthly allowance and billing rules: https://yandex.cloud/ru/docs/billing/concepts/serverless-free-tier
+
+
+### Expired quarantine upload cleanup
+- Newly issued upload URLs persist their expiry. A cleanup worker must wait until the signed URL expiry plus the 15-minute completion grace has passed.
+- The repository exposes bounded candidate listing, a fresh DB-time eligibility check, and an audited one-way transition from `pending_upload` to `failed`.
+- Cleanup and upload completion/publication share the same per-document-version PostgreSQL advisory lock. The worker must re-check eligibility under that lock before deleting only the `quarantine/` object; then it records the failed state. If the database write fails after deletion, the same idempotent delete can be retried.
+- The orchestration module is not scheduled or exposed as a public route. Configure a trusted scheduler and private runtime credentials before invoking it. No bucket deletion lifecycle policy is enabled.
