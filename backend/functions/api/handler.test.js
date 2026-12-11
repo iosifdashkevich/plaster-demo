@@ -1241,6 +1241,7 @@ test("partner upload intent derives tenant identity from session and stores only
   assert.equal(saved.actorUserId, "user-session");
   assert.equal(saved.filename, "customer-scope.pdf");
   assert.equal(saved.audience, "assigned_parties_and_admin");
+  assert.equal(saved.uploadExpiresAt, "2026-12-11T12:02:00.000Z");
   assert.equal(storageInput.authorized, true);
   assert.equal("storageKey" in JSON.parse(res.body), false);
   assert.match(JSON.parse(res.body).uploadUrl, /^https:\/\//);
