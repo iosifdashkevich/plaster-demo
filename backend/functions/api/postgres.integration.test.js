@@ -554,7 +554,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   );
 
   const adminDocumentQueue = await repository.listAdminDocuments({reviewStatus:"pending_review",limit:25,offset:0});
-  assert.equal(adminDocumentQueue.total,7);
+  assert.equal(adminDocumentQueue.total,8, "includes the company platform agreement upload intent");
   assert.equal(adminDocumentQueue.items.some(item=>item.documentId===partnerDocumentId&&item.partnerId===activated.partnerId),true);
   assert.equal(adminDocumentQueue.items.some(item=>item.documentId===partnerSharedDocumentId),true);
   for (const item of [...partnerDocuments.items,...verifiedCompanyDocuments.items,...adminDocumentQueue.items]) {
