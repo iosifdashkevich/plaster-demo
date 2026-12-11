@@ -550,23 +550,21 @@ test("admin can review a company report; dispute requires a reason", async () =>
   assert.equal(captured.input.status,"disputed");
 });
 
-test("admin registers verified payments only with valid fields and authenticated admin",async()=>{
- let captured;
+test("legacy customer payment registration is disabled for administrators",async()=>{
+ let called=false;
  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
- registerVerifiedPayment:async input=>(captured=input,{paymentId:"p1",amount:input.amount})};
+  registerVerifiedPayment:async()=>{called=true}};
  const security={encrypt:x=>"enc:"+x,contactHash:x=>"hash:"+x,hashOpaque:x=>x};
  let authorized=false;const auth={requireAdmin:async()=>authorized?({userId:"admin-pay"}):null};
  const handler=createHandler({repository,auth,security});
  const denied=await handler(event("POST","/admin/verified-payments",{reportId:"123e4567-e89b-12d3-a456-426614174000",amount:25,paymentDate:currentDateInTimeZone(),reference:"bank-123"}));
  assert.equal(denied.statusCode,401);
- authorized=true;const ok=await handler(event("POST","/admin/verified-payments",{reportId:"123e4567-e89b-12d3-a456-426614174000",amount:1.15,paymentDate:currentDateInTimeZone(),reference:"bank-123"}));
- assert.equal(ok.statusCode,201);assert.equal(captured.amount,1.15);assert.equal(captured.actorSubject,"admin-pay");assert.equal(captured.referenceCipher,"enc:bank-123");assert.equal(captured.referenceHash,"bank-123");
- const subKopek=await handler(event("POST","/admin/verified-payments",{reportId:"123e4567-e89b-12d3-a456-426614174000",amount:1.155,paymentDate:currentDateInTimeZone(),reference:"bank-124"}));
- assert.equal(subKopek.statusCode,400);
- authorized=true;const invalid=await handler(event("POST","/admin/verified-payments",{reportId:"123e4567-e89b-12d3-a456-426614174000",amount:0,paymentDate:"2026-02-31",reference:"x"}));
- assert.equal(invalid.statusCode,400);
+ authorized=true;
+ const disabled=await handler(event("POST","/admin/verified-payments",{reportId:"123e4567-e89b-12d3-a456-426614174000",amount:25,paymentDate:currentDateInTimeZone(),reference:"bank-123"}));
+ assert.equal(disabled.statusCode,410);
+ assert.equal(JSON.parse(disabled.body).error,"LEGACY_CUSTOMER_PAYMENT_FLOW_DISABLED");
+ assert.equal(called,false);
 });
-
 
 test("company closeout requires explicit completion and final-payment confirmations", async () => {
   const calls=[];
@@ -683,51 +681,35 @@ test("commission terms use only approved estimate and commission percentages", a
   assert.equal(saved,2);
 });
 
-test("commission milestones require admin and accept only today or future dates", async () => {
-  const today=currentDateInTimeZone();
-  const isoDate=today+"T12:00:00.000Z";
-  let saved=0;
-  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
-    recordCommissionMilestones:async (id,input)=>(saved++,{leadId:id,...input})};
-  const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
-  const leadId="123e4567-e89b-12d3-a456-426614174000";
-  const path="/admin/leads/"+leadId+"/commission-milestones";
-  const denied=await createHandler({repository,auth:{requireAdmin:async()=>null},security})(event("PATCH",path,{contractSignedAt:isoDate}));
-  assert.equal(denied.statusCode,401);
-  const handler=createHandler({repository,auth:{requireAdmin:async()=>({userId:"admin-milestone-test"})},security});
-  const empty=await handler(event("PATCH",path,{}));
-  assert.equal(empty.statusCode,400);
-  const past=await handler(event("PATCH",path,{contractSignedAt:"2000-01-01T12:00:00.000Z"}));
-  assert.equal(past.statusCode,400);
-  assert.equal(saved,0);
-  const ok=await handler(event("PATCH",path,{contractSignedAt:isoDate}));
-  assert.equal(ok.statusCode,200);
-  assert.equal(saved,1);
+test("legacy commission milestones are disabled",async()=>{
+ let saved=0;
+ const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+  recordCommissionMilestones:async()=>{saved++}};
+ const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
+ const leadId="123e4567-e89b-12d3-a456-426614174000",path="/admin/leads/"+leadId+"/commission-milestones";
+ const denied=await createHandler({repository,auth:{requireAdmin:async()=>null},security})(event("PATCH",path,{contractSignedAt:currentDateInTimeZone()+"T12:00:00.000Z"}));
+ assert.equal(denied.statusCode,401);
+ const handler=createHandler({repository,auth:{requireAdmin:async()=>({userId:"admin"})},security});
+ const disabled=await handler(event("PATCH",path,{contractSignedAt:currentDateInTimeZone()+"T12:00:00.000Z"}));
+ assert.equal(disabled.statusCode,410);
+ assert.equal(JSON.parse(disabled.body).error,"LEGACY_COMMISSION_MILESTONES_DISABLED");
+ assert.equal(saved,0);
 });
 
-test("commission payment dates allow late entry but reject future dates", async () => {
-  const today=currentDateInTimeZone();
-  const shift=(value,days)=>{const d=new Date(value+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10)};
-  let recorded=0;
-  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
-    recordCommissionPayment:async input=>(recorded++,{paymentId:"payment-test",...input})};
-  const auth={requireAdmin:async()=>({userId:"admin-payment-date"})};
-  const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
-  const handler=createHandler({repository,auth,security});
-  const body={leadId:"123e4567-e89b-12d3-a456-426614174000",paymentKind:"admin_single",amount:1.15,reference:"test-transfer-001"};
-  const future=await handler(event("POST","/admin/commission-payments",{...body,paymentDate:shift(today,1)}));
-  assert.equal(future.statusCode,400);
-  assert.equal(recorded,0);
-  const subKopek=await handler(event("POST","/admin/commission-payments",{...body,amount:1.155,paymentDate:today}));
-  assert.equal(subKopek.statusCode,400);
-  assert.equal(recorded,0);
-  const pastResult=await handler(event("POST","/admin/commission-payments",{...body,paymentDate:shift(today,-1)}));
-  assert.equal(pastResult.statusCode,201);
-  const todayResult=await handler(event("POST","/admin/commission-payments",{...body,paymentDate:today}));
-  assert.equal(todayResult.statusCode,201);
-  assert.equal(recorded,2);
+test("legacy commission payout endpoint is disabled",async()=>{
+ let recorded=0;
+ const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+  recordCommissionPayment:async()=>{recorded++}};
+ const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
+ const handler=createHandler({repository,auth:{requireAdmin:async()=>({userId:"admin"})},security});
+ const disabled=await handler(event("POST","/admin/commission-payments",{
+  leadId:"123e4567-e89b-12d3-a456-426614174000",paymentKind:"admin_single",
+  amount:1.15,paymentDate:currentDateInTimeZone(),reference:"old-bank-transfer"
+ }));
+ assert.equal(disabled.statusCode,410);
+ assert.equal(JSON.parse(disabled.body).error,"LEGACY_COMMISSION_PAYOUT_FLOW_DISABLED");
+ assert.equal(recorded,0);
 });
-
 
 test("commission payout endpoint rejects non-admin callers before touching the ledger", async () => {
   let recorded=0;
