@@ -1089,3 +1089,39 @@ test("document access grant rechecks published tenant scope and writes immutable
  assert.equal(audit.params[4],"2026-12-18T12:00:00.000Z");
  assert.ok(pool.calls.some(call=>call.sql==="COMMIT"));
 });
+
+test("expired document upload candidates are bounded and selected by database expiry plus grace", async () => {
+  const pool=fakePool((sql,params)=>sql.startsWith("select d.document_id,v.document_version_id,v.storage_key,v.upload_expires_at")
+    ? {rowCount:1,rows:[{document_id:"doc-1",document_version_id:"ver-1",storage_key:"quarantine/doc-1/ver-1",upload_expires_at:"2026-12-10T00:00:00.000Z"}]}
+    : {rowCount:0,rows:[]});
+  const repo=createPostgresRepository({pool,security});
+  const result=await repo.listExpiredDocumentUploadIntents({limit:900,graceMinutes:30});
+  assert.equal(result.length,1);
+  assert.deepEqual(result[0],{documentId:"doc-1",versionId:"ver-1",objectKey:"quarantine/doc-1/ver-1",uploadExpiresAt:"2026-12-10T00:00:00.000Z"});
+  const query=pool.calls[0];
+  assert.ok(query.sql.includes("upload_status='pending_upload'"));
+  assert.ok(query.sql.includes("upload_expires_at <= now()"));
+  assert.equal(query.params[0],500);
+  assert.equal(query.params[1],30);
+});
+
+test("expired document upload finalization uses database grace, fails pending version and appends audit", async () => {
+  const pool=fakePool(sql=>{
+    if(["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return {rowCount:0,rows:[]};
+    if(sql.startsWith("select v.upload_status,v.upload_expires_at"))
+      return {rowCount:1,rows:[{upload_status:"pending_upload",upload_expires_at:"2026-12-10T00:00:00.000Z",grace_elapsed:true}]};
+    if(sql.startsWith("update document_versions set upload_status='failed'")) return {rowCount:1,rows:[{document_version_id:"ver-1"}]};
+    if(sql.startsWith("insert into document_audit_events")) return {rowCount:1,rows:[]};
+    return {rowCount:0,rows:[]};
+  });
+  const repo=createPostgresRepository({pool,security});
+  const result=await repo.markDocumentUploadExpired({documentId:"doc-1",versionId:"ver-1",graceMinutes:25,
+    actorSubject:"system:cleanup",expiredAt:"2026-12-11T12:00:00.000Z"});
+  assert.deepEqual(result,{expired:true});
+  const update=pool.calls.find(call=>call.sql.startsWith("update document_versions"));
+  assert.ok(update);
+  const audit=pool.calls.find(call=>call.sql.startsWith("insert into document_audit_events"));
+  assert.ok(audit);
+  assert.equal(audit.params[3],JSON.stringify({reason:"signed_upload_expired",uploadExpiresAt:"2026-12-10T00:00:00.000Z"}));
+  assert.equal(pool.calls[1].params[2],25);
+});
