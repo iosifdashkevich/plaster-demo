@@ -568,6 +568,26 @@ test("legacy customer payment registration is disabled for administrators",async
  assert.equal(called,false);
 });
 
+test("company cannot create customer-payment evidence uploads under the OBEKTIKA commission model", async () => {
+  let storageCalls = 0, repositoryCalls = 0;
+  const repository = {
+    ready: true, insertApplication: async x => x, insertLead: async x => x,
+    getCompanyProfile: async () => ({ status: "active", representativeVerificationStatus: "verified" }),
+    createDocumentUploadIntent: async () => { repositoryCalls += 1; return { created: true }; }
+  };
+  const auth = { requireRole: async () => ({ companyId: "company-1", userId: "company-user", status: "active" }) };
+  const storage = { enabled: true, createQuarantineUpload: async () => { storageCalls += 1; throw new Error("must not create upload"); } };
+  const handler = createHandler({ repository, auth, storage, security: testSecurity });
+  const result = await handler(event("POST", "/documents/upload-intents", {
+    category: "customer_payment_confirmation", leadId: "11111111-1111-4111-8111-111111111111",
+    filename: "payment.pdf", contentType: "application/pdf", contentLength: 1024
+  }));
+  assert.equal(result.statusCode, 403);
+  assert.equal(JSON.parse(result.body).error, "DOCUMENT_UPLOAD_FORBIDDEN");
+  assert.equal(storageCalls, 0);
+  assert.equal(repositoryCalls, 0);
+});
+
 test("company closeout requires explicit work-completion confirmation and never customer-payment confirmation", async () => {
   const calls=[];
   const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
