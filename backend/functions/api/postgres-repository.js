@@ -71,6 +71,15 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     }
   }
 
+  async function commissionSettlementSchemaReady() {
+    const result=await pool.query(`select
+      to_regclass('public.company_commission_receipts') as receipts,
+      to_regclass('public.partner_commission_distributions') as distributions,
+      to_regclass('public.company_commission_balance_by_lead') as balance`);
+    const row=result.rows[0];
+    return Boolean(row?.receipts&&row?.distributions&&row?.balance);
+  }
+
   async function insertApplication(record) {
     return withTransaction(async client => {
       // Serialize email registration attempts and prevent a pending application from
@@ -1190,6 +1199,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   }
 
   async function recordCompanyCommissionReceipt({leadId,amount,paymentDate,referenceCipher,referenceHash,actorSubject,recordedAt}) {
+    if(!await commissionSettlementSchemaReady())return {conflict:true,reason:"COMMISSION_SETTLEMENT_NOT_MIGRATED"};
     return withTransaction(async client=>{
       const lead=await client.query("select company_id from leads where lead_id=$1 for update",[leadId]);
       if(!lead.rowCount)return null;
@@ -1212,6 +1222,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   }
 
   async function recordPartnerCommissionDistribution({leadId,amount,paymentDate,referenceCipher,referenceHash,actorSubject,recordedAt}) {
+    if(!await commissionSettlementSchemaReady())return {conflict:true,reason:"COMMISSION_SETTLEMENT_NOT_MIGRATED"};
     return withTransaction(async client=>{
       const lead=await client.query("select lead_id from leads where lead_id=$1 for update",[leadId]);
       if(!lead.rowCount)return null;
@@ -1236,6 +1247,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   }
 
   async function listAdminCommissionSettlements() {
+    if(!await commissionSettlementSchemaReady())return {available:false,settlements:[]};
     const result=await pool.query(`select b.*,l.city,l.object_type,l.status as lead_status,
       p.name_cipher partner_name_cipher,c.name_cipher company_name_cipher
       from company_commission_balance_by_lead b
@@ -1243,7 +1255,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       join partners p on p.partner_id=b.partner_id
       left join companies c on c.company_id=b.company_id
       order by l.created_at desc`);
-    return result.rows.map(row=>({
+    return {available:true,settlements:result.rows.map(row=>({
       leadId:row.lead_id,companyId:row.company_id,partnerId:row.partner_id,
       city:row.city,objectType:row.object_type,leadStatus:row.lead_status,
       partnerName:decryptOrNull(row.partner_name_cipher),companyName:decryptOrNull(row.company_name_cipher),
@@ -1251,7 +1263,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       poolDue:Number(row.pool_due),poolReceived:Number(row.pool_received),poolOutstanding:Number(row.pool_outstanding),
       partnerEntitlement:Number(row.partner_amount),partnerDistributed:Number(row.partner_distributed),
       partnerRemaining:Number(row.partner_remaining),platformRetainedFromReceived:Number(row.platform_retained_from_received)
-    }));
+    }))};
   }
 
   async function recordCommissionPayment({leadId,kind,amount,paymentDate,referenceCipher,referenceHash,actorSubject,recordedAt}) {
