@@ -1369,24 +1369,23 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
 
   // OBEKTIKA receives the complete commission pool from the construction company,
   // then records partner distributions separately. Customer receipts are not involved.
-  const companyPoolReceipt = await pool.query(
-    `insert into company_commission_receipts
-      (lead_id,company_id,amount,payment_date,reference_cipher,reference_hash,recorded_by)
-     values ($1,$2,6000,$3,$4,$5,'integration-admin')
-     returning receipt_id`,
-    [leadId,companyId,paymentDate,security.encrypt("synthetic-company-commission-pool"),
-      security.hashOpaque("synthetic-company-commission-pool")]
-  );
-  assert.ok(companyPoolReceipt.rows[0].receipt_id);
-  const partnerDistribution = await pool.query(
-    `insert into partner_commission_distributions
-      (lead_id,partner_id,amount,payment_date,reference_cipher,reference_hash,recorded_by)
-     values ($1,$2,2000,$3,$4,$5,'integration-admin')
-     returning distribution_id`,
-    [leadId,activated.partnerId,paymentDate,security.encrypt("synthetic-partner-distribution"),
-      security.hashOpaque("synthetic-partner-distribution")]
-  );
-  assert.ok(partnerDistribution.rows[0].distribution_id);
+  const companyPoolReceipt = await repository.recordCompanyCommissionReceipt({
+    leadId,amount:6000,paymentDate,
+    referenceCipher:security.encrypt("synthetic-company-commission-pool"),
+    referenceHash:security.hashOpaque("synthetic-company-commission-pool"),
+    actorSubject:"integration-admin",recordedAt:new Date().toISOString()
+  });
+  assert.ok(companyPoolReceipt.receiptId);
+  assert.equal(companyPoolReceipt.poolDue,6000);
+  assert.equal(companyPoolReceipt.totalReceived,6000);
+  const partnerDistribution = await repository.recordPartnerCommissionDistribution({
+    leadId,amount:2000,paymentDate,
+    referenceCipher:security.encrypt("synthetic-partner-distribution"),
+    referenceHash:security.hashOpaque("synthetic-partner-distribution"),
+    actorSubject:"integration-admin",recordedAt:new Date().toISOString()
+  });
+  assert.ok(partnerDistribution.distributionId);
+  assert.equal(partnerDistribution.totalDistributed,2000);
   const settlementBalance = await pool.query(
     "select pool_due,pool_received,pool_outstanding,partner_distributed,partner_remaining,platform_retained_from_received from company_commission_balance_by_lead where lead_id=$1",
     [leadId]
@@ -1397,20 +1396,21 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(Number(settlementBalance.rows[0].partner_distributed),2000);
   assert.equal(Number(settlementBalance.rows[0].partner_remaining),0);
   assert.equal(Number(settlementBalance.rows[0].platform_retained_from_received),4000);
-  await assert.rejects(pool.query(
-    `insert into partner_commission_distributions
-      (lead_id,partner_id,amount,payment_date,reference_cipher,reference_hash,recorded_by)
-     values ($1,$2,1,$3,$4,$5,'integration-admin')`,
-    [leadId,activated.partnerId,paymentDate,security.encrypt("partner-over-entitlement"),
-      security.hashOpaque("partner-over-entitlement")]
-  ),/PARTNER_DISTRIBUTIONS_EXCEED_ENTITLEMENT/);
+  const overEntitlement = await repository.recordPartnerCommissionDistribution({
+    leadId,amount:0.01,paymentDate,
+    referenceCipher:security.encrypt("partner-over-entitlement"),
+    referenceHash:security.hashOpaque("partner-over-entitlement"),
+    actorSubject:"integration-admin",recordedAt:new Date().toISOString()
+  });
+  assert.equal(overEntitlement.conflict,true);
+  assert.equal(overEntitlement.reason,"PARTNER_DISTRIBUTIONS_EXCEED_ENTITLEMENT");
   await assert.rejects(pool.query(
     "update company_commission_receipts set amount=1 where receipt_id=$1",
-    [companyPoolReceipt.rows[0].receipt_id]
+    [companyPoolReceipt.receiptId]
   ),/COMMISSION_LEDGER_IMMUTABLE/);
   await assert.rejects(pool.query(
     "delete from partner_commission_distributions where distribution_id=$1",
-    [partnerDistribution.rows[0].distribution_id]
+    [partnerDistribution.distributionId]
   ),/COMMISSION_LEDGER_IMMUTABLE/);
 
 });
