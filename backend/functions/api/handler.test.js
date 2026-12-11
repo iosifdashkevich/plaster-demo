@@ -1331,6 +1331,24 @@ test("company estimate and signed deal documents are shared with the assigned pa
  assert.equal(saved.companyId,"company-1");
 });
 
+test("verified company can upload its platform agreement without a lead",async()=>{
+ let saved;
+ const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+  getCompanyProfile:async()=>({status:"active",representativeVerificationStatus:"verified"}),
+  createDocumentUploadIntent:async record=>(saved=record,{created:true})};
+ const auth={requireRole:async()=>({companyId:"company-1",userId:"company-user",status:"active"})};
+ const storage={enabled:true,createQuarantineUpload:async input=>({objectKey:`quarantine/${input.documentId}/${input.versionId}`,
+  uploadUrl:"https://private.example/upload",expiresAt:"2026-12-11T12:02:00.000Z",requiredHeaders:{}})};
+ const result=await createHandler({repository,auth,storage,security:testSecurity,scanner:{enabled:false}})(
+  event("POST","/documents/upload-intents",{category:"platform_company_contract",filename:"agreement.pdf",
+   contentType:"application/pdf",contentLength:1024}));
+ assert.equal(result.statusCode,201);
+ assert.equal(saved.category,"platform_company_contract");
+ assert.equal(saved.leadId,null);
+ assert.equal(saved.companyId,"company-1");
+ assert.equal(saved.audience,"company_and_admin");
+});
+
 test("document upload intent validates metadata and never trusts caller tenant IDs", async () => {
   let storageCalls = 0;
   const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x,
