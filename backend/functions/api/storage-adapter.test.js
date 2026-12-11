@@ -31,6 +31,25 @@ test("promotion requires a clean approved version and matching private object id
  assert.ok(calls[2] instanceof classes.HeadObjectCommand);
  assert.equal(calls.some(command=>command instanceof classes.DeleteObjectCommand),false);
 });
+test("promotion retry reuses an existing exact private destination without overwriting it",async()=>{
+ const {adapter,calls,classes}=makeAdapter({destinationExists:true});
+ const result=await adapter.promoteQuarantinedObject({
+  sourceObjectKey:`quarantine/${documentId}/${versionId}`,destinationObjectKey:objectKey,
+  authorized:true,scanStatus:"clean",reviewStatus:"approved",expectedContentLength:1024
+ });
+ assert.equal(result.alreadyPromoted,true);
+ assert.equal(result.sourceRetained,true);
+ assert.equal(calls.filter(command=>command instanceof classes.HeadObjectCommand).length,2);
+ assert.equal(calls.some(command=>command instanceof classes.CopyObjectCommand),false);
+});
+test("promotion refuses to overwrite an existing destination with different bytes",async()=>{
+ const {adapter,calls,classes}=makeAdapter({destinationExists:true,destinationChecksum:"different"});
+ await assert.rejects(adapter.promoteQuarantinedObject({
+  sourceObjectKey:`quarantine/${documentId}/${versionId}`,destinationObjectKey:objectKey,
+  authorized:true,scanStatus:"clean",reviewStatus:"approved",expectedContentLength:1024
+ }),/STORAGE_PROMOTION_VERIFICATION_FAILED/);
+ assert.equal(calls.some(command=>command instanceof classes.CopyObjectCommand),false);
+});
 test("promotion never deletes quarantine source when destination verification fails",async()=>{
  const {adapter,calls,classes}=makeAdapter({destinationLength:2048});
  await assert.rejects(adapter.promoteQuarantinedObject({
