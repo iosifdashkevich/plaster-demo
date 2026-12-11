@@ -23,7 +23,7 @@ test("promotion requires a clean approved version and matching private object id
  const sourceObjectKey=`quarantine/${documentId}/${versionId}`;
  await assert.rejects(adapter.promoteQuarantinedObject({sourceObjectKey,destinationObjectKey:objectKey,authorized:false,scanStatus:"clean",reviewStatus:"approved"}),/STORAGE_PROMOTION_FORBIDDEN/);
  await assert.rejects(adapter.promoteQuarantinedObject({sourceObjectKey,destinationObjectKey:objectKey,authorized:true,scanStatus:"pending",reviewStatus:"approved"}),/STORAGE_DOCUMENT_NOT_RELEASED/);
- await assert.rejects(adapter.promoteQuarantinedObject({sourceObjectKey,destinationObjectKey:objectKey,authorized:true,scanStatus:"clean",reviewStatus:"approved",expectedContentLength:1024}),/STORAGE_SCAN_DIGEST_REQUIRED/);
+ await assert.rejects(adapter.promoteQuarantinedObject({sourceObjectKey,destinationObjectKey:objectKey,authorized:true,scanStatus:"clean",reviewStatus:"approved",expectedContentLength:1024,expectedSha256Hex:scannedSha256}),/STORAGE_SCAN_DIGEST_REQUIRED/);
  await assert.rejects(adapter.promoteQuarantinedObject({sourceObjectKey,destinationObjectKey:`documents/${documentId}/33333333-3333-4333-8333-333333333333`,authorized:true,scanStatus:"clean",reviewStatus:"approved",expectedSha256Hex:scannedSha256}),/STORAGE_OBJECT_ID_MISMATCH/);
  assert.equal(calls.length,0);
  const result=await adapter.promoteQuarantinedObject({sourceObjectKey,destinationObjectKey:objectKey,authorized:true,scanStatus:"clean",reviewStatus:"approved",expectedContentLength:1024,expectedSha256Hex:scannedSha256});
@@ -59,7 +59,7 @@ test("promotion retry reuses an existing exact private destination without overw
  const {adapter,calls,classes}=makeAdapter({destinationExists:true});
  const result=await adapter.promoteQuarantinedObject({
   sourceObjectKey:`quarantine/${documentId}/${versionId}`,destinationObjectKey:objectKey,
-  authorized:true,scanStatus:"clean",reviewStatus:"approved",expectedContentLength:1024
+  authorized:true,scanStatus:"clean",reviewStatus:"approved",expectedContentLength:1024,expectedSha256Hex:scannedSha256
  });
  assert.equal(result.alreadyPromoted,true);
  assert.equal(result.sourceRetained,true);
@@ -70,7 +70,7 @@ test("promotion refuses to overwrite an existing destination with different byte
  const {adapter,calls,classes}=makeAdapter({destinationExists:true,destinationChecksum:"different"});
  await assert.rejects(adapter.promoteQuarantinedObject({
   sourceObjectKey:`quarantine/${documentId}/${versionId}`,destinationObjectKey:objectKey,
-  authorized:true,scanStatus:"clean",reviewStatus:"approved",expectedContentLength:1024
+  authorized:true,scanStatus:"clean",reviewStatus:"approved",expectedContentLength:1024,expectedSha256Hex:scannedSha256
  }),/STORAGE_PROMOTION_VERIFICATION_FAILED/);
  assert.equal(calls.some(command=>command instanceof classes.CopyObjectCommand),false);
 });
@@ -78,7 +78,7 @@ test("promotion never deletes quarantine source when destination verification fa
  const {adapter,calls,classes}=makeAdapter({destinationLength:2048});
  await assert.rejects(adapter.promoteQuarantinedObject({
   sourceObjectKey:`quarantine/${documentId}/${versionId}`,destinationObjectKey:objectKey,
-  authorized:true,scanStatus:"clean",reviewStatus:"approved",expectedContentLength:1024
+  authorized:true,scanStatus:"clean",reviewStatus:"approved",expectedContentLength:1024,expectedSha256Hex:scannedSha256
  }),/STORAGE_PROMOTION_VERIFICATION_FAILED/);
  assert.equal(calls.some(command=>command instanceof classes.DeleteObjectCommand),false);
 });
@@ -90,7 +90,7 @@ test("promotion rejects missing or changed destination MIME and checksum metadat
   const {adapter,calls,classes}=makeAdapter(options);
   await assert.rejects(adapter.promoteQuarantinedObject({
    sourceObjectKey:`quarantine/${documentId}/${versionId}`,destinationObjectKey:objectKey,
-   authorized:true,scanStatus:"clean",reviewStatus:"approved",expectedContentLength:1024
+   authorized:true,scanStatus:"clean",reviewStatus:"approved",expectedContentLength:1024,expectedSha256Hex:scannedSha256
   }),/STORAGE_PROMOTION_VERIFICATION_FAILED/);
   assert.equal(calls.some(command=>command instanceof classes.DeleteObjectCommand),false);
  }
@@ -99,7 +99,7 @@ test("copy failure leaves quarantine source untouched",async()=>{
  const {adapter,calls,classes}=makeAdapter({copyError:new Error("copy unavailable")});
  await assert.rejects(adapter.promoteQuarantinedObject({
   sourceObjectKey:`quarantine/${documentId}/${versionId}`,destinationObjectKey:objectKey,
-  authorized:true,scanStatus:"clean",reviewStatus:"approved",expectedContentLength:1024
+  authorized:true,scanStatus:"clean",reviewStatus:"approved",expectedContentLength:1024,expectedSha256Hex:scannedSha256
  }),/copy unavailable/);
  assert.equal(calls.some(command=>command instanceof classes.DeleteObjectCommand),false);
 });
@@ -107,7 +107,7 @@ test("promotion retains quarantine source until database publication commits",as
  const {adapter,calls,classes}=makeAdapter();
  const result=await adapter.promoteQuarantinedObject({
   sourceObjectKey:`quarantine/${documentId}/${versionId}`,destinationObjectKey:objectKey,
-  authorized:true,scanStatus:"clean",reviewStatus:"approved",expectedContentLength:1024
+  authorized:true,scanStatus:"clean",reviewStatus:"approved",expectedContentLength:1024,expectedSha256Hex:scannedSha256
  });
  assert.equal(result.sourceRetained,true);
  assert.equal(result.sourceObjectKey,`quarantine/${documentId}/${versionId}`);
