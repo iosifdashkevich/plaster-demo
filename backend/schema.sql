@@ -910,11 +910,26 @@ create or replace function protect_document_identity()
 returns trigger
 language plpgsql
 as $document_identity$
+declare
+  assigned_company_id uuid;
 begin
-  if row(new.lead_id,new.partner_id,new.company_id,new.category,new.audience,new.title,new.created_by,new.created_at)
+  if row(new.lead_id,new.partner_id,new.category,new.audience,new.title,new.created_by,new.created_at)
      is distinct from
-     row(old.lead_id,old.partner_id,old.company_id,old.category,old.audience,old.title,old.created_by,old.created_at) then
+     row(old.lead_id,old.partner_id,old.category,old.audience,old.title,old.created_by,old.created_at) then
     raise exception 'DOCUMENT_IDENTITY_IMMUTABLE';
+  end if;
+  if new.company_id is distinct from old.company_id then
+    if old.company_id is not null or new.company_id is null
+       or old.category <> 'partner_source_material'
+       or old.audience <> 'assigned_parties_and_admin'
+       or old.lead_id is null then
+      raise exception 'DOCUMENT_IDENTITY_IMMUTABLE';
+    end if;
+    select company_id into assigned_company_id
+      from leads where lead_id=old.lead_id and partner_id=old.partner_id;
+    if not found or assigned_company_id is distinct from new.company_id then
+      raise exception 'DOCUMENT_COMPANY_ASSIGNMENT_MISMATCH';
+    end if;
   end if;
   if old.deleted_at is not null and new.deleted_at is distinct from old.deleted_at then
     raise exception 'DOCUMENT_DELETION_IMMUTABLE';
@@ -1009,7 +1024,8 @@ create table if not exists document_audit_events (
     'document.auto_rejected',
     'document.access_blocked',
     'document.access_unblocked',
-    'document.quarantine_cleaned'
+    'document.quarantine_cleaned',
+    'document.assigned_company_linked'
   )),
   details jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
