@@ -271,7 +271,7 @@ async function recordCommissionMilestones(t){
  }catch(e){notice("Не удалось зафиксировать даты: "+e.message,true)}
 }
 async function recordCommission(kind,leadId,amount){
- const today=businessDateISO(),date=await chooseDate("Дата фактической выплаты","Укажите дату выплаты: сегодня или будущая дата. Прошедшие даты запрещены. Подтверждайте только согласованную выплату.",{min:today,value:today});if(date===null)return;
+ const today=businessDateISO(),date=await chooseDate("Дата фактической выплаты","Укажите фактическую дату перевода. Можно выбрать прошедшую дату, если запись вносится позже; будущую дату выбрать нельзя.",{max:today,value:today});if(date===null)return;
  const ref=prompt("Уникальный идентификатор перевода из банковской выписки:","");if(ref===null||ref.trim().length<3){notice("Нужен идентификатор платежа.",true);return}
  if(!await plasterConfirm("Подтвердить, что перевод "+Number(amount).toLocaleString("ru-RU")+" ₽ действительно выполнен? Это отметит фактическую выплату в реестре."))return;
  try{await api("/admin/commission-payments",{method:"POST",body:JSON.stringify({leadId,paymentKind:kind,amount:Number(amount),paymentDate:date,reference:ref.trim()})});toast("Комиссионная выплата зафиксирована");await loadCommission()}catch(e){notice("Выплату не удалось зарегистрировать: "+e.message,true)}
