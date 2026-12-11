@@ -52,7 +52,30 @@ form{display:grid;gap:14px;max-width:460px}label{font-weight:650;font-size:14px}
 <div id="configNotice" class="notice hidden">Backend пока не подключён. Кабинет не сохраняет данные локально и не работает в демо-режиме.</div>
 <section id="loginPanel" class="panel"><h2>Вход для компании</h2><p style="margin:5px 0 18px">Вход только по подтверждённому email и паролю. Телефон компании используется как обязательный контактный реквизит, а не как логин.</p>
 <form id="loginForm"><label>Email<input id="email" type="email" autocomplete="username" required maxlength="180"></label><label>Пароль<input id="password" type="password" autocomplete="current-password" required maxlength="256"></label><button id="loginButton" type="submit">Войти в кабинет</button></form><p><a href="./account.html?action=forgot">Забыли пароль?</a> · <a href="./account.html?action=resend">Подтвердить email</a></p><div id="loginStatus" class="statusline" role="status"></div></section>
-<section id="appPanel" class="hidden"><div class="toolbar"><h2>Кабинет компании</h2><div class="actions"><button class="secondary" id="refreshButton">Обновить</button><button class="danger" id="logoutButton" type="button">Выйти</button></div></div><section class="panel" id="companyProfilePanel"><h2>Профиль компании</h2><div id="companyProfileStatus" class="profile-status">Загружаем профиль…</div><div id="companyProfile"></div></section><section class="panel" id="companyDocumentsPanel" style="margin-top:16px"><div class="toolbar"><h2>Документы компании</h2><button class="secondary" id="refreshCompanyDocuments" type="button">Обновить</button></div><p>Регистрационные документы доступны до проверки представителя. Документы сделок и договор с OBEKTIKA откроются после подтверждения полномочий. Скачать можно только опубликованные версии. Перед выдачей временной ссылки сервер повторно проверяет права компании.</p><div id="companyDocuments"><p class="statusline">Загрузка реестра…</p></div></section><div class="toolbar"><h2>Переданные заявки</h2></div>
+<section id="appPanel" class="hidden"><div class="toolbar"><h2>Кабинет компании</h2><div class="actions"><button class="secondary" id="refreshButton">Обновить</button><button class="danger" id="logoutButton" type="button">Выйти</button></div></div><section class="panel" id="companyProfilePanel"><h2>Профиль компании</h2><div id="companyProfileStatus" class="profile-status">Загружаем профиль…</div><div id="companyProfile"></div></section><section class="panel" id="companyDocumentsPanel" style="margin-top:16px"><div class="toolbar"><h2>Документы компании</h2><button class="secondary" id="refreshCompanyDocuments" type="button">Обновить</button></div><p>Регистрационные документы доступны до проверки представителя. Документы сделок и договор с OBEKTIKA откроются после подтверждения полномочий. Скачать можно только опубликованные версии. Перед выдачей временной ссылки сервер повторно проверяет права компании.</p><div class="document-upload" style="margin:14px 0;padding:14px;border:1px solid var(--line);border-radius:12px">
+ <h3 style="margin:0 0 8px">Загрузить документ</h3>
+ <p class="statusline">PDF, JPG, PNG или WebP · до 15 МБ. Документ попадёт в закрытый карантин, пройдёт антивирусную проверку и будет передан администратору на рассмотрение.</p>
+ <form id="companyDocumentUploadForm">
+  <label for="companyUploadCategory">Тип документа</label>
+  <select id="companyUploadCategory" required style="width:100%;margin:6px 0 10px">
+   <option value="company_registration">Регистрационные документы компании</option>
+   <option value="representative_authority">Документы о полномочиях представителя</option>
+   <option value="company_estimate">Утверждённая смета</option>
+   <option value="customer_company_contract">Договор с клиентом</option>
+   <option value="partner_company_contract">Договор с партнёром</option>
+   <option value="customer_payment_confirmation">Подтверждение оплаты клиента</option>
+   <option value="acceptance_act">Акт приёмки</option>
+  </select>
+  <div id="companyUploadLeadWrap" hidden><label for="companyUploadLead">Объект / заявка</label><select id="companyUploadLead" style="width:100%;margin:6px 0 10px"><option value="">Сначала загрузите список заявок</option></select></div>
+  <label for="companyUploadTitle">Название документа (необязательно)</label>
+  <input id="companyUploadTitle" maxlength="180" placeholder="Например, смета по объекту" style="width:100%;margin:6px 0 10px">
+  <label for="companyUploadFile">Файл</label>
+  <input id="companyUploadFile" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" required style="display:block;width:100%;margin:6px 0 10px">
+  <button class="primary" id="companyUploadSubmit" type="submit">Загрузить документ</button>
+  <p id="companyUploadMessage" class="statusline" role="status" aria-live="polite"></p>
+ </form>
+</div>
+<div id="companyDocuments"><p class="statusline">Загрузка реестра…</p></div></section><div class="toolbar"><h2>Переданные заявки</h2></div>
 <div class="lead-filters"><label for="companyLeadStatusFilter">Статус заявки</label><select id="companyLeadStatusFilter"><option value="">Все заявки</option><option value="transferred">Ожидают решения</option><option value="in_progress">В работе</option><option value="contract">Договор заключён</option><option value="paid">Объект закрыт</option><option value="rejected">Отклонены</option><option value="closed">Закрыты без сделки</option></select></div>
 <div id="appStatus" class="statusline" role="status"></div><div id="leads" class="grid"></div>
 <div class="list-pager" id="companyLeadPager"><button class="secondary" id="companyLeadPrev" type="button" disabled>Назад</button><span id="companyLeadPageInfo" aria-live="polite">Загрузка списка…</span><button class="secondary" id="companyLeadNext" type="button" disabled>Далее</button></div><section class="panel" id="companyReportHistoryPanel" style="margin-top:20px"><div class="toolbar"><h2>История отчётов</h2><button class="secondary" id="refreshReportsButton" type="button">Обновить</button></div><p>Здесь отображаются ваши отправленные отчёты и решение администратора. Отчёт не является подтверждением поступления оплаты.</p><div id="companyReports" class="grid" style="margin-top:16px"></div>
@@ -85,6 +108,7 @@ function writeSessionToken(value){try{sessionStorage.setItem(COMPANY_TOKEN_KEY,v
 function removeSessionToken(){try{sessionStorage.removeItem(COMPANY_TOKEN_KEY)}catch{}}
 let token=readSessionToken();
 let companyRepresentativeVerified=false;
+let companyUploadLeads=[];
 const COMPANY_PAGE_SIZE=25;
 let companyLeadOffset=0,companyLeadTotal=0,companyReportOffset=0,companyReportTotal=0;
 
@@ -216,6 +240,36 @@ async function downloadCompanyDocument(item,version,button){
  }finally{button.disabled=false}
 }
 function rootNotice(message){const node=$("companyDocuments");if(node)node.append(el("div","empty",message))}
+const COMPANY_PROFILE_DOCUMENT_CATEGORIES=new Set(["company_registration","representative_authority"]);
+function renderCompanyUploadLeadOptions(){
+ const select=$("companyUploadLead"),wrap=$("companyUploadLeadWrap"),category=$("companyUploadCategory");if(!select||!wrap||!category)return;
+ const needsLead=!COMPANY_PROFILE_DOCUMENT_CATEGORIES.has(category.value);wrap.hidden=!needsLead;select.required=needsLead;
+ const previous=select.value;select.replaceChildren();
+ const placeholder=el("option","","Выберите объект");placeholder.value="";select.append(placeholder);
+ companyUploadLeads.forEach(item=>{const option=el("option","",[item.clientName||"Клиент",item.city||"Город не указан",item.objectType||"Объект"].filter(Boolean).join(" · "));option.value=item.leadId;select.append(option)});
+ if(companyUploadLeads.some(item=>item.leadId===previous))select.value=previous;
+}
+async function uploadCompanyDocument(event){
+ event.preventDefault();
+ const form=$("companyDocumentUploadForm"),button=$("companyUploadSubmit"),message=$("companyUploadMessage"),file=$("companyUploadFile").files?.[0],category=$("companyUploadCategory").value,leadId=COMPANY_PROFILE_DOCUMENT_CATEGORIES.has(category)?null:$("companyUploadLead").value;
+ message.textContent="";
+ if(!file||(!COMPANY_PROFILE_DOCUMENT_CATEGORIES.has(category)&&!leadId)){message.textContent="Выберите объект и файл.";return}
+ if(file.size<1||file.size>15*1024*1024){message.textContent="Размер файла должен быть не более 15 МБ.";return}
+ if(!["application/pdf","image/jpeg","image/png","image/webp"].includes(file.type)){message.textContent="Допустимы только PDF, JPG, PNG и WebP.";return}
+ button.disabled=true;message.textContent="Создаём защищённую загрузку…";
+ try{
+  const intent=await request("/documents/upload-intents",{method:"POST",body:JSON.stringify({category,leadId,filename:file.name,contentType:file.type,contentLength:file.size,title:$("companyUploadTitle").value.trim()||null})});
+  const put=await fetch(intent.uploadUrl,{method:"PUT",headers:intent.requiredHeaders||{"content-type":file.type},body:file,credentials:"omit",redirect:"error"});
+  if(!put.ok)throw new Error("DOCUMENT_BINARY_UPLOAD_FAILED");
+  message.textContent="Файл передан в карантин. Запускаем проверку…";
+  await request("/documents/"+encodeURIComponent(intent.documentId)+"/versions/"+encodeURIComponent(intent.versionId)+"/complete-upload",{method:"POST",body:"{}"});
+  form.reset();renderCompanyUploadLeadOptions();message.textContent="Файл загружен и отправлен на проверку. После проверки администратор примет решение о публикации.";
+  await loadCompanyDocuments();
+ }catch(error){
+  const messages={DOCUMENT_STORAGE_NOT_CONFIGURED:"Яндекс Object Storage ещё не подключён на сервере.",DOCUMENT_SCANNER_NOT_CONFIGURED:"Антивирусная проверка ещё не подключена. Загрузка пока закрыта.",DOCUMENT_REGISTRY_MIGRATION_REQUIRED:"Сначала требуется установить миграцию реестра документов.",DOCUMENT_BINARY_UPLOAD_FAILED:"Не удалось передать файл в хранилище. Повторите попытку."};
+  message.textContent=messages[error.message]||"Не удалось загрузить документ: "+error.message;
+ }finally{button.disabled=false}
+}
 async function loadCompanyDocuments(){
  if(!token)return;const root=$("companyDocuments");if(!root)return;root.replaceChildren(el("p","statusline","Загружаем документы…"));
  try{const data=await request("/company/documents?limit=50&offset=0"),documents=Array.isArray(data.documents)?data.documents:[];root.replaceChildren();
@@ -242,6 +296,8 @@ async function loadLeads(reset=true){
   const selectedStatus=$("companyLeadStatusFilter").value;
   if(selectedStatus)query.set("status",selectedStatus);
   const data=await request("/company/leads?"+query);
+  companyUploadLeads=Array.isArray(data.leads)?data.leads:[];
+  renderCompanyUploadLeadOptions();
   companyLeadTotal=Number(data.total)||0;
   (data.leads||[]).forEach(l=>root.append(card(l)));
   status("Заявок по выбранному фильтру: "+companyLeadTotal+".");
@@ -295,6 +351,9 @@ async function changeLead(id,next,note){try{await request("/company/leads/"+id,{
 $("loginForm").addEventListener("submit",async e=>{e.preventDefault();if(!API){status("API не настроен. Вход временно недоступен.","loginStatus");return;}const button=$("loginButton");button.disabled=true;status("Проверяем доступ…","loginStatus");try{const data=await request("/auth/login",{method:"POST",body:JSON.stringify({email:$("email").value.trim(),password:$("password").value})});if(data.user?.role!=="company")throw new Error("Эта учётная запись не является аккаунтом компании.");token=data.token;if(!writeSessionToken(token)){token="";removeSessionToken();throw new Error("Не удалось сохранить сессию в браузере. Разрешите хранилище сайта и повторите вход.")}showApp();await loadCompanyProfile();await Promise.all([loadLeads(),loadCompanyReports(),loadCompanyDocuments()]);await obNotifyLoad();}catch(err){status(err.message==="EMAIL_VERIFICATION_REQUIRED"?"Подтвердите email по ссылке из письма или запросите письмо повторно.":"Вход не выполнен: "+err.message,"loginStatus");}finally{button.disabled=false;}});
 $("refreshButton").addEventListener("click",async()=>{await loadCompanyProfile();await Promise.all([loadLeads(),loadCompanyReports(),loadCompanyDocuments()]);});
 $("refreshReportsButton").addEventListener("click",()=>loadCompanyReports());
+$("companyDocumentUploadForm").addEventListener("submit",uploadCompanyDocument);
+$("companyUploadCategory").addEventListener("change",renderCompanyUploadLeadOptions);
+renderCompanyUploadLeadOptions();
 $("refreshCompanyDocuments").addEventListener("click",loadCompanyDocuments);
 $("companyLeadStatusFilter").addEventListener("change",()=>loadLeads(true));
 $("companyLeadPrev").addEventListener("click",()=>{companyLeadOffset=Math.max(0,companyLeadOffset-COMPANY_PAGE_SIZE);loadLeads(false)});
