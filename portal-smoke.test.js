@@ -84,9 +84,9 @@ test("admin partner finance card handles leads without commission terms", () => 
 test("admin commission setup sends the mandatory 8 percent advance threshold", () => {
   const admin = fs.readFileSync(new URL("./admin.html", import.meta.url), "utf8");
   const repository = fs.readFileSync(new URL("./backend/functions/api/postgres-repository.js", import.meta.url), "utf8");
-  assert.ok(admin.includes('customerAdvanceRequired:(Math.round(Number(estimate)*8)/100).toFixed(2)'),
+  assert.ok(admin.includes('customerAdvanceRequired:(percentMoney(estimate,8)).toFixed(2)'),
     "admin API payload must include the 8 percent threshold in kopeks");
-  assert.ok(repository.includes("const customerAdvanceRequired=Math.round(Number(terms.estimateAmount)*8)/100"),
+  assert.ok(repository.includes("const customerAdvanceRequired=percentOfMoney(terms.estimateAmount,8)"),
     "repository must enforce the threshold independently of client input");
 });
 
