@@ -1435,6 +1435,35 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         }, origin);
       }
 
+      const documentAccessMatch = path.match(/^\\/admin\\/documents\\/([0-9a-f-]{36})\\/access$/i);
+      if (method === "PATCH" && documentAccessMatch) {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal?.userId) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        if (typeof repository.setDocumentAccessBlocked !== "function")
+          return response(503, { error: "DOCUMENT_ACCESS_BLOCK_NOT_CONFIGURED" }, origin);
+        let body;
+        try { body = readBody(event); }
+        catch (error) {
+          return response(error.message === "BODY_TOO_LARGE" ? 413 : 400,
+            { error: error.message === "BODY_TOO_LARGE" ? "BODY_TOO_LARGE" : "INVALID_REQUEST_BODY" }, origin);
+        }
+        if (typeof body.blocked !== "boolean" ||
+            (typeof body.note !== "undefined" && (typeof body.note !== "string" || body.note.trim().length > 2000)))
+          return response(400, { error: "INVALID_DOCUMENT_ACCESS_STATE" }, origin);
+        try {
+          const result = await repository.setDocumentAccessBlocked({
+            documentId:documentAccessMatch[1],blocked:body.blocked,
+            actorSubject:principal.userId,note:body.note||"",changedAt:new Date().toISOString()
+          });
+          if (result?.notFound) return response(404, { error: "DOCUMENT_NOT_FOUND" }, origin);
+          return response(200, {documentId:documentAccessMatch[1],blocked:result.blocked,changed:result.changed}, origin);
+        } catch (error) {
+          if (error?.code === "42P01" || error?.code === "42703")
+            return response(503, { error: "DOCUMENT_REGISTRY_MIGRATION_REQUIRED" }, origin);
+          throw error;
+        }
+      }
+
       if (method === "GET" && path === "/admin/documents") {
         const principal = await auth?.requireAdmin?.(event);
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
