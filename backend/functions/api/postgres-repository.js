@@ -1572,7 +1572,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       await client.query(
         `insert into documents(document_id,lead_id,partner_id,company_id,category,audience,title,created_by,created_at)
          values($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-        [record.documentId,record.leadId || null,partnerId,record.companyId || null,record.category,
+        [record.documentId,record.leadId || null,partnerId,companyId,record.category,
          record.audience,record.title || null,record.actorUserId,record.createdAt]
       );
       await client.query(
