@@ -191,7 +191,7 @@ test("partner commission second installment is guarded in schema and rollout mig
 
 test("commission payout date guard rejects future dates but allows actual historical transfer dates", () => {
   assert.match(payoutDateMigration,/COMMISSION_PAYMENT_DATE_IN_FUTURE/);
-  assert.match(payoutDateMigration,/new\\.payment_date > v_today_moscow/);
+  assert.match(payoutDateMigration,/new\.payment_date > v_today_moscow/);
   assert.doesNotMatch(payoutDateMigration,/COMMISSION_PAYMENT_DATE_BACKDATED/);
   assert.match(payoutDateMigration,/before insert on commission_payments/i);
 });
