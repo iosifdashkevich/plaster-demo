@@ -334,6 +334,8 @@ test("admin document registry allows decisions only for quarantined clean pendin
   assert.ok(html.includes('reviewStatus:$(\"documentReviewFilter\").value'));
   assert.ok(html.includes("version.versionId"),
     "review UI must use the versionId field returned by the document registry DTO");
+  assert.ok(html.includes('quarantined:"В карантине"')&&html.includes('available:"Опубликован"'),
+    "document lifecycle states must be localized in the admin registry");
   assert.ok(html.includes('version.reviewStatus==="pending_review"&&version.uploadStatus==="quarantined"&&version.scanStatus==="clean"'),
     "review controls must require a pending review, quarantined upload and clean scan");
   assert.ok(html.includes('"/admin/documents/"+encodeURIComponent(item.documentId)+"/versions/"+encodeURIComponent(version.versionId)+"/review"'),
