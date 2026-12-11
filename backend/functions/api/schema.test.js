@@ -25,6 +25,15 @@ test("commission platform share is derived from pool and partner rate", () => {
 });
 
 
+
+test("commission terms lock after a company submits financial facts", async () => {
+  const migration = await readFile(new URL("../../migrations/20261226_commission_terms_lock_after_company_report.sql", import.meta.url), "utf8");
+  for (const source of [schema,migration]) {
+    assert.match(source,/protect_commission_terms_after_payment/i);
+    assert.match(source,/from company_deal_reports[\\s\\S]*estimate_amount is not null or contract_amount is not null or coalesce\\(payment_amount,0\\)>0/i);
+    assert.match(source,/COMMISSION_TERMS_LOCKED_AFTER_FINANCIAL_EVENT/);
+  }
+});
 test("reference schema mirrors the final PostgreSQL commission payout integrity guard", async () => {
   const initialMigration = await readFile(new URL("../../migrations/20261219_commission_payout_integrity_guard.sql", import.meta.url), "utf8");
   const actualDateMigration = await readFile(new URL("../../migrations/20261223_commission_payout_actual_date_guard.sql", import.meta.url), "utf8");
