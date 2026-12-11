@@ -120,7 +120,7 @@ function fakePool(script) {
 const security = { decrypt: value => "plain:" + value, encrypt: value => "enc:" + value };
 
 test("document publication lock uses a session advisory lock and always releases it", async () => {
-  const pool=fakePool(sql=>({rowCount:1,rows:sql.includes("pg_try_advisory_lock")?[{locked:true}]:[]}));
+  const pool=fakePool(sql=>({rowCount:1,rows:sql.includes("pg_try_advisory_lock")?[{locked:true}]:sql.includes("pg_advisory_unlock")?[{unlocked:true}]:[]}));
   const repo=createPostgresRepository({pool,security});
   let ran=false;
   const result=await repo.withDocumentPublicationLock({
@@ -134,7 +134,7 @@ test("document publication lock uses a session advisory lock and always releases
   assert.deepEqual(pool.calls[0].params,pool.calls[1].params);
 });
 test("document publication lock releases its session lock when publication fails", async () => {
-  const pool=fakePool(sql=>({rowCount:1,rows:sql.includes("pg_try_advisory_lock")?[{locked:true}]:[]}));
+  const pool=fakePool(sql=>({rowCount:1,rows:sql.includes("pg_try_advisory_lock")?[{locked:true}]:sql.includes("pg_advisory_unlock")?[{unlocked:true}]:[]}));
   const repo=createPostgresRepository({pool,security});
   await assert.rejects(repo.withDocumentPublicationLock({
     documentId:"11111111-1111-4111-8111-111111111111",
@@ -143,6 +143,22 @@ test("document publication lock releases its session lock when publication fails
   assert.equal(pool.calls.length,2);
   assert.match(pool.calls[1].sql,/pg_advisory_unlock/);
 });
+test("document publication lock destroys its connection when PostgreSQL does not confirm unlock", async () => {
+  let releasedWith=null;
+  const pool={
+    async connect(){return {
+      async query(sql){return sql.includes("pg_try_advisory_lock")?{rows:[{locked:true}]}:{rows:[{unlocked:false}]};},
+      release(error){releasedWith=error||null;}
+    };}
+  };
+  const repo=createPostgresRepository({pool,security});
+  await assert.rejects(repo.withDocumentPublicationLock({
+    documentId:"11111111-1111-4111-8111-111111111111",
+    versionId:"22222222-2222-4222-8222-222222222222"
+  },async()=>"published"),/DOCUMENT_PUBLICATION_LOCK_RELEASE_FAILED/);
+  assert.match(releasedWith?.message||"",/DOCUMENT_PUBLICATION_LOCK_RELEASE_FAILED/);
+});
+
 test("document publication lock returns immediately when another publisher owns the lock", async () => {
   const pool=fakePool(sql=>({rowCount:1,rows:sql.includes("pg_try_advisory_lock")?[{locked:false}]:[]}));
   const repo=createPostgresRepository({pool,security});
