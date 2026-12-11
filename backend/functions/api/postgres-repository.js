@@ -1638,9 +1638,12 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     const lockKey=`obektika:document-publication:${documentId}:${versionId}`;
     let locked=false;
     try {
-      await client.query("select pg_advisory_lock(hashtextextended($1, 0))",[lockKey]);
+      const acquired=await client.query(
+        "select pg_try_advisory_lock(hashtextextended($1, 0)) as locked",[lockKey]
+      );
+      if(acquired.rows?.[0]?.locked!==true) return {locked:false};
       locked=true;
-      return await operation();
+      return {locked:true,result:await operation()};
     } finally {
       if(locked) {
         try {
