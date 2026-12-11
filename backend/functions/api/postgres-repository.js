@@ -1639,6 +1639,69 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   }
 
 
+  async function listExpiredDocumentUploadIntents({limit=100,graceMinutes=15}={}) {
+    const safeLimit=Math.min(Math.max(Number.parseInt(limit,10)||100,1),500);
+    const safeGrace=Math.min(Math.max(Number.parseInt(graceMinutes,10)||15,1),1440);
+    const result=await pool.query(
+      `select d.document_id,v.document_version_id,v.storage_key,v.upload_expires_at
+       from documents d join document_versions v on v.document_id=d.document_id
+       where v.upload_status='pending_upload' and v.upload_expires_at is not null
+         and v.upload_expires_at <= now() - ($2::int * interval '1 minute')
+       order by v.upload_expires_at asc
+       limit $1`,
+      [safeLimit,safeGrace]
+    );
+    return result.rows.map(row=>({
+      documentId:row.document_id,versionId:row.document_version_id,
+      objectKey:row.storage_key,uploadExpiresAt:row.upload_expires_at
+    }));
+  }
+
+  async function getExpiredDocumentUploadCleanupIntent({documentId,versionId,graceMinutes=15}={}) {
+    const safeGrace=Math.min(Math.max(Number.parseInt(graceMinutes,10)||15,1),1440);
+    const result=await pool.query(
+      `select v.storage_key,v.upload_expires_at
+       from documents d join document_versions v on v.document_id=d.document_id
+       where d.document_id=$1 and v.document_version_id=$2
+         and v.upload_status='pending_upload' and v.upload_expires_at is not null
+         and v.upload_expires_at <= now() - ($3::int * interval '1 minute')
+       limit 1`,
+      [documentId,versionId,safeGrace]
+    );
+    const row=result.rows[0];
+    return row?{documentId,versionId,objectKey:row.storage_key,uploadExpiresAt:row.upload_expires_at}:null;
+  }
+
+  async function markDocumentUploadExpired({documentId,versionId,actorSubject="system:document-upload-cleanup",expiredAt=new Date().toISOString()}={}) {
+    return withTransaction(async client=>{
+      const current=await client.query(
+        `select v.upload_status,v.upload_expires_at
+         from documents d join document_versions v on v.document_id=d.document_id
+         where d.document_id=$1 and v.document_version_id=$2
+         for update of d,v`,
+        [documentId,versionId]
+      );
+      if(!current.rowCount)return {notFound:true};
+      const row=current.rows[0];
+      if(row.upload_status!=="pending_upload"||!row.upload_expires_at||
+         new Date(row.upload_expires_at).getTime()>Date.now()-15*60*1000)
+        return {notExpired:true};
+      const updated=await client.query(
+        `update document_versions set upload_status='failed'
+         where document_id=$1 and document_version_id=$2 and upload_status='pending_upload'
+         returning document_version_id`,
+        [documentId,versionId]
+      );
+      if(!updated.rowCount)return {notExpired:true};
+      await client.query(
+        `insert into document_audit_events(document_id,document_version_id,actor_subject,action,details,created_at)
+         values($1,$2,$3,'upload.failed',$4::jsonb,$5)`,
+        [documentId,versionId,actorSubject,JSON.stringify({reason:"signed_upload_expired",uploadExpiresAt:row.upload_expires_at}),expiredAt]
+      );
+      return {expired:true};
+    });
+  }
+
   async function withDocumentPublicationLock({documentId,versionId}={}, operation) {
     if(typeof documentId!=="string"||!documentId||typeof versionId!=="string"||!versionId||typeof operation!=="function")
       throw new Error("DOCUMENT_PUBLICATION_LOCK_INPUT_INVALID");
@@ -1973,5 +2036,5 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return {deleted:Number(result.rowCount||0)};
   }
 
-  return { getAccountByEmailHash, setPendingAccountEmail, createAuthEmailToken, markAuthEmailOutboxSent, markAuthEmailOutboxFailed, consumeAuthEmailToken, createDocumentUploadIntent, getDocumentUploadIntent, completeDocumentUpload, withDocumentPublicationLock, getDocumentPublicationIntent, markDocumentVersionAvailable, reviewDocumentVersion, getDocumentDownloadIntent, recordDocumentAccessGrant, listPartnerDocuments, listCompanyDocuments, listAdminDocuments, createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, deleteAllNotifications, reconcilePartnerCommissionNotifications, recordCommissionMilestones, ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, listCompanyLeadEvents, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listPartnerLeadEvents, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
+  return { listExpiredDocumentUploadIntents, getExpiredDocumentUploadCleanupIntent, markDocumentUploadExpired, getAccountByEmailHash, setPendingAccountEmail, createAuthEmailToken, markAuthEmailOutboxSent, markAuthEmailOutboxFailed, consumeAuthEmailToken, createDocumentUploadIntent, getDocumentUploadIntent, completeDocumentUpload, withDocumentPublicationLock, getDocumentPublicationIntent, markDocumentVersionAvailable, reviewDocumentVersion, getDocumentDownloadIntent, recordDocumentAccessGrant, listPartnerDocuments, listCompanyDocuments, listAdminDocuments, createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, deleteAllNotifications, reconcilePartnerCommissionNotifications, recordCommissionMilestones, ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, listCompanyLeadEvents, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listPartnerLeadEvents, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }
