@@ -1672,15 +1672,16 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return row?{documentId,versionId,objectKey:row.storage_key,uploadExpiresAt:row.upload_expires_at}:null;
   }
 
-  async function markDocumentUploadExpired({documentId,versionId,actorSubject="system:document-upload-cleanup",expiredAt=new Date().toISOString()}={}) {
+  async function markDocumentUploadExpired({documentId,versionId,graceMinutes=15,actorSubject="system:document-upload-cleanup",expiredAt=new Date().toISOString()}={}) {
+    const safeGrace=Math.min(Math.max(Number.parseInt(graceMinutes,10)||15,1),1440);
     return withTransaction(async client=>{
       const current=await client.query(
         `select v.upload_status,v.upload_expires_at,
-                (v.upload_expires_at <= now() - interval '15 minutes') as grace_elapsed
+                (v.upload_expires_at <= now() - ($3::int * interval '1 minute')) as grace_elapsed
          from documents d join document_versions v on v.document_id=d.document_id
          where d.document_id=$1 and v.document_version_id=$2
          for update of d,v`,
-        [documentId,versionId]
+        [documentId,versionId,safeGrace]
       );
       if(!current.rowCount)return {notFound:true};
       const row=current.rows[0];
