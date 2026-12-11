@@ -160,7 +160,7 @@ async function loadPartnerCommission(){
 }
 
 function partnerDocumentLabel(value){return ({partner_source_material:"Материалы по объекту",company_estimate:"Смета",customer_company_contract:"Договор с клиентом",platform_company_contract:"Договор с OBEKTIKA",partner_company_contract:"Договор с партнёром",customer_payment_confirmation:"Подтверждение оплаты",acceptance_act:"Акт приёмки"})[value]||value||"Документ"}
-function partnerDocumentStatus(value){return ({pending_upload:"Ожидает загрузки",uploaded:"Загружен",pending:"Ожидает проверки",clean:"Проверен",infected:"Обнаружена угроза",failed:"Ошибка проверки",pending_review:"На проверке",approved:"Одобрен",rejected:"Отклонён"})[value]||value||"Не указан"}
+function partnerDocumentStatus(value){return ({pending_upload:"Ожидает загрузки",uploaded:"Загружен",pending:"Ожидает проверки",clean:"Проверен антивирусом",not_scanned:"Антивирусная проверка не выполнялась",infected:"Обнаружена угроза",failed:"Ошибка проверки",pending_review:"На проверке",approved:"Одобрен",rejected:"Отклонён"})[value]||value||"Не указан"}
 function partnerDocumentError(code){if(code==="DOCUMENT_REGISTRY_MIGRATION_REQUIRED")return "Реестр документов станет доступен после установки миграции базы данных.";if(code==="DOCUMENT_REGISTRY_NOT_CONFIGURED")return "Реестр документов пока не настроен на сервере.";return "Не удалось загрузить документы. Попробуйте обновить раздел."}
 async function downloadPartnerDocument(item,version,button){
  if(!item?.documentId||!version?.versionId)return;
@@ -194,12 +194,12 @@ async function uploadPartnerDocument(event){
   const intent=await api("/documents/upload-intents",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({category:"partner_source_material",leadId,filename:file.name,contentType:file.type,contentLength:file.size,title:$("#partnerUploadTitle").value.trim()||null})});
   const put=await fetch(intent.uploadUrl,{method:"PUT",headers:intent.requiredHeaders||{"content-type":file.type},body:file,credentials:"omit",redirect:"error"});
   if(!put.ok)throw new Error("DOCUMENT_BINARY_UPLOAD_FAILED");
-  message.textContent="Файл передан в карантин. Запускаем проверку…";
+  message.textContent="Файл передан в закрытый карантин. Сервер проверяет целостность; антивирусная проверка пока не выполняется.";
   await api("/documents/"+encodeURIComponent(intent.documentId)+"/versions/"+encodeURIComponent(intent.versionId)+"/complete-upload",{method:"POST",body:"{}"});
-  form.reset();message.textContent="Файл загружен и отправлен на проверку. После проверки администратор примет решение о публикации.";
+  form.reset();message.textContent="Файл загружен в закрытый карантин. Антивирусная проверка не выполнялась; администратор должен вручную проверить документ и принять решение о публикации.";
   await loadPartnerDocuments();
  }catch(error){
-  const messages={DOCUMENT_STORAGE_NOT_CONFIGURED:"Яндекс Object Storage ещё не подключён на сервере.",DOCUMENT_SCANNER_NOT_CONFIGURED:"Антивирусная проверка ещё не подключена. Загрузка пока закрыта.",DOCUMENT_REGISTRY_MIGRATION_REQUIRED:"Сначала требуется установить миграцию реестра документов.",DOCUMENT_BINARY_UPLOAD_FAILED:"Не удалось передать файл в хранилище. Повторите попытку."};
+  const messages={DOCUMENT_STORAGE_NOT_CONFIGURED:"Яндекс Object Storage ещё не подключён на сервере.",DOCUMENT_HASHING_NOT_CONFIGURED:"Серверная проверка целостности не настроена.",DOCUMENT_HASHING_UNAVAILABLE:"Не удалось проверить целостность файла.",DOCUMENT_REGISTRY_MIGRATION_REQUIRED:"Сначала требуется установить миграцию реестра документов.",DOCUMENT_BINARY_UPLOAD_FAILED:"Не удалось передать файл в хранилище. Повторите попытку."};
   message.textContent=messages[error.message]||"Не удалось загрузить документ: "+error.message;
  }finally{button.disabled=false}
 }
