@@ -723,7 +723,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         let contractAmount = null;
         if (rawAmount !== undefined && rawAmount !== null && rawAmount !== "") {
           const raw=String(rawAmount).trim();
-          if (!/^(?:\\d+(?:\\.\\d{1,2})?|\\.\\d{1,2})$/.test(raw))
+          if (!/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(raw))
             return response(400,{error:"INVALID_DEAL_REPORT"},origin);
           contractAmount=Number(raw);
           if(!Number.isFinite(contractAmount)||contractAmount<=0||contractAmount>999999999999)
@@ -852,7 +852,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (result.conflict) return response(409, { error: result.reason }, origin);
         return response(201, result, origin);
       }
-      const commissionTermsRoute = /^\\/admin\\/leads\\/([0-9a-f-]{36})\\/commission$/.exec(path);
+      const commissionTermsRoute = /^\/admin\/leads\/([0-9a-f-]{36})\/commission$/.exec(path);
       if (commissionTermsRoute && method === "PUT") {
         const principal = await auth?.requireAdmin?.(event);
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
@@ -864,7 +864,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const partnerRaw=String(body.partnerPercent??"").trim();
         const estimate=Number(estimateRaw),poolRate=Number(poolRaw),partnerRate=Number(partnerRaw);
         const companyId=cleanString(body.companyId,36);
-        const amountHasKopekPrecision=value=>/^(?:\\d+(?:\\.\\d{1,2})?|\\.\\d{1,2})$/.test(value);
+        const amountHasKopekPrecision=value=>/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(value);
         if(!amountHasKopekPrecision(estimateRaw)||!amountHasKopekPrecision(poolRaw)||!amountHasKopekPrecision(partnerRaw)||
           !Number.isFinite(estimate)||estimate<=0||estimate>999999999999||
           !Number.isFinite(poolRate)||poolRate<5||poolRate>8||
