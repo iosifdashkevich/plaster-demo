@@ -186,8 +186,7 @@ function createDealReportForm(leadId){
  const form=el("form","report-form"),heading=el("h4","","Отчёт по сделке");
  const fields=[
   ["contactedAt","Дата и время контакта","datetime-local"],
-  ["estimateAmount","Смета, ₽","number"],
-  ["contractAmount","Сумма договора, ₽","number"],
+  ["contractEstimateAmount","Утверждённая смета / сумма основного договора, ₽","number"],
   ["paymentAmount","Фактически полученная предоплата / оплата, ₽","number"],
   ["paymentDate","Дата оплаты","date"]
  ];
@@ -214,8 +213,7 @@ function createDealReportForm(leadId){
   if(value("note"))body.note=value("note");
   if(!Object.keys(body).length){message.textContent="Заполните хотя бы одно поле отчёта.";return;}
   if(body.paymentAmount!==undefined&&!body.paymentDate){message.textContent="Для суммы оплаты укажите дату оплаты.";return;}
-  if(Number(body.paymentAmount)>0&&body.contractAmount===undefined){message.textContent="Перед отражением предоплаты укажите сумму основного договора.";return;}
-  if(body.estimateAmount!==undefined&&body.contractAmount!==undefined&&body.estimateAmount!==body.contractAmount){message.textContent="Сумма основного договора должна совпадать с утверждённой сметой.";return;}
+  if(Number(body.paymentAmount)>0&&body.contractEstimateAmount===undefined){message.textContent="Перед отражением предоплаты укажите сумму основного договора.";return;}
   submit.disabled=true;message.textContent="Отправляем…";
   try{const result=await request("/company/leads/"+leadId+"/report",{method:"POST",body:JSON.stringify(body)});form.reset();await Promise.all([loadLeads(),loadCompanyReports()]);status("Отчёт отправлен и ожидает проверки администратора.");}
   catch(err){message.textContent="Не удалось отправить отчёт: "+err.message;}
