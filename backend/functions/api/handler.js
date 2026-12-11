@@ -715,45 +715,29 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (access.error) return access.error;
         const principal = access.principal;
         const body = readBody(event);
-        const parseAmount = value => {
-          if (value === undefined || value === null || value === "") return null;
-          const raw=String(value).trim();
-          // Monetary reports are stored in numeric(14,2); reject fractions of a kopek
-          // instead of allowing PostgreSQL to silently round the submitted value.
-          if (!/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(raw)) return NaN;
-          const n=Number(raw);
-          return Number.isFinite(n) && n>=0 && n<=999999999999 ? n : NaN;
-        };
-        const paymentAmount=parseAmount(body.paymentAmount);
-        const canonicalAmount=parseAmount(body.contractEstimateAmount);
-        const legacyEstimateAmount=parseAmount(body.estimateAmount), legacyContractAmount=parseAmount(body.contractAmount);
-        const legacyAmountsSupplied=legacyEstimateAmount!==null||legacyContractAmount!==null;
-        const legacyAmountsMatch=!legacyAmountsSupplied||
-          (legacyEstimateAmount!==null&&legacyContractAmount!==null&&legacyEstimateAmount===legacyContractAmount);
-        const canonicalMatchesLegacy=canonicalAmount===null||
-          ((!legacyAmountsSupplied)||(legacyEstimateAmount===canonicalAmount&&legacyContractAmount===canonicalAmount));
-        const estimateAmount=canonicalAmount!==null?canonicalAmount:legacyEstimateAmount;
-        const contractAmount=canonicalAmount!==null?canonicalAmount:legacyContractAmount;
-        const contactedAt=body.contactedAt ? new Date(body.contactedAt) : null;
-        const paymentDate=body.paymentDate ? cleanString(body.paymentDate,10) : null;
-        const parsedPaymentDate=paymentDate?new Date(paymentDate+"T00:00:00Z"):null;
-        const paymentDateValid=!paymentDate||(paymentDate.length===10&&paymentDate>=currentDateInTimeZone()&&parsedPaymentDate&&!Number.isNaN(parsedPaymentDate.getTime())&&parsedPaymentDate.toISOString().slice(0,10)===paymentDate);
+        const rawAmount = body.contractEstimateAmount ?? body.estimateAmount ?? body.contractAmount;
+        let contractAmount = null;
+        if (rawAmount !== undefined && rawAmount !== null && rawAmount !== "") {
+          const raw=String(rawAmount).trim();
+          if (!/^(?:\\d+(?:\\.\\d{1,2})?|\\.\\d{1,2})$/.test(raw))
+            return response(400,{error:"INVALID_DEAL_REPORT"},origin);
+          contractAmount=Number(raw);
+          if(!Number.isFinite(contractAmount)||contractAmount<=0||contractAmount>999999999999)
+            return response(400,{error:"INVALID_DEAL_REPORT"},origin);
+        }
+        const contactedAt=body.contactedAt?new Date(body.contactedAt):null;
         const note=cleanString(body.note,1000);
-        if ([canonicalAmount,legacyEstimateAmount,legacyContractAmount,estimateAmount,contractAmount,paymentAmount].some(Number.isNaN) ||
-            !legacyAmountsMatch || !canonicalMatchesLegacy ||
-            (body.contactedAt && (!contactedAt||Number.isNaN(contactedAt.getTime()))) ||
-            (!paymentDateValid) ||
-            (estimateAmount===null&&contractAmount===null&&paymentAmount===null&&!contactedAt&&!note) ||
-            ((estimateAmount===null)!==(contractAmount===null)) ||
-            (estimateAmount!==null&&estimateAmount!==contractAmount) ||
-            (paymentAmount!==null&&!paymentDate) ||
-            (paymentAmount!==null&&paymentAmount>0&&contractAmount===null)) return response(400,{error:"INVALID_DEAL_REPORT"},origin);
+        if((body.contactedAt&&(!contactedAt||Number.isNaN(contactedAt.getTime())))||
+           (contractAmount===null&&!contactedAt&&!note))
+          return response(400,{error:"INVALID_DEAL_REPORT"},origin);
         const result=await repository.insertCompanyDealReport(companyReport[1],principal.companyId,{
-          contactedAt:contactedAt?contactedAt.toISOString():null,estimateAmount,contractAmount,paymentAmount,paymentDate,
+          contactedAt:contactedAt?contactedAt.toISOString():null,
+          estimateAmount:contractAmount,contractAmount,
+          paymentAmount:null,paymentDate:null,
           noteCipher:note?security.encrypt(note):null
         },{actorSubject:principal.userId,createdAt:new Date().toISOString()});
         if(!result)return response(404,{error:"ASSIGNED_LEAD_NOT_FOUND"},origin);
-        if(result.conflict)return response(409,{error:"LEAD_STATUS_CONFLICT",currentStatus:result.currentStatus},origin);
+        if(result.conflict)return response(409,{error:result.reason||"LEAD_STATUS_CONFLICT",currentStatus:result.currentStatus},origin);
         return response(201,result,origin);
       }
       const companyLead = /^\/company\/leads\/([0-9a-f-]{36})$/.exec(path);
@@ -766,13 +750,12 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const note = cleanString(body.note, 1000);
         if (!["in_progress", "contract", "paid", "closed", "rejected"].includes(status) || (["rejected", "closed"].includes(status) && note.length < 3))
           return response(400, { error: "INVALID_COMPANY_DECISION" }, origin);
-        if (status === "paid" && (body.workCompleted !== true || body.finalPaymentReceived !== true))
-          return response(400, { error: "CLOSEOUT_CONFIRMATIONS_REQUIRED", message: "Подтвердите завершение работ и получение остатка оплаты." }, origin);
+        if (status === "paid" && body.workCompleted !== true)
+          return response(400, { error: "WORK_COMPLETION_CONFIRMATION_REQUIRED", message: "Подтвердите завершение работ на объекте." }, origin);
         const result = await repository.updateCompanyLead(companyLead[1], principal.companyId,
-          { status, note, workCompleted: body.workCompleted === true, finalPaymentReceived: body.finalPaymentReceived === true, actorSubject: principal.userId, updatedAt: new Date().toISOString() });
+          { status, note, workCompleted: body.workCompleted === true, actorSubject: principal.userId, updatedAt: new Date().toISOString() });
         if (!result) return response(404, { error: "ASSIGNED_LEAD_NOT_FOUND" }, origin);
         if (result.conflict) return response(409, { error: "LEAD_STATUS_CONFLICT", currentStatus: result.currentStatus }, origin);
-        if (result.closeoutNotVerified) return response(409, { error: "CLOSEOUT_PAYMENT_NOT_VERIFIED", message: "Закрытие доступно после подтверждения администратором полной оплаты по основному договору." }, origin);
         return response(200, { leadId: result.leadId, status: result.status }, origin);
       }
       if (method === "POST" && path === "/partner-applications") {
