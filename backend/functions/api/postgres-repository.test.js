@@ -1149,7 +1149,7 @@ test("expired document upload finalization uses database grace, fails pending ve
 });
 
 
-test("approved lead transfer remains available before the optional document registry migration", async () => {
+test("approved lead transfer remains available before the partner document assignment migration", async () => {
   const pool=fakePool(sql=>{
     if(["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return {rowCount:0,rows:[]};
     if(sql.startsWith("select company_id,inn,representative_verification_status from companies"))
@@ -1160,7 +1160,7 @@ test("approved lead transfer remains available before the optional document regi
       return {rowCount:1,rows:[{exists:true}]};
     if(sql.startsWith("update leads set company_id")) return {rowCount:1,rows:[]};
     if(sql.startsWith("select to_regclass('public.documents')"))
-      return {rowCount:1,rows:[{documents:null,audit_events:null}]};
+      return {rowCount:1,rows:[{documents:"documents",audit_events:"document_audit_events",assignment_event_supported:false}]};
     if(sql.startsWith("insert into lead_status_events") || sql.startsWith("insert into audit_log") || sql.startsWith("insert into user_notifications"))
       return {rowCount:1,rows:[]};
     throw new Error("unexpected pre-registry assignment query: "+sql);
@@ -1187,7 +1187,7 @@ test("approved lead transfer requires signed agreements and commission terms, th
     if(sql.startsWith("update leads set company_id"))
       return {rowCount:1,rows:[]};
     if(sql.startsWith("select to_regclass('public.documents')"))
-      return {rowCount:1,rows:[{documents:"documents",audit_events:"document_audit_events"}]};
+      return {rowCount:1,rows:[{documents:"documents",audit_events:"document_audit_events",assignment_event_supported:true}]};
     if(sql.startsWith("update documents set company_id"))
       return {rowCount:1,rows:[{document_id:"partner-source-doc-1"}]};
     if(sql.startsWith("insert into document_audit_events"))
