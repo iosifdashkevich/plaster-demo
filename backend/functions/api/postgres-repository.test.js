@@ -307,6 +307,7 @@ test("approved estimate becomes contract amount and commission base", async () =
   const pool = fakePool(sql => {
     if (sql.startsWith("BEGIN") || sql.startsWith("COMMIT") || sql.startsWith("ROLLBACK")) return { rowCount: 0, rows: [] };
     if (sql.startsWith("select partner_id,company_id,status from leads")) return { rowCount: 1, rows: [{ partner_id: "partner-1", company_id: "company-1", status: "approved" }] };
+    if (sql.startsWith("select company_id from companies")) return {rowCount:1,rows:[{company_id:"company-1"}]};
     if (sql.startsWith("select 1 from commission_payments")) return { rowCount: 0, rows: [] };
     if (sql.startsWith("insert into deal_commission_terms")) return { rowCount: 1, rows: [{ estimate_amount: "568933", total_pool_percent: "8", platform_percent: "7", partner_percent: "1", admin_amount: "39825.31", partner_amount: "5689.33", customer_advance_required: "0", contract_signed_at: null, object_accepted_at: null }] };
     return { rowCount: 1, rows: [] };
@@ -329,6 +330,7 @@ test("commission pool remainder absorbs kopek rounding so platform and partner e
     if(["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return {rowCount:0,rows:[]};
     if(sql.startsWith("select partner_id,company_id,status from leads"))
       return {rowCount:1,rows:[{partner_id:"partner-1",company_id:"company-1",status:"approved"}]};
+    if(sql.startsWith("select company_id from companies")) return {rowCount:1,rows:[{company_id:"company-1"}]};
     if(sql.startsWith("select 1 from commission_payments")) return {rowCount:0,rows:[]};
     if(sql.startsWith("insert into deal_commission_terms"))
       return {rowCount:1,rows:[{estimate_amount:"100.10",total_pool_percent:"5",platform_percent:"3",
