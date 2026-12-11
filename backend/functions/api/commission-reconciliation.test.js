@@ -19,7 +19,7 @@ test("partner commission projection reads platform distributions and exposes onl
   if(sql.includes("to_regclass('public.company_commission_receipts')"))
    return {rows:[{receipts:"company_commission_receipts",distributions:"partner_commission_distributions",balance:"company_commission_balance_by_lead"}]};
   if(sql.includes("from deal_commission_terms t join leads l"))
-   return {rows:[{lead_id:"lead-1",estimate_amount:"100000",partner_amount:"2000",city:"Москва",object_type:"Квартира",legacy_history:false}]};
+   return {rows:[{lead_id:"lead-1",estimate_amount:"100000",partner_amount:"2000",city:"Москва",object_type:"Квартира",legacy_history:false,platform_received:true}]};
   if(sql.includes("from commission_payments"))
    return {rows:[]};
   if(sql.includes("from partner_commission_distributions"))
@@ -32,6 +32,7 @@ test("partner commission projection reads platform distributions and exposes onl
  assert.equal(item.remainingAmount,1250);
  assert.equal(item.settlementAvailable,true);
  assert.equal(item.payoutStatus,"partially_paid");
+ assert.equal(item.platformReceived,true);
  assert.equal(item.lastPaymentDate,"2026-12-11");
  for(const key of ["totalPoolPercent","platformPercent","adminPercent","adminAmount","platformRetainedFromReceived","reference","recordedBy"])
   assert.equal(Object.hasOwn(item,key),false);
