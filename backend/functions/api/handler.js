@@ -807,7 +807,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
         if (typeof repository.listAdminCommissionSettlements !== "function")
           return response(503, { error: "COMMISSION_SETTLEMENT_REPOSITORY_NOT_CONFIGURED" }, origin);
-        return response(200, { settlements: await repository.listAdminCommissionSettlements() }, origin);
+        return response(200, await repository.listAdminCommissionSettlements(), origin);
       }
       const companyCommissionReceiptRoute = /^\/admin\/leads\/([0-9a-f-]{36})\/commission-receipts$/.exec(path);
       if (companyCommissionReceiptRoute && method === "POST") {
