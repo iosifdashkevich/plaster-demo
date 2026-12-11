@@ -7,7 +7,7 @@ import { cleanupExpiredDocumentUploads } from "./document-upload-cleanup.js";
 
 export function parseCleanupInteger(value, fallback, minimum, maximum, errorCode) {
   if (value === undefined || value === null || value === "") return fallback;
-  if (typeof value !== "string" || !/^\\d+$/.test(value)) throw new Error(errorCode);
+  if (typeof value !== "string" || !/^\d+$/.test(value)) throw new Error(errorCode);
   const parsed = Number(value);
   if (!Number.isSafeInteger(parsed) || parsed < minimum || parsed > maximum) throw new Error(errorCode);
   return parsed;
