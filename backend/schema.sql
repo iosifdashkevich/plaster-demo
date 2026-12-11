@@ -1328,6 +1328,7 @@ create or replace function guard_company_commission_receipt_insert()
 returns trigger language plpgsql as $receipt_guard$
 declare
   actual_company uuid;
+  terms_company uuid;
   pool_due numeric(14,2);
   already_received numeric(14,2);
 begin
@@ -1338,11 +1339,14 @@ begin
     raise exception 'COMMISSION_RECEIPT_COMPANY_MISMATCH';
   end if;
 
-  select round(estimate_amount*total_pool_percent/100,2)
-    into pool_due
+  select company_id,round(estimate_amount*total_pool_percent/100,2)
+    into terms_company,pool_due
     from deal_commission_terms where lead_id=new.lead_id for update;
   if not found or pool_due is null or pool_due<=0 then
     raise exception 'COMMISSION_TERMS_NOT_FOUND';
+  end if;
+  if terms_company is distinct from new.company_id then
+    raise exception 'COMMISSION_TERMS_COMPANY_MISMATCH';
   end if;
 
   select coalesce(sum(amount),0)::numeric(14,2)
