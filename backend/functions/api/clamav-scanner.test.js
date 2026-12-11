@@ -12,7 +12,7 @@ async function fakeClamd(answer) {
     socket.on("data", chunk => {
       buffer = Buffer.concat([buffer, chunk]);
       if (buffer.includes(Buffer.from([0,0,0,0]))) {
-        socket.end(Buffer.from(answer + "\\0", "utf8"));
+        socket.end(Buffer.from(answer + "\0", "utf8"));
       }
     });
   });
