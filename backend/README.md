@@ -261,3 +261,10 @@ The worker can be invoked as a one-shot scheduled process after Yandex storage, 
 npm run cleanup-document-uploads
 ```
 It requires the same backend-only PostgreSQL, PII encryption/HMAC, and Yandex S3 environment variables as the API. It exits non-zero if the private storage provider is not configured. Schedule it from a trusted private job runner (for example, a private cloud job/cron); do not expose it as an unauthenticated HTTP endpoint. Start with a 15-minute grace period and bounded batches; monitor the JSON summary and retry failures. The command is not currently scheduled or enabled. It only cleans expired `pending_upload` intents. Infected, rejected, or already-quarantined objects are deliberately excluded until a separate legally approved retention period and evidence-preservation policy are defined.
+
+
+### Cleanup worker input and deletion-scope hardening
+- Batch size and expiry grace are now strict bounded integers: 1–500 candidates and 1–1440 minutes. Invalid environment values fail before the database pool is opened; malformed direct worker options fail before candidate listing.
+- Every candidate identity must be a UUID, and the fresh database object key must exactly equal `quarantine/{documentId}/{versionId}`. A valid-looking quarantine key for a different document/version is rejected before storage deletion.
+- The worker validates the injected clock before writing the expiry audit timestamp. Failures after object deletion remain retryable because the database state is not marked failed unless the audited transition succeeds.
+- These checks further constrain the private cleanup process; they do not enable or schedule it, change bucket policy, or authorize document retention/deletion outside expired pending uploads.
