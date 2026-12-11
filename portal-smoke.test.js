@@ -131,7 +131,7 @@ test("company deal report accepts today or future payment dates and refreshes af
   assert.ok(html.includes("Даты договора, приёмки и оплаты указываются только сегодняшние или будущие"), "company UI must explain the no-backdating rule");
   assert.ok(html.includes("Фактически полученная предоплата / оплата, ₽"), "company UI must clearly identify the customer advance field");
   assert.ok(html.includes("Минимальный порог для открытия первой выплаты партнёру — 8%"), "company UI must explain the minimum advance threshold");
-  assert.match(html,/if\s*\(Number\(body\.paymentAmount\)>0&&body\.contractAmount===undefined\)/, "a payment report must include the main contract amount");
+  assert.match(html,/if\s*\(Number\(body\.paymentAmount\)>0&&body\.contractEstimateAmount===undefined\)/, "a payment report must include the single approved estimate/main-contract amount");
 });
 
 
