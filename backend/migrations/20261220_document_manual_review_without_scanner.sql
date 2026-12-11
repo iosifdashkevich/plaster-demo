@@ -24,7 +24,7 @@ alter table document_audit_events add constraint document_audit_events_action_ch
   check (action in (
     'document.created','upload.intent_created','upload.completed','upload.failed',
     'scan.completed','scan.skipped','review.approved','review.rejected',
-    'document.soft_deleted','access.granted'
+    'document.published','document.soft_deleted','access.granted'
   ));
 
 create or replace function protect_document_version()
@@ -38,6 +38,15 @@ begin
      row(old.document_id,old.version_number,old.storage_key,old.original_filename,
          old.detected_mime_type,old.byte_size,old.uploaded_by,old.created_at) then
     raise exception 'DOCUMENT_VERSION_CONTENT_IMMUTABLE';
+  end if;
+
+  if old.published_storage_key is not null and new.published_storage_key is distinct from old.published_storage_key then
+    raise exception 'DOCUMENT_PUBLISHED_STORAGE_KEY_IMMUTABLE';
+  end if;
+  if old.published_storage_key is null and new.published_storage_key is not null
+     and (old.upload_status <> 'quarantined' or new.upload_status <> 'available'
+       or old.scan_status not in ('clean','not_scanned') or old.review_status <> 'approved') then
+    raise exception 'DOCUMENT_PUBLICATION_TRANSITION_INVALID';
   end if;
 
   if old.sha256_hex is not null and new.sha256_hex is distinct from old.sha256_hex then
