@@ -1398,7 +1398,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   async function getPartnerCommission(partnerId) {
     const readiness=await commissionSettlementSchemaReady();
     const rows=await pool.query(`select t.lead_id,t.estimate_amount,t.partner_amount,l.city,l.object_type,
-      exists(select 1 from commission_payments cp where cp.lead_id=t.lead_id) as legacy_history
+      exists(select 1 from commission_payments cp where cp.lead_id=t.lead_id) as legacy_history,
+      ${readiness? "exists(select 1 from company_commission_receipts cr where cr.lead_id=t.lead_id)":"false"} as platform_received
       from deal_commission_terms t join leads l on l.lead_id=t.lead_id
       where t.partner_id=$1 order by t.updated_at desc`,[partnerId]);
     const legacyPayments=await pool.query(
@@ -1422,8 +1423,9 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         estimateAmount:Number(row.estimate_amount),partnerCommission:entitlement,
         paidAmount,remainingAmount:fromKopeks(Math.max(0,toKopeks(entitlement)-toKopeks(paidAmount))),
         lastPaymentDate:payment?.date||null,legacyHistory:legacy,
+        platformReceived:readiness&&!legacy&&Boolean(row.platform_received),
         settlementAvailable:readiness&&!legacy,
-        payoutStatus:legacy?"historical":!readiness?"migration_pending":paidAmount>=entitlement?"paid":paidAmount>0?"partially_paid":"awaiting_platform_receipt"
+        payoutStatus:legacy?"historical":!readiness?"migration_pending":paidAmount>=entitlement?"paid":paidAmount>0?"partially_paid":row.platform_received?"awaiting_distribution":"awaiting_company_receipt"
       };
     });
   }
