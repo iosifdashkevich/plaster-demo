@@ -90,7 +90,7 @@ with checks(migration, marker, present) as (
          exists(select 1 from information_schema.columns where table_schema='public' and table_name='document_versions' and column_name='quarantine_deleted_at')
   union all
   select '20261223_commission_payout_actual_date_guard', 'commission_payout_integrity_guard function references actual payout-date logic',
-         exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='enforce_commission_payout_integrity' and pg_get_functiondef(p.oid) ilike '%CURRENT_DATE%')
+         exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='enforce_commission_payout_integrity' and pg_get_functiondef(p.oid) ilike '%COMMISSION_PAYMENT_DATE_IN_FUTURE%' and pg_get_functiondef(p.oid) ilike '%Europe/Moscow%')
   union all
   select '20261224_company_report_single_contract_base_guard', 'company_report_single_contract_base_guard trigger',
          exists(select 1 from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relname='company_deal_reports' and t.tgname='company_report_single_contract_base_guard' and not t.tgisinternal)
