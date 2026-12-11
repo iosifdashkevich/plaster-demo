@@ -279,6 +279,8 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(Number(migratedUnpaidTerms.rows[0].platform_percent),4);
   assert.equal(Number(migratedUnpaidTerms.rows[0].admin_amount),4000);
   assert.equal(Number(migratedUnpaidTerms.rows[0].partner_amount),2000);
+  const signedAt=new Date(Date.parse(now)+13000).toISOString();
+  const acceptedAt=new Date(Date.parse(now)+14000).toISOString();
   const recordedMilestones=await repository.recordCommissionMilestones(leadId,{
     contractSignedAt:signedAt,objectAcceptedAt:acceptedAt,actorSubject:"integration-admin",
     recordedAt:new Date(Date.parse(now)+1700).toISOString()
