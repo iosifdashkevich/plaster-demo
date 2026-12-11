@@ -90,3 +90,10 @@ The operational model is now:
 The partner cabinet now reads the new partner distribution ledger. The company cabinet reports only contact, approved estimate/main contract amount, documents and work progress. Object closeout requires work completion only. Commission setup no longer requests an 8% customer advance or contract/acceptance milestone dates.
 
 Legacy customer payment and legacy commission payout write endpoints return HTTP 410. Legacy read-only history remains retained. Existing deals with rows in the old `commission_payments` ledger are flagged and blocked from new ledger entries until their history is reconciled. The new settlement migration is additive and must be applied through the approved release before production operations are enabled.
+
+
+## Migration 20261230 — remove customer advance gate
+
+Run `20261230_remove_customer_advance_commission_gate.sql` after `20261229_company_commission_settlement_ledgers.sql`.
+
+It removes the old 8% customer-advance minimum constraint, sets the compatibility field default to zero, retains a nonnegative check, and updates the commission-terms immutability trigger to protect the new company-to-platform receipts and partner distributions. Historical values and payment rows are not rewritten or deleted. New commission terms no longer depend on customer advances or contract/acceptance milestone dates.
