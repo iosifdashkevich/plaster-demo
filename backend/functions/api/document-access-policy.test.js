@@ -112,6 +112,15 @@ test("company verification files remain visible to their own pending company and
   assert.equal(canReadDocument(pendingCompany, { ...verificationFile, audience: "admin_only" }), false);
 });
 
+test("administrator access block prevents partner and company downloads but preserves admin investigation access",()=>{
+ const blocked={category:"company_estimate",partnerId:"partner-1",companyId:"company-1",
+   leadId:"lead-1",audience:"assigned_parties_and_admin",accessBlockedAt:"2026-12-11T12:00:00.000Z"};
+ assert.equal(canReadDocument(partner,blocked),false);
+ assert.equal(canReadDocument(verifiedCompany,blocked),false);
+ assert.equal(canReadDocument(admin,blocked),true);
+ assert.equal(canReadDocument(partner,{...blocked,accessBlockedAt:null}),true);
+});
+
 test("admin-only, deleted and unknown-audience documents are never disclosed to non-admins", () => {
   const base = { category: "company_estimate", partnerId: "partner-1", companyId: "company-1" };
   assert.equal(canReadDocument(partner, { ...base, audience: "admin_only" }), false);
