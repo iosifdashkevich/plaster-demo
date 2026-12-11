@@ -2,7 +2,11 @@
 
 ## Current implementation boundary
 
-The document registry migration and role policy are a private foundation. This release candidate exposes metadata-only list endpoints for administrator, partner and company cabinets. A provider-neutral S3-compatible adapter contract and unit tests now exist, including a disabled-by-default adapter, private quarantine keys, short-lived presigned targets, size/MIME limits, object inspection, approval-gated quarantine-to-private promotion, download URL generation and privileged deletion. The admin publication endpoint now copies the approved version to its deterministic private destination, commits the published key and `available` state with an immutable audit event, and only then attempts quarantine cleanup. Promotion verifies destination size, detected MIME metadata and the provider SHA-256 checksum when available, but deliberately retains the quarantine source until the database publication transaction commits. A separate fail-closed scanner boundary validates scanner outcomes, detected MIME and a trusted SHA-256 digest. The handler now receives both adapters through dependency injection and implements the upload-intent and upload-completion API boundaries. The production runtime deliberately injects disabled storage and scanner adapters: no provider SDK, bucket, credentials or malware-scanning service is configured, so neither route can issue an upload URL or finalize a file in production. The API itself never receives binary bytes; an enabled client would upload directly to private quarantine storage. The migration is unapplied; do not send real personal data or production files to this branch.
+The document registry, tenant access policy, private S3-compatible storage adapter and upload lifecycle are implemented in the draft branch. The current workflow is designed for automatic processing: the authenticated user creates an upload intent, uploads directly to a private quarantine key, and completes the upload. The API verifies provider-side object size and MIME metadata, calculates SHA-256 from the stored bytes, and records the result. If antivirus is configured, its definitive clean/infected result is used. If antivirus is not configured, the file is explicitly marked `not_scanned`; this is never represented as a clean scan.
+
+Eligible files are automatically copied to their deterministic private `documents/{documentId}/{versionId}` key, marked available in PostgreSQL, and made downloadable only through authenticated role/tenant checks. There is no mandatory administrator review or publish step. An administrator can block access to an individual document in exceptional cases; the action is audited and can be reversed by an administrator. A block prevents partner/company access but preserves administrator access for investigation.
+
+**Production remains fail-closed.** Runtime storage is still disabled until the private Yandex bucket, least-privilege credentials, backend secrets and live storage checks are approved. No malware scanning service is configured. The migrations are unapplied; do not send real personal data or production files to this branch.
 
 ## Document categories
 
@@ -18,67 +22,74 @@ The document registry migration and role policy are a private foundation. This r
 
 ## Access model
 
-- Administrators can review every document.
+- Administrators can inspect all documents, including documents whose participant access has been blocked.
 - Partners can submit source material only for their own lead and can read only documents explicitly shared with their partner scope.
 - A company representative whose verification is pending may submit and read only their own company's registration/authority documents. They cannot access lead documents.
 - A verified, active company can submit deal documents only for leads assigned to that company and can read only its own explicitly shared documents. Its own OBEKTIKA agency agreement (`platform_company_contract`) is visible after representative verification even though it is not attached to a lead.
 - Client/customer documents must not be exposed to unrelated partners or companies. The authenticated API must tenant-scope the database query before applying the document access predicate.
 - The internal storage key, provider credentials, signed URLs and raw private metadata must never be returned as ordinary document metadata.
+- An administrator access block is checked both by the role policy and again inside the database transaction that records a download grant. The API cannot issue a participant download URL after a block.
 
-## Version and review lifecycle
+## Automatic upload and release lifecycle
 
-Each logical document has immutable numbered versions. Replacing a file creates a new version; it never overwrites an earlier binary. Review applies to an exact version and does not carry forward to a replacement.
+Each logical document has immutable numbered versions. Replacing a file creates a new version; it never overwrites an earlier binary.
 
-Expected lifecycle:
+1. `pending_upload`: the server creates a short-lived private upload intent. The browser does not choose the storage key and cannot supply a trusted digest.
+2. The client uploads directly to the private quarantine key. Upload URLs are short-lived and create-only; the same key cannot be overwritten.
+3. `POST /documents/{documentId}/versions/{versionId}/complete-upload` verifies provider-side object size and metadata and calculates SHA-256 from the stored bytes. Browser-supplied checksums are not trusted.
+4. With an enabled scanner, a definitive clean result is recorded as `scan_status=clean`; an infected result is recorded as `rejected` and is never released. Scanner errors fail closed and leave the upload retryable.
+5. Without an enabled scanner, the server records `scan_status=not_scanned` and an immutable `scan.skipped` audit event. Format, size and digest checks are not a substitute for malware detection.
+6. Eligible versions are automatically marked as system-released; no administrator approval is required. The storage adapter copies the immutable quarantine object to the private document prefix and verifies the destination bytes before PostgreSQL commits `upload_status=available` and the `document.published` audit event.
+7. Only after the database commit does the API attempt quarantine cleanup. If the copy or database commit fails, the operation can be retried safely. If cleanup fails after commit, the document remains available and the response reports `cleanupPending=true`.
+8. Partner/company downloads require an available version, a live role/tenant match, an unblocked document and a fresh short-lived HTTPS URL. Downloads are forced as attachments. The API records `access.granted` after rechecking the access state in the database transaction.
 
-1. `pending_upload`: server has created a private upload intent; binary is not yet trusted. The SHA-256 is intentionally null at this stage because the server has not inspected the uploaded bytes.
-2. `quarantined`: upload is present but not available to users. `POST /documents/{documentId}/versions/{versionId}/complete-upload` checks provider-side object length, then calls the injected scanner against the private quarantine object. Only scanner-produced SHA-256 and a definitive scan outcome are persisted; a browser-supplied digest is never accepted. An infected result remains quarantined with `scan_status=rejected`.
-3. `scan_status=clean`: a configured malware/content scanner has explicitly cleared the version.
-4. `review_status=approved`: an administrator approved that exact clean version.
-5. `upload_status=available`: only then may the API issue a short-lived, authenticated download/view grant.
+The system does not expose public URLs. `not_scanned` is never renamed to `clean`. The user interface clearly states when antivirus scanning was not performed.
 
-Rejected or failed versions remain in the audit history and are not served. The scanner boundary is an injectable contract; the adapter validates the result shape but the provider implementation must stream and inspect the actual object bytes, verify file signatures, calculate SHA-256 over the full stream and run malware detection. A missing, unavailable or indeterminate scanner must fail closed and must not finalize the upload.
+## Administrator access controls
 
-## Metadata endpoints now implemented
+- The Documents tab is a registry and exception-management view, not a mandatory review queue.
+- It displays upload status, scan status, whether release was automatic, and the document's partner/company/lead scope.
+- Administrators can block or restore participant access to an individual document. The optional reason is encrypted before persistence; the immutable audit log records `document.access_blocked` or `document.access_unblocked`.
+- Administrators retain access to blocked files for investigation.
+- The old review/publish API routes remain for compatibility with historical records during this draft transition, but the current cabinet no longer presents them as required workflow steps. New eligible uploads use automatic release.
 
-- `GET /admin/documents?reviewStatus=pending_review|approved|rejected&limit=&offset=`: administrator-only registry listing and review queue.
-- `POST /admin/documents/{documentId}/versions/{versionId}/review`: administrator-only decision for the exact version. Only a quarantined version with a clean scan can be approved or rejected; the operation locks the version, stores the review note encrypted, and appends an immutable audit event. Repeated decisions conflict. This endpoint does not publish the file or make it downloadable.
-- `GET /partner/documents?limit=&offset=`: active partner session; query is scoped to the authenticated partner and returns only partner-shared lead documents.
+## API endpoints
+
+- `GET /admin/documents?limit=&offset=`: administrator-only document registry.
+- `PATCH /admin/documents/{documentId}/access`: administrator-only access block/unblock; body contains a boolean `blocked` and optional note.
+- `GET /partner/documents?limit=&offset=`: active partner session; only partner-shared lead documents.
 - `GET /company/documents?limit=&offset=`: active company session. A pending representative sees only that company's registration/authority documents. After representative verification, the company also sees its own OBEKTIKA agency agreement and documents for leads assigned to that company.
-- Responses contain document identity, category/audience, title, creator/time and latest-version display metadata/status. The repository applies tenant-scoped SQL first; the API then applies `canReadDocument` as a second authorization layer. Partner/company responses strip internal tenant IDs. Responses deliberately omit storage keys, SHA-256 hashes, encrypted review notes, provider details and signed URLs.
-- `POST /documents/upload-intents` accepts metadata only, derives tenant ownership from the authenticated session, applies `canCreateDocument`, and writes the document, first pending version and audit events in one PostgreSQL transaction. Lead ownership/assignment and company verification are rechecked under database locks. Caller-supplied tenant IDs are ignored. The response contains only a short-lived upload URL, required headers, expiry and opaque IDs — never the storage key.
-- `POST /documents/{documentId}/versions/{versionId}/complete-upload` is scoped to the original uploader and tenant. It performs provider-side HEAD length verification, asks the scanner to inspect the private quarantine object, and finalizes only a valid clean/infected result. SHA-256, scan status and append-only audit events are written in one transaction. Duplicate finalization is rejected; scanner errors leave the upload pending for a controlled retry.
-- The runtime injects disabled storage and scanner adapters. Therefore upload-intent and completion routes return safe errors until a private provider and real scanner are configured. No production upload is enabled; there is no local/public fallback.
+- `POST /documents/upload-intents`: accepts metadata only, derives tenant ownership from the authenticated session, applies `canCreateDocument`, and writes the document, first pending version and audit events in one PostgreSQL transaction.
+- `POST /documents/{documentId}/versions/{versionId}/complete-upload`: scoped to the original uploader and tenant; verifies the uploaded object, records trusted hash/scan evidence, automatically releases eligible versions, commits availability, and attempts quarantine cleanup. It is idempotent for a quarantined or already available version, allowing safe retry after transient storage/database errors.
+- `GET /documents/{documentId}/versions/{versionId}/download`: role-scoped participant download; requires an available and unblocked version.
+- `GET /admin/documents/{documentId}/versions/{versionId}/download`: administrator download for investigation, including blocked files.
 
+Responses contain document identity, category/audience, title, creator/time and latest-version display metadata/status. They omit storage keys, SHA-256 hashes, encrypted notes, provider details and signed URLs except for the short-lived URL returned by an authorized download endpoint.
 
 ## Cabinet UI integration
 
-- Partner cabinet renders only the authenticated partner's metadata list from `GET /partner/documents`.
-- Company cabinet renders its own registration/authority files while representative verification is pending; the API exposes assigned-deal documents and the platform agreement only after verification.
-- Administrator cabinet has a dedicated Documents tab with a review-status filter and tenant/deal identifiers for administrative triage.
-- All three views show latest version, filename, category, size, upload/scan/review states and date. They do not expose object keys, checksums, storage URLs or private repository fields.
-- The administrator cabinet exposes approve/reject controls only for the exact version whose upload is quarantined and whose malware scan is clean. Rejection requires a reason; the optional review note is encrypted server-side. The decision is confirmed in the UI and the queue refreshes after the server response. Approval does not publish the file or grant download access. A separate publish control appears only for the exact version after clean scanning and approval; it calls the admin-only publication endpoint and reports deferred quarantine cleanup without misrepresenting the committed publication state. The runtime storage provider and scanner remain disabled, so the control safely returns a configuration error until approved infrastructure is connected. Partner, company and admin cabinets now show a download control only for an available exact version. The authenticated routes `/documents/{documentId}/versions/{versionId}/download` and `/admin/documents/{documentId}/versions/{versionId}/download` repeat tenant checks, require an available clean approved version, issue a 60-second HTTPS signed URL, and append `access.granted` before returning it. The repository rechecks ownership, company active/representative-verification state and publication state in the grant transaction. Object keys are never returned to the browser. The UI explains the storage-not-configured state; runtime downloads remain safely unavailable until the approved private provider is configured.
-- Missing document-registry migration has a dedicated explanatory empty/error state.
+- Partner and company cabinets display their own authorized document metadata and expose downloads only for available versions.
+- The administrator cabinet displays the full registry and provides block/unblock controls. It no longer requires a review or publish action for each upload.
+- All cabinets display the antivirus state. A `not_scanned` file is explicitly labelled as not scanned.
+- The UI does not expose object keys, checksums, storage URLs or private repository fields.
+- Access to participant files is checked server-side; hiding a button in the browser is not treated as authorization.
 
-## Remaining API/storage sequence
+## Migration order and rollout blockers
 
-1. Authenticated caller requests an upload intent. The API validates category, lead ownership/assignment, audience, file limits and current account status. **Implemented, but disabled in runtime until storage and scanner are configured.**
-2. API creates the logical document/version and a random private object key server-side. The object key is never client-selected. **Transactional repository implementation added.**
-3. Configured storage adapter issues a short-lived upload URL for that exact key and required headers. If no approved adapter exists, return `DOCUMENT_STORAGE_NOT_CONFIGURED` without creating a public fallback. **Adapter contract exists; provider remains unconfigured.**
-4. Client uploads directly to private object storage. The signed PUT is create-only (`If-None-Match: *`) so the same quarantine key cannot be overwritten after scanning or while the URL remains valid.
-5. Client calls the authenticated completion endpoint. The API verifies the quarantine object with provider-side HEAD and expected size. A trusted scanner reads the object bytes, validates actual file signature/content type, computes SHA-256 and reports a definitive clean/infected result. Provider HEAD metadata or a browser-supplied checksum alone is not proof of file content. **Completion route and transactional finalization are implemented; production adapters remain disabled.**
-6. Only a clean scan can proceed to administrator review. **Implemented:** `POST /admin/documents/{documentId}/versions/{versionId}/review` accepts an admin-only decision for the exact version, encrypts the optional review note, and records the decision and append-only audit event in one transaction. Rejected or infected versions are never eligible for publication.
-7. After approval, `POST /admin/documents/{documentId}/versions/{versionId}/publish` copies the object from `quarantine/{documentId}/{versionId}` to its deterministic private `documents/{documentId}/{versionId}` key and verifies destination size/type and checksum metadata (when supplied by the provider). **The adapter does not delete the quarantine source.** PostgreSQL first commits `published_storage_key`, `upload_status=available` and the immutable `document.published` audit event in one transaction. Only after that commit does the API attempt quarantine cleanup. If the database commit fails, both copies remain private and a retry can safely finish publication; if cleanup fails after commit, the endpoint reports `cleanupPending=true` while the published document remains available. The operation is idempotent for already-published versions.
-8. **Implemented:** download requests repeat role/tenant checks, require a published clean/approved exact version, issue a 60-second signed URL and record `access.granted` in the same authorization flow. The provider remains disabled in runtime, so the endpoint fails closed until infrastructure is configured.
+The additive document migrations must be reviewed and applied in order only after backup/restore approval:
 
-## Data protection and rollout blockers
+1. `20261211_document_registry_foundation.sql`
+2. `20261218_document_publication_state.sql`
+3. `20261218_document_upload_expiry.sql`
+4. `20261220_document_manual_review_without_scanner.sql` — allows the explicit `not_scanned` state without treating it as clean.
+5. `20261221_document_automatic_release_and_access_block.sql` — adds administrative access-block state and audit actions for automatic release/rejection.
 
-Before storage provisioning or real document processing, explicitly approve:
+No migration has been applied to production. Before enabling the runtime storage adapter, explicitly approve:
 - a Russian-data-localized storage region and contractual data-processing terms;
 - provider pricing, egress/request charges, billing limits and account ownership;
-- private bucket/container policy, encryption and key management;
+- private bucket policy, encryption and bucket-scoped least-privilege credentials;
 - tested backup, restore and retention/deletion procedures;
-- malware scanning and incident response;
+- an incident-response path while antivirus is deferred;
 - maximum file sizes, allowed MIME types/extensions and retention periods.
 
-The PostgreSQL migrations `20261211_document_registry_foundation.sql` and `20261218_document_publication_state.sql` are additive and have not been applied to any database. Do not merge or deploy this draft without explicit approval and a verified backup/restore plan.\n\n## Publication state migration\n\n`20261218_document_publication_state.sql` adds a unique `published_storage_key` separate from the immutable quarantine `storage_key`. PostgreSQL permits the key to be set only during the one-way transition from a clean, approved quarantined version to `available`; the key cannot later be changed. The `available` constraint requires this private destination key. The migration also extends the append-only audit action allowlist with `document.published`. Apply it only after the registry foundation migration and only under the previously documented infrastructure approval gates.\n
+Until these checks are complete, the runtime must continue to inject the disabled storage adapter and fail closed. No local or public storage fallback is permitted.
