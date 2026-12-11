@@ -14,10 +14,12 @@ The commission feature is additive and uses the existing API and PostgreSQL data
 8. Run `backend/migrations/20261210_customer_advance_minimum_8_percent.sql` to raise any existing advance threshold below 8% and add the database constraint.
 9. Run `backend/migrations/20261212_commission_terms_lock_after_customer_payment.sql` to enforce database-level immutability after customer payments or recorded milestones. It does not rewrite existing financial data.
 10. Run `backend/migrations/20261213_verified_payment_integrity_guard.sql` to enforce report ownership, report confirmation, reference presence, and report/contract payment caps for every new verified payment. Existing payment history is not rewritten.
-11. Run `backend/migrations/20261217_partner_installment_sequence_guard.sql` to enforce the partner first/second installment sequence and partner ownership at the database layer.
-12. Run `backend/migrations/20261219_commission_payout_integrity_guard.sql` to enforce payout eligibility, exact installment amounts, signed/accepted milestone dates, verified customer-payment thresholds, and non-backdated payout dates for every new commission transfer. Existing payout history is not modified.
-13. Confirm each statement completes successfully. Do not drop or recreate existing tables.
-14. Redeploy/restart the API service only as part of the approved release.
+11. Run `backend/migrations/20261215_lead_contract_amount_guard.sql` to prevent the canonical contract amount from diverging from the approved estimate.
+12. Run `backend/migrations/20261216_company_report_review_guard.sql` to make submitted report facts immutable and prevent a reviewed report from being reclassified.
+13. Run `backend/migrations/20261217_partner_installment_sequence_guard.sql` to enforce the partner first/second installment sequence and partner ownership at the database layer.
+14. Run `backend/migrations/20261219_commission_payout_integrity_guard.sql` to enforce payout eligibility, exact installment amounts, signed/accepted milestone dates, verified customer-payment thresholds, and non-backdated payout dates for every new commission transfer. Existing payout history is not modified.
+15. Confirm each statement completes successfully. Do not drop or recreate existing tables.
+16. Redeploy/restart the API service only as part of the approved release.
 
 ## Commission and customer-payment rules
 
