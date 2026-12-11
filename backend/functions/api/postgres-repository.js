@@ -1613,7 +1613,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     }
     return withTransaction(async client => {
       const current=await client.query(
-        `select d.document_id,v.document_version_id,v.upload_status
+        `select d.document_id,v.document_version_id,v.upload_status,v.scan_status
          from documents d join document_versions v on v.document_id=d.document_id
          where d.document_id=$1 and v.document_version_id=$2 for update of d,v`,
         [documentId,versionId]
@@ -1849,7 +1849,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   const documentSelect = `
     select d.document_id,d.lead_id,d.partner_id,d.company_id,d.category,d.audience,d.title,d.created_by,d.created_at,
       v.document_version_id,v.version_number,v.original_filename,v.detected_mime_type,v.byte_size,
-      v.upload_status,v.scan_status,v.review_status,v.uploaded_at,v.scan_completed_at,v.reviewed_at,v.created_at as version_created_at
+      v.upload_status,v.scan_status,v.review_status,v.uploaded_at,v.scan_completed_at,v.reviewed_at,v.reviewed_by,
+      d.access_blocked_at,v.created_at as version_created_at
     from documents d
     left join lateral (
       select document_version_id,version_number,original_filename,detected_mime_type,byte_size,
@@ -2012,7 +2013,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         `select d.document_id,v.document_version_id,v.upload_status,v.scan_status,v.review_status
          from documents d join document_versions v on v.document_id=d.document_id
          where d.document_id=$1 and v.document_version_id=$2 and d.deleted_at is null
-           and v.upload_status='available' and v.scan_status in ('clean','not_scanned') and v.review_status='approved'
+           and d.access_blocked_at is null and v.upload_status='available' and v.scan_status in ('clean','not_scanned') and v.review_status='approved'
            and (
              $3='admin'
              or ($3='partner' and d.partner_id=$4 and d.lead_id is not null
