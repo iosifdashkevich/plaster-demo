@@ -506,7 +506,7 @@ function partnerLeadFinance(l,t){
  }else customerLedger.append(el("p","muted","Подтверждённых поступлений пока нет."));
  if(t){
   const pool=section("Распределение комиссии · только администратор");
-  pool.append(field("Общий комиссионный пул",t.totalPoolPercent+"% · "+money(t.adminAmount+t.partnerAmount)),
+  pool.append(field("Общий комиссионный пул",t.totalPoolPercent+"% · "+money(addMoney(t.adminAmount,t.partnerAmount))),
    field("Площадка · остаток пула",Number(t.platformPercent)+"% · "+money(t.adminAmount)),
    field("Комиссия партнёра",t.partnerPercent+"% · "+money(t.partnerAmount)));
   const payments=section("Реестр выплат комиссии");
