@@ -187,3 +187,27 @@ test("quarantine body streaming remains bounded after S3 response headers arrive
 test("storage rejects unsafe quarantine read timeout configuration", () => {
  assert.throws(()=>createS3CompatibleDocumentStorageAdapter({enabled:true,readTimeoutMs:500}),/STORAGE_READ_TIMEOUT_INVALID/);
 });
+
+test("server-side quarantine hashing returns the trusted digest and rejects unauthorized or mismatched objects",async()=>{
+ const {adapter,calls,classes}=makeAdapter();
+ await assert.rejects(adapter.hashQuarantineObject({objectKey:`quarantine/${documentId}/${versionId}`,authorized:false}),/STORAGE_SCAN_READ_FORBIDDEN/);
+ const result=await adapter.hashQuarantineObject({objectKey:`quarantine/${documentId}/${versionId}`,expectedContentLength:1024,authorized:true});
+ assert.deepEqual(result,{sha256Hex:scannedSha256,contentLength:1024,contentType:"application/pdf"});
+ assert.ok(calls.some(command=>command instanceof classes.GetObjectCommand));
+});
+test("manual-review approval permits private promotion and download without mislabeling scan as clean",async()=>{
+ const {adapter}=makeAdapter();
+ const sourceObjectKey=`quarantine/${documentId}/${versionId}`;
+ const promoted=await adapter.promoteQuarantinedObject({sourceObjectKey,destinationObjectKey:objectKey,
+  authorized:true,scanStatus:"not_scanned",reviewStatus:"approved",expectedContentLength:1024,expectedSha256Hex:scannedSha256});
+ assert.equal(promoted.objectKey,objectKey);
+ const signed=await adapter.createPrivateDownloadUrl({objectKey,authorized:true,scanStatus:"not_scanned",reviewStatus:"approved"});
+ assert.equal(signed.downloadUrl,"https://storage.example/download");
+});
+test("manual-review files cannot be promoted or downloaded before approval",async()=>{
+ const {adapter,calls,classes}=makeAdapter();
+ await assert.rejects(adapter.promoteQuarantinedObject({sourceObjectKey:`quarantine/${documentId}/${versionId}`,destinationObjectKey:objectKey,
+  authorized:true,scanStatus:"not_scanned",reviewStatus:"pending_review",expectedContentLength:1024,expectedSha256Hex:scannedSha256}),/STORAGE_DOCUMENT_NOT_RELEASED/);
+ await assert.rejects(adapter.createPrivateDownloadUrl({objectKey,authorized:true,scanStatus:"not_scanned",reviewStatus:"pending_review"}),/STORAGE_DOCUMENT_NOT_RELEASED/);
+ assert.equal(calls.length,0);
+});
