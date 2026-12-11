@@ -157,7 +157,7 @@ async function reviewAdminDocument(item,version,decision,noteField,actions){
   await loadAdminDocuments();
  }catch(error){
   if(actions)[...actions.querySelectorAll("button")].forEach(button=>button.disabled=false);
-  const message=error.message==="DOCUMENT_VERSION_NOT_REVIEWABLE"?"Версия больше не доступна для проверки или проверка уже выполнена. Обновите список.":error.message==="DOCUMENT_VERSION_NOT_FOUND"?"Версия документа не найдена. Обновите список.":"Не удалось сохранить решение: "+error.message;
+  const message=error.message==="DOCUMENT_VERSION_NOT_READY_FOR_REVIEW"?"Версия больше не доступна для проверки или проверка уже выполнена. Обновите список.":error.message==="DOCUMENT_VERSION_NOT_FOUND"||error.message==="DOCUMENT_VERSION_ALREADY_REVIEWED"?"Версия документа не найдена. Обновите список.":"Не удалось сохранить решение: "+error.message;
   notice(message,true);
  }
 }
