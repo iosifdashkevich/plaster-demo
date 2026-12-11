@@ -1,6 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseCleanupInteger } from "./cleanup-document-uploads.js";
+import { parseCleanupInteger, assertCleanupBucketVersioningDisabled } from "./cleanup-document-uploads.js";
+
+test("cleanup refuses to delete objects until bucket versioning is explicitly confirmed disabled",()=>{
+  assert.throws(()=>assertCleanupBucketVersioningDisabled({}),/DOCUMENT_CLEANUP_BUCKET_VERSIONING_NOT_CONFIRMED_DISABLED/);
+  assert.throws(()=>assertCleanupBucketVersioningDisabled({DOCUMENT_STORAGE_VERSIONING_MODE:"enabled"}),/DOCUMENT_CLEANUP_BUCKET_VERSIONING_NOT_CONFIRMED_DISABLED/);
+  assert.throws(()=>assertCleanupBucketVersioningDisabled({DOCUMENT_STORAGE_VERSIONING_MODE:"unknown"}),/DOCUMENT_CLEANUP_BUCKET_VERSIONING_NOT_CONFIRMED_DISABLED/);
+  assert.doesNotThrow(()=>assertCleanupBucketVersioningDisabled({DOCUMENT_STORAGE_VERSIONING_MODE:"disabled"}));
+});
 
 test("cleanup job integer settings accept bounded decimal integers",()=>{
   assert.equal(parseCleanupInteger("25",100,1,500,"INVALID"),25);
