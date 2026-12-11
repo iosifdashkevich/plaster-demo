@@ -1319,6 +1319,7 @@ test("upload completion inspects private object and scans bytes before finalizin
   let inspected, scanned, finalized;
   const repository = {
     ready: true, insertApplication: async x => x, insertLead: async x => x,
+    withDocumentPublicationLock: async (_, operation) => ({locked:true,result:await operation()}),
     getDocumentUploadIntent: async args => {
       assert.deepEqual(args,{documentId:"11111111-1111-4111-8111-111111111111",
         versionId:"22222222-2222-4222-8222-222222222222",actorRole:"partner",tenantId:"partner-1",userId:"user-1"});
@@ -1355,7 +1356,8 @@ test("document upload cannot be finalized when malware scanning is unavailable o
     let finalized = false;
     const repository = {
       ready: true, insertApplication: async x => x, insertLead: async x => x,
-      getDocumentUploadIntent: async args => ({
+      withDocumentPublicationLock: async (_, operation) => ({locked:true,result:await operation()}),
+    getDocumentUploadIntent: async args => ({
         documentId: args.documentId, versionId: args.versionId,
         objectKey: "quarantine/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
         contentType: "application/pdf", contentLength: 1024, leadId: "lead-1"
@@ -1376,6 +1378,7 @@ test("document upload cannot be finalized when malware scanning is unavailable o
 test("infected document is quarantined as rejected and never marked clean", async () => {
   let finalized;
   const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    withDocumentPublicationLock: async (_, operation) => ({locked:true,result:await operation()}),
     getDocumentUploadIntent:async args=>({documentId:args.documentId,versionId:args.versionId,
       objectKey:"quarantine/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
       contentType:"application/pdf",contentLength:1024,leadId:"lead-1"}),
@@ -1394,6 +1397,7 @@ test("infected document is quarantined as rejected and never marked clean", asyn
 test("scanner outage does not finalize or release uploaded content", async () => {
   let finalized=false;
   const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    withDocumentPublicationLock: async (_, operation) => ({locked:true,result:await operation()}),
     getDocumentUploadIntent:async args=>({documentId:args.documentId,versionId:args.versionId,
       objectKey:"quarantine/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
       contentType:"application/pdf",contentLength:1024,leadId:"lead-1"}),
@@ -1410,6 +1414,7 @@ test("scanner outage does not finalize or release uploaded content", async () =>
 
 test("upload completion does not expose whether another tenant owns the document", async () => {
   const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    withDocumentPublicationLock: async (_, operation) => ({locked:true,result:await operation()}),
     getDocumentUploadIntent:async()=>null,completeDocumentUpload:async()=>({completed:true})};
   const auth={requirePartner:async()=>({partnerId:"partner-other",userId:"user-other",status:"active"})};
   const storage={enabled:true,inspectQuarantineObject:async()=>{throw new Error("must not be called");}};
@@ -1424,6 +1429,7 @@ test("upload completion does not expose whether another tenant owns the document
 test("upload completion refuses an object with a different size before scanning", async () => {
   let scanCalls=0, finalizeCalls=0;
   const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    withDocumentPublicationLock: async (_, operation) => ({locked:true,result:await operation()}),
     getDocumentUploadIntent:async args=>({documentId:args.documentId,versionId:args.versionId,
       objectKey:"quarantine/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
       contentType:"application/pdf",contentLength:1024,leadId:"lead-1"}),
