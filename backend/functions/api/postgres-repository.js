@@ -1248,9 +1248,13 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const partnerPaid=payments.filter(p=>p.kind==="partner_first"||p.kind==="partner_second").reduce((sum,p)=>sum+p.amount,0);
       const advanceReady=milestoneReached(t.contract_signed_at)&&customerPaid>0&&customerPaid>=Number(t.customer_advance_required||0);
       const closeoutReady=t.lead_status==="paid"&&milestoneReached(t.object_accepted_at)&&contractAmount>0&&customerPaid>=contractAmount;
+      // The final partner tranche is not accrued/payable until the first tranche
+      // has actually been recorded for this deal and partner.
+      const firstPartnerInstallmentRecorded=payments.some(p=>p.kind==="partner_first");
+      const secondPartnerInstallmentReady=closeoutReady&&firstPartnerInstallmentRecorded;
       const accruedAdmin=advanceReady?adminExpected:0;
       const accruedPartner=(advanceReady?Math.round(partnerExpected*50)/100:0)
-        +(closeoutReady?partnerExpected-Math.round(partnerExpected*50)/100:0);
+        +(secondPartnerInstallmentReady?partnerExpected-Math.round(partnerExpected*50)/100:0);
       const totalPoolAmount=Math.round(estimateAmount*totalPoolPercent)/100;
       const pendingReported=Number(t.pending_reported_total||0);
       const confirmedReported=Number(t.confirmed_reported_total||0);
@@ -1281,7 +1285,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         customerVerifiedAboveConfirmedReportsAmount:Math.max(0,customerPaid-confirmedReported),
         unverifiedReportedCustomerPaymentAmount:unverifiedReported,contractAmount,
         contractSignedAt:iso(t.contract_signed_at),objectAcceptedAt:iso(t.object_accepted_at),
-        eligibility:{admin_single:advanceReady,partner_first:advanceReady,partner_second:closeoutReady},
+        eligibility:{admin_single:advanceReady,partner_first:advanceReady,partner_second:secondPartnerInstallmentReady},
         accruedAmounts:{admin:accruedAdmin,partner:accruedPartner},
         paidAmounts:{admin:adminPaid,partner:partnerPaid},
         remainingPayableAmounts:{admin:Math.max(0,accruedAdmin-adminPaid),partner:Math.max(0,accruedPartner-partnerPaid)},
