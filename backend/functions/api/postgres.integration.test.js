@@ -1404,6 +1404,12 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   });
   assert.ok(partnerDistribution.distributionId);
   assert.equal(partnerDistribution.totalDistributed,2000);
+  const distributionNotice=await pool.query(
+    "select event_type from user_notifications where recipient_user_id=$1 and entity_id=$2 and event_type='commission.partner_distribution_recorded'",
+    [partnerUserId,settlementLeadId]
+  );
+  assert.equal(distributionNotice.rowCount,1,
+    "partner receives a notification only after OBEKTIKA records an actual distribution");
   const settlementBalance = await pool.query(
     "select pool_due,pool_received,pool_outstanding,partner_distributed,partner_remaining,platform_retained_from_received,legacy_history from company_commission_balance_by_lead where lead_id=$1",
     [settlementLeadId]
