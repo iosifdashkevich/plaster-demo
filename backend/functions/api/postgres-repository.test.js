@@ -603,6 +603,9 @@ test("commission terms and approved contract amount cannot be changed after any 
     objectAcceptedAt: null, actorSubject: "admin-1", confirmedAt: "2026-12-10T00:00:00.000Z"
   });
   assert.deepEqual(result, { conflict: true, reason: "COMMISSION_TERMS_LOCKED_AFTER_FINANCIAL_EVENT" });
+  const lockQuery=pool.calls.find(call=>call.sql.startsWith("select 1 from commission_payments"));
+  assert.ok(lockQuery.sql.includes("from company_deal_reports"),
+    "repository lock check must include company-submitted financial declarations");
   assert.equal(pool.calls.some(call => call.sql.startsWith("insert into deal_commission_terms")), false);
   assert.equal(pool.calls.some(call => call.sql.startsWith("update leads set contract_amount")), false);
 });
