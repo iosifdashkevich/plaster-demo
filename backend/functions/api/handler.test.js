@@ -404,14 +404,15 @@ test("company deal report is scoped to authenticated tenant and submitted for re
   const auth={requireRole:async()=>({companyId:"company-authenticated",userId:"company-user",status:"active"})};
   const leadId="123e4567-e89b-12d3-a456-426614174000";
   const res=await createHandler({repository,auth,security})(
-    event("POST","/company/leads/"+leadId+"/report",{contractEstimateAmount:120000,paymentAmount:20000,paymentDate:currentDateInTimeZone(),note:"First installment"})
+    event("POST","/company/leads/"+leadId+"/report",{contractEstimateAmount:120000,note:"Основной договор подписан"})
   );
   assert.equal(res.statusCode,201);
   assert.equal(captured.companyId,"company-authenticated");
   assert.equal(captured.report.contractAmount,120000);
   assert.equal(captured.report.estimateAmount,120000);
-  assert.equal(captured.report.paymentAmount,20000);
-  assert.equal(captured.report.noteCipher,"encrypted:First installment");
+  assert.equal(captured.report.paymentAmount,null);
+  assert.equal(captured.report.paymentDate,null);
+  assert.equal(captured.report.noteCipher,"encrypted:Основной договор подписан");
   assert.equal(captured.meta.actorSubject,"company-user");
   assert.equal(JSON.parse(res.body).reviewStatus,"pending_review");
 });
@@ -495,18 +496,22 @@ test("company deal report rejects split or divergent estimate and contract value
   assert.equal(called,false);
 });
 
-test("company deal report requires payment date for reported payment", async () => {
-  let called=false;
+test("company deal report ignores customer payment fields and records only contract base", async () => {
+  let captured;
   const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
     getCompanyProfile:async()=>({status:"active",representativeVerificationStatus:"verified"}),
-    insertCompanyDealReport:async()=>{called=true}};
+    insertCompanyDealReport:async (leadId,companyId,report)=>(captured=report,{reportId:"report-1",reviewStatus:"pending_review"})};
   const auth={requireRole:async()=>({companyId:"company-1",userId:"user-1",status:"active"})};
   const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
   const res=await createHandler({repository,auth,security})(
-    event("POST","/company/leads/123e4567-e89b-12d3-a456-426614174000/report",{paymentAmount:5000})
+    event("POST","/company/leads/123e4567-e89b-12d3-a456-426614174000/report",
+      {contractEstimateAmount:50000,paymentAmount:5000,paymentDate:currentDateInTimeZone()})
   );
-  assert.equal(res.statusCode,400);
-  assert.equal(called,false);
+  assert.equal(res.statusCode,201);
+  assert.equal(captured.contractAmount,50000);
+  assert.equal(captured.estimateAmount,50000);
+  assert.equal(captured.paymentAmount,null);
+  assert.equal(captured.paymentDate,null);
 });
 
 test("administrator report queue requires admin and returns bounded filter", async () => {
