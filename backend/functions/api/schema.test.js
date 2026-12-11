@@ -39,8 +39,8 @@ test("reference schema mirrors the final PostgreSQL commission payout integrity 
     assert.ok(schema.includes(token), "reference schema must include " + token);
     assert.ok(initialMigration.includes(token), "commission migration must include " + token);
   }
-  assert.match(schema, /create trigger commission_payout_integrity_guard\\s+before insert on commission_payments/i);
-  assert.match(initialMigration, /create trigger commission_payout_integrity_guard\\s+before insert on commission_payments/i);
+  assert.match(schema, /create trigger commission_payout_integrity_guard\s+before insert on commission_payments/i);
+  assert.match(initialMigration, /create trigger commission_payout_integrity_guard\s+before insert on commission_payments/i);
   assert.ok(schema.includes("new.payment_date > v_today_moscow"));
   assert.ok(actualDateMigration.includes("new.payment_date > v_today_moscow"));
   assert.ok(!schema.includes("new.payment_date < v_today_moscow"));
