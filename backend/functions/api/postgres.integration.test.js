@@ -29,6 +29,8 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   await pool.query(contractAmountGuardMigration);
   const reportReviewGuardMigration = await readFile(new URL("../../migrations/20261216_company_report_review_guard.sql", import.meta.url), "utf8");
   await pool.query(reportReviewGuardMigration);
+  const singleContractBaseMigration = await readFile(new URL("../../migrations/20261224_company_report_single_contract_base_guard.sql", import.meta.url), "utf8");
+  await pool.query(singleContractBaseMigration);
   const platformRemainderMigration = await readFile(new URL("../../migrations/20261210_platform_remainder_commission.sql", import.meta.url), "utf8");
   const partnerInstallmentSequenceMigration = await readFile(new URL("../../migrations/20261217_partner_installment_sequence_guard.sql", import.meta.url), "utf8");
   const commissionPayoutIntegrityMigration = await readFile(new URL("../../migrations/20261219_commission_payout_integrity_guard.sql", import.meta.url), "utf8");
@@ -524,6 +526,22 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   },{actorSubject:"synthetic-company-user",createdAt:new Date(Date.parse(now)+6000).toISOString()});
   assert.equal(dealReport.reviewStatus,"pending_review");
   assert.ok(dealReport.reportId);
+  await assert.rejects(
+    pool.query(
+      `insert into company_deal_reports(lead_id,company_id,partner_id,estimate_amount,contract_amount,created_at)
+       values($1,$2,$3,100001,100001,now())`,
+      [leadId,companyId,activated.partnerId]
+    ),
+    /COMPANY_REPORT_AMOUNT_MUST_MATCH_APPROVED_CONTRACT/
+  );
+  await assert.rejects(
+    pool.query(
+      `insert into company_deal_reports(lead_id,company_id,partner_id,estimate_amount,created_at)
+       values($1,$2,$3,100000,now())`,
+      [leadId,companyId,activated.partnerId]
+    ),
+    /COMPANY_REPORT_SINGLE_AMOUNT_REQUIRED/
+  );
   const ownCompanyReports=await repository.listCompanyDealReports(companyId,{limit:20,offset:0});
   assert.equal(ownCompanyReports.total,1);
   assert.equal(ownCompanyReports.items[0].reportId,dealReport.reportId);
