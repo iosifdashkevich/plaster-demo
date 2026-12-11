@@ -715,7 +715,11 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (access.error) return access.error;
         const principal = access.principal;
         const body = readBody(event);
-        const rawAmount = body.contractEstimateAmount ?? body.estimateAmount ?? body.contractAmount;
+        const legacyEstimateSupplied=body.estimateAmount!==undefined&&body.estimateAmount!==null&&body.estimateAmount!=="";
+        const legacyContractSupplied=body.contractAmount!==undefined&&body.contractAmount!==null&&body.contractAmount!=="";
+        if(legacyEstimateSupplied!==legacyContractSupplied)
+          return response(400,{error:"INVALID_DEAL_REPORT"},origin);
+        const rawAmount = body.contractEstimateAmount ?? (legacyEstimateSupplied?body.estimateAmount:undefined);
         let contractAmount = null;
         if (rawAmount !== undefined && rawAmount !== null && rawAmount !== "") {
           const raw=String(rawAmount).trim();
@@ -725,6 +729,8 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           if(!Number.isFinite(contractAmount)||contractAmount<=0||contractAmount>999999999999)
             return response(400,{error:"INVALID_DEAL_REPORT"},origin);
         }
+        if(legacyEstimateSupplied&&Number(body.contractAmount)!==contractAmount)
+          return response(400,{error:"INVALID_DEAL_REPORT"},origin);
         const contactedAt=body.contactedAt?new Date(body.contactedAt):null;
         const note=cleanString(body.note,1000);
         if((body.contactedAt&&(!contactedAt||Number.isNaN(contactedAt.getTime())))||
