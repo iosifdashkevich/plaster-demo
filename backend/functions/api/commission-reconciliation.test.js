@@ -314,5 +314,8 @@ test("financial projections aggregate payment amounts in integer kopeks", async 
     {rows:[]}
   ]);
   const admin=(await adminRepo.listAdminCommission()).items[0];
-  assert.equal(admin.paidAmounts.admin,0.30);\n  assert.equal(admin.customerVerifiedAboveConfirmedReportsAmount,0.01);\n  assert.equal(admin.unverifiedReportedCustomerPaymentAmount,0.01);\n  assert.equal(admin.reconciliation.customerVerifiedAboveConfirmedReports,true);
+  assert.equal(admin.paidAmounts.admin,0.30);
+  assert.equal(admin.customerVerifiedAboveConfirmedReportsAmount,0.01);
+  assert.equal(admin.unverifiedReportedCustomerPaymentAmount,0.01);
+  assert.equal(admin.reconciliation.customerVerifiedAboveConfirmedReports,true);
 });
