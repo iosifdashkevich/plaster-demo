@@ -835,21 +835,15 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       total: count.rows[0].total };
   }
 
-  async function updateCompanyLead(leadId, companyId, { status, note, workCompleted, finalPaymentReceived, actorSubject, updatedAt }) {
+  async function updateCompanyLead(leadId, companyId, { status, note, workCompleted, actorSubject, updatedAt }) {
     return withTransaction(async client => {
-      const lead = await client.query("select status,contract_amount,paid_amount from leads where lead_id=$1 and company_id=$2 for update",[leadId,companyId]);
+      const lead = await client.query("select status from leads where lead_id=$1 and company_id=$2 for update",[leadId,companyId]);
       if (!lead.rowCount) return null; // deliberately indistinguishable from an unassigned lead
       const previousStatus = lead.rows[0].status;
       const allowed = { in_progress: ["transferred"], rejected: ["transferred"], contract: ["in_progress"], closed: ["in_progress", "contract"], paid: ["contract"] };
       if (!(allowed[status] || []).includes(previousStatus)) return { conflict: true, currentStatus: previousStatus };
-      if (status === "paid") {
-        if (workCompleted !== true || finalPaymentReceived !== true) return { conflict: true, currentStatus: previousStatus };
-        const contractAmount = Number(lead.rows[0].contract_amount || 0);
-        const paidAmount = Number(lead.rows[0].paid_amount || 0);
-        const verified = await client.query("select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where lead_id=$1",[leadId]);
-        if (toKopeks(contractAmount) <= 0 || toKopeks(paidAmount) < toKopeks(contractAmount) || toKopeks(verified.rows[0].total || 0) < toKopeks(contractAmount))
-          return { closeoutNotVerified: true, currentStatus: previousStatus };
-      }
+      if (status === "paid" && workCompleted !== true)
+        return { conflict: true, currentStatus: previousStatus };
       const noteCipher = note ? security.encrypt(note) : null;
       await client.query("update leads set status=$1,internal_note_cipher=coalesce($2,internal_note_cipher),company_responded_at=$3,updated_at=$3 where lead_id=$4 and company_id=$5",
         [status,noteCipher,updatedAt,leadId,companyId]);
@@ -867,18 +861,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         left join partners p on p.partner_id=l.partner_id and p.status='active'
         where u.active=true and ((u.role='partner' and u.partner_id=l.partner_id and p.partner_id is not null) or u.role='admin')
         on conflict (dedupe_key) do nothing`,[leadId,status,updatedAt]);
-      if(status==="paid"){
-        const terms=await client.query("select partner_id,object_accepted_at from deal_commission_terms where lead_id=$1",[leadId]);
-        if(terms.rowCount&&milestoneReached(terms.rows[0].object_accepted_at)) await client.query(`insert into user_notifications
-          (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
-          select u.user_id,'partner','commission.partner_second_payable','Доступна окончательная выплата комиссии',
-            'Объект закрыт и полная оплата по основному договору подтверждена. Проверьте раздел комиссий в кабинете.',
-            'commission',$1::uuid,'/partner/leads','commission.partner_second_payable:'||$1::text||':'||u.user_id::text,$2
-          from users u join partners p on p.partner_id=u.partner_id and p.status='active'
-          where u.partner_id=$3 and u.role='partner' and u.active=true
-            and exists(select 1 from commission_payments cp where cp.lead_id=$1 and cp.payment_kind='partner_first')
-          on conflict (dedupe_key) do nothing`,[leadId,updatedAt,terms.rows[0].partner_id]);
-      }
+
       return { leadId, previousStatus, status };
     });
   }
@@ -898,15 +881,13 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         return { conflict:true,reason:"REPORT_CONTRACT_AMOUNT_MISMATCH" };
       if (report.estimateAmount!==null && toKopeks(report.estimateAmount)!==approvedContractKopeks)
         return { conflict:true,reason:"REPORT_ESTIMATE_AMOUNT_MISMATCH" };
-      if (toKopeks(report.paymentAmount||0)>0 && (approvedContractKopeks<=0 || toKopeks(report.contractAmount)!==approvedContractKopeks))
-        return { conflict:true,reason:"APPROVED_CONTRACT_REQUIRED_BEFORE_PAYMENT_REPORT" };
       const inserted = await client.query(
         `insert into company_deal_reports
          (lead_id,company_id,partner_id,contacted_at,estimate_amount,contract_amount,payment_amount,payment_date,note_cipher,created_at)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+         values ($1,$2,$3,$4,$5,$6,null,null,$9,$10)
          returning report_id,review_status,created_at`,
         [leadId,companyId,locked.rows[0].partner_id,report.contactedAt,report.estimateAmount,
-         report.contractAmount,report.paymentAmount,report.paymentDate,report.noteCipher,createdAt]
+         report.contractAmount,null,null,report.noteCipher,createdAt]
       );
       const row=inserted.rows[0];
       await client.query(
@@ -1037,19 +1018,12 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
        where r.company_id=$1 order by r.created_at desc limit $2 offset $3`,
       [companyId,limit,offset]);
     const count=await pool.query("select count(*)::int as total from company_deal_reports where company_id=$1",[companyId]);
-    const reportIds=rows.rows.map(row=>row.report_id);
-    const payments=reportIds.length?await pool.query("select payment_id,report_id,amount,payment_date from verified_payments where report_id=any($1::uuid[]) order by payment_date,created_at",[reportIds]):{rows:[]};
-    // Company users can reconcile amounts and dates, but bank references and internal operator identities remain admin-only.
-    const paymentsByReport={};for(const p of payments.rows){(paymentsByReport[p.report_id] ||= []).push({paymentId:p.payment_id,amount:Number(p.amount),paymentDate:p.payment_date});}
     return {items:rows.rows.map(row=>({
       reportId:row.report_id,leadId:row.lead_id,city:row.city,objectType:row.object_type,
       contactedAt:iso(row.contacted_at),estimateAmount:row.estimate_amount==null?null:Number(row.estimate_amount),
       contractAmount:row.contract_amount==null?null:Number(row.contract_amount),
-      paymentAmount:row.payment_amount==null?null:Number(row.payment_amount),paymentDate:row.payment_date,
       note:decryptOrNull(row.note_cipher),reviewStatus:row.review_status,reviewedAt:iso(row.reviewed_at),
-      reviewNote:decryptOrNull(row.review_note_cipher),createdAt:iso(row.created_at),
-      verifiedPaymentAmount:sumMoney((paymentsByReport[row.report_id]||[]).map(p=>p.amount)),
-      verifiedPaymentCount:(paymentsByReport[row.report_id]||[]).length,verifiedPayments:paymentsByReport[row.report_id]||[]
+      reviewNote:decryptOrNull(row.review_note_cipher),createdAt:iso(row.created_at)
     })),total:count.rows[0].total};
   }
 
