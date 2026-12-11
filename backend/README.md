@@ -170,3 +170,25 @@ Required runtime secrets: `DATABASE_URL`, `PII_ENCRYPTION_KEY`, and `PII_LOOKUP_
 - The adapter is wired into the runtime email-auth service, which issues hashed one-time verification/reset tokens and writes encrypted delivery records to the transactional outbox. CI uses mocked delivery only: no API token is committed, no real email is sent by the test suite, and no NotiSend account has been connected.
 - Network failures are not retried automatically because a timeout may happen after provider acceptance; blindly retrying security emails could deliver duplicate links.
 - Do not enable real sending until the sender domain and billing mode have been verified in the authenticated NotiSend account.
+
+
+## Yandex Object Storage (S3-compatible)
+
+The provider-specific adapter is in `functions/api/yandex-s3-storage.js`. It uses AWS SDK for JavaScript v3 against the official Yandex endpoint and keeps document authorization, quarantine keys, short-lived presigned URLs and release checks in the provider-neutral `storage-adapter.js`.
+
+Backend-only environment configuration:
+
+- `DOCUMENT_STORAGE_PROVIDER=yandex_s3`
+- `DOCUMENT_STORAGE_BUCKET` — private bucket name.
+- `DOCUMENT_STORAGE_ACCESS_KEY_ID` — service-account static access key ID.
+- `DOCUMENT_STORAGE_SECRET_ACCESS_KEY` — service-account secret access key; secret manager only.
+- `DOCUMENT_STORAGE_ENDPOINT` — optional; if supplied, must equal `https://storage.yandexcloud.net`.
+- `DOCUMENT_STORAGE_REGION` — optional; if supplied, must equal `ru-central1`.
+
+The endpoint and region default to the official Yandex values. The adapter rejects unknown providers, incomplete credentials, non-Yandex endpoints and other regions. It does not expose credentials or object keys to browser clients. Do not commit credentials, place them in frontend configuration, or send them through chat.
+
+Yandex Object Storage documents `aws:kms` as its explicit S3 server-side-encryption option; this test bucket has no KMS key configured, so the adapter intentionally omits the AWS `AES256` header. The generic adapter retains its existing default for other compatible providers.
+
+**The scanner remains disabled.** Enabling the S3 provider alone does not enable uploads: upload-intent and completion routes continue to fail closed until an actual malware/content scanner is configured and tested. Do not enable the provider in a live host or upload real personal documents as part of this code-only change. The test suite uses a fake SDK and synthetic data; it does not contact Yandex or validate cloud credentials.
+
+For browser-direct presigned uploads, configure bucket CORS only after the final trusted frontend origins are confirmed. Allow only the required origins, `PUT`, and the exact headers used by the upload flow; never use wildcard origins for private documents. Before real-data use, scope `storage.editor` to this bucket rather than inheriting it from the whole folder, review Russian personal-data localization and backups, and verify retention/deletion controls.
