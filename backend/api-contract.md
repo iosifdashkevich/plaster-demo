@@ -91,13 +91,15 @@ An administrator may review a submitted company report with `PATCH /admin/compan
 ## Verified payments
 Administrators register verified receipts with `POST /admin/verified-payments` using a confirmed company report, amount, payment date and a bank/payment reference. The reference is encrypted and HMAC-indexed; duplicate references within a company are rejected. The immutable payment ledger records the report, lead, company and partner attribution. Registration adds the amount to the lead's canonical `paid_amount`; if the lead is in `contract` and cumulative verified receipts reach the contract amount, the lead transitions to `paid` with a status event. This endpoint does not calculate or pay partner rewards. `GET /admin/verified-payments` returns the admin-only ledger.
 
-## Document registry metadata endpoints
+## Document registry and automatic private file lifecycle
 
-The following read-only endpoints are implemented against the additive document registry schema. The migration is not applied and these endpoints remain unavailable until the schema is deliberately deployed after the approved backup/restore and data-localization gates.
+The additive document registry, role-scoped upload/download routes and automatic release workflow are implemented in the draft branch. The migrations remain unapplied and the runtime storage adapter remains disabled until private Yandex storage configuration and rollout gates are approved.
 
-- `GET /admin/documents?reviewStatus=pending_review|approved|rejected&limit=&offset=` — administrator-only document inventory/review queue.
+- `GET /admin/documents?limit=&offset=` — administrator-only document inventory.
+- `PATCH /admin/documents/{documentId}/access` — administrator-only access block/unblock; the optional reason is encrypted and the action is audited.
 - `GET /partner/documents?limit=&offset=` — active partner's own shared lead documents only. Partner identity is derived from the authenticated session.
 - `GET /company/documents?limit=&offset=` — active company's own registration/authority documents; after representative verification, also its OBEKTIKA agency agreement and documents only for leads assigned to the authenticated company.
-- All responses are explicit metadata DTOs. They must not include storage keys, file hashes, encrypted review notes, provider credentials, signed URLs or file bytes.
-- These endpoints do not create document records or versions and do not upload, scan, approve, preview or download files. No public/local-storage fallback is permitted. Until a private storage adapter and malware scanner are approved, binary operations remain disabled.
-
+- `POST /documents/upload-intents` — creates a tenant-scoped upload intent and short-lived private quarantine target.
+- `POST /documents/{documentId}/versions/{versionId}/complete-upload` — verifies the stored object, hashes its bytes, records `clean`, `rejected` or `not_scanned`, and automatically releases eligible versions to the private document prefix. A missing antivirus scanner is never represented as a clean scan.
+- `GET /documents/{documentId}/versions/{versionId}/download` and the admin-only download route — issue short-lived private download URLs after server-side role, tenant, availability and access-block checks.
+- Metadata DTOs must not include storage keys, file hashes, encrypted notes, provider credentials, signed URLs or file bytes. No public/local-storage fallback is permitted. Production binary operations remain disabled until the private provider configuration is explicitly approved.
