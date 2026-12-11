@@ -948,7 +948,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const lead=await client.query("select status,contract_amount,paid_amount from leads where lead_id=$1 and company_id=$2 for update",[r.lead_id,r.company_id]);
       if(!lead.rowCount)return null;
       const approvedContract=Number(lead.rows[0].contract_amount||0);
-      if(approvedContract<=0||Number(r.contract_amount||0)!==approvedContract)
+      const approvedContractKopeks=toKopeks(approvedContract);
+      if(approvedContractKopeks<=0||toKopeks(r.contract_amount||0)!==approvedContractKopeks)
         return {conflict:true,reason:"REPORT_CONTRACT_AMOUNT_MISMATCH"};
       const priorLeadPayments=await client.query(
         "select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where lead_id=$1",[r.lead_id]);
