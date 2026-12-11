@@ -19,8 +19,9 @@ The commission feature is additive and uses the existing API and PostgreSQL data
 13. Run `backend/migrations/20261217_partner_installment_sequence_guard.sql` to enforce the partner first/second installment sequence and partner ownership at the database layer.
 14. Run `backend/migrations/20261219_commission_payout_integrity_guard.sql` to enforce payout eligibility, exact installment amounts, signed/accepted milestone dates, verified customer-payment thresholds, and an initial payout-date rule. Step 15 supersedes that date rule so actual historical transfers can be entered later while future dates remain blocked. Existing payout history is not modified.
 15. Run `backend/migrations/20261223_commission_payout_actual_date_guard.sql` to reject future-dated commission payouts while allowing an administrator to enter the actual historical bank-transfer date later. The immutable `recorded_at` field preserves the entry timestamp; existing payout history is not modified.
-16. Confirm each statement completes successfully. Do not drop or recreate existing tables.
-17. Redeploy/restart the API service only as part of the approved release.
+16. Run `backend/migrations/20261224_company_report_single_contract_base_guard.sql` to require company reports to use one amount for the approved estimate and main contract, and to reject direct-SQL attempts to change that amount. Existing report history is not rewritten.
+17. Confirm each statement completes successfully. Do not drop or recreate existing tables.
+18. Redeploy/restart the API service only as part of the approved release.
 
 ## Commission and customer-payment rules
 
