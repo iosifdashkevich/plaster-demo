@@ -361,6 +361,6 @@ test("partner and admin portals describe odd-kopeck commissions as exact complem
   const admin = await readFile(new URL("../../../admin.html", import.meta.url), "utf8");
   assert.match(page, /i\.kind==="partner_first"\?"Первый транш":"Второй транш"/);
   assert.match(page, /первый транш округляется до копейки, а второй получает остаток/);
-  assert.doesNotMatch(page, /равных частей \\(50% \\+ 50%\\)/);
-  assert.doesNotMatch(admin, /1-й транш \\(50%\\)|2-й транш \\(50%\\)/);
+  assert.doesNotMatch(page, /равных частей \(50% \+ 50%\)/);
+  assert.doesNotMatch(admin, /1-й транш \(50%\)|2-й транш \(50%\)/);
 });
