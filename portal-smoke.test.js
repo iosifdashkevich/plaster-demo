@@ -73,21 +73,31 @@ test("all role notification panels fit dynamic mobile viewport height", () => {
 
 test("admin partner finance card handles leads without commission terms", () => {
   const admin = fs.readFileSync(new URL("./admin.html", import.meta.url), "utf8");
-  assert.ok(admin.includes('Number(t?.estimateAmount)>0?money(t.estimateAmount):"Не утверждена"'),
-    "finance card must render the estimate safely when commission terms are not configured");
-  assert.ok(admin.includes("if(t)deal.append("),
-    "commission-only contract details must remain conditional");
-  assert.ok(admin.includes("Комиссионные условия для этой рекомендации пока не настроены."),
+  assert.ok(admin.includes("function partnerLeadFinance(lead,settlement)"),
+    "partner finance card must use the current settlement projection");
+  assert.ok(admin.includes("Number(settlement?.estimateAmount||lead.contractAmount||0)>0"),
+    "approved estimate must remain visible even before commission terms are configured");
+  assert.ok(admin.includes("if(!settlement){"),
+    "missing settlement data must render a safe empty state");
+  assert.ok(admin.includes("Комиссионные условия ещё не заданы либо новый реестр пока не подключён."),
     "leads without commission terms must show a clear empty state");
 });
 
-test("admin commission setup sends the mandatory 8 percent advance threshold", () => {
+test("admin commission setup uses the approved estimate and current pool/partner percentages", () => {
   const admin = fs.readFileSync(new URL("./admin.html", import.meta.url), "utf8");
-  const repository = fs.readFileSync(new URL("./backend/functions/api/postgres-repository.js", import.meta.url), "utf8");
-  assert.ok(admin.includes('customerAdvanceRequired:(percentMoney(estimate,8)).toFixed(2)'),
-    "admin API payload must include the 8 percent threshold in kopeks");
-  assert.ok(repository.includes("const customerAdvanceRequired=percentOfMoney(terms.estimateAmount,8)"),
-    "repository must enforce the threshold independently of client input");
+  const handler = fs.readFileSync(new URL("./backend/functions/api/handler.js", import.meta.url), "utf8");
+  assert.ok(admin.includes("Утверждённая смета = сумма основного договора"),
+    "admin must identify the single commission base");
+  assert.ok(admin.includes("Общий комиссионный пул, 5–8%:"),
+    "admin must constrain the total pool to the agreed range");
+  assert.ok(admin.includes("Комиссия партнёра, 1–3%:"),
+    "admin must constrain the partner share to the agreed range");
+  assert.ok(admin.includes("estimateAmount:amount,totalPoolPercent:pool,partnerPercent:partner,companyId"),
+    "admin payload must contain only approved estimate, pool, partner share and company");
+  assert.ok(!admin.includes("customerAdvanceRequired"),
+    "new commission terms must not include a customer advance gate");
+  assert.ok(handler.includes("LEGACY_COMMISSION_MILESTONES_DISABLED"),
+    "legacy customer-payment milestone API must remain disabled");
 });
 
 
@@ -96,8 +106,8 @@ test("admin login does not expose API origin or redundant success banner", () =>
   assert.ok(!html.includes('id="apiNotice"'), "API notice must not be shown on login");
   assert.ok(!html.includes('$("apiNotice")'), "API origin must not be rendered in login UI");
   assert.ok(!html.includes('notice("Вход выполнен. Данные поступают из серверного API."'), "successful login must not show redundant green banner");
-  assert.ok(html.includes("Сумма договора / утверждённая смета"), "contract amount must be tied to the approved estimate");
-  assert.ok(html.includes("Комиссионная база (утверждённая смета; дополнительные работы не учитываются)"), "commission base must exclude extra work");
+  assert.ok(html.includes("Утверждённая смета = сумма основного договора"), "contract amount must be tied to the approved estimate");
+  assert.ok(html.includes("Дополнительные работы вне утверждённой сметы в комиссионную базу не входят"), "commission base must exclude extra work");
 });
 
 
@@ -118,42 +128,49 @@ for (const portal of [
   });
 }
 
-test("company deal report accepts today or future payment dates and refreshes after submit", () => {
+test("company deal report collects only contact, approved estimate and comment", () => {
   const html = fs.readFileSync(new URL("./company.html", import.meta.url), "utf8");
-  const paymentDateStart = html.indexOf('if(name==="paymentDate"){');
-  const paymentDateEnd = html.indexOf("wrap.append(input)", paymentDateStart);
-  assert.notEqual(paymentDateStart, -1, "company report must configure the payment date field");
-  assert.notEqual(paymentDateEnd, -1, "payment date field configuration must be complete");
-  const paymentDateRule = html.slice(paymentDateStart, paymentDateEnd);
-  assert.ok(paymentDateRule.includes("input.min=today"), "payment date must not be backdated");
-  assert.ok(!paymentDateRule.includes("input.max=today"), "future payment dates must remain selectable");
-  assert.ok(html.includes('await Promise.all([loadLeads(),loadCompanyReports()]);status("Отчёт отправлен и ожидает проверки администратора.")'), "after submitting a report the company must see refreshed lead and report history");
-  assert.ok(html.includes("Даты договора, приёмки и оплаты указываются только сегодняшние или будущие"), "company UI must explain the no-backdating rule");
-  assert.ok(html.includes("Фактически полученная предоплата / оплата, ₽"), "company UI must clearly identify the customer advance field");
-  assert.ok(html.includes("Минимальный порог для открытия первой выплаты партнёру — 8%"), "company UI must explain the minimum advance threshold");
-  assert.match(html,/if\s*\(Number\(body\.paymentAmount\)>0&&body\.contractEstimateAmount===undefined\)/, "a payment report must include the single approved estimate/main-contract amount");
+  assert.ok(html.includes('[["contactedAt","Дата и время контакта","datetime-local"],'),
+    "company report must retain the contact timestamp");
+  assert.ok(html.includes('["contractEstimateAmount","Утверждённая смета = сумма основного договора, ₽","number"]'),
+    "company report must collect the approved estimate as the sole contract base");
+  assert.ok(html.includes('note.name="note"'),
+    "company report must retain the progress/comment field");
+  assert.ok(html.includes("Сведения о предоплатах и платежах клиента не требуются."),
+    "company report must not collect customer payment facts");
+  assert.ok(html.includes('await Promise.all([loadLeads(),loadCompanyReports()]);status("Отчёт по сделке отправлен администратору.")'),
+    "after submitting a report the company must see refreshed lead and report history");
+  assert.ok(!html.includes('["paymentDate"')&&!html.includes('["paymentAmount"'),
+    "customer payment date and amount fields must remain absent");
 });
 
 
-test("partner dashboard distinguishes paid deals from partner payouts and summarizes payout ledger",()=>{
+test("partner dashboard reads the current actual-distribution ledger",()=>{
   const html=fs.readFileSync(new URL("./partner.html",import.meta.url),"utf8");
-  assert.ok(html.includes('<span>Оплаченные сделки</span>'),"lead count must not be confused with commission transfers");
-  assert.ok(html.includes('id="partnerPayoutSummary"'),"partner must see a payout summary");
-  assert.ok(html.includes('["Уже выплачено",totalPaid]'),"summary must show actual paid partner installments");
-  assert.ok(html.includes('["Ожидает выплаты",readyToPay]'),"summary must separate installments eligible for payment");
-  assert.ok(html.includes('["Остаток комиссии",totalRemaining]'),"summary must show the remaining partner commission");
-  assert.ok(html.includes('c.installments.filter(i=>i.status==="payable")'),"eligible amount must come only from payable partner installments");
-  assert.ok(html.includes("Остаток, ожидающий выполнения условий:"),"summary must distinguish conditional remainder");
-  assert.ok(html.includes("Комиссия администратора и его доход не отображаются."),"partner portal must explicitly hide administrator earnings");
+  assert.ok(html.includes('id="partnerPayoutSummary"'),"partner must see a compact payout summary");
+  assert.ok(html.includes('[["Уже выплачено",totalPaid],["Остаток вашей комиссии",totalRemaining]]'),
+    "summary must distinguish actual distributions from the remaining entitlement");
+  assert.ok(html.includes('api("/partner/commission")'),
+    "partner finance must use the dedicated current commission endpoint");
+  assert.ok(html.includes("item.paidAmount")&&html.includes("item.remainingAmount"),
+    "partner figures must come from actual distributions and remaining entitlement");
+  assert.ok(html.includes("Общий пул и доход платформы партнёрам не раскрываются."),
+    "platform pool and platform income must remain private");
+  assert.ok(!html.includes("installments.filter(i=>i.status==="),
+    "the retired installment-based projection must not drive the partner dashboard");
 });
 
 
-test("partner payout explanation states the fixed 8 percent advance trigger",()=>{
+test("partner payout explanation reflects the company-to-platform commission flow",()=>{
   const html=fs.readFileSync(new URL("./partner.html",import.meta.url),"utf8");
-  assert.ok(html.includes("аванса не менее 8% от утверждённой сметы"),
-    "partner must see the exact minimum customer advance that unlocks the first 50 percent installment");
-  assert.ok(html.includes("полной оплаты по основному договору"),
-    "partner must see that the second installment requires full payment under the main contract");
+  assert.ok(html.includes("Строительная компания перечисляет полный комиссионный пул OBEKTIKA"),
+    "partner must understand that the company pays the full pool to OBEKTIKA");
+  assert.ok(html.includes("согласованную долю 1–3%"),
+    "partner entitlement must be described as the agreed 1–3 percent share");
+  assert.ok(html.includes("Клиентские платежи не влияют на расчёт и перечисление вашей комиссии."),
+    "customer payments must not gate partner commission");
+  assert.ok(html.includes("Общий пул и доход платформы партнёрам не раскрываются."),
+    "platform pool and retained income must remain undisclosed");
 });
 
 test("company closeout checkboxes and monetary report inputs are mobile accessible", () => {
@@ -162,20 +179,31 @@ test("company closeout checkboxes and monetary report inputs are mobile accessib
     "closeout confirmations must render as compact horizontal checkbox rows");
   assert.ok(html.includes(".report-check input{width:20px;min-width:20px;min-height:20px;"),
     "checkboxes must not expand to full-width text inputs on mobile");
-  assert.ok(html.includes('input.setAttribute("aria-label","Дата оплаты — сегодня или будущая дата")'),
-    "payment date must have a valid accessible name without a dangling describedby reference");
+  assert.ok(html.includes('text=el("span","","Работы на объекте завершены")'),
+    "work-completion confirmation must have a readable label");
+  assert.ok(html.includes('input.required=true'),
+    "work-completion checkbox must be required before closing the object");
   assert.ok(html.includes('input.inputMode="decimal"'),
-    "monetary report fields must request a decimal keypad on mobile");
+    "approved estimate field must request a decimal keypad on mobile");
+  assert.ok(html.includes('wrap.append(input);form.append(wrap);'),
+    "report inputs must remain wrapped by accessible labels");
+  assert.ok(!html.includes('input.setAttribute("aria-label","Дата оплаты'),
+    "retired customer-payment date field must not remain in the company form");
 });
 
-test("company object closure requires completed work and full final payment", () => {
+test("company object closure depends on completed work, not customer payment", () => {
   const html = fs.readFileSync(new URL("./company.html", import.meta.url), "utf8");
   assert.ok(html.includes("function createClosureForm(lead)"));
-  assert.ok(html.includes("workCompleted"));
-  assert.ok(html.includes("finalPaymentReceived"));
-  assert.ok(html.includes('status:"paid"'));
-  assert.ok(html.includes("работы на объекте завершены"));
-  assert.ok(html.includes("остаток оплаты по основному договору получен полностью"));
+  assert.ok(html.includes("Работы на объекте завершены"),
+    "company must explicitly confirm that the work is complete");
+  assert.ok(html.includes("workCompleted:true"),
+    "completion confirmation must be sent to the API");
+  assert.ok(html.includes('status:"paid"'),
+    "existing completed-object status transition must be preserved");
+  assert.ok(html.includes("для закрытия объекта не требуется"),
+    "customer payment must not be required for object closure");
+  assert.ok(!html.includes("finalPaymentReceived"),
+    "customer final-payment confirmation must not gate object closure");
 });
 
 test("partner and company contact fields are present and encrypted schema migration exists", () => {
