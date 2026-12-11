@@ -33,6 +33,17 @@ test("runtime wires a persistent repository and reports health only when configu
   assert.equal(JSON.parse(result.body).status, "not_ready");
 });
 
+test("runtime refuses to enable ClamAV unless the Yandex quarantine stream is configured", () => {
+  const pool = { query: async () => ({ rowCount: 0, rows: [] }), connect: async () => ({ query: async () => ({ rows: [] }), release() {} }) };
+  const env = {
+    PII_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString("base64"),
+    PII_LOOKUP_HMAC_KEY: Buffer.alloc(32, 2).toString("base64"),
+    DOCUMENT_SCANNER_PROVIDER: "clamav",
+    CLAMAV_HOST: "clamav.internal"
+  };
+  assert.throws(() => createRuntime({ pool, env }), /DOCUMENT_SCANNER_STORAGE_STREAM_UNAVAILABLE/);
+});
+
 test("PostgreSQL rate limiter prunes buckets older than 24 hours on a ten-minute boundary", async () => {
   const calls = [];
   const pool = { query: async (sql, params) => {
