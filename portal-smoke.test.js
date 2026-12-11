@@ -320,10 +320,15 @@ for (const portal of [
     assert.ok(html.includes(portal.endpoint),"panel must call its role-scoped metadata endpoint");
     assert.ok(html.includes(portal.refresh),"panel must provide a refresh control");
     assert.ok(html.includes("DOCUMENT_REGISTRY_MIGRATION_REQUIRED"),"missing-migration state must be handled clearly");
-    const binaryActionsDisabled=portal.file==="admin.html"
-      ?html.includes("Скачивание откроется только после отдельной проверки прав доступа")||html.includes("Доступ к скачиванию регулируется отдельной проверкой прав")
-      :(html.includes("Загрузка и скачивание")||html.includes("Загрузка, скачивание"));
-    assert.ok(binaryActionsDisabled,"UI must state that unavailable binary actions remain disabled");
+    if(portal.file==="admin.html"){
+      assert.ok(html.includes("Доступ к скачиванию регулируется отдельной проверкой прав")||html.includes("Публикация и скачивание остаются закрытыми"),
+        "admin UI must distinguish publication from access authorization");
+    }else{
+      assert.ok(html.includes("Скачать можно только опубликованные версии"),
+        "company UI must gate download controls to published versions");
+      assert.ok(html.includes('"/documents/"+encodeURIComponent(item.documentId)+"/versions/"+encodeURIComponent(version.versionId)+"/download'),
+        "company UI must request a role-scoped download URL for the exact version");
+    }
   });
 }
 
@@ -371,4 +376,21 @@ test("admin document publication is available only after clean scan and explicit
   "document queue must refresh after publication");
  assert.ok(html.includes("Публикация выполняется в закрытое хранилище"),
   "the admin UI must explain private publication and separate download authorization");
+});
+test("partner and company document download controls require an available exact version",()=>{
+ const partner=fs.readFileSync(new URL("./partner.html",import.meta.url),"utf8");
+ const company=fs.readFileSync(new URL("./company.html",import.meta.url),"utf8");
+ for(const [name,html,route] of [
+  ["partner",partner,'"/documents/"+encodeURIComponent(item.documentId)+"/versions/"+encodeURIComponent(version.versionId)+"/download'],
+  ["company",company,'"/documents/"+encodeURIComponent(item.documentId)+"/versions/"+encodeURIComponent(version.versionId)+"/download']
+ ]){
+  assert.ok(html.includes('version.uploadStatus==="available"&&version.versionId&&item.documentId'),name+" download control must require an available exact version");
+  assert.ok(html.includes(route),name+" must request a version-scoped download route");
+  assert.ok(html.includes("DOCUMENT_STORAGE_NOT_CONFIGURED"),name+" must explain that storage is not yet configured");
+ }
+});
+test("admin document download is restricted to admin route and exact published version",()=>{
+ const html=fs.readFileSync(new URL("./admin.html",import.meta.url),"utf8");
+ assert.ok(html.includes('"/admin/documents/"+encodeURIComponent(item.documentId)+"/versions/"+encodeURIComponent(version.versionId)+"/download'));
+ assert.ok(html.includes('version.uploadStatus==="available"'));
 });
