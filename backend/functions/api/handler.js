@@ -1278,7 +1278,8 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
             try {
               await storage.promoteQuarantinedObject({
                 sourceObjectKey,destinationObjectKey,authorized:true,
-                scanStatus:"clean",reviewStatus:"approved",expectedContentLength:publication.contentLength
+                scanStatus:"clean",reviewStatus:"approved",expectedContentLength:publication.contentLength,
+                expectedSha256Hex:publication.sha256Hex
               });
             } catch {
               return response(503,{error:"DOCUMENT_PRIVATE_COPY_FAILED"},origin);
