@@ -1162,6 +1162,10 @@ test("approved lead transfer requires signed agreements and commission terms, th
       return {rowCount:1,rows:[{exists:true}]};
     if(sql.startsWith("update leads set company_id"))
       return {rowCount:1,rows:[]};
+    if(sql.startsWith("update documents set company_id"))
+      return {rowCount:1,rows:[{document_id:"partner-source-doc-1"}]};
+    if(sql.startsWith("insert into document_audit_events"))
+      return {rowCount:1,rows:[]};
     if(sql.startsWith("insert into lead_status_events") || sql.startsWith("insert into audit_log") || sql.startsWith("insert into user_notifications"))
       return {rowCount:1,rows:[]};
     throw new Error("unexpected assignment query: "+sql);
@@ -1173,6 +1177,10 @@ test("approved lead transfer requires signed agreements and commission terms, th
   assert.deepEqual(result,{leadId:"lead-1",companyId:"company-1",status:"transferred"});
   const transfer=pool.calls.find(call=>call.sql.startsWith("update leads set company_id"));
   assert.deepEqual(transfer.params,["company-1","2026-12-11T10:00:00.000Z","lead-1"]);
+  const linkedDocs=pool.calls.find(call=>call.sql.startsWith("update documents set company_id"));
+  assert.deepEqual(linkedDocs.params,["company-1","lead-1","partner-1"]);
+  const documentAudit=pool.calls.find(call=>call.sql.startsWith("insert into document_audit_events"));
+  assert.deepEqual(documentAudit.params,["partner-source-doc-1","admin-1",JSON.stringify({companyId:"company-1",leadId:"lead-1"}),"2026-12-11T10:00:00.000Z"]);
   const event=pool.calls.find(call=>call.sql.startsWith("insert into lead_status_events"));
   assert.deepEqual(event.params,["lead-1","admin-1","2026-12-11T10:00:00.000Z"]);
   const audit=pool.calls.find(call=>call.sql.startsWith("insert into audit_log"));
