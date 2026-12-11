@@ -497,6 +497,22 @@ create table if not exists commission_payments (
 create index if not exists commission_payments_partner_idx on commission_payments(partner_id,payment_date desc);
 create index if not exists commission_payments_lead_idx on commission_payments(lead_id,payment_date desc);
 
+-- A commission payout is a record of a transfer that has already occurred.
+-- Keep this date guard in the reference schema for new installations.
+create or replace function prevent_future_commission_payout_date() returns trigger
+language plpgsql as $commission_payout_date_guard$
+begin
+  if new.payment_date > (now() at time zone 'Europe/Moscow')::date then
+    raise exception 'COMMISSION_PAYMENT_DATE_IN_FUTURE';
+  end if;
+  return new;
+end;
+$commission_payout_date_guard$;
+drop trigger if exists commission_payout_actual_date_guard on commission_payments;
+create trigger commission_payout_actual_date_guard
+before insert on commission_payments
+for each row execute function prevent_future_commission_payout_date();
+
 create or replace function prevent_commission_payment_mutation() returns trigger
 language plpgsql as $commission_guard$
 begin
