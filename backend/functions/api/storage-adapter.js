@@ -152,7 +152,7 @@ export function createS3CompatibleDocumentStorageAdapter({client,bucket,commands
   }
   async function deleteObject({objectKey,privileged}={}) {
     if(privileged!==true) throw storageError("STORAGE_DELETE_FORBIDDEN");
-    if(!validObjectKey(objectKey,"quarantine")&&!validObjectKey(objectKey,"documents")) throw storageError("STORAGE_OBJECT_KEY_INVALID");
+    if(!validObjectKey(objectKey,"quarantine")) throw storageError("STORAGE_DELETE_SCOPE_FORBIDDEN");
     await client.send(new commands.DeleteObjectCommand({Bucket:bucket,Key:objectKey}));
     return Object.freeze({deleted:true});
   }
