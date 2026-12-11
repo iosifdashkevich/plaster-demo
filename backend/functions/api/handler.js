@@ -864,7 +864,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const today = currentDateInTimeZone();
         // Record only transfers that have already occurred. Late entry is allowed;
         // future-dated transfers must not appear as paid before money has moved.
-        const dateValid = /^\\d{4}-\\d{2}-\\d{2}$/.test(date) && date<=today && !Number.isNaN(Date.parse(date)) && new Date(date+"T00:00:00Z").toISOString().slice(0,10)===date;
+        const dateValid = /^\d{4}-\d{2}-\d{2}$/.test(date) && date<=today && !Number.isNaN(Date.parse(date)) && new Date(date+"T00:00:00Z").toISOString().slice(0,10)===date;
         if (!/^[0-9a-f-]{36}$/i.test(leadId) || !["admin_single","partner_first","partner_second"].includes(kind) ||
             !amountHasKopekPrecision || !Number.isFinite(amount) || amount<=0 || amount>999999999999 || !dateValid || reference.length<3)
           return response(400, { error: "INVALID_COMMISSION_PAYMENT" }, origin);
