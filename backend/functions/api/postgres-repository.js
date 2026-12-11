@@ -1865,13 +1865,16 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
              $3='admin'
              or ($3='partner' and d.partner_id=$4 and d.lead_id is not null
                and d.audience in ('partner_and_admin','assigned_parties_and_admin'))
-             or ($3='company' and d.company_id=$5 and (
-               (d.category in ('company_registration','representative_authority')
-                 and d.lead_id is null and d.audience='company_and_admin')
-               or (d.category='platform_company_contract' and d.lead_id is null
-                 and d.audience='company_and_admin')
-               or (d.lead_id is not null and d.audience in ('company_and_admin','assigned_parties_and_admin')
-                 and exists(select 1 from leads l where l.lead_id=d.lead_id and l.company_id=$5))
+             or ($3='company' and d.company_id=$5 and exists(
+               select 1 from companies c where c.company_id=$5 and c.status='active' and (
+                 (d.category in ('company_registration','representative_authority')
+                   and d.lead_id is null and d.audience='company_and_admin')
+                 or (c.representative_verification_status='verified' and (
+                   (d.category='platform_company_contract' and d.lead_id is null and d.audience='company_and_admin')
+                   or (d.lead_id is not null and d.audience in ('company_and_admin','assigned_parties_and_admin')
+                     and exists(select 1 from leads l where l.lead_id=d.lead_id and l.company_id=$5))
+                 ))
+               )
              ))
            )
          for update of d,v`,
