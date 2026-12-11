@@ -1580,7 +1580,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const partnerCategories = new Set(["partner_source_material"]);
       const companyCategories = new Set([
         "company_estimate","customer_company_contract","partner_company_contract",
-        "customer_payment_confirmation","acceptance_act","company_registration","representative_authority","platform_company_contract"
+        "acceptance_act","company_registration","representative_authority","platform_company_contract"
       ]);
       if (record.actorRole === "partner" && !partnerCategories.has(record.category)) return { forbidden: true };
       if (record.actorRole === "company" && !companyCategories.has(record.category)) return { forbidden: true };
@@ -1648,7 +1648,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     const tenantColumn = actorRole === "partner" ? "d.partner_id" : "d.company_id";
     const categoryClause = actorRole === "partner"
       ? "d.category='partner_source_material' and d.lead_id is not null"
-      : "d.category in ('company_estimate','customer_company_contract','partner_company_contract','customer_payment_confirmation','acceptance_act','company_registration','representative_authority','platform_company_contract')";
+      : "d.category in ('company_estimate','customer_company_contract','partner_company_contract','acceptance_act','company_registration','representative_authority','platform_company_contract')";
     const result = await pool.query(
       `select d.document_id,d.lead_id,d.partner_id,d.company_id,d.category,
               v.document_version_id,v.storage_key,v.original_filename,v.detected_mime_type,v.byte_size,
