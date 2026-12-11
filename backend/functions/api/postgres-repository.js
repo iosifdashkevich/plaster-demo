@@ -1586,10 +1586,10 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     const result = await pool.query(
       `select d.document_id,d.lead_id,d.partner_id,d.company_id,d.category,
               v.document_version_id,v.storage_key,v.original_filename,v.detected_mime_type,v.byte_size,
-              v.upload_status,v.uploaded_by
+              v.upload_status,v.uploaded_by,v.scan_status,v.review_status
        from documents d join document_versions v on v.document_id=d.document_id
        where d.document_id=$1 and v.document_version_id=$2 and ${tenantColumn}=$3
-         and v.uploaded_by=$4 and v.upload_status='pending_upload'
+         and v.uploaded_by=$4 and v.upload_status in ('pending_upload','quarantined','available')
          and (v.upload_expires_at is null or v.upload_expires_at > now() - interval '15 minutes')
          and d.deleted_at is null and ${categoryClause}
        limit 1`,
@@ -1601,7 +1601,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       documentId:row.document_id,versionId:row.document_version_id,leadId:row.lead_id,
       partnerId:row.partner_id,companyId:row.company_id,category:row.category,
       objectKey:row.storage_key,filename:row.original_filename,contentType:row.detected_mime_type,
-      contentLength:Number(row.byte_size),uploadStatus:row.upload_status
+      contentLength:Number(row.byte_size),uploadStatus:row.upload_status,
+      scanStatus:row.scan_status,reviewStatus:row.review_status
     };
   }
 
@@ -1618,10 +1619,15 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         [documentId,versionId]
       );
       if(!current.rowCount)return {notFound:true};
+      if(["quarantined","available"].includes(current.rows[0].upload_status))
+        return {completed:true,alreadyCompleted:true,scanStatus:current.rows[0].scan_status};
       if(current.rows[0].upload_status!=="pending_upload")return {conflict:true};
       const updated=await client.query(
         `update document_versions
-         set sha256_hex=$3,upload_status='quarantined',scan_status=$4,uploaded_at=$5,scan_completed_at=case when $4 in ('clean','rejected') then $5 else null end
+         set sha256_hex=$3,upload_status='quarantined',scan_status=$4,
+             review_status=case when $4 in ('clean','not_scanned') then 'approved' else 'rejected' end,
+             reviewed_by='system:auto_upload',reviewed_at=$5,uploaded_at=$5,
+             scan_completed_at=case when $4 in ('clean','rejected') then $5 else null end
          where document_version_id=$2 and document_id=$1 and upload_status='pending_upload'
          returning document_version_id`,
         [documentId,versionId,sha256Hex,scanStatus,completedAt]
@@ -1632,15 +1638,17 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         await client.query(
           `insert into document_audit_events(document_id,document_version_id,actor_subject,action,details,created_at)
            values($1,$2,$3,'upload.completed',$4::jsonb,$5),
-                 ($1,$2,$3,'scan.skipped',$4::jsonb,$5)`,
-          [documentId,versionId,actorSubject,details,completedAt]
+                 ($1,$2,$3,'scan.skipped',$4::jsonb,$5),
+                 ($1,$2,$3,case when $6='rejected' then 'document.auto_rejected' else 'document.auto_released' end,$4::jsonb,$5)`,
+          [documentId,versionId,actorSubject,details,completedAt,scanStatus]
         );
       } else {
         await client.query(
           `insert into document_audit_events(document_id,document_version_id,actor_subject,action,details,created_at)
            values($1,$2,$3,'upload.completed',$4::jsonb,$5),
-                 ($1,$2,$3,'scan.completed',$4::jsonb,$5)`,
-          [documentId,versionId,actorSubject,details,completedAt]
+                 ($1,$2,$3,'scan.completed',$4::jsonb,$5),
+                 ($1,$2,$3,case when $6='rejected' then 'document.auto_rejected' else 'document.auto_released' end,$4::jsonb,$5)`,
+          [documentId,versionId,actorSubject,details,completedAt,scanStatus]
         );
       }
       return {completed:true,scanStatus};
@@ -1845,19 +1853,20 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     from documents d
     left join lateral (
       select document_version_id,version_number,original_filename,detected_mime_type,byte_size,
-        upload_status,scan_status,review_status,uploaded_at,scan_completed_at,reviewed_at,created_at
+        upload_status,scan_status,review_status,uploaded_at,scan_completed_at,reviewed_at,reviewed_by,created_at
       from document_versions where document_id=d.document_id
       order by version_number desc limit 1
     ) v on true`;
   const documentDto = row => ({
     documentId:row.document_id,leadId:row.lead_id,partnerId:row.partner_id,companyId:row.company_id,
-    category:row.category,audience:row.audience,
+    category:row.category,audience:row.audience,accessBlockedAt:iso(row.access_blocked_at),
     title:row.title,createdBy:row.created_by,createdAt:iso(row.created_at),
     currentVersion:row.document_version_id ? {
       versionId:row.document_version_id,versionNumber:row.version_number,filename:row.original_filename,
       mimeType:row.detected_mime_type,byteSize:Number(row.byte_size),uploadStatus:row.upload_status,
-      scanStatus:row.scan_status,reviewStatus:row.review_status,uploadedAt:iso(row.uploaded_at),
-      scanCompletedAt:iso(row.scan_completed_at),reviewedAt:iso(row.reviewed_at),
+      scanStatus:row.scan_status,reviewStatus:row.review_status,
+      releaseMode:row.reviewed_by === "system:auto_upload" ? "automatic" : "manual",
+      uploadedAt:iso(row.uploaded_at),scanCompletedAt:iso(row.scan_completed_at),reviewedAt:iso(row.reviewed_at),
       createdAt:iso(row.version_created_at)
     } : null
   });
@@ -1927,7 +1936,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     const result=await pool.query(
       `select d.document_id,d.lead_id,d.partner_id,d.company_id,d.category,d.audience,d.title,d.deleted_at,
               v.document_version_id,v.original_filename,v.detected_mime_type,v.byte_size,
-              v.upload_status,v.scan_status,v.review_status,v.published_storage_key
+              v.upload_status,v.scan_status,v.review_status,v.published_storage_key,d.access_blocked_at
        from documents d join document_versions v on v.document_id=d.document_id
        where d.document_id=$1 and v.document_version_id=$2 and d.deleted_at is null
          and (
@@ -1954,6 +1963,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     const document={
       documentId:row.document_id,leadId:row.lead_id,partnerId:row.partner_id,companyId:row.company_id,
       category:row.category,audience:row.audience,title:row.title,deletedAt:row.deleted_at,
+      accessBlockedAt:row.access_blocked_at,
       currentVersion:{versionId:row.document_version_id,filename:row.original_filename,
         mimeType:row.detected_mime_type,byteSize:Number(row.byte_size),uploadStatus:row.upload_status,
         scanStatus:row.scan_status,reviewStatus:row.review_status}
@@ -1963,6 +1973,35 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       return {notAvailable:true,document};
     return {document,objectKey:row.published_storage_key,contentType:row.detected_mime_type,
       filename:row.original_filename};
+  }
+
+  async function setDocumentAccessBlocked({documentId,blocked,actorSubject,note="",changedAt}={}) {
+    if(typeof blocked!=="boolean"||typeof actorSubject!=="string"||!actorSubject.trim())
+      throw new Error("DOCUMENT_ACCESS_BLOCK_INPUT_INVALID");
+    const noteText=typeof note==="string"?note.trim().slice(0,2000):"";
+    const noteCipher=noteText?security.encrypt(noteText):null;
+    return withTransaction(async client=>{
+      const current=await client.query(
+        `select access_blocked_at from documents where document_id=$1 and deleted_at is null for update`,
+        [documentId]
+      );
+      if(!current.rowCount)return {notFound:true};
+      const wasBlocked=current.rows[0].access_blocked_at!=null;
+      if(wasBlocked===blocked)return {changed:false,blocked};
+      const updated=await client.query(
+        `update documents set access_blocked_at=$2,access_blocked_by=$3,access_block_note_cipher=$4
+         where document_id=$1 and deleted_at is null returning document_id`,
+        [documentId,blocked?changedAt:null,blocked?actorSubject:null,blocked?noteCipher:null]
+      );
+      if(!updated.rowCount)return {notFound:true};
+      await client.query(
+        `insert into document_audit_events(document_id,document_version_id,actor_subject,action,details,created_at)
+         values($1,null,$2,$3,$4::jsonb,$5)`,
+        [documentId,actorSubject,blocked?"document.access_blocked":"document.access_unblocked",
+          JSON.stringify({hasNote:Boolean(noteText)}),changedAt]
+      );
+      return {changed:true,blocked,changedAt};
+    });
   }
 
   async function recordDocumentAccessGrant({documentId,versionId,actorSubject,actorRole,partnerId,companyId,grantedAt}={}) {
@@ -2046,5 +2085,5 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return {deleted:Number(result.rowCount||0)};
   }
 
-  return { listExpiredDocumentUploadIntents, getExpiredDocumentUploadCleanupIntent, markDocumentUploadExpired, getAccountByEmailHash, setPendingAccountEmail, createAuthEmailToken, markAuthEmailOutboxSent, markAuthEmailOutboxFailed, consumeAuthEmailToken, createDocumentUploadIntent, getDocumentUploadIntent, completeDocumentUpload, withDocumentPublicationLock, getDocumentPublicationIntent, markDocumentVersionAvailable, reviewDocumentVersion, getDocumentDownloadIntent, recordDocumentAccessGrant, listPartnerDocuments, listCompanyDocuments, listAdminDocuments, createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, deleteAllNotifications, reconcilePartnerCommissionNotifications, recordCommissionMilestones, ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, listCompanyLeadEvents, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listPartnerLeadEvents, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
+  return { listExpiredDocumentUploadIntents, getExpiredDocumentUploadCleanupIntent, markDocumentUploadExpired, getAccountByEmailHash, setPendingAccountEmail, createAuthEmailToken, markAuthEmailOutboxSent, markAuthEmailOutboxFailed, consumeAuthEmailToken, createDocumentUploadIntent, getDocumentUploadIntent, completeDocumentUpload, withDocumentPublicationLock, getDocumentPublicationIntent, markDocumentVersionAvailable, reviewDocumentVersion, getDocumentDownloadIntent, setDocumentAccessBlocked, recordDocumentAccessGrant, listPartnerDocuments, listCompanyDocuments, listAdminDocuments, createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, deleteAllNotifications, reconcilePartnerCommissionNotifications, recordCommissionMilestones, ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, listCompanyLeadEvents, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listPartnerLeadEvents, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }
