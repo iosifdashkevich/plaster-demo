@@ -99,6 +99,7 @@ export function canCreateDocument(actor, input) {
 export function canReadDocument(actor, document) {
   if (!actor || !document || document.deletedAt) return false;
   if (isAdmin(actor)) return true;
+  if (document.accessBlockedAt) return false;
 
   if (document.audience === "admin_only") return false;
 
