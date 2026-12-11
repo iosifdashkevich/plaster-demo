@@ -724,16 +724,28 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           const n=Number(raw);
           return Number.isFinite(n) && n>=0 && n<=999999999999 ? n : NaN;
         };
-        const estimateAmount=parseAmount(body.estimateAmount), contractAmount=parseAmount(body.contractAmount), paymentAmount=parseAmount(body.paymentAmount);
+        const paymentAmount=parseAmount(body.paymentAmount);
+        const canonicalAmount=parseAmount(body.contractEstimateAmount);
+        const legacyEstimateAmount=parseAmount(body.estimateAmount), legacyContractAmount=parseAmount(body.contractAmount);
+        const legacyAmountsSupplied=legacyEstimateAmount!==null||legacyContractAmount!==null;
+        const legacyAmountsMatch=!legacyAmountsSupplied||
+          (legacyEstimateAmount!==null&&legacyContractAmount!==null&&legacyEstimateAmount===legacyContractAmount);
+        const canonicalMatchesLegacy=canonicalAmount===null||
+          ((!legacyAmountsSupplied)||(legacyEstimateAmount===canonicalAmount&&legacyContractAmount===canonicalAmount));
+        const estimateAmount=canonicalAmount!==null?canonicalAmount:legacyEstimateAmount;
+        const contractAmount=canonicalAmount!==null?canonicalAmount:legacyContractAmount;
         const contactedAt=body.contactedAt ? new Date(body.contactedAt) : null;
         const paymentDate=body.paymentDate ? cleanString(body.paymentDate,10) : null;
         const parsedPaymentDate=paymentDate?new Date(paymentDate+"T00:00:00Z"):null;
         const paymentDateValid=!paymentDate||(paymentDate.length===10&&paymentDate>=currentDateInTimeZone()&&parsedPaymentDate&&!Number.isNaN(parsedPaymentDate.getTime())&&parsedPaymentDate.toISOString().slice(0,10)===paymentDate);
         const note=cleanString(body.note,1000);
-        if ([estimateAmount,contractAmount,paymentAmount].some(Number.isNaN) ||
+        if ([canonicalAmount,legacyEstimateAmount,legacyContractAmount,estimateAmount,contractAmount,paymentAmount].some(Number.isNaN) ||
+            !legacyAmountsMatch || !canonicalMatchesLegacy ||
             (body.contactedAt && (!contactedAt||Number.isNaN(contactedAt.getTime()))) ||
             (!paymentDateValid) ||
             (estimateAmount===null&&contractAmount===null&&paymentAmount===null&&!contactedAt&&!note) ||
+            ((estimateAmount===null)!==(contractAmount===null)) ||
+            (estimateAmount!==null&&estimateAmount!==contractAmount) ||
             (paymentAmount!==null&&!paymentDate) ||
             (paymentAmount!==null&&paymentAmount>0&&contractAmount===null)) return response(400,{error:"INVALID_DEAL_REPORT"},origin);
         const result=await repository.insertCompanyDealReport(companyReport[1],principal.companyId,{
