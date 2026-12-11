@@ -199,7 +199,7 @@ async function uploadPartnerDocument(event){
   form.reset();message.textContent="Файл автоматически размещён в закрытом хранилище. Доступ получают только участники сделки с соответствующими правами. Антивирусная проверка не выполнялась.";
   await loadPartnerDocuments();
  }catch(error){
-  const messages={DOCUMENT_STORAGE_NOT_CONFIGURED:"Яндекс Object Storage ещё не подключён на сервере.",DOCUMENT_HASHING_NOT_CONFIGURED:"Серверная проверка целостности не настроена.",DOCUMENT_HASHING_UNAVAILABLE:"Не удалось проверить целостность файла.",DOCUMENT_REGISTRY_MIGRATION_REQUIRED:"Сначала требуется установить миграцию реестра документов.",DOCUMENT_BINARY_UPLOAD_FAILED:"Не удалось передать файл в хранилище. Повторите попытку."};
+  const messages={DOCUMENT_STORAGE_NOT_CONFIGURED:"Яндекс Object Storage ещё не подключён на сервере.",DOCUMENT_HASHING_NOT_CONFIGURED:"Серверная проверка целостности не настроена.",DOCUMENT_HASHING_UNAVAILABLE:"Не удалось проверить целостность файла.",DOCUMENT_UPLOAD_REJECTED:"Файл не прошёл проверку содержимого и не был открыт участникам сделки.",DOCUMENT_AUTO_RELEASE_COPY_FAILED:"Файл проверен, но не удалось завершить безопасное размещение. Повторите завершение загрузки позже.",DOCUMENT_AUTO_RELEASE_FAILED:"Не удалось завершить автоматическую публикацию файла. Повторите попытку позже.",DOCUMENT_AUTO_RELEASE_NOT_CONFIGURED:"Автоматическая загрузка пока не настроена на сервере.",DOCUMENT_REGISTRY_MIGRATION_REQUIRED:"Сначала требуется установить миграцию реестра документов.",DOCUMENT_BINARY_UPLOAD_FAILED:"Не удалось передать файл в хранилище. Повторите попытку."};
   message.textContent=messages[error.message]||"Не удалось загрузить документ: "+error.message;
  }finally{button.disabled=false}
 }
