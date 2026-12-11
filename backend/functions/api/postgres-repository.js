@@ -31,6 +31,16 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     catch { return { value: null, unavailable: true }; }
   };
   const iso = value => value instanceof Date ? value.toISOString() : value;
+  // Monetary aggregation stays in integer kopeks; JS binary floating-point
+  // must never accumulate across payment rows or commission installments.
+  const toKopeks = value => {
+    const amount = Number(value ?? 0);
+    return Number.isFinite(amount) ? Math.round(amount * 100) : 0;
+  };
+  const fromKopeks = value => value / 100;
+  const sumMoney = values => fromKopeks(values.reduce((sum, value) => sum + toKopeks(value), 0));
+  const percentOfMoney = (amount, percent) => fromKopeks(Math.round(toKopeks(amount) * Number(percent) / 100));
+  const halfMoney = amount => fromKopeks(Math.round(toKopeks(amount) * 50 / 100));
   const businessDate = value => {
     const parts = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit" })
       .formatToParts(new Date(value));
@@ -932,7 +942,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const priorReportPayments=await client.query(
         "select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where report_id=$1",[reportId]);
       const alreadyVerified=Number(priorReportPayments.rows[0].total||0);
-      if(Math.round((alreadyVerified+Number(amount))*100)>Math.round(reportedAmount*100))
+      if(toKopeks(alreadyVerified)+toKopeks(amount)>toKopeks(reportedAmount))
         return {conflict:true,reason:"VERIFIED_AMOUNT_EXCEEDS_REPORTED_PAYMENT"};
       const lead=await client.query("select status,contract_amount,paid_amount from leads where lead_id=$1 and company_id=$2 for update",[r.lead_id,r.company_id]);
       if(!lead.rowCount)return null;
@@ -942,7 +952,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const priorLeadPayments=await client.query(
         "select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where lead_id=$1",[r.lead_id]);
       const leadPaid=Number(priorLeadPayments.rows[0].total||0);
-      if(Math.round((leadPaid+Number(amount))*100)>Math.round(approvedContract*100))
+      if(toKopeks(leadPaid)+toKopeks(amount)>toKopeks(approvedContract))
         return {conflict:true,reason:"VERIFIED_AMOUNT_EXCEEDS_APPROVED_CONTRACT"};
       const inserted=await client.query(
         `insert into verified_payments(report_id,lead_id,company_id,partner_id,amount,payment_date,reference_cipher,reference_hash,created_by,created_at)
@@ -950,7 +960,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
          on conflict(company_id,reference_hash) do nothing returning payment_id`,
         [r.report_id,r.lead_id,r.company_id,r.partner_id,amount,paymentDate,referenceCipher,referenceHash,actorSubject,createdAt]);
       if(!inserted.rowCount)return {conflict:true,reason:"PAYMENT_REFERENCE_ALREADY_REGISTERED"};
-      const total=leadPaid+Number(amount);
+      const total=fromKopeks(toKopeks(leadPaid)+toKopeks(amount));
       const contract=Number(lead.rows[0].contract_amount||0);
       await client.query("update leads set paid_amount=$1,updated_at=$2 where lead_id=$3",
         [total,createdAt,r.lead_id]);
@@ -1003,7 +1013,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       paymentAmount:row.payment_amount==null?null:Number(row.payment_amount),paymentDate:row.payment_date,
       note:decryptOrNull(row.note_cipher),reviewStatus:row.review_status,reviewedAt:iso(row.reviewed_at),
       reviewNote:decryptOrNull(row.review_note_cipher),createdAt:iso(row.created_at),
-      verifiedPaymentAmount:(paymentsByReport[row.report_id]||[]).reduce((sum,p)=>sum+p.amount,0),
+      verifiedPaymentAmount:sumMoney((paymentsByReport[row.report_id]||[]).map(p=>p.amount)),
       verifiedPaymentCount:(paymentsByReport[row.report_id]||[]).length,verifiedPayments:paymentsByReport[row.report_id]||[]
     })),total:count.rows[0].total};
   }
@@ -1063,11 +1073,11 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const platformPercent=Number(terms.totalPoolPercent)-Number(terms.partnerPercent);
       // Round the full pool and partner share to kopeks first; derive the
       // platform remainder from those rounded amounts so the ledger always balances.
-      const totalPoolAmount=Math.round(Number(terms.estimateAmount)*Number(terms.totalPoolPercent))/100;
-      const partnerAmount=Math.round(Number(terms.estimateAmount)*Number(terms.partnerPercent))/100;
-      const adminAmount=totalPoolAmount-partnerAmount;
+      const totalPoolAmount=percentOfMoney(terms.estimateAmount,terms.totalPoolPercent);
+      const partnerAmount=percentOfMoney(terms.estimateAmount,terms.partnerPercent);
+      const adminAmount=fromKopeks(toKopeks(totalPoolAmount)-toKopeks(partnerAmount));
       // Enforce the minimum independently of the HTTP layer: 8% of the approved estimate.
-      const customerAdvanceRequired=Math.round(Number(terms.estimateAmount)*8)/100;
+      const customerAdvanceRequired=percentOfMoney(terms.estimateAmount,8);
       const saved=await client.query(
         `insert into deal_commission_terms
          (lead_id,partner_id,company_id,estimate_amount,total_pool_percent,partner_percent,admin_amount,partner_amount,customer_advance_required,contract_signed_at,object_accepted_at,confirmed_by,confirmed_at,updated_at)
@@ -1167,15 +1177,15 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const closeoutReady=lead.rows[0]?.status==="paid"&&contract>0&&customerPaid>=contract;
       let expected=0,eligible=false;
       if(kind==="admin_single"){expected=Number(terms.admin_amount);eligible=advanceReady;}
-      if(kind==="partner_first"){expected=Math.round(Number(terms.partner_amount)*50)/100;eligible=advanceReady;}
+      if(kind==="partner_first"){expected=halfMoney(terms.partner_amount);eligible=advanceReady;}
       if(kind==="partner_second"){
         const firstInstallment=await client.query("select 1 from commission_payments where lead_id=$1 and payment_kind='partner_first' limit 1",[leadId]);
         if(!firstInstallment.rowCount)return {conflict:true,reason:"PARTNER_FIRST_INSTALLMENT_REQUIRED"};
-        expected=Number(terms.partner_amount)-Math.round(Number(terms.partner_amount)*50)/100;
+        expected=fromKopeks(toKopeks(terms.partner_amount)-toKopeks(halfMoney(terms.partner_amount)));
         eligible=milestoneReached(terms.object_accepted_at)&&closeoutReady;
       }
       if(!eligible)return {conflict:true,reason:"COMMISSION_PAYMENT_TRIGGER_NOT_MET"};
-      if(Math.round(amount*100)!==Math.round(expected*100))return {conflict:true,reason:"COMMISSION_PAYMENT_AMOUNT_MISMATCH"};
+      if(toKopeks(amount)!==toKopeks(expected))return {conflict:true,reason:"COMMISSION_PAYMENT_AMOUNT_MISMATCH"};
       const inserted=await client.query(
         `insert into commission_payments(lead_id,partner_id,payment_kind,amount,payment_date,reference_cipher,reference_hash,recorded_by,recorded_at)
          values($1,$2,$3,$4,$5,$6,$7,$8,$9) on conflict do nothing returning commission_payment_id`,
@@ -1247,8 +1257,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const customerPaid=Number(t.customer_paid||0),reportedCustomerPaymentAmount=Number(t.reported_customer_payment||0);
       const contractAmount=Number(t.contract_amount||0),estimateAmount=Number(t.estimate_amount||0);
       const totalPoolPercent=Number(t.total_pool_percent||0),adminExpected=Number(t.admin_amount||0),partnerExpected=Number(t.partner_amount||0);
-      const adminPaid=payments.filter(p=>p.kind==="admin_single").reduce((sum,p)=>sum+p.amount,0);
-      const partnerPaid=payments.filter(p=>p.kind==="partner_first"||p.kind==="partner_second").reduce((sum,p)=>sum+p.amount,0);
+      const adminPaid=sumMoney(payments.filter(p=>p.kind==="admin_single").map(p=>p.amount));
+      const partnerPaid=sumMoney(payments.filter(p=>p.kind==="partner_first"||p.kind==="partner_second").map(p=>p.amount));
       const advanceReady=milestoneReached(t.contract_signed_at)&&customerPaid>0&&customerPaid>=Number(t.customer_advance_required||0);
       const closeoutReady=t.lead_status==="paid"&&milestoneReached(t.object_accepted_at)&&contractAmount>0&&customerPaid>=contractAmount;
       // The final partner tranche is not accrued/payable until the first tranche
@@ -1258,7 +1268,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const accruedAdmin=advanceReady?adminExpected:0;
       const accruedPartner=(advanceReady?Math.round(partnerExpected*50)/100:0)
         +(secondPartnerInstallmentReady?partnerExpected-Math.round(partnerExpected*50)/100:0);
-      const totalPoolAmount=Math.round(estimateAmount*totalPoolPercent)/100;
+      const totalPoolAmount=percentOfMoney(estimateAmount,totalPoolPercent);
       const pendingReported=Number(t.pending_reported_total||0);
       const confirmedReported=Number(t.confirmed_reported_total||0);
       const disputedReported=Number(t.disputed_reported_total||0);
@@ -1358,7 +1368,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     const byLead={};for(const p of payments.rows){(byLead[p.lead_id] ||= {})[p.payment_kind]={amount:Number(p.amount),paymentDate:p.payment_date};}
     return rows.rows.map(t=>{
       const paid=byLead[t.lead_id]||{}, first=paid.partner_first||null, second=paid.partner_second||null;
-      const firstExpected=Math.round(Number(t.partner_amount)*50)/100, secondExpected=Number(t.partner_amount)-firstExpected;
+      const firstExpected=halfMoney(t.partner_amount), secondExpected=fromKopeks(toKopeks(t.partner_amount)-toKopeks(firstExpected));
       const advanceReady=milestoneReached(t.contract_signed_at)&&Number(t.customer_paid)>0&&Number(t.customer_paid)>=Number(t.customer_advance_required||0);
       const secondReady=Boolean(first)&&t.lead_status==="paid"&&milestoneReached(t.object_accepted_at)&&Number(t.contract_amount)>0&&Number(t.customer_paid)>=Number(t.contract_amount);
       return {leadId:t.lead_id,city:t.city,objectType:t.object_type,estimateAmount:Number(t.estimate_amount),
