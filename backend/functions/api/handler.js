@@ -1398,7 +1398,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           catch { cleanupPending=true; }
           return response(200,{
             documentId,versionId,uploadStatus:"available",
-            publishedStorageKey:destinationObjectKey,cleanupPending
+            cleanupPending
           },origin);
         });
         if(lockResult?.locked===false)
