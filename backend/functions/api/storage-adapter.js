@@ -59,9 +59,9 @@ export function createS3CompatibleDocumentStorageAdapter({client,bucket,commands
       (source.checksumSha256!==null&&destination?.ChecksumSHA256!==source.checksumSha256)) {
       throw storageError("STORAGE_PROMOTION_VERIFICATION_FAILED");
     }
-    // Never delete the quarantine original until the private destination is verified.
-    await client.send(new commands.DeleteObjectCommand({Bucket:bucket,Key:sourceObjectKey}));
-    return Object.freeze({objectKey:destinationObjectKey,contentLength:destination.ContentLength});
+    // Keep the quarantine source until the caller has committed upload_status=available.
+    // If the database transaction fails, the operation can be retried without data loss.
+    return Object.freeze({objectKey:destinationObjectKey,sourceObjectKey,contentLength:destination.ContentLength,sourceRetained:true});
   }
   async function createPrivateDownloadUrl({objectKey,authorized,scanStatus,reviewStatus,expiresInSeconds}={}) {
     if(authorized!==true) throw storageError("STORAGE_DOWNLOAD_FORBIDDEN");
