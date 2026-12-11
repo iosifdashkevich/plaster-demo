@@ -1423,6 +1423,20 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(Number(settlementBalance.rows[0].partner_remaining),0);
   assert.equal(Number(settlementBalance.rows[0].platform_retained_from_received),4000);
   assert.equal(settlementBalance.rows[0].legacy_history,false);
+  const partnerSettlementProjection=(await repository.getPartnerCommission(activated.partnerId))
+    .find(item=>item.leadId===settlementLeadId);
+  assert.equal(partnerSettlementProjection.paidAmount,2000);
+  assert.equal(partnerSettlementProjection.remainingAmount,0);
+  assert.equal(partnerSettlementProjection.settlementAvailable,true);
+  assert.equal(partnerSettlementProjection.payoutStatus,"paid");
+  for(const secret of ["totalPoolPercent","platformPercent","adminPercent","adminAmount","platformRetainedFromReceived"])
+    assert.equal(Object.hasOwn(partnerSettlementProjection,secret),false,
+      "partner projection must not disclose platform or total pool figures");
+  const adminSettlementProjection=await repository.listAdminCommissionSettlements();
+  assert.equal(adminSettlementProjection.available,true);
+  const adminSettlement=adminSettlementProjection.settlements.find(item=>item.leadId===settlementLeadId);
+  assert.equal(adminSettlement.poolReceived,6000);
+  assert.equal(adminSettlement.platformRetainedFromReceived,4000);
 
   // A company can close completed work without reporting or verifying any customer payments.
   await pool.query("update leads set status='contract' where lead_id=$1",[settlementLeadId]);
