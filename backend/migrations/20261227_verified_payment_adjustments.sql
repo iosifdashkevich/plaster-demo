@@ -72,18 +72,18 @@ begin
     raise exception 'VERIFIED_PAYMENT_ADJUSTMENT_DATE_IN_FUTURE';
   end if;
 
-  if new.reference_hash is not null and exists(
-    select 1 from verified_payments p
-     where p.company_id=new.company_id and p.reference_hash=new.reference_hash
-  ) then
-    raise exception 'VERIFIED_PAYMENT_ADJUSTMENT_REFERENCE_ALREADY_REGISTERED';
-  end if;
-
   -- Serialize every correction against the same source payment. Lock the owning
   -- lead first, matching the financial write paths, then lock the source row.
   perform 1 from leads where lead_id=new.lead_id for update;
   if not found then
     raise exception 'VERIFIED_PAYMENT_ADJUSTMENT_LEAD_NOT_FOUND';
+  end if;
+
+  if new.reference_hash is not null and exists(
+    select 1 from verified_payments p
+     where p.company_id=new.company_id and p.reference_hash=new.reference_hash
+  ) then
+    raise exception 'VERIFIED_PAYMENT_ADJUSTMENT_REFERENCE_ALREADY_REGISTERED';
   end if;
 
   select payment_id,report_id,lead_id,company_id,partner_id,amount
