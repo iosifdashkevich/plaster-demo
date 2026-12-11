@@ -356,8 +356,11 @@ test("recorded odd-kopek partner installments reconcile to the exact commission"
   assert.deepEqual(commission.installments.map(item=>item.status),["paid","paid"]);
 });
 
-test("partner portal does not describe unequal odd-kopeck installments as equal halves", async () => {
+test("partner and admin portals describe odd-kopeck commissions as exact complementary tranches", async () => {
   const page = await readFile(new URL("../../../partner.html", import.meta.url), "utf8");
-  assert.match(page, /i\.kind===\"partner_first\"\?\"Первый транш\":\"Второй транш\"/);
-  assert.doesNotMatch(page, /Первая половина \(50%\)|Вторая половина \(50%\)/);
+  const admin = await readFile(new URL("../../../admin.html", import.meta.url), "utf8");
+  assert.match(page, /i\\.kind==="partner_first"\\?"Первый транш":"Второй транш"/);
+  assert.match(page, /первый транш округляется до копейки, а второй получает остаток/);
+  assert.doesNotMatch(page, /равных частей \\(50% \\+ 50%\\)/);
+  assert.doesNotMatch(admin, /1-й транш \\(50%\\)|2-й транш \\(50%\\)/);
 });
