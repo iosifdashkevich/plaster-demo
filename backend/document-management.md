@@ -85,6 +85,7 @@ The additive document migrations must be reviewed and applied in order only afte
 4. `20261220_document_manual_review_without_scanner.sql` — allows the explicit `not_scanned` state without treating it as clean.
 5. `20261221_document_automatic_release_and_access_block.sql` — adds administrative access-block state and audit actions for automatic release/rejection.
 6. `20261222_document_quarantine_cleanup_retry.sql` — tracks successful deletion of the original quarantine copy and enables retry bookkeeping; it does not alter the published document. The cleanup job remains unscheduled and must not run until bucket versioning is verified disabled.
+7. `20261225_partner_source_document_assignment.sql` — links partner source documents uploaded before company assignment to the company later assigned to that lead. It changes only the tenant link for explicitly shared partner-source files, records an audit event, and preserves partner-only documents.
 
 No migration has been applied to production. Before enabling the runtime storage adapter, explicitly approve:
 - a Russian-data-localized storage region and contractual data-processing terms;
