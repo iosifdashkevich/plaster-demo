@@ -106,7 +106,7 @@ function fakePool(script) {
     calls.push({sql:normalized,params});
     const result=await script(normalized,params,calls);
     if(normalized.includes("to_regclass('public.company_commission_receipts')")&&!result?.rows?.[0]?.receipts)
-      return {rowCount:1,rows:[{receipts:"company_commission_receipts",distributions:"partner_commission_distributions",balance:"company_commission_balance_by_lead"}]};
+      return {rowCount:1,rows:[{receipts:"company_commission_receipts",distributions:"partner_commission_distributions",balance:"company_commission_balance_by_lead",advance_gate_removed:true}]};
     return result;
   };
   const client={query:run,release(){}};
