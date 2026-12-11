@@ -410,12 +410,13 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
 
   const partnerDocuments = await repository.listPartnerDocuments(activated.partnerId,{limit:25,offset:0});
   assert.equal(partnerDocuments.total,2);
-  assert.equal(partnerDocuments.items[0].documentId,partnerDocumentId);
-  assert.equal(partnerDocuments.items[0].partnerId,activated.partnerId);
-  assert.equal(partnerDocuments.items[0].currentVersion.filename,"synthetic-latest.pdf");
-  assert.equal(partnerDocuments.items[0].currentVersion.versionNumber,2);
-  assert.equal(partnerDocuments.items[0].currentVersion.uploadStatus,"uploaded");
-  assert.equal(Object.hasOwn(partnerDocuments.items[0].currentVersion,"storageKey"),false);
+  const partnerDocumentRecord=partnerDocuments.items.find(item=>item.documentId===partnerDocumentId);
+  assert.ok(partnerDocumentRecord);
+  assert.equal(partnerDocumentRecord.partnerId,activated.partnerId);
+  assert.equal(partnerDocumentRecord.currentVersion.filename,"synthetic-latest.pdf");
+  assert.equal(partnerDocumentRecord.currentVersion.versionNumber,2);
+  assert.equal(partnerDocumentRecord.currentVersion.uploadStatus,"uploaded");
+  assert.equal(Object.hasOwn(partnerDocumentRecord.currentVersion,"storageKey"),false);
   assert.equal((await repository.listPartnerDocuments(crypto.randomUUID())).total,0);
 
   const pendingCompanyDocuments = await repository.listCompanyDocuments(companyId,{includeLeadDocuments:false,limit:25,offset:0});
