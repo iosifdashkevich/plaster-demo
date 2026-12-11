@@ -1080,71 +1080,131 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           if (actorRole === "company" && upload.leadId && !companyVerified) {
             return response(403, { error: "COMPANY_REPRESENTATIVE_NOT_VERIFIED" }, origin);
           }
-          let object;
-          try {
-            object = await storage.inspectQuarantineObject({
-              objectKey: upload.objectKey, expectedContentLength: upload.contentLength
-            });
-          } catch (error) {
-            if (error?.code === "STORAGE_OBJECT_LENGTH_MISMATCH")
-              return response(409, { error: "DOCUMENT_UPLOAD_LENGTH_MISMATCH" }, origin);
-            return response(503, { error: "DOCUMENT_INSPECTION_UNAVAILABLE" }, origin);
-          }
-          if (object.contentLength !== upload.contentLength)
-            return response(409, { error: "DOCUMENT_UPLOAD_LENGTH_MISMATCH" }, origin);
-          if (object.contentType && object.contentType !== upload.contentType)
-            return response(409, { error: "DOCUMENT_UPLOAD_CONTENT_TYPE_MISMATCH" }, origin);
-          let evidence;
-          if (scanner?.enabled === true && typeof scanner.scanQuarantineObject === "function") {
-            let scan;
+          let result;
+          if (upload.uploadStatus === "pending_upload") {
+            let object;
             try {
-              scan = await scanner.scanQuarantineObject({
-                objectKey: upload.objectKey, expectedContentType: upload.contentType,
-                expectedContentLength: upload.contentLength
+              object = await storage.inspectQuarantineObject({
+                objectKey: upload.objectKey, expectedContentLength: upload.contentLength
               });
-            } catch {
+            } catch (error) {
+              if (error?.code === "STORAGE_OBJECT_LENGTH_MISMATCH")
+                return response(409, { error: "DOCUMENT_UPLOAD_LENGTH_MISMATCH" }, origin);
               return response(503, { error: "DOCUMENT_INSPECTION_UNAVAILABLE" }, origin);
             }
-            if (!scan || !["clean","infected","error"].includes(scan.status) ||
-                !/^[0-9a-f]{64}$/.test(scan.sha256Hex || "") ||
-                (scan.status !== "error" && !["application/pdf","image/jpeg","image/png","image/webp"].includes(scan.detectedContentType)) ||
-                (scan.status === "clean" && scan.detectedContentType !== upload.contentType))
-              return response(503, { error: "DOCUMENT_SCAN_EVIDENCE_INVALID" }, origin);
-            if (scan.status === "error") return response(503, { error: "DOCUMENT_SCAN_UNAVAILABLE" }, origin);
-            evidence = {sha256Hex:scan.sha256Hex,scanStatus:scan.status === "clean" ? "clean" : "rejected",
-              detectedContentType:scan.detectedContentType,completedAt:new Date().toISOString()};
-          } else {
-            if (typeof storage.hashQuarantineObject !== "function")
-              return response(503, { error: "DOCUMENT_HASHING_NOT_CONFIGURED" }, origin);
-            try {
-              const hashed = await storage.hashQuarantineObject({
-                objectKey:upload.objectKey,expectedContentLength:upload.contentLength,authorized:true
-              });
-              if (!hashed || hashed.contentLength !== upload.contentLength ||
-                  hashed.contentType !== upload.contentType || !/^[0-9a-f]{64}$/.test(hashed.sha256Hex || ""))
-                return response(503, { error: "DOCUMENT_HASH_EVIDENCE_INVALID" }, origin);
-              evidence = {sha256Hex:hashed.sha256Hex,scanStatus:"not_scanned",
-                detectedContentType:hashed.contentType,completedAt:new Date().toISOString()};
-            } catch {
-              return response(503, { error: "DOCUMENT_HASHING_UNAVAILABLE" }, origin);
+            if (object.contentLength !== upload.contentLength)
+              return response(409, { error: "DOCUMENT_UPLOAD_LENGTH_MISMATCH" }, origin);
+            if (object.contentType && object.contentType !== upload.contentType)
+              return response(409, { error: "DOCUMENT_UPLOAD_CONTENT_TYPE_MISMATCH" }, origin);
+            let evidence;
+            if (scanner?.enabled === true && typeof scanner.scanQuarantineObject === "function") {
+              let scan;
+              try {
+                scan = await scanner.scanQuarantineObject({
+                  objectKey: upload.objectKey, expectedContentType: upload.contentType,
+                  expectedContentLength: upload.contentLength
+                });
+              } catch {
+                return response(503, { error: "DOCUMENT_INSPECTION_UNAVAILABLE" }, origin);
+              }
+              if (!scan || !["clean","infected","error"].includes(scan.status) ||
+                  !/^[0-9a-f]{64}$/.test(scan.sha256Hex || "") ||
+                  (scan.status !== "error" && !["application/pdf","image/jpeg","image/png","image/webp"].includes(scan.detectedContentType)) ||
+                  (scan.status === "clean" && scan.detectedContentType !== upload.contentType))
+                return response(503, { error: "DOCUMENT_SCAN_EVIDENCE_INVALID" }, origin);
+              if (scan.status === "error") return response(503, { error: "DOCUMENT_SCAN_UNAVAILABLE" }, origin);
+              evidence = {sha256Hex:scan.sha256Hex,scanStatus:scan.status === "clean" ? "clean" : "rejected",
+                detectedContentType:scan.detectedContentType,completedAt:new Date().toISOString()};
+            } else {
+              if (typeof storage.hashQuarantineObject !== "function")
+                return response(503, { error: "DOCUMENT_HASHING_NOT_CONFIGURED" }, origin);
+              try {
+                const hashed = await storage.hashQuarantineObject({
+                  objectKey:upload.objectKey,expectedContentLength:upload.contentLength,authorized:true
+                });
+                if (!hashed || hashed.contentLength !== upload.contentLength ||
+                    hashed.contentType !== upload.contentType || !/^[0-9a-f]{64}$/.test(hashed.sha256Hex || ""))
+                  return response(503, { error: "DOCUMENT_HASH_EVIDENCE_INVALID" }, origin);
+                evidence = {sha256Hex:hashed.sha256Hex,scanStatus:"not_scanned",
+                  detectedContentType:hashed.contentType,completedAt:new Date().toISOString()};
+              } catch {
+                return response(503, { error: "DOCUMENT_HASHING_UNAVAILABLE" }, origin);
+              }
             }
+            try {
+              result = await repository.completeDocumentUpload({
+                documentId, versionId, actorSubject: userId, ...evidence
+              });
+            } catch (error) {
+              if (error?.code === "42P01" || error?.code === "42703")
+                return response(503, { error: "DOCUMENT_REGISTRY_MIGRATION_REQUIRED" }, origin);
+              throw error;
+            }
+            if (result?.notFound) return response(404, { error: "DOCUMENT_UPLOAD_NOT_FOUND" }, origin);
+            if (result?.conflict) return response(409, { error: "DOCUMENT_UPLOAD_ALREADY_FINALIZED" }, origin);
+            if (!result?.completed) return response(503, { error: "DOCUMENT_UPLOAD_FINALIZATION_FAILED" }, origin);
+          } else if (["quarantined","available"].includes(upload.uploadStatus)) {
+            result = {completed:true,alreadyCompleted:true,scanStatus:upload.scanStatus};
+          } else {
+            return response(409, { error: "DOCUMENT_UPLOAD_ALREADY_FINALIZED" }, origin);
           }
-          let result;
+
+          if (result.scanStatus === "rejected")
+            return response(422, { error: "DOCUMENT_UPLOAD_REJECTED" }, origin);
+          if (typeof repository.getDocumentPublicationIntent !== "function" ||
+              typeof repository.markDocumentVersionAvailable !== "function" ||
+              typeof storage.promoteQuarantinedObject !== "function" ||
+              typeof storage.deleteObject !== "function")
+            return response(503, { error: "DOCUMENT_AUTO_RELEASE_NOT_CONFIGURED" }, origin);
+
+          let publication;
           try {
-            result = await repository.completeDocumentUpload({
-              documentId, versionId, actorSubject: userId, ...evidence
-            });
+            publication = await repository.getDocumentPublicationIntent({documentId,versionId});
           } catch (error) {
             if (error?.code === "42P01" || error?.code === "42703")
               return response(503, { error: "DOCUMENT_REGISTRY_MIGRATION_REQUIRED" }, origin);
             throw error;
           }
-          if (result?.notFound) return response(404, { error: "DOCUMENT_UPLOAD_NOT_FOUND" }, origin);
-          if (result?.conflict) return response(409, { error: "DOCUMENT_UPLOAD_ALREADY_FINALIZED" }, origin);
-          if (!result?.completed) return response(503, { error: "DOCUMENT_UPLOAD_FINALIZATION_FAILED" }, origin);
+          if (publication?.notFound) return response(404, { error: "DOCUMENT_UPLOAD_NOT_FOUND" }, origin);
+          if (publication?.notPublishable)
+            return response(422, { error: "DOCUMENT_UPLOAD_REJECTED" }, origin);
+
+          if (!publication.available) {
+            try {
+              await storage.promoteQuarantinedObject({
+                sourceObjectKey:publication.sourceObjectKey,
+                destinationObjectKey:publication.destinationObjectKey,
+                authorized:true,scanStatus:publication.scanStatus,
+                reviewStatus:"approved",expectedContentLength:publication.contentLength,
+                expectedSha256Hex:publication.sha256Hex
+              });
+            } catch {
+              return response(503, { error: "DOCUMENT_AUTO_RELEASE_COPY_FAILED" }, origin);
+            }
+            let marked;
+            try {
+              marked = await repository.markDocumentVersionAvailable({
+                documentId,versionId,publishedStorageKey:publication.destinationObjectKey,
+                actorSubject:"system:auto_upload",publishedAt:new Date().toISOString()
+              });
+            } catch (error) {
+              if (error?.code === "42P01" || error?.code === "42703")
+                return response(503, { error: "DOCUMENT_REGISTRY_MIGRATION_REQUIRED" }, origin);
+              throw error;
+            }
+            if (marked?.notFound) return response(404, { error: "DOCUMENT_UPLOAD_NOT_FOUND" }, origin);
+            if (marked?.notPublishable || marked?.conflict)
+              return response(409, { error: "DOCUMENT_AUTO_RELEASE_STATE_CONFLICT" }, origin);
+            if (!marked?.published)
+              return response(503, { error: "DOCUMENT_AUTO_RELEASE_FAILED" }, origin);
+          }
+
+          let cleanupPending = false;
+          try { await storage.deleteObject({objectKey:upload.objectKey,privileged:true}); }
+          catch { cleanupPending = true; }
           return response(200, {
-            documentId, versionId, uploadStatus: "quarantined",
-            scanStatus: result.scanStatus, reviewStatus: "pending_review"
+            documentId,versionId,uploadStatus:"available",scanStatus:result.scanStatus,
+            reviewStatus:"approved",releaseMode:"automatic",cleanupPending
           }, origin);
         });
         if(locked?.locked===false) return response(409,{error:"DOCUMENT_UPLOAD_OPERATION_IN_PROGRESS"},origin);
