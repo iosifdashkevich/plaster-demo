@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { createYandexS3DocumentStorageAdapter, YANDEX_S3_DEFAULTS } from "./yandex-s3-storage.js";
 
 function fakeSdk() {
@@ -33,6 +34,24 @@ const validEnv = {
   DOCUMENT_STORAGE_ACCESS_KEY_ID: "test-access-key-id",
   DOCUMENT_STORAGE_SECRET_ACCESS_KEY: "test-secret-access-key"
 };
+
+test("Yandex bucket CORS config permits only the signed browser upload flow", async () => {
+  const config = JSON.parse(await readFile(new URL("../../yandex-object-storage-cors.json", import.meta.url), "utf8"));
+  assert.equal(config.CORSRules.length, 1);
+  const [rule] = config.CORSRules;
+  assert.deepEqual(rule.AllowedMethods, ["PUT"]);
+  assert.deepEqual(rule.AllowedHeaders, ["Content-Type", "If-None-Match"]);
+  assert.deepEqual(rule.AllowedOrigins, [
+    "https://iosifdashkevich.github.io",
+    "https://obektika.ru",
+    "https://www.obektika.ru",
+    "https://partner.obektika.ru",
+    "https://company.obektika.ru",
+    "https://admin.obektika.ru"
+  ]);
+  assert.equal(rule.AllowedOrigins.includes("*"), false);
+  assert.equal(rule.MaxAgeSeconds, 600);
+});
 
 test("Yandex S3 provider remains disabled when no provider is selected", async () => {
   const storage = createYandexS3DocumentStorageAdapter({ env: {}, sdk: fakeSdk().sdk });
