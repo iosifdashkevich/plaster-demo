@@ -605,21 +605,20 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
 
   const dealReport = await repository.insertCompanyDealReport(leadId,companyId,{
     contactedAt:new Date(Date.parse(now)+5000).toISOString(),estimateAmount:100000,
-    contractAmount:100000,paymentAmount:50000,paymentDate:"2026-12-08",
-    noteCipher:security.encrypt("Synthetic payment reported; not yet reconciled")
+    contractAmount:100000,paymentAmount:null,paymentDate:null,
+    noteCipher:security.encrypt("Synthetic main contract and work report")
   },{actorSubject:"synthetic-company-user",createdAt:new Date(Date.parse(now)+6000).toISOString()});
   assert.equal(dealReport.reviewStatus,"pending_review");
   assert.ok(dealReport.reportId);
   const changedTermsAfterCompanyReport=await repository.saveCommissionTerms(leadId,{
     estimateAmount:110000,totalPoolPercent:6,partnerPercent:2,companyId,
-    customerAdvanceRequired:8800,contractSignedAt:null,objectAcceptedAt:null,
     actorSubject:"integration-admin",confirmedAt:new Date(Date.parse(now)+6050).toISOString()
   });
   assert.equal(changedTermsAfterCompanyReport.reason,"COMMISSION_TERMS_LOCKED_AFTER_FINANCIAL_EVENT");
   await assert.rejects(
     pool.query("update deal_commission_terms set partner_percent=3 where lead_id=$1",[leadId]),
     /COMMISSION_TERMS_LOCKED_AFTER_FINANCIAL_EVENT/,
-    "direct SQL must not change the approved commission base after the company has declared financial facts"
+    "direct SQL must not change the approved commission base after the company has declared contract facts"
   );
   await assert.rejects(
     pool.query(
@@ -642,6 +641,8 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(ownCompanyReports.items[0].reportId,dealReport.reportId);
   assert.equal(ownCompanyReports.items[0].reviewStatus,"pending_review");
   assert.equal(ownCompanyReports.items[0].estimateAmount,100000);
+  for(const field of ["paymentAmount","paymentDate","verifiedPaymentAmount","verifiedPaymentCount","verifiedPayments"])
+    assert.equal(Object.hasOwn(ownCompanyReports.items[0],field),false);
   const isolatedCompanyReports=await repository.listCompanyDealReports(crypto.randomUUID(),{limit:20,offset:0});
   assert.equal(isolatedCompanyReports.total,0);
 
@@ -653,31 +654,25 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.ok(submittedReport);
   assert.equal(submittedReport.partnerId,activated.partnerId);
   assert.equal(submittedReport.contractAmount,100000);
-  assert.equal(submittedReport.paymentAmount,50000);
-  assert.equal(submittedReport.note,"Synthetic payment reported; not yet reconciled");
+  assert.equal(submittedReport.note,"Synthetic main contract and work report");
+  for(const field of ["paymentAmount","paymentDate","verifiedPaymentAmount","verifiedPaymentCount","verifiedPayments"])
+    assert.equal(Object.hasOwn(submittedReport,field),false);
   await assert.rejects(pool.query("update company_deal_reports set contract_amount=1 where report_id=$1",[dealReport.reportId]),/COMPANY_DEAL_REPORT_FACTS_IMMUTABLE/);
   await assert.rejects(pool.query("delete from company_deal_reports where report_id=$1",[dealReport.reportId]),/COMPANY_DEAL_REPORT_DELETE_FORBIDDEN/);
   const leadAmounts=await pool.query("select contract_amount,paid_amount from leads where lead_id=$1",[leadId]);
   assert.equal(Number(leadAmounts.rows[0].contract_amount),100000);
   assert.equal(Number(leadAmounts.rows[0].paid_amount),0);
 
-  await assert.rejects(pool.query(
-    `insert into verified_payments(report_id,lead_id,company_id,partner_id,amount,payment_date,reference_cipher,reference_hash,created_by)
-     values($1,$2,$3,$4,1,'2026-12-08',$5,$6,'integration-admin')`,
-    [dealReport.reportId,leadId,companyId,activated.partnerId,security.encrypt("pending-report-direct-insert"),security.hashOpaque("pending-report-direct-insert")]
-  ),/VERIFIED_PAYMENT_REPORT_NOT_CONFIRMED/);
-
   const reviewedReport = await repository.reviewCompanyDealReport(dealReport.reportId,{
     status:"confirmed",note:"Synthetic report review",reviewerSubject:"integration-admin",
     reviewedAt:new Date(Date.parse(now)+7000).toISOString()
   });
   assert.equal(reviewedReport.status,"confirmed");
-  const reviewRow=await pool.query("select review_status,reviewed_by,reviewed_at,review_note_cipher,contract_amount,payment_amount from company_deal_reports where report_id=$1",[dealReport.reportId]);
+  const reviewRow=await pool.query("select review_status,reviewed_by,reviewed_at,review_note_cipher,contract_amount from company_deal_reports where report_id=$1",[dealReport.reportId]);
   assert.equal(reviewRow.rows[0].review_status,"confirmed");
   assert.equal(reviewRow.rows[0].reviewed_by,"integration-admin");
   assert.equal(reviewRow.rows[0].review_note_cipher,security.encrypt("Synthetic report review"));
   assert.equal(Number(reviewRow.rows[0].contract_amount),100000);
-  assert.equal(Number(reviewRow.rows[0].payment_amount),50000);
   await assert.rejects(
     pool.query("update company_deal_reports set review_status='disputed' where report_id=$1",[dealReport.reportId]),
     /COMPANY_DEAL_REPORT_REVIEW_IMMUTABLE/
@@ -688,401 +683,45 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   );
   assert.equal(await repository.reviewCompanyDealReport(dealReport.reportId,{status:"disputed",note:"second review",reviewerSubject:"integration-admin",reviewedAt:now}).then(x=>x.conflict),true);
 
-  await assert.rejects(pool.query(
-    `insert into verified_payments(report_id,lead_id,company_id,partner_id,amount,payment_date,reference_cipher,reference_hash,created_by)
-     values($1,$2,$3,$4,1,'2026-12-08',$5,$6,'integration-admin')`,
-    [dealReport.reportId,crypto.randomUUID(),companyId,activated.partnerId,security.encrypt("wrong-lead-direct-insert"),security.hashOpaque("wrong-lead-direct-insert")]
-  ),/VERIFIED_PAYMENT_REPORT_SCOPE_MISMATCH/);
-  await assert.rejects(pool.query(
-    `insert into verified_payments(report_id,lead_id,company_id,partner_id,amount,payment_date,reference_cipher,reference_hash,created_by)
-     values($1,$2,$3,$4,50001,'2026-12-08',$5,$6,'integration-admin')`,
-    [dealReport.reportId,leadId,companyId,activated.partnerId,security.encrypt("over-report-direct-insert"),security.hashOpaque("over-report-direct-insert")]
-  ),/VERIFIED_PAYMENT_EXCEEDS_REPORT_AMOUNT/);
-
-  const overReportedPayment=await repository.registerVerifiedPayment({reportId:dealReport.reportId,amount:50001,paymentDate:"2026-12-08",
-    referenceCipher:security.encrypt("synthetic-overreported-reference"),referenceHash:security.hashOpaque("synthetic-overreported-reference"),
-    actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+8000).toISOString()});
-  assert.equal(overReportedPayment.reason,"VERIFIED_AMOUNT_EXCEEDS_REPORTED_PAYMENT");
-  const belowAdvance=await repository.registerVerifiedPayment({reportId:dealReport.reportId,amount:7999.99,paymentDate:"2026-12-08",
-    referenceCipher:security.encrypt("synthetic-bank-reference-001"),referenceHash:security.hashOpaque("synthetic-bank-reference-001"),
-    actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+9000).toISOString()});
-  assert.equal(belowAdvance.amount,7999.99);assert.equal(belowAdvance.totalPaid,7999.99);
-  const prematureFirst=await repository.recordCommissionPayment({
-    leadId,kind:"partner_first",amount:1000,paymentDate:"2026-12-10",
-    referenceCipher:security.encrypt("synthetic-first-below-advance"),
-    referenceHash:security.hashOpaque("synthetic-first-below-advance"),
-    actorSubject:"integration-admin",recordedAt:new Date(Date.parse(now)+9050).toISOString()
+  // The company may close the object on work completion alone. Customer payment
+  // counters remain zero and are not read by the closeout path.
+  const successfulCloseout=await repository.updateCompanyLead(leadId,companyId,{
+    status:"paid",note:"Synthetic work completion",workCompleted:true,
+    actorSubject:"synthetic-company-user",updatedAt:new Date(Date.parse(now)+24000).toISOString()
   });
-  assert.equal(prematureFirst.reason,"COMMISSION_PAYMENT_TRIGGER_NOT_MET");
-  const noticesBeforeAdvance=(await repository.listNotifications(partnerUserId,{limit:100,offset:0})).items
-    .filter(item=>item.eventType==="commission.partner_first_payable"&&item.entityId===leadId);
-  assert.equal(noticesBeforeAdvance.length,0);
-  const thresholdPayment=await repository.registerVerifiedPayment({reportId:dealReport.reportId,amount:0.01,paymentDate:"2026-12-08",
-    referenceCipher:security.encrypt("synthetic-bank-reference-threshold"),referenceHash:security.hashOpaque("synthetic-bank-reference-threshold"),
-    actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+9075).toISOString()});
-  assert.equal(thresholdPayment.amount,0.01);assert.equal(thresholdPayment.totalPaid,8000);
-  await assert.rejects(pool.query(
+  assert.equal(successfulCloseout.status,"paid");
+  const closeoutPaidAmount=await pool.query("select paid_amount from leads where lead_id=$1",[leadId]);
+  assert.equal(Number(closeoutPaidAmount.rows[0].paid_amount),0);
+
+  // Keep one legacy payout row as history; the new settlement ledger must not
+  // double-count or re-process this old deal.
+  const legacyPayout=await pool.query(
     `insert into commission_payments(lead_id,partner_id,payment_kind,amount,payment_date,reference_cipher,reference_hash,recorded_by)
-     values($1,$2,'partner_first',999,$5,$3,$4,'integration-admin')`,
-    [leadId,activated.partnerId,security.encrypt("invalid-direct-commission-payout"),security.hashOpaque("invalid-direct-commission-payout"),paymentDate]
-  ),/COMMISSION_PAYMENT_AMOUNT_MISMATCH/);
-  const changedTermsAfterCustomerPayment=await repository.saveCommissionTerms(leadId,{
+     values($1,$2,'admin_single',4000,$3,$4,$5,'integration-admin') returning payment_id`,
+    [leadId,activated.partnerId,paymentDate,security.encrypt("synthetic-legacy-admin-payout"),
+      security.hashOpaque("synthetic-legacy-admin-payout")]
+  );
+  assert.ok(legacyPayout.rows[0].payment_id);
+  const legacyPartnerCommission=(await repository.getPartnerCommission(activated.partnerId)).find(item=>item.leadId===leadId);
+  assert.equal(legacyPartnerCommission.legacyHistory,true);
+  assert.equal(legacyPartnerCommission.payoutStatus,"historical");
+  assert.equal(legacyPartnerCommission.paidAmount,0);
+  assert.equal((await repository.listNotifications(partnerUserId,{limit:100,offset:0})).items
+    .some(item=>["commission.partner_first_payable","commission.partner_second_payable"].includes(item.eventType)),false);
+  const changedTermsAfterLegacyPayout=await repository.saveCommissionTerms(leadId,{
     estimateAmount:110000,totalPoolPercent:6,partnerPercent:2,companyId,
-    customerAdvanceRequired:8800,contractSignedAt:signedAt,objectAcceptedAt:acceptedAt,
-    actorSubject:"integration-admin",confirmedAt:new Date(Date.parse(now)+9080).toISOString()
+    actorSubject:"integration-admin",confirmedAt:new Date(Date.parse(now)+25000).toISOString()
   });
-  assert.equal(changedTermsAfterCustomerPayment.reason,"COMMISSION_TERMS_LOCKED_AFTER_FINANCIAL_EVENT");
-  const termsAfterCustomerPayment=await pool.query("select estimate_amount,partner_amount from deal_commission_terms where lead_id=$1",[leadId]);
-  assert.equal(Number(termsAfterCustomerPayment.rows[0].estimate_amount),100000);
-  assert.equal(Number(termsAfterCustomerPayment.rows[0].partner_amount),2000);
-  const legacyTrancheNotices=(await repository.listNotifications(partnerUserId,{limit:100,offset:0})).items
-    .filter(item=>["commission.partner_first_payable","commission.partner_second_payable"].includes(item.eventType));
-  assert.equal(legacyTrancheNotices.length,0,
-    "legacy customer-payment tranche notices are hidden from the active partner inbox");
-  const verified=await repository.registerVerifiedPayment({reportId:dealReport.reportId,amount:42000,paymentDate:"2026-12-08",
-    referenceCipher:security.encrypt("synthetic-bank-reference-002"),referenceHash:security.hashOpaque("synthetic-bank-reference-002"),
-    actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+9100).toISOString()});
-  assert.equal(verified.amount,42000);assert.equal(verified.totalPaid,50000);
-  const duplicateReferenceReport=await repository.insertCompanyDealReport(leadId,companyId,{
-    contactedAt:null,estimateAmount:100000,contractAmount:100000,paymentAmount:50000,paymentDate:"2026-12-08",
-    noteCipher:security.encrypt("Synthetic second report for duplicate-reference protection")
-  },{actorSubject:"integration-company",createdAt:new Date(Date.parse(now)+9200).toISOString()});
-  assert.ok(duplicateReferenceReport.reportId);
-  const duplicateReportReview=await repository.reviewCompanyDealReport(duplicateReferenceReport.reportId,{
-    status:"confirmed",note:"Synthetic duplicate-reference test report",reviewerSubject:"integration-admin",
-    reviewedAt:new Date(Date.parse(now)+9300).toISOString()
-  });
-  assert.equal(duplicateReportReview.status,"confirmed");
-  const duplicateAcrossReports=await repository.registerVerifiedPayment({reportId:duplicateReferenceReport.reportId,amount:1,paymentDate:"2026-12-08",
-    referenceCipher:security.encrypt("synthetic-bank-reference-002"),referenceHash:security.hashOpaque("synthetic-bank-reference-002"),
-    actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+9400).toISOString()});
-  assert.deepEqual(duplicateAcrossReports,{conflict:true,reason:"PAYMENT_REFERENCE_ALREADY_REGISTERED"});
-  await assert.rejects(pool.query(
-    `insert into verified_payments(report_id,lead_id,company_id,partner_id,amount,payment_date,reference_cipher,reference_hash,created_by)
-     values($1,$2,$3,$4,1,'2026-12-08',$5,$6,'integration-admin')`,
-    [duplicateReferenceReport.reportId,leadId,companyId,activated.partnerId,security.encrypt("duplicate-reference-direct-insert"),security.hashOpaque("synthetic-bank-reference-002")]
-  ),/duplicate key value violates unique constraint/);
-  const companyPaymentView=await repository.listCompanyDealReports(companyId,{limit:20,offset:0});
-  const companyPaymentReport=companyPaymentView.items.find(item=>item.reportId===dealReport.reportId);
-  assert.ok(companyPaymentReport);
-  assert.equal(Object.hasOwn(companyPaymentReport,"verifiedPaymentAmount"),false);
-  assert.equal(Object.hasOwn(companyPaymentReport,"verifiedPaymentCount"),false);
-  assert.equal(Object.hasOwn(companyPaymentReport,"verifiedPayments"),false,
-    "active company report view must not expose customer payment reconciliation data");
-  const adminPaymentView=await repository.listAdminVerifiedPayments({limit:100,offset:0});
-  assert.equal(adminPaymentView.items.find(payment=>payment.paymentId===verified.paymentId).reference,"synthetic-bank-reference-002",
-    "admin retains access to decrypted bank references for reconciliation");
-  const firstPayableNotices=(await repository.listNotifications(partnerUserId,{limit:100,offset:0})).items
-    .filter(item=>item.eventType==="commission.partner_first_payable"&&item.entityId===leadId);
-  assert.equal(firstPayableNotices.length,1);
-  assert.match(firstPayableNotices[0].body,/первой выплат/i);
-  const secondaryFirstPayable=(await repository.listNotifications(secondaryPartnerUserId,{limit:100,offset:0})).items
-    .filter(item=>item.eventType==="commission.partner_first_payable"&&item.entityId===leadId);
-  assert.equal(secondaryFirstPayable.length,1);
-  assert.equal((await repository.listNotifications(inactivePartnerUserId,{limit:100,offset:0})).items
-    .some(item=>item.eventType==="commission.partner_first_payable"&&item.entityId===leadId),false);
-  // Further verified customer payments after the threshold must not create another eligibility notice.
-  const followupReport=await repository.insertCompanyDealReport(leadId,companyId,{
-    contactedAt:new Date(Date.parse(now)+9200).toISOString(),estimateAmount:100000,
-    contractAmount:100000,paymentAmount:1000,paymentDate:"2026-12-08",
-    noteCipher:security.encrypt("Synthetic follow-up installment")
-  },{actorSubject:"synthetic-company-user",createdAt:new Date(Date.parse(now)+9300).toISOString()});
-  const followupReview=await repository.reviewCompanyDealReport(followupReport.reportId,{
-    status:"confirmed",note:"Synthetic follow-up approved",reviewerSubject:"integration-admin",
-    reviewedAt:new Date(Date.parse(now)+9400).toISOString()
-  });
-  assert.equal(followupReview.status,"confirmed");
-  const followupPayment=await repository.registerVerifiedPayment({reportId:followupReport.reportId,amount:1000,paymentDate:"2026-12-08",
-    referenceCipher:security.encrypt("synthetic-followup-bank-reference"),referenceHash:security.hashOpaque("synthetic-followup-bank-reference"),
-    actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+9450).toISOString()});
-  assert.equal(followupPayment.totalPaid,51000);
+  assert.equal(changedTermsAfterLegacyPayout.reason,"COMMISSION_TERMS_LOCKED_AFTER_FINANCIAL_EVENT");
 
-  // The approved-contract ceiling applies cumulatively across separate company reports.
-  const contractCeilingReport=await repository.insertCompanyDealReport(leadId,companyId,{
-    contactedAt:new Date(Date.parse(now)+9600).toISOString(),estimateAmount:100000,
-    contractAmount:100000,paymentAmount:50000,paymentDate:"2026-12-08",
-    noteCipher:security.encrypt("Synthetic contract ceiling check")
-  },{actorSubject:"synthetic-company-user",createdAt:new Date(Date.parse(now)+9650).toISOString()});
-  const contractCeilingReview=await repository.reviewCompanyDealReport(contractCeilingReport.reportId,{
-    status:"confirmed",note:"Synthetic contract ceiling approval",reviewerSubject:"integration-admin",
-    reviewedAt:new Date(Date.parse(now)+9700).toISOString()
-  });
-  assert.equal(contractCeilingReview.status,"confirmed");
-  const overContractPayment=await repository.registerVerifiedPayment({reportId:contractCeilingReport.reportId,amount:49000.01,paymentDate:"2026-12-08",
-    referenceCipher:security.encrypt("synthetic-over-contract-reference"),referenceHash:security.hashOpaque("synthetic-over-contract-reference"),
-    actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+9750).toISOString()});
-  assert.equal(overContractPayment.reason,"VERIFIED_AMOUNT_EXCEEDS_APPROVED_CONTRACT");
-
-  assert.equal((await repository.listNotifications(partnerUserId,{limit:100,offset:0})).items
-    .filter(item=>item.eventType==="commission.partner_first_payable"&&item.entityId===leadId).length,1);
-  assert.equal((await repository.listNotifications(secondaryPartnerUserId,{limit:100,offset:0})).items
-    .filter(item=>item.eventType==="commission.partner_first_payable"&&item.entityId===leadId).length,1);
-  const overCumulativePayment=await repository.registerVerifiedPayment({reportId:dealReport.reportId,amount:1,paymentDate:"2026-12-08",
-    referenceCipher:security.encrypt("synthetic-extra-reference"),referenceHash:security.hashOpaque("synthetic-extra-reference"),
-    actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+10000).toISOString()});
-  assert.equal(overCumulativePayment.reason,"VERIFIED_AMOUNT_EXCEEDS_REPORTED_PAYMENT");
-  const duplicatePayment=await repository.registerVerifiedPayment({reportId:dealReport.reportId,amount:50000,paymentDate:"2026-12-08",
-    referenceCipher:security.encrypt("synthetic-bank-reference-001"),referenceHash:security.hashOpaque("synthetic-bank-reference-001"),
-    actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+11000).toISOString()});
-  assert.equal(duplicatePayment.reason,"PAYMENT_REFERENCE_ALREADY_REGISTERED");
-  const overReported=await repository.registerVerifiedPayment({reportId:dealReport.reportId,amount:1,paymentDate:"2026-12-08",
-    referenceCipher:security.encrypt("synthetic-bank-reference-overreported"),referenceHash:security.hashOpaque("synthetic-bank-reference-overreported"),
-    actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+9500).toISOString()});
-  assert.equal(overReported.reason,"VERIFIED_AMOUNT_EXCEEDS_REPORTED_PAYMENT");
-  const paymentList=await repository.listAdminVerifiedPayments({limit:20,offset:0});
-  assert.ok(paymentList.items.some(x=>x.paymentId===belowAdvance.paymentId&&x.reference==="synthetic-bank-reference-001"));
-  const canonicalPaid=await pool.query("select paid_amount,status from leads where lead_id=$1",[leadId]);
-  assert.equal(Number(canonicalPaid.rows[0].paid_amount),51000);
-  // Concurrent administrator reconciliation must serialize on the report row and never over-verify its cap.
-  const concurrentReport=await repository.insertCompanyDealReport(leadId,companyId,{
-    contactedAt:new Date(Date.parse(now)+12000).toISOString(),estimateAmount:100000,
-    contractAmount:100000,paymentAmount:1000,paymentDate:"2026-12-08",
-    noteCipher:security.encrypt("Synthetic concurrent payment reconciliation")
-  },{actorSubject:"synthetic-company-user",createdAt:new Date(Date.parse(now)+12500).toISOString()});
-  const concurrentReview=await repository.reviewCompanyDealReport(concurrentReport.reportId,{
-    status:"confirmed",note:"Synthetic concurrent report approval",reviewerSubject:"integration-admin",
-    reviewedAt:new Date(Date.parse(now)+13000).toISOString()
-  });
-  assert.equal(concurrentReview.status,"confirmed");
-  const concurrentPayments=await Promise.all([1,2].map(index=>repository.registerVerifiedPayment({
-    reportId:concurrentReport.reportId,amount:700,paymentDate:"2026-12-08",
-    referenceCipher:security.encrypt("synthetic-concurrent-bank-reference-"+index),
-    referenceHash:security.hashOpaque("synthetic-concurrent-bank-reference-"+index),
-    actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+14000+index*1000).toISOString()
-  })));
-  assert.equal(concurrentPayments.filter(result=>result.paymentId).length,1);
-  assert.equal(concurrentPayments.filter(result=>result.reason==="VERIFIED_AMOUNT_EXCEEDS_REPORTED_PAYMENT").length,1);
-  const concurrentLedger=await pool.query("select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where report_id=$1",[concurrentReport.reportId]);
-  assert.equal(Number(concurrentLedger.rows[0].total),700);
-  const paidAfterConcurrent=await pool.query("select paid_amount from leads where lead_id=$1",[leadId]);
-  assert.equal(Number(paidAfterConcurrent.rows[0].paid_amount),51700);
-
-  // Different reports for the same deal must still serialize on the lead row.
-  // Only one 30,000 ₽ payment can fit into the remaining 48,300 ₽ contract balance.
-  const crossReportA=await repository.insertCompanyDealReport(leadId,companyId,{
-    contactedAt:new Date(Date.parse(now)+15000).toISOString(),estimateAmount:100000,
-    contractAmount:100000,paymentAmount:30000,paymentDate:"2026-12-08",
-    noteCipher:security.encrypt("Synthetic cross-report concurrency A")
-  },{actorSubject:"synthetic-company-user",createdAt:new Date(Date.parse(now)+15100).toISOString()});
-  const crossReportB=await repository.insertCompanyDealReport(leadId,companyId,{
-    contactedAt:new Date(Date.parse(now)+15200).toISOString(),estimateAmount:100000,
-    contractAmount:100000,paymentAmount:30000,paymentDate:"2026-12-08",
-    noteCipher:security.encrypt("Synthetic cross-report concurrency B")
-  },{actorSubject:"synthetic-company-user",createdAt:new Date(Date.parse(now)+15300).toISOString()});
-  for(const report of [crossReportA,crossReportB]){
-    const review=await repository.reviewCompanyDealReport(report.reportId,{
-      status:"confirmed",note:"Synthetic cross-report concurrency approval",
-      reviewerSubject:"integration-admin",reviewedAt:new Date(Date.parse(now)+15400).toISOString()
-    });
-    assert.equal(review.status,"confirmed");
-  }
-  const crossReportPayments=await Promise.all([crossReportA,crossReportB].map((report,index)=>
-    repository.registerVerifiedPayment({
-      reportId:report.reportId,amount:30000,paymentDate:"2026-12-08",
-      referenceCipher:security.encrypt("synthetic-cross-report-payment-"+index),
-      referenceHash:security.hashOpaque("synthetic-cross-report-payment-"+index),
-      actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+15500+index*100).toISOString()
-    })
-  ));
-  assert.equal(crossReportPayments.filter(result=>result?.paymentId).length,1);
-  assert.equal(crossReportPayments.filter(result=>result?.reason==="VERIFIED_AMOUNT_EXCEEDS_APPROVED_CONTRACT").length,1);
-  const crossReportLedger=await pool.query(
-    "select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where lead_id=$1",[leadId]);
-  assert.equal(Number(crossReportLedger.rows[0].total),81700);
-  const unusedCrossReport=crossReportPayments[0]?.paymentId?crossReportB:crossReportA;
-  await assert.rejects(pool.query(
-    `insert into verified_payments(report_id,lead_id,company_id,partner_id,amount,payment_date,reference_cipher,reference_hash,created_by)
-     values($1,$2,$3,$4,20000,'2026-12-08',$5,$6,'integration-admin')`,
-    [unusedCrossReport.reportId,leadId,companyId,activated.partnerId,security.encrypt("over-contract-direct-insert"),security.hashOpaque("over-contract-direct-insert")]
-  ),/VERIFIED_PAYMENT_EXCEEDS_APPROVED_CONTRACT/);
-  // Customer payment ledger rows do not control the new company work-completion status.
-  assert.equal(canonicalPaid.rows[0].status,"contract");
-  await assert.rejects(pool.query("update verified_payments set amount=1 where payment_id=$1",[verified.paymentId]),/VERIFIED_PAYMENT_IMMUTABLE/);
-
-  // Commission payout gates, exact tranche amounts, idempotency and post-payout locking.
-  assert.equal(commissionTerms.adminAmount, 4000);
-  assert.equal(commissionTerms.partnerAmount, 2000);
-  const prematureSecond = await repository.recordCommissionPayment({
-    leadId, kind: "partner_second", amount: 1000, paymentDate,
-    referenceCipher: security.encrypt("synthetic-second-premature"),
-    referenceHash: security.hashOpaque("synthetic-second-premature"),
-    actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 16000).toISOString()
-  });
-  assert.equal(prematureSecond.reason, "PARTNER_FIRST_INSTALLMENT_REQUIRED");
-  await assert.rejects(pool.query(
-    `insert into commission_payments(lead_id,partner_id,payment_kind,amount,payment_date,reference_cipher,reference_hash,recorded_by)
-     values($1,$2,'partner_second',1000,$5,$3,$4,'integration-admin')`,
-    [leadId,activated.partnerId,security.encrypt("synthetic-direct-premature-second"),security.hashOpaque("synthetic-direct-premature-second"),paymentDate]
-  ),/PARTNER_FIRST_INSTALLMENT_REQUIRED/);
-  await assert.rejects(pool.query(
-    `insert into commission_payments(lead_id,partner_id,payment_kind,amount,payment_date,reference_cipher,reference_hash,recorded_by)
-     values($1,$2,'partner_first',1000,$5,$3,$4,'integration-admin')`,
-    [leadId,crypto.randomUUID(),security.encrypt("synthetic-wrong-partner-first"),security.hashOpaque("synthetic-wrong-partner-first"),paymentDate]
-  ),/COMMISSION_PAYMENT_PARTNER_MISMATCH/);
-  const wrongAmount = await repository.recordCommissionPayment({
-    leadId, kind: "admin_single", amount: 3999, paymentDate,
-    referenceCipher: security.encrypt("synthetic-admin-wrong-amount"),
-    referenceHash: security.hashOpaque("synthetic-admin-wrong-amount"),
-    actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 17000).toISOString()
-  });
-  assert.equal(wrongAmount.reason, "COMMISSION_PAYMENT_AMOUNT_MISMATCH");
-  const futurePaymentDate = new Date(Date.parse(paymentDate+"T12:00:00Z")+86400000).toISOString().slice(0,10);
-  await assert.rejects(pool.query(
-    `insert into commission_payments(lead_id,partner_id,payment_kind,amount,payment_date,reference_cipher,reference_hash,recorded_by)
-     values($1,$2,'admin_single',4000,$5,$3,$4,'integration-admin')`,
-    [leadId,activated.partnerId,security.encrypt("synthetic-future-commission-transfer"),
-      security.hashOpaque("synthetic-future-commission-transfer"),futurePaymentDate]
-  ),/COMMISSION_PAYMENT_DATE_IN_FUTURE/);
-  const concurrentCommissionReference = "synthetic-concurrent-commission-bank-reference";
-  const concurrentAdminPayouts = await Promise.all([1,2].map(index => repository.recordCommissionPayment({
-    leadId, kind: "admin_single", amount: 4000, paymentDate: pastPaymentDate,
-    referenceCipher: security.encrypt(concurrentCommissionReference),
-    referenceHash: security.hashOpaque(concurrentCommissionReference),
-    actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 18000 + index * 1000).toISOString()
-  })));
-  assert.equal(concurrentAdminPayouts.filter(result => result?.amount === 4000).length, 1);
-  assert.equal(concurrentAdminPayouts.filter(result => result?.reason === "COMMISSION_PAYMENT_ALREADY_RECORDED").length, 1);
-  const adminPayout = concurrentAdminPayouts.find(result => result?.amount === 4000);
-  assert.ok(adminPayout?.paymentId);
-  const reusedCommissionReference = await repository.recordCommissionPayment({
-    leadId, kind: "partner_first", amount: 1000, paymentDate,
-    referenceCipher: security.encrypt(concurrentCommissionReference),
-    referenceHash: security.hashOpaque(concurrentCommissionReference),
-    actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 19500).toISOString()
-  });
-  assert.equal(reusedCommissionReference.reason, "PAYMENT_REFERENCE_ALREADY_REGISTERED");
-
-
-  // Complete the customer-payment ledger, close the object, and then release the partner's second tranche.
-  const finalReport = await repository.insertCompanyDealReport(leadId, companyId, {
-    contactedAt: new Date(Date.parse(now) + 22000).toISOString(),
-    estimateAmount: 100000, contractAmount: 100000, paymentAmount: 18300,
-    paymentDate, noteCipher: security.encrypt("Synthetic final customer installment")
-  }, { actorSubject: "synthetic-company-user", createdAt: new Date(Date.parse(now) + 22500).toISOString() });
-  assert.ok(finalReport.reportId);
-  const finalReview = await repository.reviewCompanyDealReport(finalReport.reportId, {
-    status: "confirmed", note: "Synthetic final payment approved", reviewerSubject: "integration-admin",
-    reviewedAt: new Date(Date.parse(now) + 23000).toISOString()
-  });
-  assert.equal(finalReview.status, "confirmed");
-  const finalCustomerPayment = await repository.registerVerifiedPayment({
-    reportId: finalReport.reportId, amount: 18300, paymentDate,
-    referenceCipher: security.encrypt("synthetic-final-customer-payment"),
-    referenceHash: security.hashOpaque("synthetic-final-customer-payment"),
-    actorSubject: "integration-admin", createdAt: new Date(Date.parse(now) + 23500).toISOString()
-  });
-  assert.equal(finalCustomerPayment.totalPaid, 100000);
-  assert.equal(finalCustomerPayment.fullPaymentVerified, true);
-  const successfulCloseout = await repository.updateCompanyLead(leadId, companyId, {
-    status: "paid", note: "Synthetic work completion", workCompleted: true,
-    actorSubject: "synthetic-company-user", updatedAt: new Date(Date.parse(now) + 24000).toISOString()
-  });
-  assert.equal(successfulCloseout.status, "paid");
-  const prematureSecondPayout=await repository.recordCommissionPayment({
-    leadId,kind:"partner_second",amount:1000,paymentDate:"2026-12-10",
-    referenceCipher:security.encrypt("synthetic-premature-second-payout"),
-    referenceHash:security.hashOpaque("synthetic-premature-second-payout"),
-    actorSubject:"integration-admin",recordedAt:new Date(Date.parse(now)+24050).toISOString()
-  });
-  assert.equal(prematureSecondPayout.reason,"PARTNER_FIRST_INSTALLMENT_REQUIRED");
-  const commissionBeforeFirst=(await repository.getPartnerCommission(activated.partnerId)).find(item=>item.leadId===leadId);
-  assert.equal(commissionBeforeFirst.legacyHistory,true,
-    "deals with old payout records remain visible as historical until reconciled");
-  assert.equal(commissionBeforeFirst.payoutStatus,"historical");
-  assert.equal((await repository.listNotifications(partnerUserId,{limit:100,offset:0})).items
-    .filter(item=>item.eventType==="commission.partner_second_payable"&&item.entityId===leadId).length,0,
-    "the second-tranche notification must wait for the first payout");
-
-  const partnerFirstPayout = await repository.recordCommissionPayment({
-    leadId, kind: "partner_first", amount: 1000, paymentDate,
-    referenceCipher: security.encrypt("synthetic-partner-first-payout"),
-    referenceHash: security.hashOpaque("synthetic-partner-first-payout"),
-    actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 24100).toISOString()
-  });
-  assert.equal(partnerFirstPayout.amount, 1000);
-  const firstPayoutNotifications = await repository.listNotifications(partnerUserId, { limit: 100, offset: 0 });
-  const firstPayoutNotices = firstPayoutNotifications.items.filter(item => item.eventType === "commission.payment_recorded" && item.entityId === leadId);
-  assert.equal(firstPayoutNotices.length, 1);
-  assert.match(firstPayoutNotices[0].body, /первая выплата/i);
-  assert.equal((await repository.listNotifications(secondaryPartnerUserId,{limit:100,offset:0})).items
-    .filter(item=>item.eventType==="commission.payment_recorded"&&item.entityId===leadId).length,1);
-  assert.equal((await repository.listNotifications(inactivePartnerUserId,{limit:100,offset:0})).items
-    .some(item=>item.eventType==="commission.payment_recorded"&&item.entityId===leadId),false);
-  assert.doesNotMatch(firstPayoutNotices[0].body, /администратор|общий пул|доля/i);
-
-  const secondPayableNotices=(await repository.listNotifications(partnerUserId,{limit:100,offset:0})).items
-    .filter(item=>item.eventType==="commission.partner_second_payable"&&item.entityId===leadId);
-  assert.equal(secondPayableNotices.length,1);
-  assert.match(secondPayableNotices[0].body,/полная оплата/i);
-  assert.equal((await repository.listNotifications(secondaryPartnerUserId,{limit:100,offset:0})).items
-    .filter(item=>item.eventType==="commission.partner_second_payable"&&item.entityId===leadId).length,1);
-  assert.equal((await repository.listNotifications(inactivePartnerUserId,{limit:100,offset:0})).items
-    .some(item=>item.eventType==="commission.partner_second_payable"&&item.entityId===leadId),false);
-  const partnerSecondPayout = await repository.recordCommissionPayment({
-    leadId, kind: "partner_second", amount: 1000, paymentDate,
-    referenceCipher: security.encrypt("synthetic-partner-second-payout"),
-    referenceHash: security.hashOpaque("synthetic-partner-second-payout"),
-    actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 24500).toISOString()
-  });
-  assert.equal(partnerSecondPayout.amount, 1000);
-  // Re-run the migration after payouts exist: it must be idempotent and preserve the paid ledger terms.
-  await pool.query(platformRemainderMigration);
-  const migratedPaidTerms = await pool.query("select platform_percent,admin_amount,partner_amount from deal_commission_terms where lead_id=$1",[leadId]);
-  assert.equal(Number(migratedPaidTerms.rows[0].platform_percent),4);
-  assert.equal(Number(migratedPaidTerms.rows[0].admin_amount),4000);
-  assert.equal(Number(migratedPaidTerms.rows[0].partner_amount),2000);
-  const allPayoutNotifications = await repository.listNotifications(partnerUserId, { limit: 100, offset: 0 });
-  const payoutNotices = allPayoutNotifications.items.filter(item => item.eventType === "commission.payment_recorded" && item.entityId === leadId);
-  assert.equal(payoutNotices.length, 2);
-  assert.ok(payoutNotices.some(item => /окончательная выплата/i.test(item.body)));
-  assert.equal((await repository.listNotifications(secondaryPartnerUserId,{limit:100,offset:0})).items
-    .filter(item=>item.eventType==="commission.payment_recorded"&&item.entityId===leadId).length,2);
-  assert.equal((await repository.listNotifications(inactivePartnerUserId,{limit:100,offset:0})).items
-    .some(item=>item.eventType==="commission.payment_recorded"&&item.entityId===leadId),false);
-  const reconciledPartnerCommission = await repository.getPartnerCommission(activated.partnerId);
-  const reconciledLeadCommission = reconciledPartnerCommission.find(item => item.leadId === leadId);
-  assert.equal(reconciledLeadCommission.paidAmount, 2000);
-  assert.equal(reconciledLeadCommission.remainingAmount, 0);
-  assert.deepEqual(reconciledLeadCommission.installments.map(item => item.status), ["paid", "paid"]);
-  const adminLedgerAfterCloseout=await repository.listAdminCommission();
-  const reconciledAdminDeal=adminLedgerAfterCloseout.items.find(item=>item.leadId===leadId);
-  assert.ok(reconciledAdminDeal,"administrator ledger must retain the fully reconciled deal");
-  assert.deepEqual(reconciledAdminDeal.expectedAmounts,{admin:4000,partner:2000,totalPool:6000});
-  assert.deepEqual(reconciledAdminDeal.paidAmounts,{admin:4000,partner:2000});
-  assert.deepEqual(reconciledAdminDeal.remainingPayableAmounts,{admin:0,partner:0});
-  assert.deepEqual(reconciledAdminDeal.notYetAccruedAmounts,{admin:0,partner:0});
-  assert.equal(reconciledAdminDeal.reconciliation.adminPayoutAboveAccrued,false);
-  assert.equal(reconciledAdminDeal.reconciliation.partnerPayoutAboveAccrued,false);
-  assert.equal(reconciledAdminDeal.reconciliation.adminPayoutAboveTerms,false);
-  assert.equal(reconciledAdminDeal.reconciliation.partnerPayoutAboveTerms,false);
-  assert.equal(reconciledAdminDeal.reconciliation.commissionPayoutAbovePool,false);
-  assert.equal(Math.round((reconciledAdminDeal.paidAmounts.admin+reconciledAdminDeal.paidAmounts.partner)*100),
-    Math.round(reconciledAdminDeal.expectedAmounts.totalPool*100),
-    "platform remainder plus partner payouts must exactly equal the approved commission pool to the kopek");
   const dealTimeline = await repository.listAdminLeadEvents(leadId, { limit: 100 });
   assert.ok(dealTimeline.some(event => event.eventType === "status" && event.newStatus === "transferred"));
   assert.ok(dealTimeline.some(event => event.eventType === "audit" && event.action === "lead.contracts_recorded"));
   assert.ok(dealTimeline.some(event => event.eventType === "audit" && event.action === "lead.company_assigned"));
   assert.ok(dealTimeline.some(event => event.eventType === "company_report"));
   assert.ok(dealTimeline.some(event => event.eventType === "report_review"));
-  assert.ok(dealTimeline.some(event => event.eventType === "customer_payment" && event.details.amount === 18300));
-  assert.equal(dealTimeline.filter(event => event.eventType === "commission_payment").length, 3);
-  assert.deepEqual(dealTimeline.map(event => Date.parse(event.createdAt)),
-    [...dealTimeline.map(event => Date.parse(event.createdAt))].sort((a,b)=>a-b),
-    "deal timeline must be chronological");
-
-
-  const changedTermsAfterPayout = await repository.saveCommissionTerms(leadId, {
-    estimateAmount: 110000, totalPoolPercent: 6, partnerPercent: 2,
-    companyId, customerAdvanceRequired: 0, contractSignedAt: signedAt, objectAcceptedAt: acceptedAt,
-    actorSubject: "integration-admin", confirmedAt: new Date(Date.parse(now) + 21000).toISOString()
-  });
-  assert.equal(changedTermsAfterPayout.reason, "COMMISSION_TERMS_LOCKED_AFTER_FINANCIAL_EVENT");
-  const persistedTerms = await pool.query("select estimate_amount,admin_amount,partner_amount from deal_commission_terms where lead_id=$1", [leadId]);
-  assert.equal(Number(persistedTerms.rows[0].estimate_amount), 100000);
-  assert.equal(Number(persistedTerms.rows[0].admin_amount), 4000);
-  assert.equal(Number(persistedTerms.rows[0].partner_amount), 2000);
-
+  assert.equal(dealTimeline.some(event=>event.eventType==="customer_payment"),false);
+  assert.equal(dealTimeline.filter(event => event.eventType === "commission_payment").length, 1);
 
   const duplicate = await repository.insertLead({ ...leadRecord, leadId: crypto.randomUUID(), createdAt: new Date(Date.now()+1).toISOString() });
   assert.equal(duplicate.status, "duplicate_check");
