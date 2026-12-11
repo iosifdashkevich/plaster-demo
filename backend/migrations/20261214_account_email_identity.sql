@@ -3,6 +3,8 @@
 -- separately. Existing partner application emails are backfilled where unambiguous.
 begin;
 
+-- Add the application email fields before any backfill query references them.
+-- Older production schemas may not contain these columns yet.
 alter table users add column if not exists login_hash text;
 alter table users add column if not exists login_cipher text;
 alter table users add column if not exists email_verified_at timestamptz;
@@ -10,6 +12,53 @@ alter table users add column if not exists phone_cipher text;
 alter table users add column if not exists pending_email_hash text;
 alter table users add column if not exists pending_email_cipher text;
 create unique index if not exists users_pending_email_hash_unique_idx on users(pending_email_hash) where pending_email_hash is not null;
+
+-- Do not silently leave a partner account using its legacy phone identifier.
+-- Every existing partner must have one unambiguous email recovered from a consumed
+-- invitation/application before the migration can enforce email-only login.
+do $partner_email_preflight$
+declare
+  unresolved_partners bigint;
+begin
+  with unique_partner_emails as (
+    select a.email_hash
+    from partner_applications a
+    join partner_invitations i on i.application_id = a.application_id and i.consumed_at is not null
+    join partners p on p.contact_hash = i.contact_hash and p.user_id is not null
+    where a.email_hash is not null and a.email_cipher is not null
+    group by a.email_hash
+    having count(distinct p.user_id) = 1
+  ),
+  ranked as (
+    select p.user_id, a.email_hash,
+           row_number() over (partition by p.user_id order by i.consumed_at desc, a.created_at desc nulls last) as rn
+    from partners p
+    join partner_invitations i on i.contact_hash = p.contact_hash and i.consumed_at is not null
+    join partner_applications a on a.application_id = i.application_id
+    join unique_partner_emails ue on ue.email_hash = a.email_hash
+    where p.user_id is not null and a.email_hash is not null and a.email_cipher is not null
+  )
+  select count(*) into unresolved_partners
+  from users u
+  join partners p on p.user_id = u.user_id
+  where u.role = 'partner'
+    and not exists (
+      select 1 from ranked r
+      where r.user_id = u.user_id
+        and r.rn = 1
+        and not exists (
+          select 1 from users other
+          where other.user_id <> u.user_id
+            and (other.login_hash = r.email_hash or other.email_hash = r.email_hash)
+        )
+    );
+
+  if unresolved_partners > 0 then
+    raise exception 'EMAIL_IDENTITY_MIGRATION_BLOCKED: % partner account(s) require administrator-assisted email assignment before email-only login can be enabled; no changes committed',
+      unresolved_partners;
+  end if;
+end;
+$partner_email_preflight$;
 
 -- Existing email_hash/email_cipher values are the current login identifier for
 -- every role. For partners that identifier is a phone; for admins/companies it
