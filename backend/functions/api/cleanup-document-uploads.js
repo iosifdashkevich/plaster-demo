@@ -36,7 +36,8 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
     const outcome=await runDocumentUploadCleanup();
     if(outcome.exitCode!==0) process.exitCode=outcome.exitCode;
   } catch(error) {
-    console.error(JSON.stringify({error:error?.message||"DOCUMENT_CLEANUP_FAILED"}));
+    const code=typeof error?.code==="string"&&/^[A-Z0-9_]{1,80}$/.test(error.code)?error.code:"DOCUMENT_CLEANUP_FAILED";
+    console.error(JSON.stringify({error:code}));
     process.exitCode=1;
   }
 }
