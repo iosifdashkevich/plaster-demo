@@ -1201,8 +1201,16 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           }
 
           let cleanupPending = false;
-          try { await storage.deleteObject({objectKey:upload.objectKey,privileged:true}); }
-          catch { cleanupPending = true; }
+          try {
+            await storage.deleteObject({objectKey:upload.objectKey,privileged:true});
+            if(typeof repository.markDocumentQuarantineCleanupComplete!=="function") cleanupPending=true;
+            else {
+              const cleanupMarked=await repository.markDocumentQuarantineCleanupComplete({
+                documentId,versionId,actorSubject:"system:auto_upload",cleanedAt:new Date().toISOString()
+              });
+              if(!cleanupMarked?.cleaned) cleanupPending=true;
+            }
+          } catch { cleanupPending = true; }
           return response(200, {
             documentId,versionId,uploadStatus:"available",scanStatus:result.scanStatus,
             reviewStatus:"approved",releaseMode:"automatic",cleanupPending
