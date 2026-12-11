@@ -863,7 +863,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   // then the administrator records a separate partner distribution.
   const settlementLeadInsert = await pool.query(
     `insert into leads(partner_id,client_name_cipher,client_phone_cipher,phone_hash,consent_at,consent_version)
-     values($1,$2,$3,$4,$5,'settlement-integration-v1') returning lead_id`,
+     values($1,$2,$3,$4,$5,'partner-referral-consent-v2') returning lead_id`,
     [activated.partnerId,security.encrypt("Settlement Test Client"),security.encrypt("+79990000111"),
       "settlement-phone-"+crypto.randomUUID(),now]
   );
