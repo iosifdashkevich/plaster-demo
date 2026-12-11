@@ -175,7 +175,7 @@ async function downloadAdminDocument(item,version,button){
 }
 async function publishAdminDocument(item,version,actions){
  if(!item?.documentId||!version?.versionId)return;
- if(!await plasterConfirm("version.scanStatus==="not_scanned"?"Опубликовать одобренную вручную проверенную версию без антивирусного сканирования? Файл станет доступен только согласно правам участников сделки.":"Опубликовать именно эту одобренную и проверенную версию? Файл станет доступен только согласно правам участников сделки."",{title:"Публикация документа",confirmText:"Опубликовать"}))return;
+ if(!await plasterConfirm(version.scanStatus==="not_scanned"?"Опубликовать одобренную вручную проверенную версию без антивирусного сканирования? Файл станет доступен только согласно правам участников сделки.":"Опубликовать именно эту одобренную и проверенную версию? Файл станет доступен только согласно правам участников сделки.",{title:"Публикация документа",confirmText:"Опубликовать"}))return;
  if(actions)[...actions.querySelectorAll("button")].forEach(button=>button.disabled=true);
  try{
   const result=await api("/admin/documents/"+encodeURIComponent(item.documentId)+"/versions/"+encodeURIComponent(version.versionId)+"/publish",{method:"POST",body:"{}"});
