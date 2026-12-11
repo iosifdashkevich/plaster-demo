@@ -1670,7 +1670,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   async function getDocumentPublicationIntent({documentId,versionId}={}) {
     const result=await pool.query(
       `select d.document_id,v.document_version_id,v.storage_key,v.published_storage_key,
-              v.byte_size,v.upload_status,v.scan_status,v.review_status
+              v.byte_size,v.sha256_hex,v.upload_status,v.scan_status,v.review_status
        from documents d join document_versions v on v.document_id=d.document_id
        where d.document_id=$1 and v.document_version_id=$2 and d.deleted_at is null
        limit 1`,
@@ -1680,13 +1680,13 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     if(!row)return {notFound:true};
     if(row.upload_status==="available" && row.published_storage_key) return {
       available:true,sourceObjectKey:row.storage_key,destinationObjectKey:row.published_storage_key,
-      contentLength:Number(row.byte_size),uploadStatus:row.upload_status
+      contentLength:Number(row.byte_size),sha256Hex:row.sha256_hex,uploadStatus:row.upload_status
     };
     if(row.upload_status!=="quarantined" || row.scan_status!=="clean" || row.review_status!=="approved")
       return {notPublishable:true,uploadStatus:row.upload_status,scanStatus:row.scan_status,reviewStatus:row.review_status};
     return {
       sourceObjectKey:row.storage_key,destinationObjectKey:`documents/${documentId}/${versionId}`,
-      contentLength:Number(row.byte_size),uploadStatus:row.upload_status
+      contentLength:Number(row.byte_size),sha256Hex:row.sha256_hex,uploadStatus:row.upload_status
     };
   }
 
