@@ -41,7 +41,21 @@
 <div id="partnerEmailStatus" class="message" role="status"></div>
 </section>
 <div class="stats"><div class="stat"><span>Рекомендации</span><strong id="totalLeads">—</strong><small>все рекомендации</small></div><div class="stat"><span>На проверке</span><strong id="pendingLeads">—</strong><small>ожидают решения</small></div><div class="stat"><span>В работе</span><strong id="activeLeads">—</strong><small>переданы или ведутся</small></div><div class="stat"><span>Оплаченные сделки</span><strong id="paidLeads">—</strong><small>по статусу сделки, не по выплатам партнёру</small></div></div><div class="stats" style="margin-top:10px"><div class="stat"><span>Одобрено</span><strong id="approvedLeads">—</strong><small>готовы к передаче</small></div><div class="stat"><span>Завершено / отклонено</span><strong id="closedLeads">—</strong><small>закрытые результаты</small></div></div>
-<h2 class="section-title">Мои комиссии и выплаты</h2><p class="form-note">Размер вашей комиссии рассчитывается только от утверждённой сметы; дополнительные работы сверх утверждённой сметы в расчёт не входят. Выплата состоит из двух равных частей (50% + 50%): первая — после фиксации необходимых договоров и подтверждения оплаты клиентом аванса не менее 8% от утверждённой сметы; вторая — после приёмки объекта и подтверждения полной оплаты по основному договору. Показываем только вашу комиссию. Комиссия администратора и его доход не отображаются.</p><div id="partnerPayoutSummary" class="stats" aria-live="polite"></div><p class="form-note">Сводка обновляется по данным комиссионного реестра. Сделка или отчёт компании сами по себе не подтверждают перевод партнёру.</p><div id="partnerCommission"><p class="form-note">Загружаем выплаты…</p></div><section class="card" id="partnerDocumentsPanel" style="margin:18px 0;padding:16px;border:1px solid var(--line);border-radius:16px"><div class="row"><h2 class="section-title" style="margin:0">Документы по моим рекомендациям</h2><button class="btn secondary" id="refreshPartnerDocuments" type="button">Обновить</button></div><p class="form-note">Здесь отображаются только документы ваших рекомендаций. Скачать можно только опубликованные версии; ссылка выдаётся временно после повторной проверки прав доступа.</p><div id="partnerDocuments"><p class="form-note">Загрузка реестра…</p></div></section><h2 class="section-title">Мой реферальный код</h2><div class="refbox" id="referralCode">Загружаем…</div><button class="btn secondary" id="copyReferral" style="margin-top:10px">Скопировать код</button>
+<h2 class="section-title">Мои комиссии и выплаты</h2><p class="form-note">Размер вашей комиссии рассчитывается только от утверждённой сметы; дополнительные работы сверх утверждённой сметы в расчёт не входят. Выплата состоит из двух равных частей (50% + 50%): первая — после фиксации необходимых договоров и подтверждения оплаты клиентом аванса не менее 8% от утверждённой сметы; вторая — после приёмки объекта и подтверждения полной оплаты по основному договору. Показываем только вашу комиссию. Комиссия администратора и его доход не отображаются.</p><div id="partnerPayoutSummary" class="stats" aria-live="polite"></div><p class="form-note">Сводка обновляется по данным комиссионного реестра. Сделка или отчёт компании сами по себе не подтверждают перевод партнёру.</p><div id="partnerCommission"><p class="form-note">Загружаем выплаты…</p></div><section class="card" id="partnerDocumentsPanel" style="margin:18px 0;padding:16px;border:1px solid var(--line);border-radius:16px"><div class="row"><h2 class="section-title" style="margin:0">Документы по моим рекомендациям</h2><button class="btn secondary" id="refreshPartnerDocuments" type="button">Обновить</button></div><p class="form-note">Здесь отображаются только документы ваших рекомендаций. Скачать можно только опубликованные версии; ссылка выдаётся временно после повторной проверки прав доступа.</p><div class="document-upload" style="margin:14px 0;padding:14px;border:1px solid var(--line);border-radius:12px">
+ <h3 style="margin:0 0 8px">Передать документ по рекомендации</h3>
+ <p class="form-note">PDF, JPG, PNG или WebP · до 15 МБ. Файл сначала попадёт в закрытый карантин, затем пройдёт проверку и будет ждать решения администратора.</p>
+ <form id="partnerDocumentUploadForm">
+  <label class="form-note" for="partnerUploadLead">Рекомендация</label>
+  <select id="partnerUploadLead" required style="width:100%;margin:6px 0 10px"><option value="">Загружаем рекомендации…</option></select>
+  <label class="form-note" for="partnerUploadTitle">Название документа (необязательно)</label>
+  <input id="partnerUploadTitle" maxlength="180" placeholder="Например, фотографии объекта" style="width:100%;margin:6px 0 10px">
+  <label class="form-note" for="partnerUploadFile">Файл</label>
+  <input id="partnerUploadFile" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" required style="display:block;width:100%;margin:6px 0 10px">
+  <button class="btn" id="partnerUploadSubmit" type="submit">Загрузить документ</button>
+  <p id="partnerUploadMessage" class="form-note" role="status" aria-live="polite"></p>
+ </form>
+</div>
+<div id="partnerDocuments"><p class="form-note">Загрузка реестра…</p></div></section><h2 class="section-title">Мой реферальный код</h2><div class="refbox" id="referralCode">Загружаем…</div><button class="btn secondary" id="copyReferral" style="margin-top:10px">Скопировать код</button>
 <h2 class="section-title">Добавить рекомендацию</h2><p class="form-note">Перед отправкой убедитесь, что клиент разрешил передать OBEKTIKA свои контактные данные для связи по строительным услугам.</p>
 <form class="form two" id="leadForm"><div class="field"><label for="clientName">Имя клиента</label><input id="clientName" required minlength="2" maxlength="120"></div><div class="field"><label for="clientPhone">Телефон клиента</label><input id="clientPhone" type="tel" required maxlength="40" placeholder="+7…"></div><div class="field"><label for="clientEmail">Email клиента (если есть)</label><input id="clientEmail" type="email" maxlength="180" autocomplete="email" placeholder="client@example.ru"></div><div class="field"><label for="leadCity">Город</label><input id="leadCity" maxlength="100"></div><div class="field"><label for="objectType">Тип объекта</label><select id="objectType"><option value="">Не указан</option><option>Квартира</option><option>Дом</option><option>Коммерческое помещение</option><option>Другое</option></select></div><div class="field full"><label for="service">Интересующая услуга</label><input id="service" maxlength="160" placeholder="Например, ремонт под ключ"></div><label class="check full"><input id="clientConsent" type="checkbox" required><span>Клиент согласен на передачу имени, телефона и указанного email компании OBEKTIKA и назначенной строительной компании для обработки заявки и связи по ней. Я подтверждаю, что получил это согласие и ознакомил клиента с политикой конфиденциальности.</span></label><div class="field full"><button class="btn" type="submit">Отправить рекомендацию</button></div></form><div id="leadFormMsg" class="message" role="status"></div>
 <h2 class="section-title">Мои рекомендации</h2><div class="form two" style="margin:10px 0"><div class="field"><label for="leadSearch">Поиск по городу, объекту или услуге</label><input id="leadSearch" type="search" placeholder="Например, Москва или приёмка"></div><div class="field"><label for="leadStatusFilter">Статус</label><select id="leadStatusFilter"><option value="">Все статусы</option><option value="submitted">Получена</option><option value="duplicate_check">Проверка совпадений</option><option value="approved">Одобрена</option><option value="transferred">Передана</option><option value="in_progress">В работе</option><option value="contract">Договор</option><option value="paid">Оплачена</option><option value="needs_info">Нужна информация</option><option value="closed">Закрыта</option><option value="rejected">Отклонена</option><option value="duplicate">Дубликат</option></select></div></div><p class="form-note" id="leadListNote">Загрузка списка…</p><div id="leadList"><p class="form-note">Загружаем рекомендации…</p></div><button class="btn secondary" id="loadMoreLeads" type="button" hidden>Загрузить ещё</button><button class="btn secondary" id="refreshLeads">Обновить список</button><div id="dashboardMsg" class="message" role="status"></div>
@@ -122,6 +136,7 @@ async function loadLeads(reset=true){
   leadTotal=Number(data.total)||0;
   $("#totalLeads").textContent=String(leadTotal);
   renderLeadList();
+  renderPartnerUploadLeadOptions();
  }finally{leadLoading=false;button.disabled=false;renderLeadList();}
 }
 async function loadOverview(){const data=await api("/partner/overview");const o=data.overview||{};$("#totalLeads").textContent=String(o.total??0);$("#pendingLeads").textContent=String(o.awaitingReview??0);$("#activeLeads").textContent=String(o.inProgress??0);$("#paidLeads").textContent=String(o.paid??0);$("#approvedLeads").textContent=String(o.approved??0);$("#closedLeads").textContent=String(o.closed??0)}
@@ -159,6 +174,35 @@ async function downloadPartnerDocument(item,version,button){
   const status=document.createElement("p");status.className="form-note";status.textContent=message;button.parentElement?.append(status);
  }finally{button.disabled=false}
 }
+function renderPartnerUploadLeadOptions(){
+ const select=$("#partnerUploadLead");if(!select)return;
+ const previous=select.value;select.replaceChildren();
+ const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent=cachedLeads.length?"Выберите рекомендацию":"Сначала добавьте рекомендацию";select.append(placeholder);
+ cachedLeads.forEach(item=>{const option=document.createElement("option");option.value=item.leadId;option.textContent=[item.city||"Город не указан",item.objectType||"Объект",item.requestedService||""].filter(Boolean).join(" · ");select.append(option)});
+ if(cachedLeads.some(item=>item.leadId===previous))select.value=previous;
+ select.disabled=cachedLeads.length===0;
+}
+async function uploadPartnerDocument(event){
+ event.preventDefault();
+ const form=$("#partnerDocumentUploadForm"),button=$("#partnerUploadSubmit"),message=$("#partnerUploadMessage"),file=$("#partnerUploadFile").files?.[0],leadId=$("#partnerUploadLead").value;
+ message.textContent="";
+ if(!file||!leadId){message.textContent="Выберите рекомендацию и файл.";return}
+ if(file.size<1||file.size>15*1024*1024){message.textContent="Размер файла должен быть не более 15 МБ.";return}
+ if(!["application/pdf","image/jpeg","image/png","image/webp"].includes(file.type)){message.textContent="Допустимы только PDF, JPG, PNG и WebP.";return}
+ button.disabled=true;message.textContent="Создаём защищённую загрузку…";
+ try{
+  const intent=await api("/documents/upload-intents",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({category:"partner_source_material",leadId,filename:file.name,contentType:file.type,contentLength:file.size,title:$("#partnerUploadTitle").value.trim()||null})});
+  const put=await fetch(intent.uploadUrl,{method:"PUT",headers:intent.requiredHeaders||{"content-type":file.type},body:file,credentials:"omit",redirect:"error"});
+  if(!put.ok)throw new Error("DOCUMENT_BINARY_UPLOAD_FAILED");
+  message.textContent="Файл передан в карантин. Запускаем проверку…";
+  await api("/documents/"+encodeURIComponent(intent.documentId)+"/versions/"+encodeURIComponent(intent.versionId)+"/complete-upload",{method:"POST",body:"{}"});
+  form.reset();message.textContent="Файл загружен и отправлен на проверку. После проверки администратор примет решение о публикации.";
+  await loadPartnerDocuments();
+ }catch(error){
+  const messages={DOCUMENT_STORAGE_NOT_CONFIGURED:"Яндекс Object Storage ещё не подключён на сервере.",DOCUMENT_SCANNER_NOT_CONFIGURED:"Антивирусная проверка ещё не подключена. Загрузка пока закрыта.",DOCUMENT_REGISTRY_MIGRATION_REQUIRED:"Сначала требуется установить миграцию реестра документов.",DOCUMENT_BINARY_UPLOAD_FAILED:"Не удалось передать файл в хранилище. Повторите попытку."};
+  message.textContent=messages[error.message]||"Не удалось загрузить документ: "+error.message;
+ }finally{button.disabled=false}
+}
 async function loadPartnerDocuments(){
  const root=$("#partnerDocuments");if(!root)return;root.replaceChildren();const loading=document.createElement("p");loading.className="form-note";loading.textContent="Загружаем документы…";root.append(loading);
  try{
@@ -178,6 +222,8 @@ $("#loginForm").addEventListener("submit",async e=>{e.preventDefault();$("#login
 $("#partnerEmailForm").addEventListener("submit",async e=>{e.preventDefault();const button=e.submitter;button.disabled=true;$("#partnerEmailStatus").textContent="Отправляем письмо…";try{await api("/auth/email/change",{method:"POST",body:JSON.stringify({email:$("#partnerAccountEmail").value.trim()})});$("#partnerEmailStatus").textContent="Письмо отправлено. Откройте ссылку из почты, чтобы сделать email единственным логином.";}catch(error){$("#partnerEmailStatus").textContent=error.message==="EMAIL_ALREADY_IN_USE"?"Этот email уже используется другим аккаунтом.":"Не удалось отправить письмо. Проверьте адрес и повторите попытку.";}finally{button.disabled=false;}});
 $("#logout").addEventListener("click",async()=>{if(!await plasterConfirm("Вы сможете войти снова.",{title:"Выйти из кабинета OBEKTIKA?",confirmText:"Выйти"}))return;try{if(API_BASE&&token())await api("/auth/logout",{method:"POST"})}catch{}finally{clearToken();$("#leadForm").reset();showLogin("Вы вышли из кабинета.")}});
 $("#copyReferral").addEventListener("click",async()=>{try{await navigator.clipboard.writeText($("#referralCode").textContent);$("#dashboardMsg").textContent="Реферальный код скопирован."}catch{$("#dashboardMsg").textContent="Код: "+$("#referralCode").textContent}});
+$("#partnerDocumentUploadForm").addEventListener("submit",uploadPartnerDocument);
+renderPartnerUploadLeadOptions();
 $("#refreshPartnerDocuments").addEventListener("click",loadPartnerDocuments);
 $("#refreshLeads").addEventListener("click",async()=>{try{await loadLeads();$("#dashboardMsg").textContent="Список обновлён."}catch{$("#dashboardMsg").textContent="Не удалось обновить список."}});
 $("#loadMoreLeads").addEventListener("click",async()=>{try{await loadLeads(false)}catch{$("#dashboardMsg").textContent="Не удалось загрузить следующую страницу рекомендаций."}});
