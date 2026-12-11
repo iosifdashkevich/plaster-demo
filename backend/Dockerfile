@@ -8,5 +8,5 @@ RUN npm install --omit=dev --no-audit --no-fund
 
 COPY backend/functions/api/ ./
 
-EXPOSE 10000
+EXPOSE 3000
 CMD ["npm", "start"]
