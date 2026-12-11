@@ -925,6 +925,21 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(reconciledLeadCommission.paidAmount, 2000);
   assert.equal(reconciledLeadCommission.remainingAmount, 0);
   assert.deepEqual(reconciledLeadCommission.installments.map(item => item.status), ["paid", "paid"]);
+  const adminLedgerAfterCloseout=await repository.listAdminCommission();
+  const reconciledAdminDeal=adminLedgerAfterCloseout.items.find(item=>item.leadId===leadId);
+  assert.ok(reconciledAdminDeal,"administrator ledger must retain the fully reconciled deal");
+  assert.deepEqual(reconciledAdminDeal.expectedAmounts,{admin:4000,partner:2000,totalPool:6000});
+  assert.deepEqual(reconciledAdminDeal.paidAmounts,{admin:4000,partner:2000});
+  assert.deepEqual(reconciledAdminDeal.remainingPayableAmounts,{admin:0,partner:0});
+  assert.deepEqual(reconciledAdminDeal.notYetAccruedAmounts,{admin:0,partner:0});
+  assert.equal(reconciledAdminDeal.reconciliation.adminPayoutAboveAccrued,false);
+  assert.equal(reconciledAdminDeal.reconciliation.partnerPayoutAboveAccrued,false);
+  assert.equal(reconciledAdminDeal.reconciliation.adminPayoutAboveTerms,false);
+  assert.equal(reconciledAdminDeal.reconciliation.partnerPayoutAboveTerms,false);
+  assert.equal(reconciledAdminDeal.reconciliation.commissionPayoutAbovePool,false);
+  assert.equal(Math.round((reconciledAdminDeal.paidAmounts.admin+reconciledAdminDeal.paidAmounts.partner)*100),
+    Math.round(reconciledAdminDeal.expectedAmounts.totalPool*100),
+    "platform remainder plus partner payouts must exactly equal the approved commission pool to the kopek");
   const dealTimeline = await repository.listAdminLeadEvents(leadId, { limit: 100 });
   assert.ok(dealTimeline.some(event => event.eventType === "status" && event.newStatus === "transferred"));
   assert.ok(dealTimeline.some(event => event.eventType === "audit" && event.action === "lead.contracts_recorded"));
