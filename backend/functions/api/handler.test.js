@@ -1491,7 +1491,7 @@ test("admin document publication copies privately, commits availability, then cl
       assert.deepEqual(args,{documentId:"11111111-1111-4111-8111-111111111111",versionId:"22222222-2222-4222-8222-222222222222"});
       return {sourceObjectKey:"quarantine/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
         destinationObjectKey:"documents/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
-        contentLength:1024,uploadStatus:"quarantined"};
+        contentLength:1024,sha256Hex:"b02735c91d83924b5a2508fb13f20c7dc8f47f95ae964da45dc25ceffd90f0f9",uploadStatus:"quarantined"};
     },
     markDocumentVersionAvailable:async args=>{calls.push({type:"database",args});return {published:true};}
   };
