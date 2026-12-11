@@ -5,6 +5,11 @@ begin;
 
 -- Add the application email fields before any backfill query references them.
 -- Older production schemas may not contain these columns yet.
+alter table partner_applications add column if not exists email_hash text;
+alter table partner_applications add column if not exists email_cipher text;
+create index if not exists partner_applications_email_hash_idx
+  on partner_applications(email_hash) where email_hash is not null;
+
 alter table users add column if not exists login_hash text;
 alter table users add column if not exists login_cipher text;
 alter table users add column if not exists email_verified_at timestamptz;
@@ -123,11 +128,6 @@ create unique index if not exists users_login_hash_unique_idx
   on users(login_hash);
 create unique index if not exists users_email_hash_unique_idx
   on users(email_hash) where email_hash is not null;
-
-alter table partner_applications add column if not exists email_hash text;
-alter table partner_applications add column if not exists email_cipher text;
-create index if not exists partner_applications_email_hash_idx
-  on partner_applications(email_hash) where email_hash is not null;
 
 create table if not exists auth_email_tokens (
   token_id uuid primary key default gen_random_uuid(),
