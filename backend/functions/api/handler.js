@@ -949,7 +949,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const body = readBody(event);
         const category = cleanString(body.category, 48);
         const leadId = cleanString(body.leadId, 36) || null;
-        const filename = cleanString(body.filename, 240).split(/[\\/]/).pop().slice(0, 180);
+        const filename = cleanString(body.filename, 240).split(/[\/]/).pop().slice(0, 180);
         const contentType = cleanString(body.contentType, 80).toLowerCase();
         const contentLength = body.contentLength;
         const title = cleanString(body.title, 180) || null;
@@ -1171,7 +1171,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         return response(200, { documents, total: result.total, limit, offset }, origin);
       }
 
-      const documentPublishMatch = path.match(/^\\/admin\\/documents\\/([0-9a-f-]{36})\\/versions\\/([0-9a-f-]{36})\\/publish$/i);
+      const documentPublishMatch = path.match(/^\/admin\/documents\/([0-9a-f-]{36})\/versions\/([0-9a-f-]{36})\/publish$/i);
       if (method === "POST" && documentPublishMatch) {
         const principal = await auth?.requireAdmin?.(event);
         if (!principal?.userId) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
