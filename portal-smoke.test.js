@@ -321,7 +321,7 @@ for (const portal of [
     assert.ok(html.includes(portal.refresh),"panel must provide a refresh control");
     assert.ok(html.includes("DOCUMENT_REGISTRY_MIGRATION_REQUIRED"),"missing-migration state must be handled clearly");
     const binaryActionsDisabled=portal.file==="admin.html"
-      ?html.includes("Публикация и скачивание пока отключены")
+      ?html.includes("Скачивание откроется только после отдельной проверки прав доступа")||html.includes("Доступ к скачиванию регулируется отдельной проверкой прав")
       :(html.includes("Загрузка и скачивание")||html.includes("Загрузка, скачивание"));
     assert.ok(binaryActionsDisabled,"UI must state that unavailable binary actions remain disabled");
   });
@@ -358,4 +358,17 @@ test("admin document registry allows decisions only for quarantined clean pendin
     "document queue must expose accessible page status and navigation");
   assert.ok(html.includes('docOffset=0;loadAdminDocuments()'),
     "changing review filters must return to the first page");
+});
+test("admin document publication is available only after clean scan and explicit approval",()=>{
+ const html=fs.readFileSync(new URL("./admin.html",import.meta.url),"utf8");
+ assert.ok(html.includes('version.reviewStatus==="approved"&&version.uploadStatus==="quarantined"&&version.scanStatus==="clean"'),
+  "publication control must require an approved, clean version still in quarantine");
+ assert.ok(html.includes('"/admin/documents/"+encodeURIComponent(item.documentId)+"/versions/"+encodeURIComponent(version.versionId)+"/publish"'),
+  "publication must target the exact document version");
+ assert.ok(html.includes("result.cleanupPending?"),
+  "deferred quarantine cleanup must be reported separately from publication failure");
+ assert.ok(html.includes('await loadAdminDocuments()'),
+  "document queue must refresh after publication");
+ assert.ok(html.includes("Публикация выполняется в закрытое хранилище"),
+  "the admin UI must explain private publication and separate download authorization");
 });
