@@ -1484,3 +1484,55 @@ test("document publication reports deferred cleanup without revoking committed a
   assert.equal(result.statusCode,200);
   assert.equal(JSON.parse(result.body).cleanupPending,true);
 });
+test("document download issues a short-lived URL only after role scope and audit grant",async()=>{
+ const calls=[];
+ const document={documentId:"11111111-1111-4111-8111-111111111111",leadId:"33333333-3333-4333-8333-333333333333",
+  partnerId:"partner-1",companyId:"company-1",category:"company_estimate",audience:"assigned_parties_and_admin",
+  deletedAt:null,currentVersion:{versionId:"22222222-2222-4222-8222-222222222222",uploadStatus:"available",scanStatus:"clean",reviewStatus:"approved"}};
+ const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+  getDocumentDownloadIntent:async args=>{calls.push(["lookup",args]);return {document,objectKey:"documents/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",filename:"estimate.pdf",contentType:"application/pdf"};},
+  recordDocumentAccessGrant:async args=>{calls.push(["audit",args]);return {granted:true};}};
+ const storage={enabled:true,createPrivateDownloadUrl:async args=>{calls.push(["sign",args]);return {downloadUrl:"https://private.example/signed",expiresAt:"2026-12-18T12:01:00.000Z"};}};
+ const handler=createHandler({repository,storage,security:testSecurity,auth:{requireRole:async()=>({userId:"partner-user",role:"partner",partnerId:"partner-1",status:"active"})}});
+ const result=await handler(event("GET","/documents/11111111-1111-4111-8111-111111111111/versions/22222222-2222-4222-8222-222222222222/download"));
+ assert.equal(result.statusCode,200);
+ assert.equal(JSON.parse(result.body).downloadUrl,"https://private.example/signed");
+ assert.deepEqual(calls.map(x=>x[0]),["lookup","sign","audit"]);
+ assert.equal(calls[1][1].authorized,true);
+ assert.equal(calls[1][1].expiresInSeconds,60);
+ assert.equal(calls[2][1].actorRole,"partner");
+ assert.equal(calls[2][1].actorSubject,"partner-user");
+});
+
+test("document download hides cross-tenant documents and never signs their storage key",async()=>{
+ let signed=0,audited=0;
+ const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+  getDocumentDownloadIntent:async()=>({notFound:true}),
+  recordDocumentAccessGrant:async()=>{audited++;return {granted:true};}};
+ const storage={enabled:true,createPrivateDownloadUrl:async()=>{signed++;return {downloadUrl:"https://private.example/signed",expiresAt:"later"};}};
+ const handler=createHandler({repository,storage,security:testSecurity,auth:{requireRole:async()=>({userId:"partner-user",role:"partner",partnerId:"partner-other",status:"active"})}});
+ const result=await handler(event("GET","/documents/11111111-1111-4111-8111-111111111111/versions/22222222-2222-4222-8222-222222222222/download"));
+ assert.equal(result.statusCode,404);
+ assert.equal(signed,0);
+ assert.equal(audited,0);
+});
+
+test("admin document download requires admin authentication and audits the grant",async()=>{
+ let signed=0,audited=0;
+ const document={documentId:"11111111-1111-4111-8111-111111111111",leadId:null,partnerId:null,companyId:null,
+  category:"company_registration",audience:"admin_only",deletedAt:null,
+  currentVersion:{versionId:"22222222-2222-4222-8222-222222222222",uploadStatus:"available",scanStatus:"clean",reviewStatus:"approved"}};
+ const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+  getDocumentDownloadIntent:async()=>({document,objectKey:"documents/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",filename:"file.pdf",contentType:"application/pdf"}),
+  recordDocumentAccessGrant:async()=>{audited++;return {granted:true};}};
+ const storage={enabled:true,createPrivateDownloadUrl:async()=>{signed++;return {downloadUrl:"https://private.example/signed",expiresAt:"later"};}};
+ const denied=await createHandler({repository,storage,security:testSecurity,auth:{requireAdmin:async()=>null}})(
+  event("GET","/admin/documents/11111111-1111-4111-8111-111111111111/versions/22222222-2222-4222-8222-222222222222/download"));
+ assert.equal(denied.statusCode,401);
+ assert.equal(signed,0);
+ const allowed=await createHandler({repository,storage,security:testSecurity,auth:{requireAdmin:async()=>({userId:"admin-user"})}})(
+  event("GET","/admin/documents/11111111-1111-4111-8111-111111111111/versions/22222222-2222-4222-8222-222222222222/download"));
+ assert.equal(allowed.statusCode,200);
+ assert.equal(signed,1);
+ assert.equal(audited,1);
+});
