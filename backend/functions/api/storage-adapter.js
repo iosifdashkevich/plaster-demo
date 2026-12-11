@@ -20,7 +20,7 @@ export function createDisabledDocumentStorageAdapter(reason="STORAGE_NOT_CONFIGU
  * the API remains provider-neutral and testable without cloud credentials.
  * Authorization remains the API/policy layer's responsibility.
  */
-export function createS3CompatibleDocumentStorageAdapter({client,bucket,commands,presignPutObject,presignGetObject,clock=()=>new Date(),enabled=false}={}) {
+export function createS3CompatibleDocumentStorageAdapter({client,bucket,commands,presignPutObject,presignGetObject,clock=()=>new Date(),serverSideEncryption="AES256",enabled=false}={}) {
   if(!enabled) return createDisabledDocumentStorageAdapter();
   if(!client?.send||typeof bucket!=="string"||!bucket.trim()||typeof commands?.PutObjectCommand!=="function"||typeof commands?.HeadObjectCommand!=="function"||typeof commands?.GetObjectCommand!=="function"||typeof commands?.DeleteObjectCommand!=="function"||typeof commands?.CopyObjectCommand!=="function"||typeof presignPutObject!=="function"||typeof presignGetObject!=="function") throw storageError("STORAGE_ADAPTER_DEPENDENCIES_REQUIRED");
 
@@ -30,7 +30,7 @@ export function createS3CompatibleDocumentStorageAdapter({client,bucket,commands
     if(!ALLOWED_CONTENT_TYPES.has(contentType)) throw storageError("STORAGE_CONTENT_TYPE_UNSUPPORTED");
     if(!Number.isSafeInteger(contentLength)||contentLength<1||contentLength>MAX_DOCUMENT_BYTES) throw storageError("STORAGE_CONTENT_LENGTH_INVALID");
     const ttl=validateTtl(expiresInSeconds), objectKey=`quarantine/${documentId}/${versionId}`;
-    const command=new commands.PutObjectCommand({Bucket:bucket,Key:objectKey,ContentType:contentType,ContentLength:contentLength,IfNoneMatch:"*",ServerSideEncryption:"AES256"});
+    const command=new commands.PutObjectCommand({Bucket:bucket,Key:objectKey,ContentType:contentType,ContentLength:contentLength,IfNoneMatch:"*",...(serverSideEncryption?{ServerSideEncryption:serverSideEncryption}:{})});
     const url=await presignPutObject(client,command,{expiresIn:ttl});
     if(typeof url!=="string"||!url.startsWith("https://")) throw storageError("STORAGE_PRESIGN_FAILED");
     return Object.freeze({objectKey,uploadUrl:url,expiresAt:new Date(clock().getTime()+ttl*1000).toISOString(),requiredHeaders:Object.freeze({"content-type":contentType,"content-length":String(contentLength),"if-none-match":"*"})});
@@ -51,7 +51,7 @@ export function createS3CompatibleDocumentStorageAdapter({client,bucket,commands
     const copySource=encodeURIComponent(bucket)+"/"+sourceObjectKey.split("/").map(encodeURIComponent).join("/");
     await client.send(new commands.CopyObjectCommand({
       Bucket:bucket,Key:destinationObjectKey,CopySource:copySource,
-      ServerSideEncryption:"AES256",MetadataDirective:"COPY"
+      ...(serverSideEncryption?{ServerSideEncryption:serverSideEncryption}:{}),MetadataDirective:"COPY"
     }));
     const destination=await client.send(new commands.HeadObjectCommand({Bucket:bucket,Key:destinationObjectKey}));
     if(destination?.ContentLength!==source.contentLength||
