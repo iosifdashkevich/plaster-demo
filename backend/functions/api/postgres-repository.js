@@ -1754,13 +1754,13 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     if(!row)return {notFound:true};
     if(row.upload_status==="available" && row.published_storage_key) return {
       available:true,sourceObjectKey:row.storage_key,destinationObjectKey:row.published_storage_key,
-      contentLength:Number(row.byte_size),sha256Hex:row.sha256_hex,uploadStatus:row.upload_status
+      contentLength:Number(row.byte_size),sha256Hex:row.sha256_hex,scanStatus:row.scan_status,uploadStatus:row.upload_status
     };
     if(row.upload_status!=="quarantined" || !["clean","not_scanned"].includes(row.scan_status) || row.review_status!=="approved")
       return {notPublishable:true,uploadStatus:row.upload_status,scanStatus:row.scan_status,reviewStatus:row.review_status};
     return {
       sourceObjectKey:row.storage_key,destinationObjectKey:`documents/${documentId}/${versionId}`,
-      contentLength:Number(row.byte_size),sha256Hex:row.sha256_hex,uploadStatus:row.upload_status
+      contentLength:Number(row.byte_size),sha256Hex:row.sha256_hex,scanStatus:row.scan_status,uploadStatus:row.upload_status
     };
   }
 
