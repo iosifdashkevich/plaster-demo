@@ -77,7 +77,7 @@ export function createYandexS3DocumentStorageAdapter({ env = process.env, sdk } 
     responseChecksumValidation: "WHEN_REQUIRED"
   });
 
-  return createS3CompatibleDocumentStorageAdapter({
+  const adapter = createS3CompatibleDocumentStorageAdapter({
     client,
     bucket,
     commands: {
@@ -93,6 +93,17 @@ export function createYandexS3DocumentStorageAdapter({ env = process.env, sdk } 
     // The test bucket has no customer-managed KMS key configured.
     serverSideEncryption: null,
     enabled: true
+  });
+
+  // DeleteObject on a versioned bucket may only add a delete marker. Guard
+  // every deletion path here, not only the standalone cleanup process.
+  return Object.freeze({
+    ...adapter,
+    deleteObject: async args => {
+      if (String(env.DOCUMENT_STORAGE_VERSIONING_MODE || "").trim().toLowerCase() !== "disabled")
+        throw configurationError("DOCUMENT_CLEANUP_BUCKET_VERSIONING_NOT_CONFIRMED_DISABLED");
+      return adapter.deleteObject(args);
+    }
   });
 }
 
