@@ -350,6 +350,8 @@ test("admin document registry allows decisions only for quarantined clean pendin
     "the document queue must refresh after a successful decision");
   assert.ok(html.includes('limit:String(pageSize),offset:String(docOffset)'),
     "admin document queue must use server-side pagination");
+  assert.ok(html.includes('docOffset>0&&docOffset>=docTotal'),
+    "document queue must clamp the page when review decisions remove the last visible records");
   assert.ok(html.includes('id="adminDocumentPager"')&&html.includes('id="prevAdminDocuments"')&&html.includes('id="nextAdminDocuments"'),
     "document queue must expose accessible page status and navigation");
   assert.ok(html.includes('docOffset=0;loadAdminDocuments()'),
