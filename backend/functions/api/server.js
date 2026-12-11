@@ -16,7 +16,7 @@ function sendJson(res, statusCode, payload) {
 
 /**
  * Adapts the existing API Gateway-style handler to a regular Node HTTP server.
- * Compatible with Render web services; no local or in-memory data fallback.
+ * Uses the port injected by EthioDeploy and defaults to the configured service port.
  */
 export function createHttpServer(handler = apiHandler) {
   return createServer(async (req, res) => {
@@ -83,10 +83,10 @@ export function createHttpServer(handler = apiHandler) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const port = Number.parseInt(process.env.PORT || "10000", 10);
+  const port = Number.parseInt(process.env.PORT || "3000", 10);
   const server = createHttpServer();
   server.listen(port, "0.0.0.0", () => {
-    // Render detects the bound port; avoid logging environment or secret values.
-    process.stdout.write("PLASTER PARTNERS API listening on port " + port + "\n");
+    // Never log environment variables or secret values.
+    process.stdout.write("OBEKTIKA API listening on port " + port + "\n");
   });
 }
