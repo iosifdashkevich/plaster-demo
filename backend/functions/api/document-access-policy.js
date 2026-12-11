@@ -32,6 +32,7 @@ const COMPANY_UPLOAD_CATEGORIES = new Set([
   "company_estimate",
   "customer_company_contract",
   "partner_company_contract",
+  "platform_company_contract",
   "customer_payment_confirmation",
   "acceptance_act",
   "company_registration",
