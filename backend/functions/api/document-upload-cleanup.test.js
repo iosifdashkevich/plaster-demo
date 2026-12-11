@@ -54,7 +54,7 @@ test("cleanup rejects non-quarantine object keys",async()=>{
 
 test("cleanup records failure and can safely retry after an object deletion error",async()=>{
   const {repository,storage,calls}=fixture();
-  storage.deleteObject=async()=>{throw new Error("STORAGE_TEMPORARY_FAILURE");};
+  storage.deleteObject=async()=>{const error=new Error("private bucket details must not be logged");error.code="STORAGE_TEMPORARY_FAILURE";throw error;};
   const result=await cleanupExpiredDocumentUploads({repository,storage});
   assert.equal(result.failed,1);
   assert.equal(result.errors[0].code,"STORAGE_TEMPORARY_FAILURE");
