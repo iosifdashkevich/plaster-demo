@@ -129,7 +129,7 @@ test("document publication lock uses a session advisory lock and always releases
   },async()=>{ran=true;return "published";});
   assert.deepEqual(result,{locked:true,result:"published"});
   assert.equal(ran,true);
-  assert.ok(pool.calls[0].sql.includes("pg_advisory_lock(hashtextextended"));
+  assert.ok(pool.calls[0].sql.includes("pg_try_advisory_lock(hashtextextended"));
   assert.ok(pool.calls[1].sql.includes("pg_advisory_unlock(hashtextextended"));
   assert.deepEqual(pool.calls[0].params,pool.calls[1].params);
 });
