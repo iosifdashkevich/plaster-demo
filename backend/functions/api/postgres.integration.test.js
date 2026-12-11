@@ -1367,10 +1367,33 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(Number(leadNetReceipts.rows[0].net_amount),
     Number(leadNetReceipts.rows[0].gross_amount)-Number(leadNetReceipts.rows[0].adjusted_amount));
 
-  // OBEKTIKA receives the complete commission pool from the construction company,
-  // then records partner distributions separately. Customer receipts are not involved.
+  // Deals with existing legacy payout rows must never be settled again through the new ledger.
+  const legacySettlementAttempt = await repository.recordCompanyCommissionReceipt({
+    leadId,amount:1,paymentDate,
+    referenceCipher:security.encrypt("legacy-settlement-attempt"),
+    referenceHash:security.hashOpaque("legacy-settlement-attempt"),
+    actorSubject:"integration-admin",recordedAt:new Date().toISOString()
+  });
+  assert.equal(legacySettlementAttempt.conflict,true);
+  assert.equal(legacySettlementAttempt.reason,"LEGACY_COMMISSION_HISTORY_REQUIRES_RECONCILIATION");
+
+  // A fresh deal uses the new model: the company pays the whole pool to OBEKTIKA,
+  // then the administrator records a separate partner distribution.
+  const settlementLeadInsert = await pool.query(
+    `insert into leads(partner_id,company_id,client_name_cipher,client_phone_cipher,phone_hash,consent_at,consent_version,contract_amount)
+     values($1,$2,$3,$4,$5,$6,'settlement-integration-v1',100000) returning lead_id`,
+    [activated.partnerId,companyId,security.encrypt("Settlement Test Client"),security.encrypt("+79990000111"),
+      "settlement-phone-"+crypto.randomUUID(),now]
+  );
+  const settlementLeadId = settlementLeadInsert.rows[0].lead_id;
+  await pool.query(
+    `insert into deal_commission_terms
+      (lead_id,partner_id,company_id,estimate_amount,total_pool_percent,partner_percent,admin_amount,partner_amount,customer_advance_required,confirmed_by)
+     values($1,$2,$3,100000,6,2,4000,2000,8000,'integration-admin')`,
+    [settlementLeadId,activated.partnerId,companyId]
+  );
   const companyPoolReceipt = await repository.recordCompanyCommissionReceipt({
-    leadId,amount:6000,paymentDate,
+    leadId:settlementLeadId,amount:6000,paymentDate,
     referenceCipher:security.encrypt("synthetic-company-commission-pool"),
     referenceHash:security.hashOpaque("synthetic-company-commission-pool"),
     actorSubject:"integration-admin",recordedAt:new Date().toISOString()
@@ -1379,7 +1402,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(companyPoolReceipt.poolDue,6000);
   assert.equal(companyPoolReceipt.totalReceived,6000);
   const partnerDistribution = await repository.recordPartnerCommissionDistribution({
-    leadId,amount:2000,paymentDate,
+    leadId:settlementLeadId,amount:2000,paymentDate,
     referenceCipher:security.encrypt("synthetic-partner-distribution"),
     referenceHash:security.hashOpaque("synthetic-partner-distribution"),
     actorSubject:"integration-admin",recordedAt:new Date().toISOString()
@@ -1387,8 +1410,8 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.ok(partnerDistribution.distributionId);
   assert.equal(partnerDistribution.totalDistributed,2000);
   const settlementBalance = await pool.query(
-    "select pool_due,pool_received,pool_outstanding,partner_distributed,partner_remaining,platform_retained_from_received from company_commission_balance_by_lead where lead_id=$1",
-    [leadId]
+    "select pool_due,pool_received,pool_outstanding,partner_distributed,partner_remaining,platform_retained_from_received,legacy_history from company_commission_balance_by_lead where lead_id=$1",
+    [settlementLeadId]
   );
   assert.equal(Number(settlementBalance.rows[0].pool_due),6000);
   assert.equal(Number(settlementBalance.rows[0].pool_received),6000);
@@ -1396,8 +1419,9 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(Number(settlementBalance.rows[0].partner_distributed),2000);
   assert.equal(Number(settlementBalance.rows[0].partner_remaining),0);
   assert.equal(Number(settlementBalance.rows[0].platform_retained_from_received),4000);
+  assert.equal(settlementBalance.rows[0].legacy_history,false);
   const overEntitlement = await repository.recordPartnerCommissionDistribution({
-    leadId,amount:0.01,paymentDate,
+    leadId:settlementLeadId,amount:0.01,paymentDate,
     referenceCipher:security.encrypt("partner-over-entitlement"),
     referenceHash:security.hashOpaque("partner-over-entitlement"),
     actorSubject:"integration-admin",recordedAt:new Date().toISOString()
