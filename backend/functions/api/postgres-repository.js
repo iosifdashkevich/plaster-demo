@@ -1675,7 +1675,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   async function markDocumentUploadExpired({documentId,versionId,actorSubject="system:document-upload-cleanup",expiredAt=new Date().toISOString()}={}) {
     return withTransaction(async client=>{
       const current=await client.query(
-        `select v.upload_status,v.upload_expires_at
+        `select v.upload_status,v.upload_expires_at,
+                (v.upload_expires_at <= now() - interval '15 minutes') as grace_elapsed
          from documents d join document_versions v on v.document_id=d.document_id
          where d.document_id=$1 and v.document_version_id=$2
          for update of d,v`,
@@ -1683,8 +1684,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       );
       if(!current.rowCount)return {notFound:true};
       const row=current.rows[0];
-      if(row.upload_status!=="pending_upload"||!row.upload_expires_at||
-         new Date(row.upload_expires_at).getTime()>Date.now()-15*60*1000)
+      if(row.upload_status!=="pending_upload"||!row.upload_expires_at||row.grace_elapsed!==true)
         return {notExpired:true};
       const updated=await client.query(
         `update document_versions set upload_status='failed'
