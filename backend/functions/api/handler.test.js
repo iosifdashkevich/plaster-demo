@@ -1355,7 +1355,7 @@ test("scanner outage does not finalize or release uploaded content", async () =>
 
 test("upload completion does not expose whether another tenant owns the document", async () => {
   const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
-    getDocumentUploadIntent:async()=>null};
+    getDocumentUploadIntent:async()=>null,completeDocumentUpload:async()=>({completed:true})};
   const auth={requirePartner:async()=>({partnerId:"partner-other",userId:"user-other",status:"active"})};
   const storage={enabled:true,inspectQuarantineObject:async()=>{throw new Error("must not be called");}};
   const scanner={enabled:true,scanQuarantineObject:async()=>{throw new Error("must not be called");}};
