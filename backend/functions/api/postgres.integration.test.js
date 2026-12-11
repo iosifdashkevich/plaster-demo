@@ -773,9 +773,10 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const termsAfterCustomerPayment=await pool.query("select estimate_amount,partner_amount from deal_commission_terms where lead_id=$1",[leadId]);
   assert.equal(Number(termsAfterCustomerPayment.rows[0].estimate_amount),100000);
   assert.equal(Number(termsAfterCustomerPayment.rows[0].partner_amount),2000);
-  const firstPayableAtThreshold=(await repository.listNotifications(partnerUserId,{limit:100,offset:0})).items
-    .filter(item=>item.eventType==="commission.partner_first_payable"&&item.entityId===leadId);
-  assert.equal(firstPayableAtThreshold.length,1);
+  const legacyTrancheNotices=(await repository.listNotifications(partnerUserId,{limit:100,offset:0})).items
+    .filter(item=>["commission.partner_first_payable","commission.partner_second_payable"].includes(item.eventType));
+  assert.equal(legacyTrancheNotices.length,0,
+    "legacy customer-payment tranche notices are hidden from the active partner inbox");
   const verified=await repository.registerVerifiedPayment({reportId:dealReport.reportId,amount:42000,paymentDate:"2026-12-08",
     referenceCipher:security.encrypt("synthetic-bank-reference-002"),referenceHash:security.hashOpaque("synthetic-bank-reference-002"),
     actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+9100).toISOString()});
