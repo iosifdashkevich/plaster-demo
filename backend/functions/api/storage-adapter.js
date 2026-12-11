@@ -47,7 +47,6 @@ export function createS3CompatibleDocumentStorageAdapter({client,bucket,commands
     if (!validObjectKey(objectKey,"quarantine")) throw storageError("STORAGE_OBJECT_KEY_INVALID");
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(storageError("STORAGE_READ_TIMEOUT")), readTimeoutMs);
-    timer.unref?.();
     let result;
     try {
       result = await client.send(new commands.GetObjectCommand({Bucket:bucket,Key:objectKey}), { abortSignal: controller.signal });
