@@ -694,7 +694,7 @@ test("commission milestones require admin and accept only today or future dates"
   assert.equal(saved,1);
 });
 
-test("commission payment dates reject backdating and allow today or later", async () => {
+test("commission payment dates allow late entry but reject future dates", async () => {
   const today=currentDateInTimeZone();
   const shift=(value,days)=>{const d=new Date(value+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10)};
   let recorded=0;
@@ -704,16 +704,16 @@ test("commission payment dates reject backdating and allow today or later", asyn
   const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
   const handler=createHandler({repository,auth,security});
   const body={leadId:"123e4567-e89b-12d3-a456-426614174000",paymentKind:"admin_single",amount:1.15,reference:"test-transfer-001"};
-  const past=await handler(event("POST","/admin/commission-payments",{...body,paymentDate:shift(today,-1)}));
-  assert.equal(past.statusCode,400);
+  const future=await handler(event("POST","/admin/commission-payments",{...body,paymentDate:shift(today,1)}));
+  assert.equal(future.statusCode,400);
   assert.equal(recorded,0);
   const subKopek=await handler(event("POST","/admin/commission-payments",{...body,amount:1.155,paymentDate:today}));
   assert.equal(subKopek.statusCode,400);
   assert.equal(recorded,0);
+  const pastResult=await handler(event("POST","/admin/commission-payments",{...body,paymentDate:shift(today,-1)}));
+  assert.equal(pastResult.statusCode,201);
   const todayResult=await handler(event("POST","/admin/commission-payments",{...body,paymentDate:today}));
   assert.equal(todayResult.statusCode,201);
-  const futureResult=await handler(event("POST","/admin/commission-payments",{...body,paymentDate:shift(today,1)}));
-  assert.equal(futureResult.statusCode,201);
   assert.equal(recorded,2);
 });
 
