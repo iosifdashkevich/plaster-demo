@@ -179,10 +179,6 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   });
   assert.equal(reVerification.status, "verified");
 
-  // Establish the assigned-company relationship for the document-scope fixture.
-  // The earlier assignment attempts intentionally stopped while the representative was unverified.
-  await pool.query("update leads set company_id=$1 where lead_id=$2", [companyId, leadId]);
-
   // Document registry: real PostgreSQL tenant isolation, latest-version DTOs and
   // deliberate omission of private storage/hash/review fields.
   const partnerDocumentId = crypto.randomUUID();
