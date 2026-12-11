@@ -109,6 +109,21 @@ test("Yandex S3 adapter builds a private S3 client and signs quarantine uploads"
   assert.equal(signed[0].command.input.IfNoneMatch, "*");
 });
 
+test("Yandex S3 adapter blocks every quarantine deletion until bucket versioning is explicitly disabled", async () => {
+  const { sdk, clients } = fakeSdk();
+  const storage = createYandexS3DocumentStorageAdapter({ env: validEnv, sdk });
+  const key = "quarantine/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222";
+  await assert.rejects(storage.deleteObject({ objectKey: key, privileged: true }),
+    /DOCUMENT_CLEANUP_BUCKET_VERSIONING_NOT_CONFIRMED_DISABLED/);
+  assert.equal(clients[0].commands.some(command => command instanceof sdk.DeleteObjectCommand), false);
+
+  const confirmed = createYandexS3DocumentStorageAdapter({
+    env: { ...validEnv, DOCUMENT_STORAGE_VERSIONING_MODE: "disabled" }, sdk
+  });
+  await confirmed.deleteObject({ objectKey: key, privileged: true });
+  assert.equal(clients[1].commands.filter(command => command instanceof sdk.DeleteObjectCommand).length, 1);
+});
+
 test("Yandex S3 adapter streams only explicitly authorized quarantine objects for malware scanning", async () => {
   const { sdk, clients } = fakeSdk();
   const storage = createYandexS3DocumentStorageAdapter({ env: validEnv, sdk });
