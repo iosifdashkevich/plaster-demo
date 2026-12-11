@@ -116,3 +116,14 @@ test("document registry schema keeps file objects private and audit history appe
   assert.match(migration, /DOCUMENT_VERSION_DIGEST_TRANSITION_INVALID/);
   assert.doesNotMatch(migration, /sha256_hex char\(64\) not null/i);
 });
+
+
+test("company reports enforce one canonical estimate and main-contract amount", async () => {
+  const migration = await readFile(new URL("../../migrations/20261224_company_report_single_contract_base_guard.sql", import.meta.url), "utf8");
+  for (const source of [schema, migration]) {
+    assert.match(source, /enforce_company_report_single_contract_base/i);
+    assert.match(source, /COMPANY_REPORT_SINGLE_AMOUNT_REQUIRED/);
+    assert.match(source, /COMPANY_REPORT_AMOUNT_MUST_MATCH_APPROVED_CONTRACT/);
+    assert.match(source, /before insert or update of lead_id, company_id, partner_id, estimate_amount, contract_amount/i);
+  }
+});
