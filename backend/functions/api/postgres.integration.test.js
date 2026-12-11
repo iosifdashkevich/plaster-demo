@@ -1280,7 +1280,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
        reason_cipher,idempotency_key,created_by)
      values ($1,$2,$3,$4,$5,'reversal',1,$6,$7,$8,'integration-admin')`,
     [receiptAdjustmentBase.paymentId,receiptAdjustmentBase.reportId,leadId,companyId,activated.partnerId,
-      paymentDate,security.encrypt("Repeated idempotency key must be rejected"),"reversal-"+(await pool.query("select idempotency_key from verified_payment_adjustments where adjustment_id=$1",[reversalAdjustment.rows[0].adjustment_id])).rows[0].idempotency_key]
+      paymentDate,security.encrypt("Repeated idempotency key must be rejected"),(await pool.query("select idempotency_key from verified_payment_adjustments where adjustment_id=$1",[reversalAdjustment.rows[0].adjustment_id])).rows[0].idempotency_key]
   ),/verified_payment_adjustments_idempotency_uidx/);
 
 
