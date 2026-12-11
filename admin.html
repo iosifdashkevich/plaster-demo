@@ -93,7 +93,7 @@
 <div class="field"><label for="companyPassword">Пароль (минимум 12 символов)</label><input id="companyPassword" type="password" required minlength="12" maxlength="256" autocomplete="new-password"></div></div>
 <div class="field full" style="align-self:end"><button class="btn" type="submit" id="createCompanyBtn" disabled>Создать профиль и учётную запись</button></div>
 </form><p id="companyArchivePager" class="muted"></p><div id="companies" class="list"></div></section>
-<section class="panel hidden" id="commissionTab"><div class="head"><h2>Комиссии и выплаты</h2><button class="btn secondary" id="reloadCommission">Обновить</button></div><div id="commissionSummary" class="list"><p class="muted">Загрузите финансовые условия.</p></div><h3>Детализация по заявкам</h3><div id="commissionList" class="list"><p class="muted">Загрузите финансовые условия.</p></div></section><section class="panel hidden" id="reportsTab"><div class="head"><h2>Отчёты компаний</h2><button class="btn secondary" id="reloadReports">Обновить</button></div><p class="muted">Сведения о контактах, сметах, договорах и оплатах, сообщённые компанией. Суммы не считаются подтверждёнными платежами до отдельной сверки.</p><section class="panel"><div class="head"><h2>Подтверждённые оплаты</h2><button class="btn secondary" id="reloadPayments">Обновить</button></div><p class="muted">Только платежи, внесённые администратором после проверки отчёта. Повторный платёж по тому же идентификатору не зарегистрируется.</p><div id="verifiedPayments" class="list"><p class="muted">Загрузите список.</p></div></section><div class="field"><label for="reportFilter">Состояние сверки</label><select id="reportFilter"><option value="pending_review">Ожидают сверки</option><option value="">Все</option><option value="confirmed">Подтверждены</option><option value="disputed">Есть расхождения</option></select></div><div id="companyReports" class="list"></div></section><section class="panel hidden" id="documentsTab"><div class="head"><h2>Реестр документов</h2><button class="btn secondary" id="reloadDocuments" type="button">Обновить</button></div><p class="muted">Очередь и статусы версий документов. Внутренние ключи хранилища и технические данные файлов не показываются. Проверка доступна только для загруженных версий с успешным результатом антивирусного сканирования. Публикация и скачивание пока отключены.</p><div class="field"><label for="documentReviewFilter">Статус проверки</label><select id="documentReviewFilter"><option value="pending_review">Ожидают проверки</option><option value="">Все документы</option><option value="approved">Одобрены</option><option value="rejected">Отклонены</option></select></div><div id="adminDocuments" class="list"><p class="muted">Загрузите очередь документов.</p></div><div class="head" style="margin-top:14px"><p id="adminDocumentPager" class="muted" aria-live="polite">0 документов</p><div class="actions"><button class="btn secondary" id="prevAdminDocuments" type="button" disabled>Назад</button><button class="btn secondary" id="nextAdminDocuments" type="button" disabled>Далее</button></div></div></section></section>
+<section class="panel hidden" id="commissionTab"><div class="head"><h2>Комиссии и выплаты</h2><button class="btn secondary" id="reloadCommission">Обновить</button></div><div id="commissionSummary" class="list"><p class="muted">Загрузите финансовые условия.</p></div><h3>Детализация по заявкам</h3><div id="commissionList" class="list"><p class="muted">Загрузите финансовые условия.</p></div></section><section class="panel hidden" id="reportsTab"><div class="head"><h2>Отчёты компаний</h2><button class="btn secondary" id="reloadReports">Обновить</button></div><p class="muted">Сведения о контактах, сметах, договорах и оплатах, сообщённые компанией. Суммы не считаются подтверждёнными платежами до отдельной сверки.</p><section class="panel"><div class="head"><h2>Подтверждённые оплаты</h2><button class="btn secondary" id="reloadPayments">Обновить</button></div><p class="muted">Только платежи, внесённые администратором после проверки отчёта. Повторный платёж по тому же идентификатору не зарегистрируется.</p><div id="verifiedPayments" class="list"><p class="muted">Загрузите список.</p></div></section><div class="field"><label for="reportFilter">Состояние сверки</label><select id="reportFilter"><option value="pending_review">Ожидают сверки</option><option value="">Все</option><option value="confirmed">Подтверждены</option><option value="disputed">Есть расхождения</option></select></div><div id="companyReports" class="list"></div></section><section class="panel hidden" id="documentsTab"><div class="head"><h2>Реестр документов</h2><button class="btn secondary" id="reloadDocuments" type="button">Обновить</button></div><p class="muted">Файлы регистрируются и размещаются автоматически в приватном хранилище. Доступ партнёра и строительной компании определяется правами соответствующей сделки. Администратор может заблокировать доступ к отдельному документу.</p><div id="adminDocuments" class="list"><p class="muted">Загрузите очередь документов.</p></div><div class="head" style="margin-top:14px"><p id="adminDocumentPager" class="muted" aria-live="polite">0 документов</p><div class="actions"><button class="btn secondary" id="prevAdminDocuments" type="button" disabled>Назад</button><button class="btn secondary" id="nextAdminDocuments" type="button" disabled>Далее</button></div></div></section></section>
 </main><div class="toast" id="toast" role="status"></div>
 <script>
 function plasterConfirm(message,{title="Подтвердите действие",confirmText="Подтвердить",destructive=true}={}){
@@ -187,32 +187,40 @@ async function publishAdminDocument(item,version,actions){
   notice(message,true);
  }
 }
+async function toggleAdminDocumentAccess(item,blocked,button){
+ if(!item?.documentId)return;
+ const note=blocked?(prompt("Причина блокировки документа (необязательно):","")||""):"";
+ if(blocked&&!await plasterConfirm("Закрыть доступ к этому документу для партнёра и строительной компании? Администратор сохранит доступ.",{title:"Блокировка документа",confirmText:"Заблокировать"}))return;
+ if(button)button.disabled=true;
+ try{
+  await api("/admin/documents/"+encodeURIComponent(item.documentId)+"/access",{method:"PATCH",body:JSON.stringify({blocked,note})});
+  toast(blocked?"Доступ к документу заблокирован":"Доступ к документу восстановлен");
+  await loadAdminDocuments();
+ }catch(error){
+  if(button)button.disabled=false;
+  notice("Не удалось изменить доступ к документу: "+error.message,true);
+ }
+}
 async function loadAdminDocuments(){
  const root=$("adminDocuments");if(!root)return;root.replaceChildren(el("p","muted","Загружаем реестр документов…"));
  try{
-  const pageSize=25,query=new URLSearchParams({reviewStatus:$("documentReviewFilter").value,limit:String(pageSize),offset:String(docOffset)}),data=await api("/admin/documents?"+query),documents=Array.isArray(data.documents)?data.documents:[];docTotal=Number(data.total)||0;if(docOffset>0&&docOffset>=docTotal){docOffset=Math.max(0,Math.floor(Math.max(docTotal-1,0)/pageSize)*pageSize);return loadAdminDocuments()}root.replaceChildren();
+  const pageSize=25,query=new URLSearchParams({limit:String(pageSize),offset:String(docOffset)}),data=await api("/admin/documents?"+query),documents=Array.isArray(data.documents)?data.documents:[];docTotal=Number(data.total)||0;if(docOffset>0&&docOffset>=docTotal){docOffset=Math.max(0,Math.floor(Math.max(docTotal-1,0)/pageSize)*pageSize);return loadAdminDocuments()}root.replaceChildren();
   const from=docTotal?docOffset+1:0,to=docOffset+documents.length;$("adminDocumentPager").textContent=from+"–"+to+" из "+docTotal+" документов";$("prevAdminDocuments").disabled=docOffset===0;$("nextAdminDocuments").disabled=docOffset+documents.length>=docTotal;
-  if(!documents.length){root.append(el("p","muted","Документы по выбранному фильтру не найдены."));return;}
+  if(!documents.length){root.append(el("p","muted","Документы пока не загружены."));return;}
   documents.forEach(item=>{
    const version=item.currentVersion||{},card=el("article","card"),head=el("div","head"),title=el("h3","",item.title||version.filename||adminDocumentLabel(item.category));
-   head.append(title,el("span","status "+(version.reviewStatus==="approved"?"approved":version.reviewStatus==="rejected"?"rejected":"pending_review"),adminDocumentStatus(version.reviewStatus)));
-   card.append(head,field("Категория",adminDocumentLabel(item.category)),field("Файл",version.filename||"Файл ещё не загружен"),field("Версия",version.versionNumber||"—"),field("Размер",version.byteSize?Math.round(version.byteSize/1024)+" КБ":"—"),field("Загрузка",adminDocumentStatus(version.uploadStatus)),field("Антивирусная проверка",adminDocumentStatus(version.scanStatus)),field("Создан",item.createdAt?new Date(item.createdAt).toLocaleString("ru-RU"):"—"),field("Партнёр",item.partnerId||"—"),field("Компания",item.companyId||"—"),field("Сделка",item.leadId||"—"));
-   if(version.reviewStatus==="pending_review"&&version.uploadStatus==="quarantined"&&["clean","not_scanned"].includes(version.scanStatus)&&item.documentId&&version.versionId){
-    const review=el("section","field"),label=el("label","","Решение администратора"),note=el("textarea");note.placeholder="Комментарий к проверке; при отклонении укажите причину (не менее 3 символов).";note.maxLength=2000;note.setAttribute("aria-label","Комментарий к проверке документа");
-    const actions=el("div","actions");actions.append(actionButton("Одобрить версию","",()=>reviewAdminDocument(item,version,"approved",note,actions)),actionButton("Отклонить версию","danger",()=>reviewAdminDocument(item,version,"rejected",note,actions)));
-    review.append(label,note,actions);card.append(review);
-   }else if(version.reviewStatus==="pending_review"){
-    card.append(el("p","muted","Решение недоступно: требуется завершённая загрузка в карантин. При статусе «не проверен» администратор должен вручную проверить содержимое. Файл остаётся закрытым."));
-   }
-   if(version.reviewStatus==="approved"&&version.uploadStatus==="quarantined"&&["clean","not_scanned"].includes(version.scanStatus)&&item.documentId&&version.versionId){
-    const publishActions=el("div","actions");
-    publishActions.append(actionButton("Опубликовать документ","",()=>publishAdminDocument(item,version,publishActions)));
-    card.append(publishActions,el("p","muted","Публикация выполняется в закрытое хранилище. Скачивание откроется только после отдельной проверки прав доступа."));
-   }else if(version.uploadStatus==="available"){
-    card.append(el("p","muted","Документ опубликован. Доступ к скачиванию регулируется отдельной проверкой прав."));
-    if(item.documentId&&version.versionId){const downloadActions=el("div","actions"),download=actionButton("Скачать документ","secondary",()=>downloadAdminDocument(item,version,download));downloadActions.append(download);card.append(downloadActions)}
+   const state=item.accessBlockedAt?"Доступ заблокирован":version.uploadStatus==="available"?"Доступ по ролям":"Обработка загрузки";
+   head.append(title,el("span","status "+(item.accessBlockedAt?"rejected":version.uploadStatus==="available"?"approved":"pending_review"),state));
+   card.append(head,field("Категория",adminDocumentLabel(item.category)),field("Файл",version.filename||"Файл ещё не загружен"),field("Версия",version.versionNumber||"—"),field("Размер",version.byteSize?Math.round(version.byteSize/1024)+" КБ":"—"),field("Состояние",adminDocumentStatus(version.uploadStatus)),field("Антивирусная проверка",adminDocumentStatus(version.scanStatus)),field("Режим допуска",version.releaseMode==="automatic"?"Автоматически после проверки файла":"Историческая ручная отметка"),field("Создан",item.createdAt?new Date(item.createdAt).toLocaleString("ru-RU"):"—"),field("Партнёр",item.partnerId||"—"),field("Компания",item.companyId||"—"),field("Сделка",item.leadId||"—"));
+   if(version.scanStatus==="not_scanned")card.append(el("p","muted","Антивирусная проверка не выполнялась. Файл прошёл проверку допустимого формата, размера и целостности; это не является подтверждением отсутствия вредоносного содержимого."));
+   if(version.uploadStatus==="available"&&item.documentId&&version.versionId){
+    const actions=el("div","actions"),download=actionButton("Скачать документ","secondary",()=>downloadAdminDocument(item,version,download));
+    actions.append(download);
+    if(item.accessBlockedAt)actions.append(actionButton("Восстановить доступ","",()=>toggleAdminDocumentAccess(item,false,actions.querySelector("button:last-child"))));
+    else actions.append(actionButton("Заблокировать доступ","danger",()=>toggleAdminDocumentAccess(item,true,actions.querySelector("button:last-child"))));
+    card.append(actions);
    }else{
-    card.append(el("p","muted","Публикация и скачивание остаются закрытыми до выполнения всех проверок."));
+    card.append(el("p","muted","Файл появится в закрытом реестре после завершения загрузки и автоматической обработки."));
    }
    root.append(card);
   });
