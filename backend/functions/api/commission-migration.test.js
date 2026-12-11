@@ -193,5 +193,6 @@ test("commission payout date guard rejects future dates but allows actual histor
   assert.match(payoutDateMigration,/COMMISSION_PAYMENT_DATE_IN_FUTURE/);
   assert.match(payoutDateMigration,/new\.payment_date > v_today_moscow/);
   assert.doesNotMatch(payoutDateMigration,/COMMISSION_PAYMENT_DATE_BACKDATED/);
-  assert.match(payoutDateMigration,/before insert on commission_payments/i);
+  assert.match(payoutDateMigration,/create or replace function enforce_commission_payout_integrity/i);
+  assert.match(payoutDateMigration,/return new;/i);
 });
