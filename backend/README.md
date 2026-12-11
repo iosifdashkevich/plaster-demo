@@ -190,8 +190,8 @@ Backend-only environment configuration:
 - `DOCUMENT_STORAGE_BUCKET` — dedicated private bucket name.
 - `DOCUMENT_STORAGE_ACCESS_KEY_ID` — Selectel S3 Access Key.
 - `DOCUMENT_STORAGE_SECRET_ACCESS_KEY` — Selectel S3 Secret Key; secret manager only.
-- `DOCUMENT_STORAGE_ENDPOINT=https://s3.ru-1.storage.selcloud.ru` — optional; the first integration is pinned to the verified ru-1 endpoint.
-- `DOCUMENT_STORAGE_REGION=ru-1` — optional; signing region for the ru-1 pool.
+- `DOCUMENT_STORAGE_ENDPOINT=https://s3.ru-6.storage.selcloud.ru` — optional; the integration is pinned to the verified ru-6 endpoint.
+- `DOCUMENT_STORAGE_REGION=ru-6` — optional; signing region for the ru-6 pool.
 - `DOCUMENT_STORAGE_VERSIONING_MODE=disabled` — set only after confirming the bucket's versioning is disabled; required before the quarantine cleanup worker can physically delete objects.
 
 The adapter uses virtual-hosted addressing and AWS Signature Version 4 presigned URLs. Selectel documents support for private-by-default requests, S3 CORS, bucket policies, object copy, and conditional writes including `If-None-Match`. Selectel's S3 API does not support bucket ACL or bucket-side encryption configuration; do not send ACL or server-side-encryption headers. Do not enable versioning or Object Lock for the initial pilot.
