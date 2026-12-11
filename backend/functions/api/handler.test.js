@@ -1423,7 +1423,8 @@ test("document upload without antivirus is hashed server-side and explicitly mar
     getDocumentPublicationIntent:async()=>({sourceObjectKey:"quarantine/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
       destinationObjectKey:"documents/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
       contentLength:1024,sha256Hex:"a".repeat(64),scanStatus:"not_scanned"}),
-    markDocumentVersionAvailable:async()=>({published:true})};
+    markDocumentVersionAvailable:async()=>({published:true}),
+    markDocumentQuarantineCleanupComplete:async()=>({cleaned:true})};
   const auth={requirePartner:async()=>({partnerId:"partner-1",userId:"user-1",status:"active"})};
   const storage={enabled:true,inspectQuarantineObject:async()=>({contentLength:1024,contentType:"application/pdf"}),
     hashQuarantineObject:async args=>{hashCalls++;assert.equal(args.authorized,true);return {
