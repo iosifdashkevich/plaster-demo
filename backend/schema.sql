@@ -678,6 +678,8 @@ create table if not exists document_versions (
   review_status text not null default 'pending_review'
     check (review_status in ('pending_review','approved','rejected')),
   uploaded_by text not null,
+  -- The signed PUT expiry is persisted so stale pending intents can be rejected and swept safely.
+  upload_expires_at timestamptz,
   uploaded_at timestamptz,
   scan_completed_at timestamptz,
   reviewed_by text,
@@ -699,6 +701,9 @@ create index if not exists document_versions_review_idx
   on document_versions(review_status, created_at desc);
 create index if not exists document_versions_scan_idx
   on document_versions(scan_status, created_at desc);
+create index if not exists document_versions_pending_upload_expiry_idx
+  on document_versions(upload_expires_at)
+  where upload_status='pending_upload' and upload_expires_at is not null;
 
 -- A lead-scoped document must match the lead's partner and, when supplied,
 -- the lead's assigned company. A company cannot attach a document to another tenant.
