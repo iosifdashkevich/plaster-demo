@@ -15,6 +15,9 @@ begin
   end if;
 
   if new.estimate_amount is null then
+    if coalesce(new.payment_amount, 0) > 0 then
+      raise exception 'COMPANY_REPORT_PAYMENT_REQUIRES_CANONICAL_AMOUNT';
+    end if;
     return new;
   end if;
 
@@ -40,7 +43,7 @@ $company_report_amount_guard$;
 
 drop trigger if exists company_report_single_contract_base_guard on company_deal_reports;
 create trigger company_report_single_contract_base_guard
-before insert or update of lead_id, company_id, partner_id, estimate_amount, contract_amount
+before insert or update of lead_id, company_id, partner_id, estimate_amount, contract_amount, payment_amount
 on company_deal_reports
 for each row
 execute function enforce_company_report_single_contract_base();
