@@ -187,6 +187,8 @@ Backend-only environment configuration:
 
 The endpoint and region default to the official Yandex values. The adapter rejects unknown providers, incomplete credentials, non-Yandex endpoints and other regions. It does not expose credentials or object keys to browser clients. Do not commit credentials, place them in frontend configuration, or send them through chat.
 
+Document publication is serialized per document version with a PostgreSQL session-level advisory lock. The lock is acquired with `pg_try_advisory_lock`; a concurrent publisher receives HTTP 409 (`DOCUMENT_PUBLICATION_IN_PROGRESS`) without reading or mutating storage. The lock is held across the private object copy, database availability commit and quarantine cleanup, then explicitly released. If lock release fails, the database connection is discarded rather than returned to the pool. This uses PostgreSQL's existing advisory-lock facility and requires no schema migration. The quarantine source is deleted only after the database confirms publication; failed copy, verification or commit leaves the source available for retry.
+
 Yandex Object Storage documents `aws:kms` as its explicit S3 server-side-encryption option; this test bucket has no KMS key configured, so the adapter intentionally omits the AWS `AES256` header. The generic adapter retains its existing default for other compatible providers.
 
 The scanner is disabled by default. Enabling the S3 provider alone does not enable uploads. A ClamAV adapter is now available through `functions/api/clamav-scanner.js` and is wired to the private quarantine-object stream. It remains disabled unless `DOCUMENT_SCANNER_PROVIDER=clamav` and the Yandex storage provider are both explicitly configured.
