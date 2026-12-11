@@ -770,9 +770,14 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       await client.query("update leads set company_id=$1,company_assigned_at=$2,status='transferred',updated_at=$2 where lead_id=$3",
         [companyId,assignedAt,leadId]);
       const documentRegistry=await client.query(
-        "select to_regclass('public.documents') as documents,to_regclass('public.document_audit_events') as audit_events"
+        `select to_regclass('public.documents') as documents,
+                to_regclass('public.document_audit_events') as audit_events,
+                exists(select 1 from pg_constraint
+                  where conrelid=to_regclass('public.document_audit_events')
+                    and pg_get_constraintdef(oid) like '%document.assigned_company_linked%') as assignment_event_supported`
       );
-      if(documentRegistry.rows[0]?.documents && documentRegistry.rows[0]?.audit_events) {
+      if(documentRegistry.rows[0]?.documents && documentRegistry.rows[0]?.audit_events &&
+         documentRegistry.rows[0]?.assignment_event_supported===true) {
         const linkedPartnerDocuments=await client.query(
           `update documents set company_id=$1
            where lead_id=$2 and partner_id=$3 and company_id is null
