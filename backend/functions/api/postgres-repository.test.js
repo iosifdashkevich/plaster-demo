@@ -1152,7 +1152,7 @@ test("approved lead transfer requires signed agreements and commission terms, th
   const transfer=pool.calls.find(call=>call.sql.startsWith("update leads set company_id"));
   assert.deepEqual(transfer.params,["company-1","2026-12-11T10:00:00.000Z","lead-1"]);
   const event=pool.calls.find(call=>call.sql.startsWith("insert into lead_status_events"));
-  assert.deepEqual(event.params.slice(0,4),["lead-1","approved","transferred","admin-1"]);
+  assert.deepEqual(event.params,["lead-1","admin-1","2026-12-11T10:00:00.000Z"]);
   const audit=pool.calls.find(call=>call.sql.startsWith("insert into audit_log"));
   assert.match(audit.sql,/lead\.company_assigned/);
   const notifications=pool.calls.find(call=>call.sql.startsWith("insert into user_notifications"));
@@ -1180,5 +1180,6 @@ test("approved lead transfer remains blocked until commission terms are saved", 
   assert.deepEqual(result,{commissionTermsMissing:true,currentStatus:"approved"});
   assert.equal(pool.calls.some(call=>call.sql.startsWith("update leads set company_id")),false);
   assert.equal(pool.calls.some(call=>call.sql.startsWith("insert into user_notifications")),false);
-  assert.ok(pool.calls.some(call=>call.sql==="ROLLBACK"));
+  assert.ok(pool.calls.some(call=>call.sql==="COMMIT"),"a rejected assignment with no writes may safely commit its read-only transaction");
+  assert.equal(pool.calls.some(call=>call.sql==="ROLLBACK"),false);
 });
