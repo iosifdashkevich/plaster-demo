@@ -332,9 +332,11 @@ test("admin document registry allows decisions only for quarantined clean pendin
   assert.ok(html.includes('data-tab="documents"'));
   assert.ok(html.includes('id="documentReviewFilter"'));
   assert.ok(html.includes('reviewStatus:$(\"documentReviewFilter\").value'));
+  assert.ok(html.includes("version.versionId"),
+    "review UI must use the versionId field returned by the document registry DTO");
   assert.ok(html.includes('version.reviewStatus==="pending_review"&&version.uploadStatus==="quarantined"&&version.scanStatus==="clean"'),
     "review controls must require a pending review, quarantined upload and clean scan");
-  assert.ok(html.includes('"/admin/documents/"+encodeURIComponent(item.documentId)+"/versions/"+encodeURIComponent(version.documentVersionId)+"/review"'),
+  assert.ok(html.includes('"/admin/documents/"+encodeURIComponent(item.documentId)+"/versions/"+encodeURIComponent(version.versionId)+"/review"'),
     "decision must target the exact document version");
   assert.ok(html.includes('JSON.stringify({decision,note})'),
     "admin decision and note must be sent to the server");
