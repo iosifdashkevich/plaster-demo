@@ -708,6 +708,9 @@ begin
   end if;
   if exists(select 1 from commission_payments where lead_id=old.lead_id)
      or exists(select 1 from verified_payments where lead_id=old.lead_id)
+     or exists(select 1 from company_deal_reports
+       where lead_id=old.lead_id
+         and (estimate_amount is not null or contract_amount is not null or coalesce(payment_amount,0)>0))
      or old.contract_signed_at is not null
      or old.object_accepted_at is not null then
     if row(new.company_id,new.estimate_amount,new.total_pool_percent,new.platform_percent,new.partner_percent,
