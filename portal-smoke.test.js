@@ -324,10 +324,23 @@ for (const portal of [
   });
 }
 
-test("admin document registry exposes review filtering without premature approval actions",()=>{
+test("admin document registry allows decisions only for quarantined clean pending versions",()=>{
   const html=fs.readFileSync(new URL("./admin.html",import.meta.url),"utf8");
   assert.ok(html.includes('data-tab="documents"'));
   assert.ok(html.includes('id="documentReviewFilter"'));
-  assert.ok(html.includes('reviewStatus:$("documentReviewFilter").value'));
-  assert.ok(!html.includes("Одобрить документ"),"review action must stay unavailable until scan and storage flow are integrated");
+  assert.ok(html.includes('reviewStatus:$(\"documentReviewFilter\").value'));
+  assert.ok(html.includes('version.reviewStatus==="pending_review"&&version.uploadStatus==="quarantined"&&version.scanStatus==="clean"'),
+    "review controls must require a pending review, quarantined upload and clean scan");
+  assert.ok(html.includes('"/admin/documents/"+encodeURIComponent(item.documentId)+"/versions/"+encodeURIComponent(version.documentVersionId)+"/review"'),
+    "decision must target the exact document version");
+  assert.ok(html.includes('JSON.stringify({decision,note})'),
+    "admin decision and note must be sent to the server");
+  assert.ok(html.includes('note.maxLength=2000'),
+    "review note must respect the server-side maximum length");
+  assert.ok(html.includes('decision==="rejected"&&note.length<3'),
+    "rejection must require a meaningful reason");
+  assert.ok(html.includes('Одобрение не публикует файл и не открывает скачивание'),
+    "approval must remain separate from publication and download");
+  assert.ok(html.includes('await loadAdminDocuments()'),
+    "the document queue must refresh after a successful decision");
 });
