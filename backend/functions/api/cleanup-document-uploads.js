@@ -3,6 +3,7 @@ import { Pool } from "pg";
 import { createSecurity } from "./security.js";
 import { createPostgresRepository } from "./postgres-repository.js";
 import { createYandexS3DocumentStorageAdapter } from "./yandex-s3-storage.js";
+import { createSelectelS3DocumentStorageAdapter } from "./selectel-s3-storage.js";
 import { cleanupExpiredDocumentUploads, cleanupPublishedDocumentQuarantine } from "./document-upload-cleanup.js";
 
 export function parseCleanupInteger(value, fallback, minimum, maximum, errorCode) {
@@ -13,10 +14,15 @@ export function parseCleanupInteger(value, fallback, minimum, maximum, errorCode
   return parsed;
 }
 
+export function createCleanupStorageAdapter({env=process.env,createSelectel=createSelectelS3DocumentStorageAdapter,createYandex=createYandexS3DocumentStorageAdapter}={}) {
+  const provider=String(env.DOCUMENT_STORAGE_PROVIDER||"").trim().toLowerCase();
+  return provider==="selectel_s3" ? createSelectel({env}) : createYandex({env});
+}
+
 export function assertCleanupBucketVersioningDisabled(env = process.env) {
   // S3 DeleteObject may only create a delete marker when bucket versioning is
   // enabled. Never run either cleanup path until the operator has verified
-  // versioning is disabled in the Yandex console.
+  // versioning is disabled in the selected object-storage bucket.
   if (String(env.DOCUMENT_STORAGE_VERSIONING_MODE || "").trim().toLowerCase() !== "disabled")
     throw new Error("DOCUMENT_CLEANUP_BUCKET_VERSIONING_NOT_CONFIRMED_DISABLED");
 }
@@ -35,7 +41,7 @@ export async function runDocumentUploadCleanup({env=process.env,logger=console}=
   try {
     const security=createSecurity({encryptionKey:env.PII_ENCRYPTION_KEY,hmacKey:env.PII_LOOKUP_HMAC_KEY});
     const repository=createPostgresRepository({pool,security});
-    const storage=createYandexS3DocumentStorageAdapter({env});
+    const storage=createCleanupStorageAdapter({env});
     if(storage.enabled!==true) throw new Error("DOCUMENT_CLEANUP_STORAGE_NOT_CONFIGURED");
     const expiredUploads=await cleanupExpiredDocumentUploads({repository,storage,limit,graceMinutes});
     const publishedQuarantine=await cleanupPublishedDocumentQuarantine({repository,storage,limit});
