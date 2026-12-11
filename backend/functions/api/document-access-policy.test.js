@@ -5,6 +5,7 @@ import {
   canReadDocument,
   canReviewDocument,
   canSetVersionReviewStatus,
+  DOCUMENT_CATEGORIES,
   isDocumentAudience,
   isDocumentCategory
 } from "./document-access-policy.js";
@@ -21,6 +22,7 @@ const pendingCompany = {
 
 test("document taxonomy is explicit and rejects unknown categories/audiences", () => {
   assert.equal(isDocumentCategory("company_estimate"), true);
+  assert.equal(new Set(DOCUMENT_CATEGORIES).size, DOCUMENT_CATEGORIES.length, "document category registry must not contain duplicates");
   assert.equal(isDocumentCategory("public_file"), false);
   assert.equal(isDocumentAudience("assigned_parties_and_admin"), true);
   assert.equal(isDocumentAudience("public"), false);
