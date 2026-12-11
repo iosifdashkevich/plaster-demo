@@ -975,3 +975,42 @@ test("document publication rejects a destination key not bound to the exact docu
   }),/DOCUMENT_PUBLICATION_INPUT_INVALID/);
   assert.equal(pool.calls.length,0);
 });
+test("document download lookup scopes tenant and returns only a released exact version",async()=>{
+ const pool=fakePool(sql=>{
+  if(sql.includes("from documents d join document_versions v"))return {rowCount:1,rows:[{
+   document_id:"doc-1",document_version_id:"version-1",lead_id:"lead-1",partner_id:"partner-1",company_id:"company-1",
+   category:"company_estimate",audience:"assigned_parties_and_admin",title:"Смета",deleted_at:null,
+   original_filename:"estimate.pdf",detected_mime_type:"application/pdf",byte_size:1234,
+   upload_status:"available",scan_status:"clean",review_status:"approved",published_storage_key:"documents/doc-1/version-1"
+  }]};
+  return {rowCount:0,rows:[]};
+ });
+ const repository=createPostgresRepository({pool,security});
+ const result=await repository.getDocumentDownloadIntent({documentId:"doc-1",versionId:"version-1",actorRole:"partner",partnerId:"partner-1"});
+ assert.equal(result.objectKey,"documents/doc-1/version-1");
+ assert.equal(result.document.currentVersion.uploadStatus,"available");
+ assert.equal(result.filename,"estimate.pdf");
+ assert.match(pool.calls[0].sql,/d\.partner_id=\$4/);
+ assert.deepEqual(pool.calls[0].params,["doc-1","version-1","partner","partner-1",null]);
+});
+
+test("document access grant rechecks published tenant scope and writes immutable audit in one transaction",async()=>{
+ const pool=fakePool(sql=>{
+  if(["BEGIN","COMMIT","ROLLBACK"].includes(sql))return {rowCount:0,rows:[]};
+  if(sql.startsWith("select d.document_id,v.document_version_id"))return {rowCount:1,rows:[{document_id:"doc-1",document_version_id:"version-1"}]};
+  return {rowCount:1,rows:[]};
+ });
+ const repository=createPostgresRepository({pool,security});
+ const result=await repository.recordDocumentAccessGrant({documentId:"doc-1",versionId:"version-1",
+  actorSubject:"partner-user",actorRole:"partner",partnerId:"partner-1",grantedAt:"2026-12-18T12:00:00.000Z"});
+ assert.deepEqual(result,{granted:true});
+ const guard=pool.calls.find(call=>call.sql.startsWith("select d.document_id,v.document_version_id"));
+ assert.match(guard.sql,/v.upload_status='available'/);
+ assert.match(guard.sql,/d.partner_id=\$4/);
+ assert.deepEqual(guard.params,["doc-1","version-1","partner","partner-1",null]);
+ const audit=pool.calls.find(call=>call.sql.startsWith("insert into document_audit_events"));
+ assert.equal(audit.params[2],"partner-user");
+ assert.equal(audit.params[3],JSON.stringify({role:"partner"}));
+ assert.equal(audit.params[4],"2026-12-18T12:00:00.000Z");
+ assert.ok(pool.calls.some(call=>call.sql==="COMMIT"));
+});
