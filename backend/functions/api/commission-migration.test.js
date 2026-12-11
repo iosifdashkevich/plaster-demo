@@ -156,6 +156,23 @@ test("partner second-tranche notifications require the first recorded payout acr
   assert.match(repository.slice(milestoneStart,payoutStart),/if\(firstInstallment\.rowCount\)[\s\S]*commission\.partner_second_payable/i);
 });
 
+test("commission payout integrity migration independently enforces payout eligibility and exact amounts", async () => {
+  const migration = await readFile(new URL("../../migrations/20261219_commission_payout_integrity_guard.sql", import.meta.url), "utf8");
+  for (const source of [migration]) {
+    assert.match(source, /enforce_commission_payout_integrity/i);
+    assert.match(source, /COMMISSION_PAYMENT_REFERENCE_REQUIRED/);
+    assert.match(source, /COMMISSION_PAYMENT_PARTNER_MISMATCH/);
+    assert.match(source, /COMMISSION_PAYMENT_TRIGGER_NOT_MET/);
+    assert.match(source, /COMMISSION_PAYMENT_AMOUNT_MISMATCH/);
+    assert.match(source, /PARTNER_FIRST_INSTALLMENT_REQUIRED/);
+    assert.match(source, /COMMISSION_PAYMENT_DATE_BACKDATED/);
+    assert.match(source, /before insert on commission_payments/i);
+    assert.match(source, /for update/i);
+  }
+  assert.match(migration, /new\.amount is distinct from v_expected/i);
+  assert.match(migration, /existing payout history is not modified/i);
+});
+
 test("partner commission second installment is guarded in schema and rollout migration", async () => {
   const migration = await readFile(new URL("../../migrations/20261217_partner_installment_sequence_guard.sql", import.meta.url), "utf8");
   for (const source of [schema, migration]) {
