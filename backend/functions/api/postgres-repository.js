@@ -75,9 +75,12 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     const result=await pool.query(`select
       to_regclass('public.company_commission_receipts') as receipts,
       to_regclass('public.partner_commission_distributions') as distributions,
-      to_regclass('public.company_commission_balance_by_lead') as balance`);
+      to_regclass('public.company_commission_balance_by_lead') as balance,
+      exists(select 1 from pg_constraint
+        where conrelid=to_regclass('public.deal_commission_terms')
+          and conname='deal_commission_terms_customer_advance_nonnegative') as advance_gate_removed`);
     const row=result.rows[0];
-    return Boolean(row?.receipts&&row?.distributions&&row?.balance);
+    return Boolean(row?.receipts&&row?.distributions&&row?.balance&&row?.advance_gate_removed);
   }
 
   async function insertApplication(record) {
