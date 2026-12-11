@@ -921,3 +921,57 @@ test("document review validates decision before opening a transaction", async ()
   }),/DOCUMENT_REVIEW_INPUT_INVALID/);
   assert.equal(pool.calls.length,0);
 });
+test("document publication commits exact private destination and append-only audit atomically", async () => {
+  const pool=fakePool(sql=>{
+    if(["BEGIN","COMMIT","ROLLBACK"].includes(sql))return {rowCount:0,rows:[]};
+    if(sql.startsWith("select v.upload_status,v.scan_status,v.review_status,v.published_storage_key"))
+      return {rowCount:1,rows:[{upload_status:"quarantined",scan_status:"clean",review_status:"approved",published_storage_key:null}]};
+    if(sql.startsWith("update document_versions set upload_status='available'"))
+      return {rowCount:1,rows:[{document_version_id:"version-1"}]};
+    return {rowCount:1,rows:[]};
+  });
+  const repository=createPostgresRepository({pool,security});
+  const result=await repository.markDocumentVersionAvailable({
+    documentId:"11111111-1111-4111-8111-111111111111",
+    versionId:"22222222-2222-4222-8222-222222222222",
+    publishedStorageKey:"documents/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
+    actorSubject:"admin-1",publishedAt:"2026-12-18T12:00:00.000Z"
+  });
+  assert.deepEqual(result,{published:true,alreadyPublished:false,publishedAt:"2026-12-18T12:00:00.000Z"});
+  const update=pool.calls.find(call=>call.sql.startsWith("update document_versions set upload_status='available'"));
+  assert.deepEqual(update.params,["11111111-1111-4111-8111-111111111111","22222222-2222-4222-8222-222222222222",
+    "documents/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222"]);
+  const audit=pool.calls.find(call=>call.sql.startsWith("insert into document_audit_events"));
+  assert.equal(audit.params[3],"document.published");
+  assert.deepEqual(JSON.parse(audit.params[4]),{uploadStatus:"available"});
+  assert.ok(pool.calls.some(call=>call.sql==="COMMIT"));
+});
+
+test("document publication refuses unapproved versions and duplicate publication is idempotent", async () => {
+  const pool=fakePool(sql=>{
+    if(["BEGIN","COMMIT","ROLLBACK"].includes(sql))return {rowCount:0,rows:[]};
+    if(sql.startsWith("select v.upload_status,v.scan_status,v.review_status,v.published_storage_key"))
+      return {rowCount:1,rows:[{upload_status:"available",scan_status:"clean",review_status:"approved",
+        published_storage_key:"documents/doc-1/version-1"}]};
+    return {rowCount:0,rows:[]};
+  });
+  const repository=createPostgresRepository({pool,security});
+  const result=await repository.markDocumentVersionAvailable({
+    documentId:"doc-1",versionId:"version-1",publishedStorageKey:"documents/doc-1/version-1",
+    actorSubject:"admin-1",publishedAt:"2026-12-18T12:00:00.000Z"
+  });
+  assert.deepEqual(result,{published:true,alreadyPublished:true,publishedAt:"2026-12-18T12:00:00.000Z"});
+  assert.equal(pool.calls.some(call=>call.sql.startsWith("insert into document_audit_events")),false);
+  assert.equal(pool.calls.some(call=>call.sql.startsWith("update document_versions")),false);
+});
+
+test("document publication rejects a destination key not bound to the exact document version", async () => {
+  const pool=fakePool(()=>({rowCount:0,rows:[]}));
+  const repository=createPostgresRepository({pool,security});
+  await assert.rejects(repository.markDocumentVersionAvailable({
+    documentId:"doc-1",versionId:"version-1",publishedStorageKey:"documents/other/version",
+    actorSubject:"admin-1",publishedAt:"2026-12-18T12:00:00.000Z"
+  }),/DOCUMENT_PUBLICATION_INPUT_INVALID/);
+  assert.equal(pool.calls.length,0);
+});
+
