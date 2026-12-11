@@ -1039,18 +1039,12 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
        join leads l on l.lead_id=r.lead_id ${where}
        order by r.created_at desc limit ${lim} offset ${off}`,args);
     const count=await pool.query(`select count(*)::int as total from company_deal_reports r ${where}`,reviewStatus?[reviewStatus]:[]);
-    const reportIds=rows.rows.map(row=>row.report_id);
-    const payments=reportIds.length?await pool.query("select payment_id,report_id,amount,payment_date,reference_cipher,created_by,created_at from verified_payments where report_id=any($1::uuid[]) order by payment_date,created_at",[reportIds]):{rows:[]};
-    const paymentsByReport={};for(const p of payments.rows){(paymentsByReport[p.report_id] ||= []).push({paymentId:p.payment_id,amount:Number(p.amount),paymentDate:p.payment_date,reference:decryptOrNull(p.reference_cipher),recordedBy:p.created_by,recordedAt:iso(p.created_at)});}
     return {items:rows.rows.map(row=>({
       reportId:row.report_id,leadId:row.lead_id,companyId:row.company_id,partnerId:row.partner_id,
       companyName:decryptOrNull(row.company_name_cipher),city:row.city,objectType:row.object_type,
       contactedAt:iso(row.contacted_at),estimateAmount:row.estimate_amount==null?null:Number(row.estimate_amount),
       contractAmount:row.contract_amount==null?null:Number(row.contract_amount),
-      paymentAmount:row.payment_amount==null?null:Number(row.payment_amount),paymentDate:row.payment_date,
-      note:decryptOrNull(row.note_cipher),reviewStatus:row.review_status,reviewedBy:row.reviewed_by,reviewedAt:iso(row.reviewed_at),reviewNote:decryptOrNull(row.review_note_cipher),createdAt:iso(row.created_at),
-      verifiedPaymentAmount:sumMoney((paymentsByReport[row.report_id]||[]).map(p=>p.amount)),
-      verifiedPaymentCount:(paymentsByReport[row.report_id]||[]).length,verifiedPayments:paymentsByReport[row.report_id]||[]
+      note:decryptOrNull(row.note_cipher),reviewStatus:row.review_status,reviewedBy:row.reviewed_by,reviewedAt:iso(row.reviewed_at),reviewNote:decryptOrNull(row.review_note_cipher),createdAt:iso(row.created_at)
     })),total:count.rows[0].total};
   }
 
