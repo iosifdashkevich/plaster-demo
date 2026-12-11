@@ -1345,5 +1345,22 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   );
   assert.equal(Number(originalReceiptStillPresent.rows[0].amount),18300);
   assert.equal(originalReceiptStillPresent.rows[0].reference_hash,security.hashOpaque("synthetic-final-customer-payment"));
+  const effectiveReceipt = await pool.query(
+    "select gross_amount,refunded_amount,reversed_amount,adjusted_amount,net_amount,adjustment_count from verified_payment_net_by_payment where payment_id=$1",
+    [finalCustomerPayment.paymentId]
+  );
+  assert.equal(Number(effectiveReceipt.rows[0].gross_amount),18300);
+  assert.equal(Number(effectiveReceipt.rows[0].refunded_amount),3000);
+  assert.equal(Number(effectiveReceipt.rows[0].reversed_amount),9000);
+  assert.equal(Number(effectiveReceipt.rows[0].adjusted_amount),12000);
+  assert.equal(Number(effectiveReceipt.rows[0].net_amount),6300);
+  assert.equal(Number(effectiveReceipt.rows[0].adjustment_count),3);
+  const leadNetReceipts = await pool.query(
+    "select gross_amount,refunded_amount,reversed_amount,adjusted_amount,net_amount from verified_payment_net_by_lead where lead_id=$1",
+    [leadId]
+  );
+  assert.ok(leadNetReceipts.rowCount===1);
+  assert.equal(Number(leadNetReceipts.rows[0].net_amount),
+    Number(leadNetReceipts.rows[0].gross_amount)-Number(leadNetReceipts.rows[0].adjusted_amount));
 
 });
