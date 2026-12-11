@@ -37,6 +37,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const partnerInstallmentSequenceMigration = await readFile(new URL("../../migrations/20261217_partner_installment_sequence_guard.sql", import.meta.url), "utf8");
   const commissionPayoutIntegrityMigration = await readFile(new URL("../../migrations/20261219_commission_payout_integrity_guard.sql", import.meta.url), "utf8");
   const commissionPayoutActualDateMigration = await readFile(new URL("../../migrations/20261223_commission_payout_actual_date_guard.sql", import.meta.url), "utf8");
+  const commissionTermsCompanyReportLockMigration = await readFile(new URL("../../migrations/20261226_commission_terms_lock_after_company_report.sql", import.meta.url), "utf8");
   await pool.query("TRUNCATE document_audit_events, document_versions, documents, api_rate_limits, auth_sessions, partner_invitations, lead_status_events, rewards, audit_log, leads, partners, users, partner_applications RESTART IDENTITY CASCADE");
 
   const security = {
@@ -277,6 +278,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   await pool.query(partnerInstallmentSequenceMigration);
   await pool.query(commissionPayoutIntegrityMigration);
   await pool.query(commissionPayoutActualDateMigration);
+  await pool.query(commissionTermsCompanyReportLockMigration);
   const migratedUnpaidTerms = await pool.query("select platform_percent,admin_amount,partner_amount from deal_commission_terms where lead_id=$1",[leadId]);
   assert.equal(Number(migratedUnpaidTerms.rows[0].platform_percent),4);
   assert.equal(Number(migratedUnpaidTerms.rows[0].admin_amount),4000);
@@ -600,6 +602,17 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   },{actorSubject:"synthetic-company-user",createdAt:new Date(Date.parse(now)+6000).toISOString()});
   assert.equal(dealReport.reviewStatus,"pending_review");
   assert.ok(dealReport.reportId);
+  const changedTermsAfterCompanyReport=await repository.saveCommissionTerms(leadId,{
+    estimateAmount:110000,totalPoolPercent:6,partnerPercent:2,companyId,
+    customerAdvanceRequired:8800,contractSignedAt:null,objectAcceptedAt:null,
+    actorSubject:"integration-admin",confirmedAt:new Date(Date.parse(now)+6050).toISOString()
+  });
+  assert.equal(changedTermsAfterCompanyReport.reason,"COMMISSION_TERMS_LOCKED_AFTER_FINANCIAL_EVENT");
+  await assert.rejects(
+    pool.query("update deal_commission_terms set partner_percent=3 where lead_id=$1",[leadId]),
+    /COMMISSION_TERMS_LOCKED_AFTER_FINANCIAL_EVENT/,
+    "direct SQL must not change the approved commission base after the company has declared financial facts"
+  );
   await assert.rejects(
     pool.query(
       `insert into company_deal_reports(lead_id,company_id,partner_id,estimate_amount,contract_amount,created_at)
@@ -710,7 +723,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     customerAdvanceRequired:8800,contractSignedAt:signedAt,objectAcceptedAt:acceptedAt,
     actorSubject:"integration-admin",confirmedAt:new Date(Date.parse(now)+9080).toISOString()
   });
-  assert.equal(changedTermsAfterCustomerPayment.reason,"COMMISSION_TERMS_LOCKED_AFTER_PAYMENT_OR_MILESTONE");
+  assert.equal(changedTermsAfterCustomerPayment.reason,"COMMISSION_TERMS_LOCKED_AFTER_FINANCIAL_EVENT");
   const termsAfterCustomerPayment=await pool.query("select estimate_amount,partner_amount from deal_commission_terms where lead_id=$1",[leadId]);
   assert.equal(Number(termsAfterCustomerPayment.rows[0].estimate_amount),100000);
   assert.equal(Number(termsAfterCustomerPayment.rows[0].partner_amount),2000);
@@ -1059,7 +1072,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     companyId, customerAdvanceRequired: 0, contractSignedAt: signedAt, objectAcceptedAt: acceptedAt,
     actorSubject: "integration-admin", confirmedAt: new Date(Date.parse(now) + 21000).toISOString()
   });
-  assert.equal(changedTermsAfterPayout.reason, "COMMISSION_TERMS_LOCKED_AFTER_PAYMENT_OR_MILESTONE");
+  assert.equal(changedTermsAfterPayout.reason, "COMMISSION_TERMS_LOCKED_AFTER_FINANCIAL_EVENT");
   const persistedTerms = await pool.query("select estimate_amount,admin_amount,partner_amount from deal_commission_terms where lead_id=$1", [leadId]);
   assert.equal(Number(persistedTerms.rows[0].estimate_amount), 100000);
   assert.equal(Number(persistedTerms.rows[0].admin_amount), 4000);
