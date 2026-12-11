@@ -1162,6 +1162,8 @@ test("approved lead transfer requires signed agreements and commission terms, th
       return {rowCount:1,rows:[{exists:true}]};
     if(sql.startsWith("update leads set company_id"))
       return {rowCount:1,rows:[]};
+    if(sql.startsWith("select to_regclass('public.documents')"))
+      return {rowCount:1,rows:[{documents:"documents",audit_events:"document_audit_events"}]};
     if(sql.startsWith("update documents set company_id"))
       return {rowCount:1,rows:[{document_id:"partner-source-doc-1"}]};
     if(sql.startsWith("insert into document_audit_events"))
