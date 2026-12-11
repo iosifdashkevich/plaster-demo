@@ -1,6 +1,8 @@
--- Permit private document upload while antivirus is deferred.
--- "not_scanned" is deliberately distinct from "clean"; publication still requires
--- an explicit administrator review decision. Apply only after backup/restore approval.
+-- Permit private document upload while antivirus is deliberately deferred.
+-- "not_scanned" is distinct from "clean". Eligible uploads are automatically released
+-- after server-side signature/MIME, size and SHA-256 verification; review columns remain
+-- for compatibility and system:auto_upload records the automated decision. Apply only
+-- after backup/restore approval and the documented data-localization/security gates.
 begin;
 
 alter table document_versions drop constraint if exists document_versions_scan_status_check;
