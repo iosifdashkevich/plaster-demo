@@ -954,7 +954,8 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         return response(201, { leadId: result.leadId, status: result.status || "submitted", duplicateCandidate: Boolean(result.duplicateCandidate) }, origin);
       }
 
-      // Upload intents remain disabled unless both private storage and a real scanner are configured.
+      // Upload intents require configured private storage; malware scanning is optional at this stage.
+      // Without a scanner, completion performs server-side hashing and records scanStatus=not_scanned.
       // This endpoint never accepts file bytes or exposes private object keys.
       if (method === "POST" && path === "/documents/upload-intents") {
         const body = readBody(event);
