@@ -803,7 +803,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const companyId = cleanString(body.companyId, 36);
         // The customer advance threshold is a platform rule, not an admin-entered value:
         // at least 8% of the approved estimate (rounded to kopeks).
-        const advance = Number.isFinite(estimate) && estimate > 0 ? Math.round(estimate * 8) / 100 : NaN;
+        const advance = Number.isFinite(estimate) && estimate > 0 ? Math.round(Math.round(estimate * 100) * 8 / 100) / 100 : NaN;
         const amountHasKopekPrecision = value => /^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(value);
         const signedAt = cleanString(body.contractSignedAt, 40);
         const acceptedAt = cleanString(body.objectAcceptedAt, 40);
