@@ -86,3 +86,43 @@ test("cleanup validates its audit clock before irreversible object deletion",asy
   assert.equal(calls.deleted.length,0);
   assert.equal(calls.marked.length,0);
 });
+
+
+test("published quarantine cleanup retries failed deletes and records success only afterward",async()=>{
+  const candidate={documentId:item.documentId,versionId:item.versionId,objectKey:item.objectKey};
+  const calls={deleted:[],marked:0};
+  let fail=true;
+  const repository={
+    listPendingPublishedQuarantineCleanup:async()=>[candidate],
+    getPendingPublishedQuarantineCleanup:async()=>candidate,
+    markDocumentQuarantineCleanupComplete:async()=>{calls.marked++;return {cleaned:true};},
+    withDocumentPublicationLock:async(_,operation)=>({locked:true,result:await operation()})
+  };
+  const storage={enabled:true,deleteObject:async value=>{calls.deleted.push(value);if(fail)throw Object.assign(new Error("temporary"),{code:"STORAGE_TEMPORARY_FAILURE"});}};
+  const {cleanupPublishedDocumentQuarantine}=await import("./document-upload-cleanup.js");
+  const first=await cleanupPublishedDocumentQuarantine({repository,storage});
+  assert.equal(first.failed,1);
+  assert.equal(calls.marked,0);
+  fail=false;
+  const second=await cleanupPublishedDocumentQuarantine({repository,storage});
+  assert.equal(second.deleted,1);
+  assert.equal(calls.marked,1);
+  assert.equal(calls.deleted.length,2);
+});
+
+test("published quarantine cleanup rejects mismatched object keys and never deletes them",async()=>{
+  const candidate={documentId:item.documentId,versionId:item.versionId,objectKey:item.objectKey};
+  let deleted=0;
+  const repository={
+    listPendingPublishedQuarantineCleanup:async()=>[candidate],
+    getPendingPublishedQuarantineCleanup:async()=>({...candidate,objectKey:"quarantine/33333333-3333-4333-8333-333333333333/44444444-4444-4444-8444-444444444444"}),
+    markDocumentQuarantineCleanupComplete:async()=>({cleaned:true}),
+    withDocumentPublicationLock:async(_,operation)=>({locked:true,result:await operation()})
+  };
+  const storage={enabled:true,deleteObject:async()=>{deleted++;}};
+  const {cleanupPublishedDocumentQuarantine}=await import("./document-upload-cleanup.js");
+  const result=await cleanupPublishedDocumentQuarantine({repository,storage});
+  assert.equal(result.failed,1);
+  assert.equal(result.errors[0].code,"DOCUMENT_CLEANUP_OBJECT_KEY_INVALID");
+  assert.equal(deleted,0);
+});
