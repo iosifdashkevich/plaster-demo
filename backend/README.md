@@ -264,7 +264,7 @@ The worker can be invoked as a one-shot scheduled process after Yandex storage, 
 ```sh
 npm run cleanup-document-uploads
 ```
-It requires the same backend-only PostgreSQL, PII encryption/HMAC, and Yandex S3 environment variables as the API. It exits non-zero if the private storage provider is not configured. Schedule it from a trusted private job runner (for example, a private cloud job/cron); do not expose it as an unauthenticated HTTP endpoint. Start with a 15-minute grace period and bounded batches; monitor the JSON summary and retry failures. The command is not currently scheduled or enabled. It only cleans expired `pending_upload` intents. Infected, rejected, or already-quarantined objects are deliberately excluded until a separate legally approved retention period and evidence-preservation policy are defined.
+It requires the same backend-only PostgreSQL, PII encryption/HMAC, and Yandex S3 environment variables as the API. It exits non-zero if the private storage provider is not configured. Schedule it from a trusted private job runner (for example, a private cloud job/cron); do not expose it as an unauthenticated HTTP endpoint. Start with a 15-minute grace period and bounded batches; monitor the JSON summary and retry failures. The command is not currently scheduled or enabled. It cleans expired `pending_upload` intents and retries deletion of quarantine copies after successful publication. The published `documents/` object remains authoritative; quarantine deletion is recorded only after the private delete succeeds. Infected/rejected objects remain excluded until a separate legally approved retention period and evidence-preservation policy are defined.
 
 
 ### Cleanup worker input and deletion-scope hardening
@@ -272,6 +272,11 @@ It requires the same backend-only PostgreSQL, PII encryption/HMAC, and Yandex S3
 - Every candidate identity must be a UUID, and the fresh database object key must exactly equal `quarantine/{documentId}/{versionId}`. A valid-looking quarantine key for a different document/version is rejected before storage deletion.
 - The worker validates the injected clock before writing the expiry audit timestamp. Failures after object deletion remain retryable because the database state is not marked failed unless the audited transition succeeds.
 - These checks further constrain the private cleanup process; they do not enable or schedule it, change bucket policy, or authorize document retention/deletion outside expired pending uploads.
+
+### Retryable published-quarantine cleanup
+- The completion endpoint attempts immediate deletion of the quarantine source after the published private `documents/` copy is committed.
+- If deletion or its database acknowledgement fails, the document remains available from the published key and the cleanup worker retries the exact `quarantine/{documentId}/{versionId}` object under the same per-version advisory lock used by upload completion.
+- A database timestamp and immutable audit event are written only after the delete succeeds. Repeating an S3 delete is safe; no published object is removed by this worker.
 
 
 ### Yandex bucket versioning gate for cleanup
