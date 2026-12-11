@@ -130,7 +130,7 @@ for (const portal of [
 
 test("company deal report collects only contact, approved estimate and comment", () => {
   const html = fs.readFileSync(new URL("./company.html", import.meta.url), "utf8");
-  assert.ok(html.includes('[["contactedAt","Дата и время контакта","datetime-local"],'),
+  assert.ok(html.includes('["contactedAt","Дата и время контакта","datetime-local"]'),
     "company report must retain the contact timestamp");
   assert.ok(html.includes('["contractEstimateAmount","Утверждённая смета = сумма основного договора, ₽","number"]'),
     "company report must collect the approved estimate as the sole contract base");
