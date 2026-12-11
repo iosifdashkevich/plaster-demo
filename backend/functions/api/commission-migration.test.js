@@ -68,7 +68,7 @@ test("first commission payouts require a signed contract and verified customer p
   assert.match(repository, /const advanceReady\s*=\s*milestoneReached\(terms\.contract_signed_at\)&&customerPaid>0&&customerPaid>=Number\(terms\.customer_advance_required\|\|0\)/);
   assert.match(repository, /const milestoneReached\s*=\s*value\s*=>/);
   assert.match(repository, /day <= businessDate\(clock\(\)\)/);
-  assert.match(repository, /const customerAdvanceRequired\s*=\s*Math\.round\(Number\(terms\.estimateAmount\)\*8\)\/100/);
+  assert.match(repository, /const customerAdvanceRequired\s*=\s*percentOfMoney\(terms\.estimateAmount,8\)/);
   assert.match(repository, /customer_advance_required/);
 });
 
@@ -96,7 +96,7 @@ test("contract and acceptance dates prevent backdating while actual commission p
   assert.doesNotMatch(adminPage, /Сумма аванса клиента, которую компания должна получить до выплат/);
   assert.match(adminPage, /customerAdvanceRequired:\(Math\.round\(Number\(estimate\)\*8\)\/100\)\.toFixed\(2\)/, "admin save request must carry the derived 8% threshold required by the API");
   assert.doesNotMatch(adminPage, /<input[^>]*customerAdvanceRequired/i, "admin must not manually edit the customer advance threshold");
-  assert.match(repository, /const customerAdvanceRequired\s*=\s*Math\.round\(Number\(terms\.estimateAmount\)\*8\)\/100/, "repository independently enforces the 8% threshold");
+  assert.match(repository, /const customerAdvanceRequired\s*=\s*percentOfMoney\(terms\.estimateAmount,8\)/, "repository independently enforces the 8% threshold using integer kopeks");
   assert.ok(adminPage.includes("Минимальный аванс клиента · 8% от сметы"), "admin must see the automatically calculated minimum advance");
   assert.ok(adminPage.includes("Осталось до минимального аванса"), "admin must see the remaining amount to the advance threshold");
 });
