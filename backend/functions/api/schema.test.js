@@ -149,9 +149,9 @@ test("partner source documents become company-visible only after their lead is a
     "old.audience <> 'assigned_parties_and_admin'",
     "DOCUMENT_COMPANY_ASSIGNMENT_MISMATCH"
   ]) assert.ok(migration.includes(token), "assignment migration must include " + token);
-  assert.match(schema, /document\\.assigned_company_linked/);
+  assert.match(schema, /document\.assigned_company_linked/);
   assert.match(schema, /DOCUMENT_COMPANY_ASSIGNMENT_MISMATCH/);
-  assert.match(migration, /update documents d[\\s\\S]*d\\.audience='assigned_parties_and_admin'[\\s\\S]*l\\.company_id is not null/i);
+  assert.match(migration, /update documents d[\s\S]*d\.audience='assigned_parties_and_admin'[\s\S]*l\.company_id is not null/i);
 });
 
 test("company reports enforce one canonical estimate and main-contract amount", async () => {
