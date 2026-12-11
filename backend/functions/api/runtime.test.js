@@ -40,7 +40,7 @@ test("runtime wires a persistent repository and reports health only when configu
   });
 });
 
-test("runtime refuses to enable ClamAV unless the Yandex quarantine stream is configured", () => {
+test("runtime refuses to enable ClamAV unless a configured S3 quarantine stream is available", () => {
   const pool = { query: async () => ({ rowCount: 0, rows: [] }), connect: async () => ({ query: async () => ({ rows: [] }), release() {} }) };
   const env = {
     PII_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString("base64"),
