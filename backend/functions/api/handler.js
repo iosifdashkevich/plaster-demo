@@ -1170,7 +1170,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           .map(({ partnerId, companyId, ...document }) => document);
         return response(200, { documents, total: result.total, limit, offset }, origin);
       }
-      const documentReviewMatch = path.match(/^\\/admin\\/documents\\/([0-9a-f-]{36})\\/versions\\/([0-9a-f-]{36})\\/review$/i);
+      const documentReviewMatch = path.match(/^\/admin\/documents\/([0-9a-f-]{36})\/versions\/([0-9a-f-]{36})\/review$/i);
       if (method === "POST" && documentReviewMatch) {
         const principal = await auth?.requireAdmin?.(event);
         if (!principal?.userId) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
