@@ -21,7 +21,7 @@ test("promotion requires a clean approved version and matching private object id
  const sourceObjectKey=`quarantine/${documentId}/${versionId}`;
  await assert.rejects(adapter.promoteQuarantinedObject({sourceObjectKey,destinationObjectKey:objectKey,authorized:false,scanStatus:"clean",reviewStatus:"approved"}),/STORAGE_PROMOTION_FORBIDDEN/);
  await assert.rejects(adapter.promoteQuarantinedObject({sourceObjectKey,destinationObjectKey:objectKey,authorized:true,scanStatus:"pending",reviewStatus:"approved"}),/STORAGE_DOCUMENT_NOT_RELEASED/);
- await assert.rejects(adapter.promoteQuarantinedObject({sourceObjectKey,destinationObjectKey:`documents/${documentId}/33333333-3333-4333-8333-333333333333`,authorized:true,scanStatus:"clean",reviewStatus:"approved"}),/STORAGE_OBJECT_ID_MISMATCH/);
+ await assert.rejects(adapter.promoteQuarantinedObject({sourceObjectKey,destinationObjectKey:`documents/${documentId}/33333333-3333-4333-8333-333333333333`,authorized:true,scanStatus:"clean",reviewStatus:"approved",expectedSha256Hex:scannedSha256}),/STORAGE_OBJECT_ID_MISMATCH/);
  assert.equal(calls.length,0);
  const result=await adapter.promoteQuarantinedObject({sourceObjectKey,destinationObjectKey:objectKey,authorized:true,scanStatus:"clean",reviewStatus:"approved",expectedContentLength:1024,expectedSha256Hex:scannedSha256});
  assert.deepEqual(result,{objectKey,sourceObjectKey,contentLength:1024,sourceRetained:true});
@@ -30,7 +30,7 @@ test("promotion requires a clean approved version and matching private object id
  assert.ok(calls[2] instanceof classes.HeadObjectCommand);
  assert.ok(calls[3] instanceof classes.CopyObjectCommand);
  assert.equal(calls[2].input.Key,objectKey);
- assert.equal(calls[2].input.ServerSideEncryption,"AES256");
+ assert.equal(calls[3].input.ServerSideEncryption,"AES256");
  assert.ok(calls[4] instanceof classes.HeadObjectCommand);
  assert.ok(calls[5] instanceof classes.GetObjectCommand);
  assert.equal(calls.some(command=>command instanceof classes.DeleteObjectCommand),false);
