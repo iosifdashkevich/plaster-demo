@@ -1012,7 +1012,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
 
   async function listCompanyDealReports(companyId, { limit=25, offset=0 }={}) {
     const rows=await pool.query(
-      `select r.report_id,r.lead_id,r.contacted_at,r.estimate_amount,r.contract_amount,r.payment_amount,r.payment_date,
+      `select r.report_id,r.lead_id,r.contacted_at,r.estimate_amount,r.contract_amount,
        r.note_cipher,r.review_status,r.reviewed_at,r.review_note_cipher,r.created_at,l.city,l.object_type
        from company_deal_reports r join leads l on l.lead_id=r.lead_id
        where r.company_id=$1 order by r.created_at desc limit $2 offset $3`,
@@ -1033,7 +1033,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     const lim=reviewStatus ? "$2" : "$1", off=reviewStatus ? "$3" : "$2";
     const rows=await pool.query(
       `select r.report_id,r.lead_id,r.company_id,r.partner_id,r.contacted_at,r.estimate_amount,
-       r.contract_amount,r.payment_amount,r.payment_date,r.note_cipher,r.review_status,r.reviewed_by,r.reviewed_at,r.review_note_cipher,r.created_at,
+       r.contract_amount,r.note_cipher,r.review_status,r.reviewed_by,r.reviewed_at,r.review_note_cipher,r.created_at,
        c.name_cipher as company_name_cipher,l.city,l.object_type
        from company_deal_reports r join companies c on c.company_id=r.company_id
        join leads l on l.lead_id=r.lead_id ${where}
