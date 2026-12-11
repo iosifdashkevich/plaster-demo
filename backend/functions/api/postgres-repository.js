@@ -427,8 +427,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         const items = [{
           eventType: "company_report", title: "Компания отправила отчёт",
           description: ["Отчёт №" + row.report_id, row.review_status,
-            row.estimate_amount != null ? "смета " + Number(row.estimate_amount).toLocaleString("ru-RU") + " ₽" : null,
-            row.contract_amount != null ? "договор " + Number(row.contract_amount).toLocaleString("ru-RU") + " ₽" : null,
+            (row.contract_amount ?? row.estimate_amount) != null
+              ? "смета / сумма основного договора " + Number(row.contract_amount ?? row.estimate_amount).toLocaleString("ru-RU") + " ₽" : null,
             row.payment_amount != null ? "заявленная оплата " + Number(row.payment_amount).toLocaleString("ru-RU") + " ₽" : null,
             row.payment_date || null, decryptOrNull(row.note_cipher)].filter(Boolean).join(" · "),
           actorSubject: row.submitted_by || null, details: { reportId: row.report_id, reviewStatus: row.review_status },
