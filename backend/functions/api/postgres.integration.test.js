@@ -1273,6 +1273,26 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
       paymentDate,security.encrypt("Synthetic correction of an erroneous receipt confirmation"),"reversal-"+crypto.randomUUID()]
   );
   assert.ok(reversalAdjustment.rows[0].adjustment_id);
+
+  await assert.rejects(pool.query(
+    `insert into verified_payment_adjustments
+      (payment_id,report_id,lead_id,company_id,partner_id,adjustment_kind,amount,adjustment_date,
+       reference_cipher,reference_hash,reason_cipher,idempotency_key,created_by)
+     values ($1,$2,$3,$4,$5,'refund',1,$6,$7,$8,$9,$10,'integration-admin')`,
+    [receiptAdjustmentBase.paymentId,receiptAdjustmentBase.reportId,leadId,companyId,activated.partnerId,
+      paymentDate,security.encrypt("reused-original-reference"),security.hashOpaque("synthetic-final-customer-payment"),
+      security.encrypt("Duplicate reference must be rejected"),"duplicate-original-"+crypto.randomUUID()]
+  ),/VERIFIED_PAYMENT_ADJUSTMENT_REFERENCE_ALREADY_REGISTERED/);
+  const futureAdjustmentDate = new Date(Date.parse(paymentDate+"T12:00:00Z")+86400000).toISOString().slice(0,10);
+  await assert.rejects(pool.query(
+    `insert into verified_payment_adjustments
+      (payment_id,report_id,lead_id,company_id,partner_id,adjustment_kind,amount,adjustment_date,
+       reason_cipher,idempotency_key,created_by)
+     values ($1,$2,$3,$4,$5,'reversal',1,$6,$7,$8,'integration-admin')`,
+    [receiptAdjustmentBase.paymentId,receiptAdjustmentBase.reportId,leadId,companyId,activated.partnerId,
+      futureAdjustmentDate,security.encrypt("Future-dated adjustment must be rejected"),"future-"+crypto.randomUUID()]
+  ),/VERIFIED_PAYMENT_ADJUSTMENT_DATE_IN_FUTURE/);
+
   const adjustedReceipt = await pool.query(
     "select amount,(select coalesce(sum(amount),0) from verified_payment_adjustments where payment_id=$1) adjusted from verified_payments where payment_id=$1",
     [finalCustomerPayment.paymentId]
