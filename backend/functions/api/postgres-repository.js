@@ -1785,7 +1785,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const updated=await client.query(
         `update document_versions set upload_status='available',published_storage_key=$3
          where document_id=$1 and document_version_id=$2 and upload_status='quarantined'
-           and scan_status='clean' and review_status='approved'
+           and scan_status in ('clean','not_scanned') and review_status='approved'
          returning document_version_id`,
         [documentId,versionId,publishedStorageKey]
       );
