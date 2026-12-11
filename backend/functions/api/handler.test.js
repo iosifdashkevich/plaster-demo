@@ -310,7 +310,7 @@ test("admin lead search passes bounded non-sensitive query to repository", async
   assert.equal(JSON.parse(tooShort.body).error,"LEAD_SEARCH_TOO_SHORT");
 });
 
-test("admin lead status update uses allowed previous statuses and audit actor", async () => {
+test("admin review can update review statuses but cannot bypass assignment or company operations", async () => {
   let reviewArgs;
   const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x,
     reviewLead: async (id, args) => (reviewArgs = { leadId: id, previousStatus: "duplicate_check", status: args.status }) };
@@ -319,11 +319,13 @@ test("admin lead status update uses allowed previous statuses and audit actor", 
   );
   assert.equal(res.statusCode, 200);
   assert.deepEqual(reviewArgs, { leadId: "123e4567-e89b-12d3-a456-426614174000", previousStatus: "duplicate_check", status: "approved" });
-  const invalid = await createHandler({ repository, auth: { requireAdmin: async () => ({ userId: "admin-7" }) }, security: { encrypt: x => x, contactHash: x => x, hashOpaque: x => x } })(
-    event("PATCH", "/admin/leads/123e4567-e89b-12d3-a456-426614174000", { status: "reward_paid", previousStatus: "submitted" })
-  );
-  assert.equal(invalid.statusCode, 409);
-  assert.equal(JSON.parse(invalid.body).error, "INVALID_LEAD_TRANSITION");
+  for (const status of ["transferred", "in_progress", "contract", "paid", "reward_due", "reward_paid", "closed"]) {
+    const invalid = await createHandler({ repository, auth: { requireAdmin: async () => ({ userId: "admin-7" }) }, security: { encrypt: x => x, contactHash: x => x, hashOpaque: x => x } })(
+      event("PATCH", "/admin/leads/123e4567-e89b-12d3-a456-426614174000", { status })
+    );
+    assert.equal(invalid.statusCode, 400, status);
+    assert.equal(JSON.parse(invalid.body).error, "INVALID_LEAD_STATUS", status);
+  }
 });
 
 test("partner activation consumes a valid invitation through repository", async () => {
@@ -566,7 +568,7 @@ test("legacy customer payment registration is disabled for administrators",async
  assert.equal(called,false);
 });
 
-test("company closeout requires explicit completion and final-payment confirmations", async () => {
+test("company closeout requires explicit work-completion confirmation and never customer-payment confirmation", async () => {
   const calls=[];
   const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
     getCompanyProfile:async()=>({status:"active",representativeVerificationStatus:"verified"}),
