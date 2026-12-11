@@ -23,6 +23,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   await pool.query(reportReviewGuardMigration);
   const platformRemainderMigration = await readFile(new URL("../../migrations/20261210_platform_remainder_commission.sql", import.meta.url), "utf8");
   const partnerInstallmentSequenceMigration = await readFile(new URL("../../migrations/20261217_partner_installment_sequence_guard.sql", import.meta.url), "utf8");
+  const commissionPayoutIntegrityMigration = await readFile(new URL("../../migrations/20261219_commission_payout_integrity_guard.sql", import.meta.url), "utf8");
   await pool.query("TRUNCATE document_audit_events, document_versions, documents, api_rate_limits, auth_sessions, partner_invitations, lead_status_events, rewards, audit_log, leads, partners, users, partner_applications RESTART IDENTITY CASCADE");
 
   const security = {
@@ -259,6 +260,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   // Execute the real production migration against PostgreSQL after an unpaid deal exists.
   await pool.query(platformRemainderMigration);
   await pool.query(partnerInstallmentSequenceMigration);
+  await pool.query(commissionPayoutIntegrityMigration);
   const migratedUnpaidTerms = await pool.query("select platform_percent,admin_amount,partner_amount from deal_commission_terms where lead_id=$1",[leadId]);
   assert.equal(Number(migratedUnpaidTerms.rows[0].platform_percent),4);
   assert.equal(Number(migratedUnpaidTerms.rows[0].admin_amount),4000);
@@ -585,6 +587,11 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     referenceCipher:security.encrypt("synthetic-bank-reference-threshold"),referenceHash:security.hashOpaque("synthetic-bank-reference-threshold"),
     actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+9075).toISOString()});
   assert.equal(thresholdPayment.amount,0.01);assert.equal(thresholdPayment.totalPaid,8000);
+  await assert.rejects(pool.query(
+    `insert into commission_payments(lead_id,partner_id,payment_kind,amount,payment_date,reference_cipher,reference_hash,recorded_by)
+     values($1,$2,'partner_first',999,'2026-12-10',$3,$4,'integration-admin')`,
+    [leadId,activated.partnerId,security.encrypt("invalid-direct-commission-payout"),security.hashOpaque("invalid-direct-commission-payout")]
+  ),/COMMISSION_PAYMENT_AMOUNT_MISMATCH/);
   const changedTermsAfterCustomerPayment=await repository.saveCommissionTerms(leadId,{
     estimateAmount:110000,totalPoolPercent:6,partnerPercent:2,companyId,
     customerAdvanceRequired:8800,contractSignedAt:signedAt,objectAcceptedAt:acceptedAt,
