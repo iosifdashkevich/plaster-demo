@@ -512,8 +512,8 @@ function partnerLeadFinance(l,t){
   const payments=section("Реестр выплат комиссии");
   const paid=Object.fromEntries((t.payments||[]).map(p=>[p.kind,p]));
   const parts=[["admin_single","Выплата площадке · одним платежом",t.adminAmount],
-   ["partner_first","Комиссия партнёра · 1-й транш (50%)",Math.round(t.partnerAmount*50)/100],
-   ["partner_second","Комиссия партнёра · 2-й транш (50%)",t.partnerAmount-Math.round(t.partnerAmount*50)/100]];
+   ["partner_first","Комиссия партнёра · 1-й транш (50%)",halfMoney(t.partnerAmount)],
+   ["partner_second","Комиссия партнёра · 2-й транш (50%)",subtractMoney(t.partnerAmount,halfMoney(t.partnerAmount))]];
   parts.forEach(([kind,label,amount])=>{
    const line=el("div","partner-finance-payment"),p=paid[kind];
    line.append(el("strong","",label),el("p","",money(amount)),
