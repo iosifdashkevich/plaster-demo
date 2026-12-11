@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-const sourceBytesFixture=Buffer.concat([Buffer.from("%PDF-1.7\\n"),Buffer.alloc(1015,0x41)]);
+const sourceBytesFixture=Buffer.concat([Buffer.from("%PDF-1.7"),Buffer.alloc(1016,0x41)]);
 const scannedSha256=createHash("sha256").update(sourceBytesFixture).digest("hex");
 import {createDisabledDocumentStorageAdapter,createS3CompatibleDocumentStorageAdapter} from "./storage-adapter.js";
 const documentId="11111111-1111-4111-8111-111111111111",versionId="22222222-2222-4222-8222-222222222222",objectKey=`documents/${documentId}/${versionId}`;
@@ -47,7 +47,7 @@ test("promotion requires a clean approved version and matching private object id
  assert.equal(calls.some(command=>command instanceof classes.DeleteObjectCommand),false);
 });
 test("promotion refuses a quarantine object whose bytes differ from the malware-scanned digest",async()=>{
- const {adapter,calls,classes}=makeAdapter({sourceBytes:Buffer.concat([Buffer.from("%PDF-1.7\\n"),Buffer.alloc(1015,0x42)])});
+ const {adapter,calls,classes}=makeAdapter({sourceBytes:Buffer.concat([Buffer.from("%PDF-1.7"),Buffer.alloc(1016,0x42)])});
  await assert.rejects(adapter.promoteQuarantinedObject({
   sourceObjectKey:`quarantine/${documentId}/${versionId}`,destinationObjectKey:objectKey,
   authorized:true,scanStatus:"clean",reviewStatus:"approved",expectedContentLength:1024,expectedSha256Hex:scannedSha256
@@ -55,7 +55,7 @@ test("promotion refuses a quarantine object whose bytes differ from the malware-
  assert.equal(calls.some(command=>command instanceof classes.CopyObjectCommand),false);
 });
 test("promotion verifies destination bytes against the scanned digest after copy",async()=>{
- const {adapter,calls,classes}=makeAdapter({destinationBytes:Buffer.concat([Buffer.from("%PDF-1.7\\n"),Buffer.alloc(1015,0x42)])});
+ const {adapter,calls,classes}=makeAdapter({destinationBytes:Buffer.concat([Buffer.from("%PDF-1.7"),Buffer.alloc(1016,0x42)])});
  await assert.rejects(adapter.promoteQuarantinedObject({
   sourceObjectKey:`quarantine/${documentId}/${versionId}`,destinationObjectKey:objectKey,
   authorized:true,scanStatus:"clean",reviewStatus:"approved",expectedContentLength:1024,expectedSha256Hex:scannedSha256
