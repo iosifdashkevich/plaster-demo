@@ -107,7 +107,8 @@ test("admin login does not expose API origin or redundant success banner", () =>
   assert.ok(!html.includes('$("apiNotice")'), "API origin must not be rendered in login UI");
   assert.ok(!html.includes('notice("Вход выполнен. Данные поступают из серверного API."'), "successful login must not show redundant green banner");
   assert.ok(html.includes("Утверждённая смета = сумма основного договора"), "contract amount must be tied to the approved estimate");
-  assert.ok(html.includes("Дополнительные работы вне утверждённой сметы в комиссионную базу не входят"), "commission base must exclude extra work");
+  const company = fs.readFileSync(new URL("./company.html", import.meta.url), "utf8");
+  assert.ok(company.includes("Дополнительные работы вне утверждённой сметы в комиссионную базу не входят"), "company report must exclude work outside the approved estimate");
 });
 
 
