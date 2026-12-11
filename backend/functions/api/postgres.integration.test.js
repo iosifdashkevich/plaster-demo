@@ -1376,6 +1376,13 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   });
   assert.equal(legacySettlementAttempt.conflict,true);
   assert.equal(legacySettlementAttempt.reason,"LEGACY_COMMISSION_HISTORY_REQUIRES_RECONCILIATION");
+  await assert.rejects(pool.query(
+    `insert into company_commission_receipts
+      (lead_id,company_id,amount,payment_date,reference_cipher,reference_hash,recorded_by)
+     values($1,$2,1,$3,$4,$5,'integration-admin')`,
+    [leadId,companyId,paymentDate,security.encrypt("legacy-direct-sql-attempt"),
+      security.hashOpaque("legacy-direct-sql-attempt")]
+  ),/LEGACY_COMMISSION_HISTORY_REQUIRES_RECONCILIATION/);
 
   // A fresh deal uses the new model: the company pays the whole pool to OBEKTIKA,
   // then the administrator records a separate partner distribution.
