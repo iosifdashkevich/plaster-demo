@@ -36,7 +36,7 @@ alter table deal_commission_terms
 -- Recalculate only deals with no recorded commission transfer. Recorded transfers
 -- cannot be altered; their existing amount remains a historical obligation.
 update deal_commission_terms t
-set admin_amount = round(t.estimate_amount*(t.total_pool_percent-t.partner_percent)/100,2),
+set admin_amount = round(t.estimate_amount*t.total_pool_percent/100,2) - round(t.estimate_amount*t.partner_percent/100,2),
     updated_at = now()
 where not exists (
   select 1 from commission_payments p where p.lead_id = t.lead_id
