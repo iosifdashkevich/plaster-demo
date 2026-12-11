@@ -328,6 +328,29 @@ test("approved estimate becomes contract amount and commission base", async () =
   assert.equal(update.params[0], 568933);
 });
 
+test("commission pool remainder absorbs kopek rounding so platform and partner exactly equal pool", async () => {
+  const pool=fakePool(sql=>{
+    if(["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return {rowCount:0,rows:[]};
+    if(sql.startsWith("select partner_id,company_id,status from leads"))
+      return {rowCount:1,rows:[{partner_id:"partner-1",company_id:"company-1",status:"approved"}]};
+    if(sql.startsWith("select 1 from commission_payments")) return {rowCount:0,rows:[]};
+    if(sql.startsWith("insert into deal_commission_terms"))
+      return {rowCount:1,rows:[{estimate_amount:"100.10",total_pool_percent:"5",platform_percent:"3",
+        partner_percent:"2",admin_amount:"3.01",partner_amount:"2.00",customer_advance_required:"8.01",
+        contract_signed_at:null,object_accepted_at:null}]};
+    return {rowCount:1,rows:[]};
+  });
+  const repo=createPostgresRepository({pool,security});
+  await repo.saveCommissionTerms("lead-rounding",{estimateAmount:100.10,totalPoolPercent:5,partnerPercent:2,
+    companyId:"company-1",contractSignedAt:null,objectAcceptedAt:null,actorSubject:"admin-1",
+    confirmedAt:"2026-12-11T00:00:00.000Z"});
+  const insert=pool.calls.find(call=>call.sql.startsWith("insert into deal_commission_terms"));
+  assert.equal(insert.params[6],3.01);
+  assert.equal(insert.params[7],2.00);
+  assert.equal(Math.round((insert.params[6]+insert.params[7])*100),501);
+  assert.equal(Math.round(100.10*5),501);
+});
+
 test("confirming a company report does not replace the approved contract amount", async () => {
   const pool = fakePool(sql => {
     if (sql.startsWith("BEGIN") || sql.startsWith("COMMIT") || sql.startsWith("ROLLBACK")) return { rowCount: 0, rows: [] };
