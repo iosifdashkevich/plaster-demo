@@ -42,6 +42,7 @@ Rejected or failed versions remain in the audit history and are not served. The 
 ## Metadata endpoints now implemented
 
 - `GET /admin/documents?reviewStatus=pending_review|approved|rejected&limit=&offset=`: administrator-only registry listing and review queue.
+- `POST /admin/documents/{documentId}/versions/{versionId}/review`: administrator-only decision for the exact version. Only a quarantined version with a clean scan can be approved or rejected; the operation locks the version, stores the review note encrypted, and appends an immutable audit event. Repeated decisions conflict. This endpoint does not publish the file or make it downloadable.
 - `GET /partner/documents?limit=&offset=`: active partner session; query is scoped to the authenticated partner and returns only partner-shared lead documents.
 - `GET /company/documents?limit=&offset=`: active company session. A pending representative sees only that company's registration/authority documents. After representative verification, the company also sees its own OBEKTIKA agency agreement and documents for leads assigned to that company.
 - Responses contain document identity, category/audience, title, creator/time and latest-version display metadata/status. The repository applies tenant-scoped SQL first; the API then applies `canReadDocument` as a second authorization layer. Partner/company responses strip internal tenant IDs. Responses deliberately omit storage keys, SHA-256 hashes, encrypted review notes, provider details and signed URLs.
@@ -56,7 +57,8 @@ Rejected or failed versions remain in the audit history and are not served. The 
 - Company cabinet renders its own registration/authority files while representative verification is pending; the API exposes assigned-deal documents and the platform agreement only after verification.
 - Administrator cabinet has a dedicated Documents tab with a review-status filter and tenant/deal identifiers for administrative triage.
 - All three views show latest version, filename, category, size, upload/scan/review states and date. They do not expose object keys, checksums, storage URLs or private repository fields.
-- Missing document-registry migration has a dedicated explanatory empty/error state. The views do not offer upload, download, preview or approval controls because the storage provider and scanner are not enabled.
+- The administrator review API is implemented, but the cabinet does not yet expose approve/reject controls. No upload, download or preview controls are available because the production storage provider and scanner are not enabled.
+- Missing document-registry migration has a dedicated explanatory empty/error state.
 
 ## Remaining API/storage sequence
 
@@ -65,7 +67,7 @@ Rejected or failed versions remain in the audit history and are not served. The 
 3. Configured storage adapter issues a short-lived upload URL for that exact key and required headers. If no approved adapter exists, return `DOCUMENT_STORAGE_NOT_CONFIGURED` without creating a public fallback. **Adapter contract exists; provider remains unconfigured.**
 4. Client uploads directly to private object storage. The signed PUT is create-only (`If-None-Match: *`) so the same quarantine key cannot be overwritten after scanning or while the URL remains valid.
 5. Client calls the authenticated completion endpoint. The API verifies the quarantine object with provider-side HEAD and expected size. A trusted scanner reads the object bytes, validates actual file signature/content type, computes SHA-256 and reports a definitive clean/infected result. Provider HEAD metadata or a browser-supplied checksum alone is not proof of file content. **Completion route and transactional finalization are implemented; production adapters remain disabled.**
-6. Only a clean scan can proceed to administrator review. The administrator approves/rejects the exact version with a timestamp and audit event.
+6. Only a clean scan can proceed to administrator review. **Implemented:** `POST /admin/documents/{documentId}/versions/{versionId}/review` accepts an admin-only decision for the exact version, encrypts the optional review note, and records the decision and append-only audit event in one transaction. Rejected or infected versions are never eligible for publication.
 7. After approval, the storage adapter copies the object from `quarantine/{documentId}/{versionId}` to its predetermined private `documents/{documentId}/{versionId}` key, verifies destination size/type and checksum metadata (when supplied by the provider), and only then deletes the quarantine source. If copy verification or cleanup fails, the version is not marked available; retries must be idempotent and no download is issued.
 8. Download requests repeat role/tenant checks and issue a short-lived signed URL only for an available version. Record the grant in the audit trail.
 
