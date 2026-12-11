@@ -265,7 +265,7 @@ Official provider references:
 
 
 ### Running the quarantine cleanup worker
-The worker can be invoked as a one-shot scheduled process after Yandex storage, the scanner, database migration, and backup/localization gates are approved:
+The worker can be invoked as a one-shot scheduled process after Yandex storage, the required database migrations, and backup/localization gates are approved. Antivirus is not a prerequisite for the agreed synthetic pilot; uploads without a configured scanner remain explicitly marked `not_scanned`:
 ```sh
 npm run cleanup-document-uploads
 ```
