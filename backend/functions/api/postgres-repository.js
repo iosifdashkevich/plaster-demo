@@ -1204,6 +1204,16 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
          values($1,$2,$3,$4,$5,$6,$7,$8) on conflict do nothing returning distribution_id`,
         [leadId,terms.rows[0].partner_id,amount,paymentDate,referenceCipher,referenceHash,actorSubject,recordedAt]);
       if(!inserted.rowCount)return {conflict:true,reason:"PARTNER_DISTRIBUTION_REFERENCE_ALREADY_REGISTERED"};
+      await client.query(`insert into user_notifications
+        (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
+        select u.user_id,'partner','commission.partner_distribution_recorded','Комиссия перечислена',
+          'OBEKTIKA зафиксировала фактическую выплату вашей комиссии по рекомендации.',
+          'lead',$1::uuid,'/partner.html',
+          'commission.partner_distribution_recorded:'||$2::text||':'||u.user_id::text,$3::timestamptz
+        from users u join partners p on p.partner_id=u.partner_id and p.status='active'
+        where u.role='partner' and u.active=true and u.partner_id=$4
+        on conflict (dedupe_key) do nothing`,
+        [leadId,inserted.rows[0].distribution_id,recordedAt,terms.rows[0].partner_id]);
       return {distributionId:inserted.rows[0].distribution_id,leadId,partnerId:terms.rows[0].partner_id,amount,paymentDate,
         totalDistributed:sumMoney([distributed,amount]),partnerEntitlement:Number(terms.rows[0].partner_amount),
         companyCommissionReceived:received};
@@ -1379,53 +1389,11 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     })};
   }
 
-  async function reconcilePartnerCommissionNotifications(partnerId, createdAt=clock()) {
-    // Re-evaluate date-based eligibility when the partner opens the commission area.
-    // This catches future-dated milestones once their effective Moscow date arrives.
-    // Dedupe keys make repeated refreshes safe.
-    const result=await pool.query(
-      `with deal_state as (
-        select t.lead_id,t.partner_id,t.contract_signed_at,t.object_accepted_at,
-          t.customer_advance_required,l.status as lead_status,l.contract_amount,
-          coalesce(v.total,0)::numeric(14,2) customer_paid
-        from deal_commission_terms t
-        join leads l on l.lead_id=t.lead_id
-        left join (select lead_id,sum(amount) total from verified_payments group by lead_id) v
-          on v.lead_id=t.lead_id
-        where t.partner_id=$1
-      ), eligible as (
-        select d.lead_id,d.partner_id,n.event_type,n.title,n.body,n.action_path
-        from deal_state d
-        cross join lateral (values
-          ('commission.partner_first_payable','Доступна первая выплата комиссии',
-           'Выполнены условия для первой выплаты по вашей рекомендации. Проверьте раздел комиссий в кабинете.',
-           '/partner/leads',
-           d.contract_signed_at is not null
-             and (d.contract_signed_at at time zone 'Europe/Moscow')::date <= ($2::timestamptz at time zone 'Europe/Moscow')::date
-             and d.customer_paid>0 and d.customer_paid>=d.customer_advance_required),
-          ('commission.partner_second_payable','Доступна окончательная выплата комиссии',
-           'Объект закрыт и полная оплата по основному договору подтверждена. Проверьте раздел комиссий в кабинете.',
-           '/partner/leads',
-           d.lead_status='paid' and d.object_accepted_at is not null
-             and (d.object_accepted_at at time zone 'Europe/Moscow')::date <= ($2::timestamptz at time zone 'Europe/Moscow')::date
-             and d.contract_amount>0 and d.customer_paid>=d.contract_amount
-             and exists(select 1 from commission_payments cp
-               where cp.lead_id=d.lead_id and cp.partner_id=d.partner_id
-                 and cp.payment_kind='partner_first'))
-        ) n(event_type,title,body,action_path,ready)
-        where n.ready
-      )
-      insert into user_notifications
-        (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
-      select u.user_id,'partner',e.event_type,e.title,e.body,'commission',e.lead_id,e.action_path,
-        e.event_type||':'||e.lead_id::text||':'||u.user_id::text,$2::timestamptz
-      from eligible e
-      join partners p on p.partner_id=e.partner_id and p.status='active'
-      join users u on u.partner_id=p.partner_id and u.role='partner' and u.active=true
-      on conflict (dedupe_key) do nothing
-      returning notification_id`
-      ,[partnerId,createdAt]);
-    return {created:Number(result.rowCount||0)};
+  async function reconcilePartnerCommissionNotifications() {
+    // The old first/second tranche notifications depended on customer payment gates.
+    // They are retired; a new notification is created only when OBEKTIKA records an
+    // actual partner distribution in partner_commission_distributions.
+    return {created:0};
   }
   async function getPartnerCommission(partnerId) {
     const readiness=await commissionSettlementSchemaReady();
@@ -2197,9 +2165,11 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     const [items,count] = await Promise.all([
       pool.query(`select notification_id,event_type,title,body,entity_type,entity_id,action_path,created_at,read_at
         from user_notifications where recipient_user_id=$1
+          and event_type not in ('commission.partner_first_payable','commission.partner_second_payable')
         order by created_at desc,notification_id desc limit $2 offset $3`,[userId,limit,offset]),
       pool.query(`select count(*)::int total,count(*) filter(where read_at is null)::int unread
-        from user_notifications where recipient_user_id=$1`,[userId])
+        from user_notifications where recipient_user_id=$1
+          and event_type not in ('commission.partner_first_payable','commission.partner_second_payable')`,[userId])
     ]);
     return {items:items.rows.map(row=>({notificationId:row.notification_id,eventType:row.event_type,title:row.title,
       body:row.body,entityType:row.entity_type,entityId:row.entity_id,actionPath:row.action_path,
