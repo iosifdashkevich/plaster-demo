@@ -1171,11 +1171,13 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         return response(200, { documents, total: result.total, limit, offset }, origin);
       }
 
+      const documentAdminDownloadMatch = path.match(/^\/admin\/documents\/([0-9a-f-]{36})\/versions\/([0-9a-f-]{36})\/download$/i);
       const documentDownloadMatch = path.match(/^\/documents\/([0-9a-f-]{36})\/versions\/([0-9a-f-]{36})\/download$/i);
-      if (method === "GET" && documentDownloadMatch) {
-        const documentId=documentDownloadMatch[1],versionId=documentDownloadMatch[2];
+      if (method === "GET" && (documentAdminDownloadMatch || documentDownloadMatch)) {
+        const match=documentAdminDownloadMatch||documentDownloadMatch;
+        const documentId=match[1],versionId=match[2];
         let principal,actor,actorRole,partnerId=null,companyId=null;
-        if (event?.queryStringParameters?.role === "admin") {
+        if (documentAdminDownloadMatch) {
           principal=await auth?.requireAdmin?.(event);
           if(!principal?.userId)return response(401,{error:"ADMIN_AUTH_REQUIRED"},origin);
           actor={role:"admin",userId:principal.userId};actorRole="admin";
