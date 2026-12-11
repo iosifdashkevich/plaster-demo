@@ -140,27 +140,6 @@ card.append(actions);return card}
 function adminDocumentLabel(value){return ({partner_source_material:"Материалы партнёра",company_estimate:"Смета",customer_company_contract:"Договор с клиентом",platform_company_contract:"Договор с OBEKTIKA",partner_company_contract:"Договор с партнёром",customer_payment_confirmation:"Подтверждение оплаты",acceptance_act:"Акт приёмки",company_registration:"Регистрационные документы",representative_authority:"Полномочия представителя"})[value]||value||"Документ"}
 function adminDocumentStatus(value){return ({pending_upload:"Ожидает загрузки",uploaded:"Загружен",quarantined:"В карантине",available:"Опубликован",pending:"Ожидает проверки",clean:"Проверен антивирусом",not_scanned:"Антивирусная проверка не выполнялась",infected:"Обнаружена угроза",failed:"Ошибка проверки",pending_review:"На проверке",approved:"Одобрен",rejected:"Отклонён"})[value]||value||"Не указан"}
 function adminDocumentError(code){if(code==="DOCUMENT_REGISTRY_MIGRATION_REQUIRED")return "Реестр документов станет доступен после установки миграции базы данных.";if(code==="DOCUMENT_REGISTRY_NOT_CONFIGURED")return "Реестр документов пока не настроен на сервере.";return "Не удалось загрузить очередь документов. Попробуйте обновить раздел."}
-async function reviewAdminDocument(item,version,decision,noteField,actions){
- const note=noteField?.value?.trim()||"";
- if(decision==="rejected"&&note.length<3){notice("Для отклонения укажите причину не короче 3 символов.",true);noteField?.focus();return}
- const approve=decision==="approved";
- const message=approve
-  ?version.scanStatus==="not_scanned"?"Антивирусная проверка не выполнялась. Вы подтверждаете ручную проверку содержимого этой версии? Одобрение не публикует файл и не открывает скачивание.":"Одобрить именно эту проверенную версию документа? Одобрение не публикует файл и не открывает скачивание."
-  :"Отклонить эту версию документа? Укажите понятную причину для аудита.";
- if(!await plasterConfirm(message,{title:approve?"Одобрение документа":"Отклонение документа",confirmText:approve?"Одобрить":"Отклонить",destructive:!approve}))return;
- if(actions){[...actions.querySelectorAll("button")].forEach(button=>button.disabled=true)}
- try{
-  await api("/admin/documents/"+encodeURIComponent(item.documentId)+"/versions/"+encodeURIComponent(version.versionId)+"/review",{
-   method:"POST",body:JSON.stringify({decision,note})
-  });
-  toast(approve?"Версия документа одобрена":"Версия документа отклонена");
-  await loadAdminDocuments();
- }catch(error){
-  if(actions)[...actions.querySelectorAll("button")].forEach(button=>button.disabled=false);
-  const message=error.message==="DOCUMENT_VERSION_NOT_READY_FOR_REVIEW"?"Версия больше не доступна для проверки или проверка уже выполнена. Обновите список.":error.message==="DOCUMENT_VERSION_ALREADY_REVIEWED"?"Решение по этой версии уже принято. Обновите список.":error.message==="DOCUMENT_VERSION_NOT_FOUND"?"Версия документа не найдена. Обновите список.":"Не удалось сохранить решение: "+error.message;
-  notice(message,true);
- }
-}
 async function downloadAdminDocument(item,version,button){
  if(!item?.documentId||!version?.versionId)return;
  button.disabled=true;
@@ -172,20 +151,6 @@ async function downloadAdminDocument(item,version,button){
   const message=error.message==="DOCUMENT_STORAGE_NOT_CONFIGURED"?"Скачивание пока недоступно: защищённое хранилище ещё не подключено.":error.message==="DOCUMENT_NOT_AVAILABLE"?"Документ ещё не опубликован.":"Не удалось получить ссылку на скачивание: "+error.message;
   notice(message,true);
  }finally{button.disabled=false}
-}
-async function publishAdminDocument(item,version,actions){
- if(!item?.documentId||!version?.versionId)return;
- if(!await plasterConfirm(version.scanStatus==="not_scanned"?"Опубликовать одобренную вручную проверенную версию без антивирусного сканирования? Файл станет доступен только согласно правам участников сделки.":"Опубликовать именно эту одобренную и проверенную версию? Файл станет доступен только согласно правам участников сделки.",{title:"Публикация документа",confirmText:"Опубликовать"}))return;
- if(actions)[...actions.querySelectorAll("button")].forEach(button=>button.disabled=true);
- try{
-  const result=await api("/admin/documents/"+encodeURIComponent(item.documentId)+"/versions/"+encodeURIComponent(version.versionId)+"/publish",{method:"POST",body:"{}"});
-  toast(result.cleanupPending?"Документ опубликован. Очистка карантина будет повторена позже.":"Документ опубликован");
-  await loadAdminDocuments();
- }catch(error){
-  if(actions)[...actions.querySelectorAll("button")].forEach(button=>button.disabled=false);
-  const message=error.message==="DOCUMENT_VERSION_NOT_APPROVED_FOR_PUBLICATION"?"Публикация недоступна: версия должна быть одобрена и пройти проверку.":error.message==="DOCUMENT_STORAGE_NOT_CONFIGURED"?"Хранилище документов ещё не подключено.":error.message==="DOCUMENT_REGISTRY_MIGRATION_REQUIRED"?"Для публикации требуется установка миграции реестра документов.":error.message==="DOCUMENT_PRIVATE_COPY_FAILED"?"Не удалось безопасно скопировать файл в закрытое хранилище.":error.message==="DOCUMENT_PUBLICATION_STATE_CONFLICT"?"Состояние версии изменилось. Обновите список.":"Не удалось опубликовать документ: "+error.message;
-  notice(message,true);
- }
 }
 async function toggleAdminDocumentAccess(item,blocked,button){
  if(!item?.documentId)return;
