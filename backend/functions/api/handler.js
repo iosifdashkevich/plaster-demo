@@ -80,7 +80,8 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         capabilities: {
           documentStorage: storageEnabled,
           malwareScanning: scannerEnabled,
-          documentUploads: storageEnabled && scannerEnabled
+          documentUploads: storageEnabled,
+          documentManualReview: storageEnabled && !scannerEnabled
         }
       }, origin);
     }
@@ -969,8 +970,6 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         }
         if (storage?.enabled !== true || typeof storage.createQuarantineUpload !== "function")
           return response(503, { error: "DOCUMENT_STORAGE_NOT_CONFIGURED" }, origin);
-        if (scanner?.enabled !== true || typeof scanner.scanQuarantineObject !== "function")
-          return response(503, { error: "DOCUMENT_SCANNER_NOT_CONFIGURED" }, origin);
         if (typeof repository.createDocumentUploadIntent !== "function")
           return response(503, { error: "DOCUMENT_REGISTRY_NOT_CONFIGURED" }, origin);
 
@@ -1044,8 +1043,6 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
       if (method === "POST" && completeUploadMatch) {
         if (storage?.enabled !== true || typeof storage.inspectQuarantineObject !== "function")
           return response(503, { error: "DOCUMENT_STORAGE_NOT_CONFIGURED" }, origin);
-        if (scanner?.enabled !== true || typeof scanner.scanQuarantineObject !== "function")
-          return response(503, { error: "DOCUMENT_SCANNER_NOT_CONFIGURED" }, origin);
         if (typeof repository.getDocumentUploadIntent !== "function" ||
             typeof repository.completeDocumentUpload !== "function")
           return response(503, { error: "DOCUMENT_REGISTRY_NOT_CONFIGURED" }, origin);
@@ -1093,31 +1090,49 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
               return response(409, { error: "DOCUMENT_UPLOAD_LENGTH_MISMATCH" }, origin);
             return response(503, { error: "DOCUMENT_INSPECTION_UNAVAILABLE" }, origin);
           }
-          // Verify the stored object size before passing any bytes to the malware scanner.
           if (object.contentLength !== upload.contentLength)
             return response(409, { error: "DOCUMENT_UPLOAD_LENGTH_MISMATCH" }, origin);
-          let scan;
-          try {
-            scan = await scanner.scanQuarantineObject({
-              objectKey: upload.objectKey, expectedContentType: upload.contentType,
-              expectedContentLength: upload.contentLength
-            });
-          } catch {
-            return response(503, { error: "DOCUMENT_INSPECTION_UNAVAILABLE" }, origin);
+          if (object.contentType !== upload.contentType)
+            return response(409, { error: "DOCUMENT_UPLOAD_CONTENT_TYPE_MISMATCH" }, origin);
+          let evidence;
+          if (scanner?.enabled === true && typeof scanner.scanQuarantineObject === "function") {
+            let scan;
+            try {
+              scan = await scanner.scanQuarantineObject({
+                objectKey: upload.objectKey, expectedContentType: upload.contentType,
+                expectedContentLength: upload.contentLength
+              });
+            } catch {
+              return response(503, { error: "DOCUMENT_INSPECTION_UNAVAILABLE" }, origin);
+            }
+            if (!scan || !["clean","infected","error"].includes(scan.status) ||
+                !/^[0-9a-f]{64}$/.test(scan.sha256Hex || "") ||
+                (scan.status !== "error" && !["application/pdf","image/jpeg","image/png","image/webp"].includes(scan.detectedContentType)) ||
+                (scan.status === "clean" && scan.detectedContentType !== upload.contentType))
+              return response(503, { error: "DOCUMENT_SCAN_EVIDENCE_INVALID" }, origin);
+            if (scan.status === "error") return response(503, { error: "DOCUMENT_SCAN_UNAVAILABLE" }, origin);
+            evidence = {sha256Hex:scan.sha256Hex,scanStatus:scan.status === "clean" ? "clean" : "rejected",
+              detectedContentType:scan.detectedContentType,completedAt:new Date().toISOString()};
+          } else {
+            if (typeof storage.hashQuarantineObject !== "function")
+              return response(503, { error: "DOCUMENT_HASHING_NOT_CONFIGURED" }, origin);
+            try {
+              const hashed = await storage.hashQuarantineObject({
+                objectKey:upload.objectKey,expectedContentLength:upload.contentLength,authorized:true
+              });
+              if (!hashed || hashed.contentLength !== upload.contentLength ||
+                  hashed.contentType !== upload.contentType || !/^[0-9a-f]{64}$/.test(hashed.sha256Hex || ""))
+                return response(503, { error: "DOCUMENT_HASH_EVIDENCE_INVALID" }, origin);
+              evidence = {sha256Hex:hashed.sha256Hex,scanStatus:"not_scanned",
+                detectedContentType:hashed.contentType,completedAt:null};
+            } catch {
+              return response(503, { error: "DOCUMENT_HASHING_UNAVAILABLE" }, origin);
+            }
           }
-          if (!scan || !["clean","infected","error"].includes(scan.status) ||
-              !/^[0-9a-f]{64}$/.test(scan.sha256Hex || "") ||
-              (scan.status !== "error" && !["application/pdf","image/jpeg","image/png","image/webp"].includes(scan.detectedContentType)) ||
-              (scan.status === "clean" && scan.detectedContentType !== upload.contentType))
-            return response(503, { error: "DOCUMENT_SCAN_EVIDENCE_INVALID" }, origin);
-          if (scan.status === "error")
-            return response(503, { error: "DOCUMENT_SCAN_UNAVAILABLE" }, origin);
           let result;
           try {
             result = await repository.completeDocumentUpload({
-              documentId, versionId, actorSubject: userId, sha256Hex: scan.sha256Hex,
-              scanStatus: scan.status === "clean" ? "clean" : "rejected",
-              detectedContentType: scan.detectedContentType, completedAt: new Date().toISOString()
+              documentId, versionId, actorSubject: userId, ...evidence
             });
           } catch (error) {
             if (error?.code === "42P01" || error?.code === "42703")
