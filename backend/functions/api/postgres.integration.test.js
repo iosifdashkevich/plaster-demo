@@ -691,12 +691,20 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
 
   // Keep one legacy payout row as history; the new settlement ledger must not
   // double-count or re-process this old deal.
-  const legacyPayout=await pool.query(
-    `insert into commission_payments(lead_id,partner_id,payment_kind,amount,payment_date,reference_cipher,reference_hash,recorded_by)
-     values($1,$2,'admin_single',4000,$3,$4,$5,'integration-admin') returning payment_id`,
-    [leadId,activated.partnerId,paymentDate,security.encrypt("synthetic-legacy-admin-payout"),
-      security.hashOpaque("synthetic-legacy-admin-payout")]
-  );
+  const legacyClient=await pool.connect();
+  let legacyPayout;
+  try{
+    await legacyClient.query("SET session_replication_role=replica");
+    legacyPayout=await legacyClient.query(
+      `insert into commission_payments(lead_id,partner_id,payment_kind,amount,payment_date,reference_cipher,reference_hash,recorded_by)
+       values($1,$2,'admin_single',4000,$3,$4,$5,'integration-admin') returning payment_id`,
+      [leadId,activated.partnerId,paymentDate,security.encrypt("synthetic-legacy-admin-payout"),
+        security.hashOpaque("synthetic-legacy-admin-payout")]
+    );
+  }finally{
+    await legacyClient.query("SET session_replication_role=origin");
+    legacyClient.release();
+  }
   assert.ok(legacyPayout.rows[0].payment_id);
   const legacyPartnerCommission=(await repository.getPartnerCommission(activated.partnerId)).find(item=>item.leadId===leadId);
   assert.equal(legacyPartnerCommission.legacyHistory,true);
