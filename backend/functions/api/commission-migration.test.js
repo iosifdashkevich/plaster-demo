@@ -80,15 +80,18 @@ test("database guard locks commission terms after customer payments or milestone
   assert.match(termsLockMigration, /new\.company_id[\s\S]*new\.customer_advance_required/i);
 });
 
-test("commission form blocks past dates and does not ask for advance amount", () => {
+test("contract and acceptance dates prevent backdating while actual commission payouts allow historical dates", () => {
   assert.ok(adminPage.includes("function chooseDate(title,description"), "commission dates use the accessible calendar picker");
   assert.ok(adminPage.includes("сегодня или будущая дата. Прошедшие даты запрещены"), "contract and acceptance dates cannot be backdated");
   assert.ok(adminPage.includes('chooseDate("Дата подписания договора","Укажите дату подписания: сегодня или будущая дата. Прошедшие даты запрещены. Если договор ещё не подписан, пропустите этот шаг.",{min:today,optional:true})'), "contract signing date cannot be backdated and may be deferred");
   assert.ok(adminPage.includes('if(signed){accepted=await chooseDate("Дата приёмки объекта"'), "initial setup must offer acceptance only after a signing date");
   assert.ok(adminPage.includes('if(!t.objectAcceptedAt&&(t.contractSignedAt||signed))'), "later acceptance must remain unavailable until contract signing is recorded");
   assert.ok(adminPage.includes('chooseDate("Фактическая дата приёмки объекта","Доступна только после фиксации подписания договора.'), "acceptance date picker explains the signing prerequisite");
-  assert.ok(adminPage.includes("{min:today,value:today}"), "commission payment date picker starts at today");
-  assert.ok(adminPage.includes("Укажите дату выплаты: сегодня или будущая дата"), "commission payment date uses today or later");
+  const payoutStart=adminPage.indexOf("async function recordCommission(");
+  const payoutEnd=adminPage.indexOf("async function loadCommission(",payoutStart);
+  const payoutUi=adminPage.slice(payoutStart,payoutEnd);
+  assert.match(payoutUi,/\{max:today,value:today\}/, "actual payout date permits historical dates and defaults to today");
+  assert.match(payoutUi,/прошедшую дату[\s\S]*будущую дату выбрать нельзя/i, "actual payout date explains the allowed date range");
   assert.doesNotMatch(adminPage, /Сумма аванса клиента, которую компания должна получить до выплат/);
   assert.match(adminPage, /customerAdvanceRequired:\(Math\.round\(Number\(estimate\)\*8\)\/100\)\.toFixed\(2\)/, "admin save request must carry the derived 8% threshold required by the API");
   assert.doesNotMatch(adminPage, /<input[^>]*customerAdvanceRequired/i, "admin must not manually edit the customer advance threshold");
