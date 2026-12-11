@@ -891,7 +891,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const settlementAssigned=await repository.assignLeadToCompany(settlementLeadId,companyId,{
     actorSubject:"integration-admin",assignedAt:new Date(Date.parse(now)+26200).toISOString()
   });
-  assert.equal(settlementAssigned.status,"transferred");
+  assert.equal(settlementAssigned.status,"transferred",JSON.stringify(settlementAssigned));
   const settlementStarted=await repository.updateCompanyLead(settlementLeadId,companyId,{
     status:"in_progress",note:"Settlement test work started",actorSubject:"synthetic-company-user",
     updatedAt:new Date(Date.parse(now)+26300).toISOString()
