@@ -24,6 +24,28 @@ test("commission platform share is derived from pool and partner rate", () => {
   assert.doesNotMatch(schema, /admin_percent numeric\(5,2\) not null check \(admin_percent between 3 and 5\)/i);
 });
 
+
+test("reference schema mirrors the final PostgreSQL commission payout integrity guard", async () => {
+  const initialMigration = await readFile(new URL("../../migrations/20261219_commission_payout_integrity_guard.sql", import.meta.url), "utf8");
+  const actualDateMigration = await readFile(new URL("../../migrations/20261223_commission_payout_actual_date_guard.sql", import.meta.url), "utf8");
+  for (const token of [
+    "create or replace function enforce_commission_payout_integrity()",
+    "COMMISSION_PAYMENT_REFERENCE_REQUIRED",
+    "COMMISSION_PAYMENT_PARTNER_MISMATCH",
+    "COMMISSION_PAYMENT_TRIGGER_NOT_MET",
+    "PARTNER_FIRST_INSTALLMENT_REQUIRED",
+    "COMMISSION_PAYMENT_AMOUNT_MISMATCH"
+  ]) {
+    assert.ok(schema.includes(token), "reference schema must include " + token);
+    assert.ok(initialMigration.includes(token), "commission migration must include " + token);
+  }
+  assert.match(schema, /create trigger commission_payout_integrity_guard\\s+before insert on commission_payments/i);
+  assert.match(initialMigration, /create trigger commission_payout_integrity_guard\\s+before insert on commission_payments/i);
+  assert.ok(schema.includes("new.payment_date > v_today_moscow"));
+  assert.ok(actualDateMigration.includes("new.payment_date > v_today_moscow"));
+  assert.ok(!schema.includes("new.payment_date < v_today_moscow"));
+});
+
 test("schema includes session revocation and append-only event records", () => {
   assert.match(schema, /create table if not exists auth_sessions/i);
   assert.match(schema, /revoked_at timestamptz/i);
