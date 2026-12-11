@@ -81,7 +81,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           documentStorage: storageEnabled,
           malwareScanning: scannerEnabled,
           documentUploads: storageEnabled,
-          documentManualReview: storageEnabled && !scannerEnabled
+          documentAutomaticRelease: storageEnabled
         }
       }, origin);
     }
