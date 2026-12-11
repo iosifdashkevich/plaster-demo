@@ -26,24 +26,20 @@ The commission feature is additive and uses the existing API and PostgreSQL data
 20. Confirm each statement completes successfully. Do not drop or recreate existing tables.
 21. Redeploy/restart the API service only as part of the approved release.
 
-## Commission and customer-payment rules
+## Legacy transition model — historical migration context only
 
-- The administrator-approved estimate is the amount of the main contract and the sole commission base. Saving commission terms synchronizes `leads.contract_amount` to `deal_commission_terms.estimate_amount`.
-- The approved estimate and main contract are one financial indicator: one amount, one value, one commission base. Company reports use one field for this amount; legacy API/storage fields are mirrored to the same value and PostgreSQL rejects missing/mismatched pairs or any value different from the approved lead amount. Reports cannot redefine the approved base.
-- Extra work requested outside the approved estimate/main contract is not commissionable and does not increase the commission base.
-- The total confidential commission pool is 5–8% of the approved estimate. The partner receives 1–3%; the platform receives the remainder of the pool. The total pool and platform share are visible only to the administrator.
-- The minimum customer advance is always 8% of the approved estimate, rounded to kopecks. The API derives this value; the administrator cannot lower or override it. The database constraint independently enforces the same minimum.
-- The construction company submits the contract/payment report from its own cabinet, including the actual amount received and payment date. A report is a company declaration, not proof that the funds have been verified.
-- The administrator reviews the report and separately records the verified customer payment with its reference/date. Only administrator-verified payments count toward the 8% threshold and full-contract-payment condition.
-- The first half of the partner commission becomes payable only after the contract is signed and cumulative verified customer payments reach at least 8% of the approved estimate.
-- The second half becomes payable only after object acceptance and cumulative verified customer payments reach the full approved contract amount.
-- The administrator records a commission transfer only after it has actually been sent, using its bank reference/date. Customer payments to the construction company and commission transfers are separate ledgers.
-- Partner API returns only the partner's own rate, total, installments, paid and remaining amounts. It does not expose the confidential pool or platform share.
-- Commission terms become immutable after a company submits financial facts, the first verified customer payment, or a recorded contract/acceptance milestone; payout records are append-only. Contact-only reports do not freeze the approved estimate. PostgreSQL independently blocks changes to locked financial terms and already-recorded milestone dates.
-- The API and PostgreSQL both validate commission payouts. The database guard rechecks the lead/partner relationship, signed contract, 8% verified advance, accepted object and full verified contract payment for the second tranche, and the exact amount of each payout. It rejects future-dated payout entries and empty bank references; historical transfer dates may be entered later because the immutable `recorded_at` timestamp preserves when the administrator entered the record.
+The migration chain below contains compatibility steps from the retired customer-payment-gated and two-installment model. They may be required to bring an older database through the historical schema transitions, but those rules are **not current OBEKTIKA policy**. The final active model is defined below and supersedes all historical customer-advance, customer-payment and tranche gates. Never stop the migration sequence at an intermediate legacy state. Do not run any migration until the actual database schema and already-applied changes have been inspected.
 
-The migrations do not create real payments, confirm company reports, or mark any existing lead as paid.
+## Current OBEKTIKA commission and customer-payment rules
 
+- The administrator-approved estimate is the amount of the main contract and the sole commission base. Additional work outside the approved estimate is excluded.
+- The total agreed commission pool is 5–8% of the approved estimate.
+- The partner's entitlement is 1–3% of the approved estimate.
+- The construction company transfers the full commission pool to OBEKTIKA.
+- OBEKTIKA records the actual company-to-platform receipt and separately records the partner distribution actually paid by the platform. Partner distributions cannot exceed either the partner entitlement or the funds received from the company.
+- Customer payments are made directly between the customer and the construction company. They are not processed, received, verified, reconciled or used as a gate for OBEKTIKA commission receipts or partner distributions.
+- There is no active 8% customer-advance gate and no active 50/50 partner-installment schedule. The old customer-payment and two-tranche tables remain only for historical reads/reconciliation.
+- The partner-facing API exposes only the partner's own entitlement, actual distributions and remaining amount. It does not expose the confidential total pool or the platform remainder.
 
 ## Company report and payment reconciliation
 
