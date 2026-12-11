@@ -1259,8 +1259,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const totalPoolPercent=Number(t.total_pool_percent||0),adminExpected=Number(t.admin_amount||0),partnerExpected=Number(t.partner_amount||0);
       const adminPaid=sumMoney(payments.filter(p=>p.kind==="admin_single").map(p=>p.amount));
       const partnerPaid=sumMoney(payments.filter(p=>p.kind==="partner_first"||p.kind==="partner_second").map(p=>p.amount));
-      const advanceReady=milestoneReached(t.contract_signed_at)&&customerPaid>0&&customerPaid>=Number(t.customer_advance_required||0);
-      const closeoutReady=t.lead_status==="paid"&&milestoneReached(t.object_accepted_at)&&contractAmount>0&&customerPaid>=contractAmount;
+      const advanceReady=milestoneReached(t.contract_signed_at)&&toKopeks(customerPaid)>0&&toKopeks(customerPaid)>=toKopeks(t.customer_advance_required||0);
+      const closeoutReady=t.lead_status==="paid"&&milestoneReached(t.object_accepted_at)&&toKopeks(contractAmount)>0&&toKopeks(customerPaid)>=toKopeks(contractAmount);
       // The final partner tranche is not accrued/payable until the first tranche
       // has actually been recorded for this deal and partner.
       const firstPartnerInstallmentRecorded=payments.some(p=>p.kind==="partner_first");
@@ -1273,18 +1273,18 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const pendingReported=Number(t.pending_reported_total||0);
       const confirmedReported=Number(t.confirmed_reported_total||0);
       const disputedReported=Number(t.disputed_reported_total||0);
-      const confirmedNotVerified=Math.max(0,confirmedReported-customerPaid);
-      const unverifiedReported=pendingReported+disputedReported+confirmedNotVerified;
+      const confirmedNotVerified=fromKopeks(Math.max(0,toKopeks(confirmedReported)-toKopeks(customerPaid)));
+      const unverifiedReported=sumMoney([pendingReported,disputedReported,confirmedNotVerified]);
       const reconciliation={
-        adminPayoutAboveAccrued:adminPaid>accruedAdmin+0.009,
-        partnerPayoutAboveAccrued:partnerPaid>accruedPartner+0.009,
-        adminPayoutAboveTerms:adminPaid>adminExpected+0.009,
-        partnerPayoutAboveTerms:partnerPaid>partnerExpected+0.009,
-        customerVerifiedAboveReported:customerPaid>reportedCustomerPaymentAmount+0.009,
-        customerVerifiedAboveConfirmedReports:customerPaid>confirmedReported+0.009,
-        customerReportedAboveContract:contractAmount>0&&reportedCustomerPaymentAmount>contractAmount+0.009,
-        customerVerifiedAboveContract:contractAmount>0&&customerPaid>contractAmount+0.009,
-        commissionPayoutAbovePool:adminPaid+partnerPaid>totalPoolAmount+0.009
+        adminPayoutAboveAccrued:toKopeks(adminPaid)>toKopeks(accruedAdmin),
+        partnerPayoutAboveAccrued:toKopeks(partnerPaid)>toKopeks(accruedPartner),
+        adminPayoutAboveTerms:toKopeks(adminPaid)>toKopeks(adminExpected),
+        partnerPayoutAboveTerms:toKopeks(partnerPaid)>toKopeks(partnerExpected),
+        customerVerifiedAboveReported:toKopeks(customerPaid)>toKopeks(reportedCustomerPaymentAmount),
+        customerVerifiedAboveConfirmedReports:toKopeks(customerPaid)>toKopeks(confirmedReported),
+        customerReportedAboveContract:toKopeks(contractAmount)>0&&toKopeks(reportedCustomerPaymentAmount)>toKopeks(contractAmount),
+        customerVerifiedAboveContract:toKopeks(contractAmount)>0&&toKopeks(customerPaid)>toKopeks(contractAmount),
+        commissionPayoutAbovePool:toKopeks(adminPaid)+toKopeks(partnerPaid)>toKopeks(totalPoolAmount)
       };
       return {leadId:t.lead_id,partnerId:t.partner_id,partnerName:decryptOrNull(t.partner_name_cipher),companyId:t.company_id,companyName:decryptOrNull(t.company_name_cipher)||"Компания не указана",city:t.city,objectType:t.object_type,
         leadStatus:t.lead_status,estimateAmount,totalPoolPercent,platformPercent:Number(t.platform_percent),partnerPercent:Number(t.partner_percent),
@@ -1296,14 +1296,14 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
           disputed:{amount:disputedReported,count:Number(t.disputed_report_count||0)}
         },
         confirmedReportedNotVerifiedAmount:confirmedNotVerified,
-        customerVerifiedAboveConfirmedReportsAmount:Math.max(0,customerPaid-confirmedReported),
+        customerVerifiedAboveConfirmedReportsAmount:fromKopeks(Math.max(0,toKopeks(customerPaid)-toKopeks(confirmedReported))),
         unverifiedReportedCustomerPaymentAmount:unverifiedReported,contractAmount,
         contractSignedAt:iso(t.contract_signed_at),objectAcceptedAt:iso(t.object_accepted_at),
         eligibility:{admin_single:advanceReady,partner_first:advanceReady,partner_second:secondPartnerInstallmentReady},
         accruedAmounts:{admin:accruedAdmin,partner:accruedPartner},
         paidAmounts:{admin:adminPaid,partner:partnerPaid},
-        remainingPayableAmounts:{admin:Math.max(0,accruedAdmin-adminPaid),partner:Math.max(0,accruedPartner-partnerPaid)},
-        notYetAccruedAmounts:{admin:Math.max(0,adminExpected-accruedAdmin),partner:Math.max(0,partnerExpected-accruedPartner)},
+        remainingPayableAmounts:{admin:fromKopeks(Math.max(0,toKopeks(accruedAdmin)-toKopeks(adminPaid))),partner:fromKopeks(Math.max(0,toKopeks(accruedPartner)-toKopeks(partnerPaid)))},
+        notYetAccruedAmounts:{admin:fromKopeks(Math.max(0,toKopeks(adminExpected)-toKopeks(accruedAdmin))),partner:fromKopeks(Math.max(0,toKopeks(partnerExpected)-toKopeks(accruedPartner)))},
         expectedAmounts:{admin:adminExpected,partner:partnerExpected,totalPool:totalPoolAmount},
         reconciliation:{...reconciliation,hasDiscrepancy:Object.values(reconciliation).some(Boolean)},
         customerPayments:customerByLead[t.lead_id]||[],payments};
@@ -1370,8 +1370,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return rows.rows.map(t=>{
       const paid=byLead[t.lead_id]||{}, first=paid.partner_first||null, second=paid.partner_second||null;
       const firstExpected=halfMoney(t.partner_amount), secondExpected=fromKopeks(toKopeks(t.partner_amount)-toKopeks(firstExpected));
-      const advanceReady=milestoneReached(t.contract_signed_at)&&Number(t.customer_paid)>0&&Number(t.customer_paid)>=Number(t.customer_advance_required||0);
-      const secondReady=Boolean(first)&&t.lead_status==="paid"&&milestoneReached(t.object_accepted_at)&&Number(t.contract_amount)>0&&Number(t.customer_paid)>=Number(t.contract_amount);
+      const advanceReady=milestoneReached(t.contract_signed_at)&&toKopeks(t.customer_paid)>0&&toKopeks(t.customer_paid)>=toKopeks(t.customer_advance_required||0);
+      const secondReady=Boolean(first)&&t.lead_status==="paid"&&milestoneReached(t.object_accepted_at)&&toKopeks(t.contract_amount)>0&&toKopeks(t.customer_paid)>=toKopeks(t.contract_amount);
       return {leadId:t.lead_id,city:t.city,objectType:t.object_type,estimateAmount:Number(t.estimate_amount),
         partnerCommission:Number(t.partner_amount),paidAmount:sumMoney([first?.amount||0,second?.amount||0]),
         remainingAmount:fromKopeks(Math.max(0,toKopeks(t.partner_amount)-toKopeks(first?.amount||0)-toKopeks(second?.amount||0))),
