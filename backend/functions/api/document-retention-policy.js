@@ -31,6 +31,19 @@ export function evaluateDocumentRetention({ document, policy, now = new Date() }
     return { eligibleForAdminReview: false, reason: "RETENTION_POLICY_APPROVAL_IN_FUTURE" };
   }
   if (document.legalHold !== false) return { eligibleForAdminReview: false, reason: "LEGAL_HOLD_OR_HOLD_STATUS_UNKNOWN" };
+  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if (!uuidPattern.test(String(document.documentId || "")) || !uuidPattern.test(String(document.versionId || ""))) {
+    return { eligibleForAdminReview: false, reason: "DOCUMENT_IDENTITY_INVALID" };
+  }
+  if (document.uploadStatus !== "quarantined") {
+    return { eligibleForAdminReview: false, reason: "DOCUMENT_NOT_IN_QUARANTINE" };
+  }
+  if (document.storageKey !== `quarantine/${document.documentId}/${document.versionId}`) {
+    return { eligibleForAdminReview: false, reason: "DOCUMENT_STORAGE_KEY_MISMATCH" };
+  }
+  if (!/^[0-9a-f]{64}$/.test(String(document.sha256Hex || ""))) {
+    return { eligibleForAdminReview: false, reason: "DOCUMENT_DIGEST_INVALID" };
+  }
 
   let retentionClass;
   let anchorValue;
