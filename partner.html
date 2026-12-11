@@ -89,7 +89,7 @@ const TOKEN_KEY="plaster_partner_session_v1";
 const CONSENT_VERSION="partner-referral-consent-v2";
 const APPLICATION_CONSENT_VERSION="partner-application-consent-v1";
 let cachedLeads=[];let leadTotal=0,leadLoading=false;const PARTNER_PAGE_SIZE=100;
-const statusNames={submitted:"Получена",duplicate_check:"Проверка совпадений",approved:"Одобрена",transferred:"Передана в OBEKTIKA",in_progress:"В работе",contract:"Договор",paid:"Оплата",reward_due:"Вознаграждение начисляется",reward_paid:"Отметка статуса — выплаты подтверждаются в реестре",needs_info:"Нужна информация",duplicate:"Дубликат",rejected:"Отклонена",closed:"Закрыта"};
+const statusNames={submitted:"Получена",duplicate_check:"Проверка совпадений",approved:"Одобрена",transferred:"Передана в OBEKTIKA",in_progress:"В работе",contract:"Договор",paid:"Объект завершён",reward_due:"Комиссия ожидает распределения платформой",reward_paid:"Вознаграждение учтено платформой",needs_info:"Нужна информация",duplicate:"Дубликат",rejected:"Отклонена",closed:"Закрыта"};
 function token(){try{return sessionStorage.getItem(TOKEN_KEY)||""}catch{return""}}
 function saveToken(value){try{sessionStorage.setItem(TOKEN_KEY,value);return true}catch{return false}}
 function clearToken(){try{sessionStorage.removeItem(TOKEN_KEY)}catch{}obNotifyClear()}
