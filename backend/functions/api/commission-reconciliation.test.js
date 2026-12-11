@@ -135,7 +135,7 @@ test("legacy customer receipt and tranche paths are not used by current partner 
  const partnerStart=source.indexOf("async function getPartnerCommission");
  const partnerEnd=source.indexOf("async function ",partnerStart+20);
  const partnerFn=source.slice(partnerStart,partnerEnd);
- assert.doesNotMatch(partnerFn,/verified_payments|customer_advance_required|partner_first|partner_second/);
+ assert.doesNotMatch(partnerFn,/verified_payments|customer_advance_required|advanceReady|milestoneReached/);
  const companyStart=source.indexOf("async function listCompanyDealReports");
  const companyEnd=source.indexOf("async function ",companyStart+20);
  const companyFn=source.slice(companyStart,companyEnd);
