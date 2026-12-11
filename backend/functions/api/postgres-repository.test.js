@@ -1233,3 +1233,24 @@ test("approved lead transfer remains blocked until commission terms are saved", 
   assert.ok(pool.calls.some(call=>call.sql==="COMMIT"),"a rejected assignment with no writes may safely commit its read-only transaction");
   assert.equal(pool.calls.some(call=>call.sql==="ROLLBACK"),false);
 });
+
+
+test("admin overview excludes legacy customer-payment totals from current operational metrics", async () => {
+  const pool=fakePool(sql=>{
+    if(sql.includes("from partner_applications"))return {rowCount:1,rows:[{status:"approved",count:2}]};
+    if(sql.includes("from leads"))return {rowCount:1,rows:[{status:"contract",count:3}]};
+    if(sql.includes("from companies"))return {rowCount:1,rows:[{status:"active",count:1}]};
+    if(sql.includes("from company_deal_reports"))return {rowCount:1,rows:[{review_status:"pending_review",count:1}]};
+    throw new Error("Unexpected admin overview query: "+sql);
+  });
+  const repository=createPostgresRepository({pool,security});
+  const result=await repository.getAdminOverview();
+  assert.deepEqual(result,{
+    applications:{total:2,pending:0,approved:2},
+    leads:{total:3,review:0,approved:0,transferred:0,active:3,paid:0,closed:0},
+    companies:{total:1,active:1},
+    reports:{pending:1,confirmed:0,disputed:0}
+  });
+  assert.equal(pool.calls.some(call=>/verified_payments|customer_paid/i.test(call.sql)),false,
+    "current admin overview must not query legacy customer payment ledger");
+});
