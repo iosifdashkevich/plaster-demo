@@ -27,7 +27,7 @@ alter table document_audit_events
     'document.created','upload.intent_created','upload.completed','upload.failed',
     'scan.completed','scan.skipped','review.approved','review.rejected',
     'document.published','document.soft_deleted','access.granted',
-    'document.auto_released','document.access_blocked','document.access_unblocked'
+    'document.auto_released','document.auto_rejected','document.access_blocked','document.access_unblocked'
   ));
 
 commit;
