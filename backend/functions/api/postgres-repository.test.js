@@ -1149,6 +1149,30 @@ test("expired document upload finalization uses database grace, fails pending ve
 });
 
 
+test("approved lead transfer remains available before the optional document registry migration", async () => {
+  const pool=fakePool(sql=>{
+    if(["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return {rowCount:0,rows:[]};
+    if(sql.startsWith("select company_id,inn,representative_verification_status from companies"))
+      return {rowCount:1,rows:[{company_id:"company-1",inn:"7707083893",representative_verification_status:"verified"}]};
+    if(sql.startsWith("select status,company_id,partner_id,consent_version,consent_at from leads"))
+      return {rowCount:1,rows:[{status:"approved",company_id:null,partner_id:"partner-1",consent_version:"partner-referral-consent-v2"}]};
+    if(sql.startsWith("select 1 from lead_contract_clearances") || sql.startsWith("select 1 from deal_commission_terms"))
+      return {rowCount:1,rows:[{exists:true}]};
+    if(sql.startsWith("update leads set company_id")) return {rowCount:1,rows:[]};
+    if(sql.startsWith("select to_regclass('public.documents')"))
+      return {rowCount:1,rows:[{documents:null,audit_events:null}]};
+    if(sql.startsWith("insert into lead_status_events") || sql.startsWith("insert into audit_log") || sql.startsWith("insert into user_notifications"))
+      return {rowCount:1,rows:[]};
+    throw new Error("unexpected pre-registry assignment query: "+sql);
+  });
+  const repository=createPostgresRepository({pool,security});
+  const result=await repository.assignLeadToCompany("lead-1","company-1",{
+    actorSubject:"admin-1",assignedAt:"2026-12-11T10:00:00.000Z"
+  });
+  assert.deepEqual(result,{leadId:"lead-1",companyId:"company-1",status:"transferred"});
+  assert.equal(pool.calls.some(call=>call.sql.startsWith("update documents set company_id")),false);
+});
+
 test("approved lead transfer requires signed agreements and commission terms, then atomically notifies both parties", async () => {
   const pool=fakePool(sql=>{
     if(["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return {rowCount:0,rows:[]};
