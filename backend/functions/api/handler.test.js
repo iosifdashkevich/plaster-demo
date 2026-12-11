@@ -1485,6 +1485,31 @@ test("admin document publication copies privately, commits availability, then cl
   assert.equal(calls[2].args.objectKey,"quarantine/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222");
 });
 
+test("repeated publication is idempotent after the database already marks the version available", async () => {
+  const calls = [];
+  const repository = {
+    ready: true, insertApplication: async x => x, insertLead: async x => x,
+    getDocumentPublicationIntent: async () => ({
+      available: true,
+      sourceObjectKey: "quarantine/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
+      destinationObjectKey: "documents/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
+      contentLength: 1024, uploadStatus: "available"
+    }),
+    markDocumentVersionAvailable: async () => { calls.push("database"); return { published: true, alreadyPublished: true }; }
+  };
+  const storage = {
+    enabled: true,
+    promoteQuarantinedObject: async () => { calls.push("copy"); },
+    deleteObject: async args => { calls.push(["cleanup", args.objectKey]); return { deleted: true }; }
+  };
+  const url = "/admin/documents/11111111-1111-4111-8111-111111111111/versions/22222222-2222-4222-8222-222222222222/publish";
+  const result = await createHandler({ repository, storage, security: testSecurity,
+    auth: { requireAdmin: async () => ({ userId: "admin-1" }) } })(event("POST", url));
+  assert.equal(result.statusCode, 200);
+  assert.equal(JSON.parse(result.body).uploadStatus, "available");
+  assert.deepEqual(calls, [["cleanup", "quarantine/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222"]]);
+});
+
 test("document publication keeps retryable quarantine copy when database commit fails", async () => {
   let cleanupCalls=0;
   const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
