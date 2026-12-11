@@ -71,6 +71,21 @@ test("verified company can upload deal documents only for its own company scope"
   }), false);
 });
 
+test("verified company can upload its own platform agreement without a lead", () => {
+  assert.equal(canCreateDocument(verifiedCompany, {
+    category: "platform_company_contract", companyId: "company-1", leadId: null
+  }), true);
+  assert.equal(canCreateDocument(pendingCompany, {
+    category: "platform_company_contract", companyId: "company-1", leadId: null
+  }), false);
+  assert.equal(canCreateDocument({ ...verifiedCompany, companyId: "company-2" }, {
+    category: "platform_company_contract", companyId: "company-1", leadId: null
+  }), false);
+  assert.equal(canCreateDocument(verifiedCompany, {
+    category: "platform_company_contract", companyId: "company-1", leadId: "lead-1"
+  }), false);
+});
+
 test("partner and company read only documents explicitly shared with their role and own scope", () => {
   const partnerFile = {
     category: "partner_source_material", partnerId: "partner-1", leadId: "lead-1",
