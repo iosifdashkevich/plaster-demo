@@ -401,3 +401,27 @@ test("admin document download is restricted to admin route and exact published v
  assert.ok(html.includes('"/admin/documents/"+encodeURIComponent(item.documentId)+"/versions/"+encodeURIComponent(version.versionId)+"/download'));
  assert.ok(html.includes('version.uploadStatus==="available"'));
 });
+
+
+test("OBEKTIKA social preview references the published PNG asset consistently",()=>{
+  const html=fs.readFileSync(new URL("./index.html",import.meta.url),"utf8");
+  const image="https://obektika.ru/assets/og-obektika.png?v=20261210-png";
+  assert.ok(html.includes('property="og:image" content="'+image+'"'));
+  assert.ok(html.includes('property="og:image:secure_url" content="'+image+'"'));
+  assert.ok(html.includes('name="twitter:image" content="'+image+'"'));
+  assert.ok(html.includes('property="og:image:type" content="image/png"'));
+  assert.ok(html.includes('property="og:image:width" content="600"'));
+  assert.ok(html.includes('property="og:image:height" content="315"'));
+  assert.ok(!html.includes("og-obektika.svg?v=20261209-logo"));
+});
+
+test("partner and company document cabinets explicitly disclose the not-scanned state",()=>{
+  for(const file of ["partner.html","company.html","admin.html"]){
+    const html=fs.readFileSync(new URL("./"+file,import.meta.url),"utf8");
+    assert.ok(html.includes('not_scanned:"Антивирусная проверка не выполнялась"'),
+      file+" must not imply an antivirus clean verdict when scanning is disabled");
+  }
+  const admin=fs.readFileSync(new URL("./admin.html",import.meta.url),"utf8");
+  assert.ok(admin.includes("это не является подтверждением отсутствия вредоносного содержимого"),
+    "administrator must see the explicit limitation of format/integrity checks");
+});
