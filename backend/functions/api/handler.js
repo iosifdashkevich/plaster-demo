@@ -1016,8 +1016,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           documentId, versionId, contentType, contentLength, authorized: true
         });
         const uploadExpiresAt = storageIntent?.expiresAt;
-        if (typeof uploadExpiresAt !== "string" || !Number.isFinite(Date.parse(uploadExpiresAt)) ||
-            Date.parse(uploadExpiresAt) <= Date.parse(createdAt))
+        if (typeof uploadExpiresAt !== "string" || !Number.isFinite(Date.parse(uploadExpiresAt)))
           return response(503, { error: "DOCUMENT_UPLOAD_EXPIRY_INVALID" }, origin);
         let result;
         try {
