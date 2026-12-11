@@ -5,7 +5,7 @@ const documentId="11111111-1111-4111-8111-111111111111",versionId="22222222-2222
 function makeAdapter({destinationLength=1024,destinationType="application/pdf",destinationChecksum="checksum",sourceType="application/pdf",sourceChecksum="checksum",copyError=null,deleteError=null}={}) {
  const calls=[]; let headCount=0;
  class PutObjectCommand{constructor(input){this.input=input;}} class HeadObjectCommand{constructor(input){this.input=input;}} class GetObjectCommand{constructor(input){this.input=input;}} class DeleteObjectCommand{constructor(input){this.input=input;}} class CopyObjectCommand{constructor(input){this.input=input;}}
- const client={send:async command=>{calls.push(command);if(command instanceof HeadObjectCommand){headCount++;return {ContentLength:headCount===1?1024:destinationLength,ContentType:headCount===1?sourceType:destinationType,ChecksumSHA256:headCount===1?sourceChecksum:destinationChecksum};}if(command instanceof CopyObjectCommand&&copyError)throw copyError;if(command instanceof DeleteObjectCommand&&deleteError)throw deleteError;return {}; }};
+ const quarantineBody={async *[Symbol.asyncIterator](){yield Buffer.from("private quarantine bytes");}}; const client={send:async command=>{calls.push(command);if(command instanceof HeadObjectCommand){headCount++;return {ContentLength:headCount===1?1024:destinationLength,ContentType:headCount===1?sourceType:destinationType,ChecksumSHA256:headCount===1?sourceChecksum:destinationChecksum};}if(command instanceof GetObjectCommand)return {Body:quarantineBody};if(command instanceof CopyObjectCommand&&copyError)throw copyError;if(command instanceof DeleteObjectCommand&&deleteError)throw deleteError;return {}; }};
  const adapter=createS3CompatibleDocumentStorageAdapter({client,bucket:"obektika-private-test",commands:{PutObjectCommand,HeadObjectCommand,GetObjectCommand,DeleteObjectCommand,CopyObjectCommand},presignPutObject:async(_c,command,options)=>{calls.push({type:"put-presign",command,options});return "https://storage.example/upload";},presignGetObject:async(_c,command,options)=>{calls.push({type:"get-presign",command,options});return "https://storage.example/download";},clock:()=>new Date("2026-12-11T12:00:00.000Z"),enabled:true});
  return {adapter,calls,classes:{PutObjectCommand,HeadObjectCommand,GetObjectCommand,DeleteObjectCommand,CopyObjectCommand}};
 }
@@ -69,4 +69,15 @@ test("promotion retains quarantine source until database publication commits",as
  assert.equal(result.sourceRetained,true);
  assert.equal(result.sourceObjectKey,`quarantine/${documentId}/${versionId}`);
  assert.equal(calls.some(command=>command instanceof classes.DeleteObjectCommand),false);
+});
+
+test("quarantine reads require explicit authorization and a valid private object key",async()=>{
+ const {adapter,calls,classes}=makeAdapter();
+ await assert.rejects(adapter.readQuarantineObject({objectKey:`quarantine/${documentId}/${versionId}`,authorized:false}),/STORAGE_SCAN_READ_FORBIDDEN/);
+ await assert.rejects(adapter.readQuarantineObject({objectKey:"documents/../../public",authorized:true}),/STORAGE_OBJECT_KEY_INVALID/);
+ assert.equal(calls.length,0);
+ const body=await adapter.readQuarantineObject({objectKey:`quarantine/${documentId}/${versionId}`,authorized:true});
+ assert.equal(typeof body[Symbol.asyncIterator],"function");
+ assert.ok(calls[0] instanceof classes.GetObjectCommand);
+ assert.deepEqual(calls[0].input,{Bucket:"obektika-private-test",Key:`quarantine/${documentId}/${versionId}`});
 });
