@@ -161,6 +161,20 @@ async function reviewAdminDocument(item,version,decision,noteField,actions){
   notice(message,true);
  }
 }
+async function publishAdminDocument(item,version,actions){
+ if(!item?.documentId||!version?.versionId)return;
+ if(!await plasterConfirm("Опубликовать именно эту одобренную и проверенную версию? Файл станет доступен только согласно правам участников сделки.",{title:"Публикация документа",confirmText:"Опубликовать"}))return;
+ if(actions)[...actions.querySelectorAll("button")].forEach(button=>button.disabled=true);
+ try{
+  const result=await api("/admin/documents/"+encodeURIComponent(item.documentId)+"/versions/"+encodeURIComponent(version.versionId)+"/publish",{method:"POST",body:"{}"});
+  toast(result.cleanupPending?"Документ опубликован. Очистка карантина будет повторена позже.":"Документ опубликован");
+  await loadAdminDocuments();
+ }catch(error){
+  if(actions)[...actions.querySelectorAll("button")].forEach(button=>button.disabled=false);
+  const message=error.message==="DOCUMENT_VERSION_NOT_APPROVED_FOR_PUBLICATION"?"Публикация недоступна: версия должна быть одобрена и пройти проверку.":error.message==="DOCUMENT_STORAGE_NOT_CONFIGURED"?"Хранилище документов ещё не подключено.":error.message==="DOCUMENT_REGISTRY_MIGRATION_REQUIRED"?"Для публикации требуется установка миграции реестра документов.":error.message==="DOCUMENT_PRIVATE_COPY_FAILED"?"Не удалось безопасно скопировать файл в закрытое хранилище.":error.message==="DOCUMENT_PUBLICATION_STATE_CONFLICT"?"Состояние версии изменилось. Обновите список.":"Не удалось опубликовать документ: "+error.message;
+  notice(message,true);
+ }
+}
 async function loadAdminDocuments(){
  const root=$("adminDocuments");if(!root)return;root.replaceChildren(el("p","muted","Загружаем реестр документов…"));
  try{
@@ -178,7 +192,15 @@ async function loadAdminDocuments(){
    }else if(version.reviewStatus==="pending_review"){
     card.append(el("p","muted","Решение недоступно: требуется завершённая загрузка в карантин и успешная антивирусная проверка. Файл остаётся закрытым."));
    }
-   card.append(el("p","muted","Одобрение фиксирует решение по версии и аудитирует действие. Публикация и скачивание остаются отдельными закрытыми этапами."));
+   if(version.reviewStatus==="approved"&&version.uploadStatus==="quarantined"&&version.scanStatus==="clean"&&item.documentId&&version.versionId){
+    const publishActions=el("div","actions");
+    publishActions.append(actionButton("Опубликовать документ","",()=>publishAdminDocument(item,version,publishActions)));
+    card.append(publishActions,el("p","muted","Публикация выполняется в закрытое хранилище. Скачивание откроется только после отдельной проверки прав доступа."));
+   }else if(version.uploadStatus==="available"){
+    card.append(el("p","muted","Документ опубликован. Доступ к скачиванию регулируется отдельной проверкой прав."));
+   }else{
+    card.append(el("p","muted","Публикация и скачивание остаются закрытыми до выполнения всех проверок."));
+   }
    root.append(card);
   });
  }catch(error){root.replaceChildren(el("p","muted",adminDocumentError(error.message)))}
