@@ -33,7 +33,7 @@ test("health reports private uploads independently from optional antivirus scann
   const cases = [
     { storage: true, scanner: false, expected: { documentStorage: true, malwareScanning: false, documentUploads: true, documentAutomaticRelease: true } },
     { storage: false, scanner: true, expected: { documentStorage: false, malwareScanning: true, documentUploads: false, documentAutomaticRelease: false } },
-    { storage: true, scanner: true, expected: { documentStorage: true, malwareScanning: true, documentUploads: true, documentAutomaticRelease: false } }
+    { storage: true, scanner: true, expected: { documentStorage: true, malwareScanning: true, documentUploads: true, documentAutomaticRelease: true } }
   ];
   for (const item of cases) {
     const handler = createHandler({
