@@ -61,7 +61,7 @@ Migration `20261229_company_commission_settlement_ledgers.sql` adds:
 - `partner_commission_distributions`: actual partner transfers made by OBEKTIKA;
 - `company_commission_balance_by_lead`: read-only due/received/outstanding and partner/platform distribution summary.
 
-This migration is a protected additive storage layer. The current API still contains legacy customer-receipt eligibility and payout paths; those consumers must be switched in a subsequent tested release before this new model becomes the live source of financial status. Do not remove legacy tables or apply this migration to production outside the approved release.
+This migration is a protected additive storage layer. The active admin and partner APIs now use these ledgers; legacy customer-receipt, milestone and old payout write endpoints return HTTP 410. Legacy tables remain for historical reads and are not deleted. Apply the migration and the following customer-advance removal migration only through the approved release.
 
 
 # Current OBEKTIKA operating model — supersedes legacy customer-payment rules above
