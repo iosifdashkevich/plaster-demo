@@ -607,14 +607,19 @@ test("admin lead status history is protected and returns repository events", asy
 });
 
 
-test("admin overview requires admin and returns aggregate metrics", async () => {
+test("admin overview requires admin and exposes only operational aggregate metrics", async () => {
   let called=0;
-  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,getAdminOverview:async()=>{called++;return {applications:{total:3,pending:1},leads:{total:7},verifiedPayments:{count:2,amount:45000}}}};
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,getAdminOverview:async()=>{called++;return {applications:{total:3,pending:1},leads:{total:7},companies:{total:2,active:1},reports:{pending:1,confirmed:2,disputed:0}}}};
   const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
   const denied=await createHandler({repository,auth:{requireAdmin:async()=>null},security})(event("GET","/admin/overview"));
   assert.equal(denied.statusCode,401);assert.equal(called,0);
   const allowed=await createHandler({repository,auth:{requireAdmin:async()=>({userId:"admin-1"})},security})(event("GET","/admin/overview"));
-  assert.equal(allowed.statusCode,200);assert.equal(JSON.parse(allowed.body).verifiedPayments.amount,45000);assert.equal(called,1);
+  assert.equal(allowed.statusCode,200);
+  const body=JSON.parse(allowed.body);
+  assert.equal(body.applications.total,3);
+  assert.equal(body.companies.active,1);
+  assert.equal(body.verifiedPayments,undefined,"legacy customer-payment totals must not leak into current admin overview");
+  assert.equal(called,1);
 });
 
 
