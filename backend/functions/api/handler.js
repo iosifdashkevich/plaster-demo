@@ -463,22 +463,8 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
       if (path === "/admin/verified-payments" && method === "POST") {
         const principal=await auth?.requireAdmin?.(event);
         if(!principal)return response(401,{error:"ADMIN_AUTH_REQUIRED"},origin);
-        const body=readBody(event);
-        const reportId=cleanString(body.reportId,36);
-        const amountRaw=String(body.amount ?? "").trim();
-        const amount=Number(amountRaw);
-        const amountHasKopekPrecision=/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(amountRaw);
-        const paymentDate=cleanString(body.paymentDate,10);
-        const reference=cleanString(body.reference,100).trim();
-        const dateMatch=/^\d{4}-\d{2}-\d{2}$/.test(paymentDate);
-        const dateValid=dateMatch&&paymentDate>=currentDateInTimeZone()&&!Number.isNaN(Date.parse(paymentDate))&&new Date(paymentDate+"T00:00:00Z").toISOString().slice(0,10)===paymentDate;
-        if(!/^[0-9a-f-]{36}$/i.test(reportId)||!amountHasKopekPrecision||!Number.isFinite(amount)||amount<=0||amount>999999999999||!dateValid||reference.length<3)
-          return response(400,{error:"INVALID_VERIFIED_PAYMENT"},origin);
-        const result=await repository.registerVerifiedPayment({reportId,amount,paymentDate,referenceCipher:security.encrypt(reference),
-          referenceHash:security.hashOpaque(reference.trim().toLowerCase()),actorSubject:principal.userId,createdAt:new Date().toISOString()});
-        if(!result)return response(404,{error:"COMPANY_REPORT_NOT_FOUND"},origin);
-        if(result.conflict)return response(409,{error:result.reason},origin);
-        return response(201,result,origin);
+        return response(410,{error:"LEGACY_CUSTOMER_PAYMENT_FLOW_DISABLED",
+          message:"OBEKTIKA не принимает и не подтверждает клиентские платежи. Компания перечисляет комиссионный пул напрямую платформе."},origin);
       }
       if (path === "/admin/company-reports" && method === "GET") {
         const principal = await auth?.requireAdmin?.(event);
@@ -881,46 +867,16 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
       }
       const commissionMilestonesRoute = /^\/admin\/leads\/([0-9a-f-]{36})\/commission-milestones$/.exec(path);
       if (commissionMilestonesRoute && method === "PATCH") {
-        const principal = await auth?.requireAdmin?.(event);
-        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
-        if (typeof repository.recordCommissionMilestones !== "function")
-          return response(503, { error: "COMMISSION_MILESTONE_REPOSITORY_NOT_CONFIGURED" }, origin);
-        const body = readBody(event);
-        const signedAt = cleanString(body.contractSignedAt, 40);
-        const acceptedAt = cleanString(body.objectAcceptedAt, 40);
-        const validDate = value => !value || (/^\d{4}-\d{2}-\d{2}T12:00:00\.000Z$/.test(value) &&
-          !Number.isNaN(Date.parse(value)) && new Date(value).toISOString() === value && value.slice(0,10) >= currentDateInTimeZone());
-        if ((!signedAt && !acceptedAt) || !validDate(signedAt) || !validDate(acceptedAt))
-          return response(400, { error: "INVALID_COMMISSION_MILESTONES" }, origin);
-        const result = await repository.recordCommissionMilestones(commissionMilestonesRoute[1], {
-          contractSignedAt: signedAt || null, objectAcceptedAt: acceptedAt || null,
-          actorSubject: principal.userId, recordedAt: new Date().toISOString()
-        });
-        if (!result) return response(404, { error: "LEAD_NOT_FOUND" }, origin);
-        if (result.conflict) return response(409, { error: result.reason }, origin);
-        return response(200, { milestones: result }, origin);
+        const principal=await auth?.requireAdmin?.(event);
+        if(!principal)return response(401,{error:"ADMIN_AUTH_REQUIRED"},origin);
+        return response(410,{error:"LEGACY_COMMISSION_MILESTONES_DISABLED",
+          message:"Новые выплаты учитываются в реестре поступлений комиссии от строительной компании и распределений партнёрам."},origin);
       }
       if (path === "/admin/commission-payments" && method === "POST") {
-        const principal = await auth?.requireAdmin?.(event);
-        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
-        const body = readBody(event), leadId = cleanString(body.leadId, 36);
-        const kind = cleanString(body.paymentKind, 30), date = cleanString(body.paymentDate, 10);
-        const amountRaw = String(body.amount ?? "").trim(), amount = Number(amountRaw);
-        const amountHasKopekPrecision = /^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(amountRaw);
-        const reference = cleanString(body.reference, 180);
-        const today = currentDateInTimeZone();
-        // Record only transfers that have already occurred. Late entry is allowed;
-        // future-dated transfers must not appear as paid before money has moved.
-        const dateValid = /^\d{4}-\d{2}-\d{2}$/.test(date) && date<=today && !Number.isNaN(Date.parse(date)) && new Date(date+"T00:00:00Z").toISOString().slice(0,10)===date;
-        if (!/^[0-9a-f-]{36}$/i.test(leadId) || !["admin_single","partner_first","partner_second"].includes(kind) ||
-            !amountHasKopekPrecision || !Number.isFinite(amount) || amount<=0 || amount>999999999999 || !dateValid || reference.length<3)
-          return response(400, { error: "INVALID_COMMISSION_PAYMENT" }, origin);
-        const result = await repository.recordCommissionPayment({ leadId, kind, amount, paymentDate: date,
-          referenceCipher: security.encrypt(reference), referenceHash: security.hashOpaque(reference.toLowerCase()),
-          actorSubject: principal.userId, recordedAt: new Date().toISOString() });
-        if (!result) return response(404, { error: "COMMISSION_TERMS_NOT_FOUND" }, origin);
-        if (result.conflict) return response(409, { error: result.reason }, origin);
-        return response(201, result, origin);
+        const principal=await auth?.requireAdmin?.(event);
+        if(!principal)return response(401,{error:"ADMIN_AUTH_REQUIRED"},origin);
+        return response(410,{error:"LEGACY_COMMISSION_PAYOUT_FLOW_DISABLED",
+          message:"Используйте новый реестр поступлений полного комиссионного пула и фактических выплат партнёрам."},origin);
       }
       if (path === "/partner/commission" && method === "GET") {
         const principal = await auth?.requirePartner?.(event);
