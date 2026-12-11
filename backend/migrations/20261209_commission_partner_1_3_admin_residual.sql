@@ -49,7 +49,7 @@ create or replace function enforce_commission_admin_residual() returns trigger
 language plpgsql as $commission_residual_guard$
 begin
   if not exists (select 1 from commission_payments p where p.lead_id = new.lead_id) then
-    if round(new.admin_amount,2) <> round(new.estimate_amount*(new.total_pool_percent-new.partner_percent)/100,2)
+    if round(new.admin_amount,2) <> round(new.estimate_amount*new.total_pool_percent/100,2)-round(new.estimate_amount*new.partner_percent/100,2)
        or round(new.partner_amount,2) <> round(new.estimate_amount*new.partner_percent/100,2)
        or round(new.admin_amount+new.partner_amount,2) <> round(new.estimate_amount*new.total_pool_percent/100,2) then
       raise exception 'COMMISSION_POOL_REMAINDER_ADMIN_MISMATCH';
