@@ -1103,7 +1103,7 @@ test("document access grant rechecks published tenant scope and writes immutable
  const guard=pool.calls.find(call=>call.sql.startsWith("select d.document_id,v.document_version_id"));
  assert.match(guard.sql,/v.upload_status='available'/);
  assert.match(guard.sql,/d.partner_id=\$4/);
- assert.match(guard.sql,/d.access_blocked_at is null/);
+ assert.match(guard.sql,/\$3='admin' or d.access_blocked_at is null/);
  assert.deepEqual(guard.params,["doc-1","version-1","partner","partner-1",null]);
  const audit=pool.calls.find(call=>call.sql.startsWith("insert into document_audit_events"));
  assert.equal(audit.params[2],"partner-user");
