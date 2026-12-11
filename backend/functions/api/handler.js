@@ -1435,7 +1435,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         }, origin);
       }
 
-      const documentAccessMatch = path.match(/^\\/admin\\/documents\\/([0-9a-f-]{36})\\/access$/i);
+      const documentAccessMatch = path.match(/^\/admin\/documents\/([0-9a-f-]{36})\/access$/i);
       if (method === "PATCH" && documentAccessMatch) {
         const principal = await auth?.requireAdmin?.(event);
         if (!principal?.userId) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
