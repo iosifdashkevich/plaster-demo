@@ -15,7 +15,7 @@ alter table document_versions drop constraint if exists document_versions_review
 alter table document_versions add constraint document_versions_review_status_check
   check (review_status in ('pending_review','approved','rejected'));
 
-alter table document_versions drop constraint if exists document_versions_check3;
+alter table document_versions drop constraint if exists document_versions_check4;
 alter table document_versions add constraint document_versions_available_review_check
   check (upload_status <> 'available' or (scan_status in ('clean','not_scanned') and review_status='approved'));
 
