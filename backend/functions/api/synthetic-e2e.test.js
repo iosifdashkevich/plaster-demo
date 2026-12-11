@@ -132,7 +132,7 @@ test("synthetic end-to-end: partner application -> approval/invite -> activation
     assert.equal(blocked.currentStatus,"approved");
   }
   assert.equal(store.leads.get(leadId).status,"approved");
-  assert.equal(store.events.length,2);
+  assert.equal(store.events.length,4); // two lead submissions plus the two admin-review transitions
   assert.ok(store.audits.length>=3);
   const reused=await repo.activateInvitation(security.hashOpaque(invitation.token),await hashPassword(password),"2026-12-08T00:05:00.000Z");
   assert.deepEqual(reused,{invalid:true});
