@@ -1124,7 +1124,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
                   hashed.contentType !== upload.contentType || !/^[0-9a-f]{64}$/.test(hashed.sha256Hex || ""))
                 return response(503, { error: "DOCUMENT_HASH_EVIDENCE_INVALID" }, origin);
               evidence = {sha256Hex:hashed.sha256Hex,scanStatus:"not_scanned",
-                detectedContentType:hashed.contentType,completedAt:null};
+                detectedContentType:hashed.contentType,completedAt:new Date().toISOString()};
             } catch {
               return response(503, { error: "DOCUMENT_HASHING_UNAVAILABLE" }, origin);
             }
