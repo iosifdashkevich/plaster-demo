@@ -303,9 +303,9 @@ test("financial projections aggregate payment amounts in integer kopeks", async 
       company_id:"company-cents",company_name_cipher:"enc:Company",city:"Москва",object_type:"Квартира",
       lead_status:"contract",contract_amount:"100.00",estimate_amount:"100.00",total_pool_percent:"6",
       platform_percent:"4",partner_percent:"2",admin_amount:"4.00",partner_amount:"2.00",
-      customer_advance_required:"8.00",customer_paid:"8.00",reported_customer_payment:"8.00",
-      customer_report_count:1,pending_reported_total:"0",pending_report_count:0,
-      confirmed_reported_total:"8.00",confirmed_report_count:1,disputed_reported_total:"0",disputed_report_count:0,
+      customer_advance_required:"0.08",customer_paid:"0.30",reported_customer_payment:"0.30",
+      customer_report_count:2,pending_reported_total:"0.01",pending_report_count:1,
+      confirmed_reported_total:"0.29",confirmed_report_count:1,disputed_reported_total:"0",disputed_report_count:0,
       contract_signed_at:"2026-12-10T10:00:00.000Z",object_accepted_at:null}]},
     {rows:[
       {lead_id:"lead-cents",payment_kind:"admin_single",amount:"0.10",payment_date:"2026-12-10"},
@@ -314,5 +314,5 @@ test("financial projections aggregate payment amounts in integer kopeks", async 
     {rows:[]}
   ]);
   const admin=(await adminRepo.listAdminCommission()).items[0];
-  assert.equal(admin.paidAmounts.admin,0.30);
+  assert.equal(admin.paidAmounts.admin,0.30);\n  assert.equal(admin.customerVerifiedAboveConfirmedReportsAmount,0.01);\n  assert.equal(admin.unverifiedReportedCustomerPaymentAmount,0.01);\n  assert.equal(admin.reconciliation.customerVerifiedAboveConfirmedReports,true);
 });
