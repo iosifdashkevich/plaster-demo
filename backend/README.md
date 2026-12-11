@@ -253,3 +253,11 @@ Official provider references:
 - The repository exposes bounded candidate listing, a fresh DB-time eligibility check, and an audited one-way transition from `pending_upload` to `failed`.
 - Cleanup and upload completion/publication share the same per-document-version PostgreSQL advisory lock. The worker must re-check eligibility under that lock before deleting only the `quarantine/` object; then it records the failed state. If the database write fails after deletion, the same idempotent delete can be retried.
 - The orchestration module is not scheduled or exposed as a public route. Configure a trusted scheduler and private runtime credentials before invoking it. No bucket deletion lifecycle policy is enabled.
+
+
+### Running the quarantine cleanup worker
+The worker can be invoked as a one-shot scheduled process after Yandex storage, the scanner, database migration, and backup/localization gates are approved:
+```sh
+npm run cleanup-document-uploads
+```
+It requires the same backend-only PostgreSQL, PII encryption/HMAC, and Yandex S3 environment variables as the API. It exits non-zero if the private storage provider is not configured. Schedule it from a trusted private job runner (for example, a private cloud job/cron); do not expose it as an unauthenticated HTTP endpoint. Start with a 15-minute grace period and bounded batches; monitor the JSON summary and retry failures. The command is not currently scheduled or enabled.
