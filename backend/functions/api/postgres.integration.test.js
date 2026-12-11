@@ -279,63 +279,25 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(Number(migratedUnpaidTerms.rows[0].platform_percent),4);
   assert.equal(Number(migratedUnpaidTerms.rows[0].admin_amount),4000);
   assert.equal(Number(migratedUnpaidTerms.rows[0].partner_amount),2000);
-  const signedAt=new Date(Date.parse(now)+13000).toISOString();
-  const acceptedAt=new Date(Date.parse(now)+14000).toISOString();
-  const recordedMilestones=await repository.recordCommissionMilestones(leadId,{
-    contractSignedAt:signedAt,objectAcceptedAt:acceptedAt,actorSubject:"integration-admin",
-    recordedAt:new Date(Date.parse(now)+1700).toISOString()
-  });
-  assert.equal(recordedMilestones.contractSignedAt,signedAt);
-  assert.equal(recordedMilestones.objectAcceptedAt,acceptedAt);
-  await assert.rejects(
-    pool.query("update deal_commission_terms set partner_percent=3 where lead_id=$1",[leadId]),
-    /COMMISSION_TERMS_LOCKED_AFTER_FINANCIAL_EVENT/
-  );
-  await assert.rejects(
-    pool.query("update deal_commission_terms set contract_signed_at=$1 where lead_id=$2",
-      [new Date(Date.parse(signedAt)+86400000).toISOString(),leadId]),
-    /COMMISSION_MILESTONE_IMMUTABLE/
-  );
-  const changedMilestone=await repository.recordCommissionMilestones(leadId,{
-    contractSignedAt:new Date(Date.parse(signedAt)+86400000).toISOString(),objectAcceptedAt:null,
-    actorSubject:"integration-admin",recordedAt:new Date(Date.parse(now)+1750).toISOString()
-  });
-  assert.equal(changedMilestone.reason,"COMMISSION_MILESTONE_ALREADY_RECORDED");
-
-  // A fresh lead proves the repository rejects object acceptance dated before
-  // contract signature, independently of the immutable-milestone check above.
+  // Company report facts lock an already-approved commission base; no customer
+  // payment or contract milestone is needed for the new model.
   const chronologyLeadId=crypto.randomUUID();
   await repository.insertLead({
-    leadId:chronologyLeadId,partnerId:activated.partnerId,clientNameCipher:security.encrypt("Chronology Test Client"),
-    clientPhoneCipher:security.encrypt("+70000000002"),phoneHash:"synthetic-chronology-phone-hash",
+    leadId:chronologyLeadId,partnerId:activated.partnerId,clientNameCipher:security.encrypt("Report Lock Test Client"),
+    clientPhoneCipher:security.encrypt("+70000000002"),phoneHash:"synthetic-report-lock-phone-hash",
     city:"Москва",objectType:"apartment",requestedService:"renovation",budgetAmount:0,
     consentAt:now,consentVersion:"partner-referral-consent-v2",referralTokenHash:null,status:"submitted",
     createdAt:new Date(Date.parse(now)+3000).toISOString()
   });
   const chronologyApproved=await repository.reviewLead(chronologyLeadId,{
-    status:"approved",note:"Chronology integration test",reviewerSubject:"integration-admin",
+    status:"approved",note:"Report lock integration test",reviewerSubject:"integration-admin",
     reviewedAt:new Date(Date.parse(now)+3100).toISOString(),allowedPreviousStatuses:["submitted"]
   });
   assert.equal(chronologyApproved.status,"approved");
   await repository.saveCommissionTerms(chronologyLeadId,{
-    estimateAmount:50000,totalPoolPercent:6,partnerPercent:2,
-    companyId,customerAdvanceRequired:0,contractSignedAt:null,objectAcceptedAt:null,
+    estimateAmount:50000,totalPoolPercent:6,partnerPercent:2,companyId,
     actorSubject:"integration-admin",confirmedAt:new Date(Date.parse(now)+3200).toISOString()
   });
-  const laterSignature=new Date(Date.parse(now)+3*86400000).toISOString();
-  const earlierAcceptance=new Date(Date.parse(now)+2*86400000).toISOString();
-  const invalidChronology=await repository.recordCommissionMilestones(chronologyLeadId,{
-    contractSignedAt:laterSignature,objectAcceptedAt:earlierAcceptance,
-    actorSubject:"integration-admin",recordedAt:new Date(Date.parse(now)+3300).toISOString()
-  });
-  assert.equal(invalidChronology.conflict,true);
-  assert.equal(invalidChronology.reason,"OBJECT_ACCEPTANCE_CANNOT_PRECEDE_CONTRACT");
-  const chronologyTerms=await pool.query(
-    "select contract_signed_at,object_accepted_at from deal_commission_terms where lead_id=$1",[chronologyLeadId]
-  );
-  assert.equal(chronologyTerms.rows[0].contract_signed_at,null);
-  assert.equal(chronologyTerms.rows[0].object_accepted_at,null);
-
   // Isolate the company-report lock from payments and milestones: this lead has neither.
   const reportOnlyLockClient=await pool.connect();
   try {
