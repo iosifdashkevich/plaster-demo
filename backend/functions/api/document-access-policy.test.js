@@ -80,8 +80,16 @@ test("partner and company read only documents explicitly shared with their role 
     category: "company_estimate", partnerId: "partner-1", companyId: "company-1",
     leadId: "lead-1", audience: "assigned_parties_and_admin"
   };
+  const partnerSourceSharedFile = {
+    category: "partner_source_material", partnerId: "partner-1", companyId: "company-1",
+    leadId: "lead-1", audience: "assigned_parties_and_admin"
+  };
   assert.equal(canReadDocument(partner, partnerFile), true);
   assert.equal(canReadDocument(partner, sharedDealFile), true);
+  assert.equal(canReadDocument(partner, partnerSourceSharedFile), true);
+  assert.equal(canReadDocument(verifiedCompany, partnerSourceSharedFile), true,
+    "assigned company must be able to read partner source material explicitly shared with assigned parties");
+  assert.equal(canReadDocument({ ...verifiedCompany, companyId: "company-2" }, partnerSourceSharedFile), false);
   assert.equal(canReadDocument({ ...partner, partnerId: "partner-2" }, sharedDealFile), false);
   assert.equal(canReadDocument(verifiedCompany, sharedDealFile), true);
   assert.equal(canReadDocument({ ...verifiedCompany, companyId: "company-2" }, sharedDealFile), false);
