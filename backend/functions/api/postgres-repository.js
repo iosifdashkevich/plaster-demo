@@ -1266,8 +1266,9 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const firstPartnerInstallmentRecorded=payments.some(p=>p.kind==="partner_first");
       const secondPartnerInstallmentReady=closeoutReady&&firstPartnerInstallmentRecorded;
       const accruedAdmin=advanceReady?adminExpected:0;
-      const accruedPartner=(advanceReady?Math.round(partnerExpected*50)/100:0)
-        +(secondPartnerInstallmentReady?partnerExpected-Math.round(partnerExpected*50)/100:0);
+      const firstPartnerAmount=halfMoney(partnerExpected);
+      const accruedPartner=(advanceReady?firstPartnerAmount:0)
+        +(secondPartnerInstallmentReady?fromKopeks(toKopeks(partnerExpected)-toKopeks(firstPartnerAmount)):0);
       const totalPoolAmount=percentOfMoney(estimateAmount,totalPoolPercent);
       const pendingReported=Number(t.pending_reported_total||0);
       const confirmedReported=Number(t.confirmed_reported_total||0);
