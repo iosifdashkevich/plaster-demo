@@ -1,6 +1,6 @@
 # OBEKTIKA file storage provider decision
 
-Status: proposed for the first controlled pilot; no provider has been provisioned and no credentials are configured.
+Status: Yandex Cloud Object Storage provisioning has started for the controlled pilot. As of 2026-12-11, the private bucket `obektika-documents-2026`, service account `obektika-storage`, and a static access key have been created. The bucket region `ru-central1` still requires console-side confirmation. The secret key must never be committed to GitHub, pasted into chat, or exposed to browser code.
 
 ## Decision
 
@@ -64,4 +64,8 @@ The provider adapter must not decide authorization. The existing OBEKTIKA policy
 
 ## Current status
 
-No bucket, account, service account, access key, credentials, scanner, upload endpoint or download endpoint has been created or configured. No migration has been applied. Do not send real personal data or production documents to this branch.
+Pilot infrastructure status (2026-12-11): private bucket `obektika-documents-2026` (1 GB) created; service account `obektika-storage` created; static access key generated. Confirm the bucket's actual region in the Yandex Cloud console before enabling backend access. The access key has not been placed in this repository and must be stored only in the backend secret manager/environment. Next infrastructure steps: confirm region and account ownership/billing; restrict the service account to the exact bucket and minimum required S3 actions; add the bucket name, access-key ID and secret key as backend-only secrets; verify the private-bucket policy and short-lived signed URLs. The Yandex adapter is present in code, but runtime storage and scanner remain disabled until configuration is complete.
+
+ClamAV integration boundary: a real ClamAV INSTREAM adapter and runtime wiring are present in code, but no reachable private `clamd` service is configured. Set `DOCUMENT_SCANNER_PROVIDER=clamav` only after deploying a private scanner endpoint and configuring `CLAMAV_HOST`/optional `CLAMAV_PORT`; never expose clamd publicly. Upload completion, publication and downloads must remain fail-closed until both storage and scanner are operational and end-to-end tests pass.
+
+No database migration has been applied. Do not send real personal data or production documents to this branch.
