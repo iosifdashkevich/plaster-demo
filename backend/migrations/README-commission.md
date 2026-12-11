@@ -21,11 +21,10 @@ The commission feature is additive and uses the existing API and PostgreSQL data
 15. Run `backend/migrations/20261223_commission_payout_actual_date_guard.sql` to reject future-dated commission payouts while allowing an administrator to enter the actual historical bank-transfer date later. The immutable `recorded_at` field preserves the entry timestamp; existing payout history is not modified.
 16. Run `backend/migrations/20261224_company_report_single_contract_base_guard.sql` to require company reports to use one amount for the approved estimate and main contract, and to reject direct-SQL attempts to change that amount. Existing report history is not rewritten.
 17. Run `backend/migrations/20261226_commission_terms_lock_after_company_report.sql` to freeze the approved estimate and commission split once the company submits any financial report. Reports containing only a contact note do not lock terms; existing reports are not rewritten.
-18. Run `backend/migrations/20261227_verified_payment_adjustments.sql` to add the append-only correction journal for verified customer receipts. It does not change existing receipts or activate adjusted-balance calculations in the API; do not use the new table operationally until the repository/API and all financial projections are upgraded in a later release.
-19. Run `backend/migrations/20261228_verified_payment_net_read_model.sql` to add read-only per-receipt and per-lead net-balance views. This does not switch API calculations or activate adjustments.
-20. Run `backend/migrations/20261229_company_commission_settlement_ledgers.sql` to add immutable records of the full commission pool received from the construction company and separate partner distributions by OBEKTIKA. This is additive; existing customer receipts and legacy commission payout history are preserved.
-21. Confirm each statement completes successfully. Do not drop or recreate existing tables.
-22. Redeploy/restart the API service only as part of the approved release.
+18. Run `backend/migrations/20261229_company_commission_settlement_ledgers.sql` to add immutable records of the full commission pool received from the construction company and separate partner distributions by OBEKTIKA. This is additive; existing customer receipts and legacy commission payout history are preserved.
+19. Run `backend/migrations/20261230_remove_customer_advance_commission_gate.sql` after the settlement ledger migration to remove the obsolete 8% customer advance minimum.
+20. Confirm each statement completes successfully. Do not drop or recreate existing tables.
+21. Redeploy/restart the API service only as part of the approved release.
 
 ## Commission and customer-payment rules
 
@@ -49,18 +48,6 @@ The migrations do not create real payments, confirm company reports, or mark any
 ## Company report and payment reconciliation
 
 The administrator finance ledger groups each immutable company report by its review status (pending_review, confirmed, disputed). Reported amounts are claims, not receipts. Only verified payment rows attached to confirmed reports count as customer cash received. The outstanding unverified claim amount is calculated as pending claims + disputed claims + any confirmed claim balance not yet covered by verified receipts; it is not calculated by subtracting all verified receipts from every report indiscriminately. Verified receipts are separately checked against confirmed report totals and the approved contract cap. The unique company_id/reference_hash constraint prevents the same bank reference from being registered under a second report for the same company.
-
-
-## Verified customer receipt correction journal
-
-Migration `20261227_verified_payment_adjustments.sql` adds `verified_payment_adjustments` as a separate append-only ledger. It supports two distinct events against one original verified receipt:
-
-- `refund`: money was actually returned; a unique bank reference, encrypted reason, and actual adjustment date are required.
-- `reversal`: an administrator corrects an erroneous verification; no bank transfer reference is accepted, but an encrypted reason and actor are mandatory.
-
-PostgreSQL validates source-payment scope, locks the owning lead and original payment in a consistent order, prevents cumulative adjustments from exceeding the original receipt, rejects future-dated events, and blocks UPDATE/DELETE. The original `verified_payments` row is never modified.
-
-**This is a schema/read-model foundation, not yet an active financial workflow.** Migration `20261228_verified_payment_net_read_model.sql` adds `verified_payment_net_by_payment` and `verified_payment_net_by_lead` as read-only projections of gross, refund, reversal, adjusted and net amounts. Current API aggregates, eligibility checks, and cabinet projections still read the original verified receipts. Do not insert production adjustments manually and do not treat this table as operational until the subsequent repository/API release changes all consumers to net verified receipts together.
 
 
 ## OBEKTIKA company commission settlement — current agreed model
