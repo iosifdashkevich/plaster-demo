@@ -2014,7 +2014,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         `select d.document_id,v.document_version_id,v.upload_status,v.scan_status,v.review_status
          from documents d join document_versions v on v.document_id=d.document_id
          where d.document_id=$1 and v.document_version_id=$2 and d.deleted_at is null
-           and d.access_blocked_at is null and v.upload_status='available' and v.scan_status in ('clean','not_scanned') and v.review_status='approved'
+           and ($3='admin' or d.access_blocked_at is null) and v.upload_status='available' and v.scan_status in ('clean','not_scanned') and v.review_status='approved'
            and (
              $3='admin'
              or ($3='partner' and d.partner_id=$4 and d.lead_id is not null
