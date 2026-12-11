@@ -1372,8 +1372,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const advanceReady=milestoneReached(t.contract_signed_at)&&Number(t.customer_paid)>0&&Number(t.customer_paid)>=Number(t.customer_advance_required||0);
       const secondReady=Boolean(first)&&t.lead_status==="paid"&&milestoneReached(t.object_accepted_at)&&Number(t.contract_amount)>0&&Number(t.customer_paid)>=Number(t.contract_amount);
       return {leadId:t.lead_id,city:t.city,objectType:t.object_type,estimateAmount:Number(t.estimate_amount),
-        partnerCommission:Number(t.partner_amount),paidAmount:(first?.amount||0)+(second?.amount||0),
-        remainingAmount:Number(t.partner_amount)-(first?.amount||0)-(second?.amount||0),
+        partnerCommission:Number(t.partner_amount),paidAmount:sumMoney([first?.amount||0,second?.amount||0]),
+        remainingAmount:fromKopeks(Math.max(0,toKopeks(t.partner_amount)-toKopeks(first?.amount||0)-toKopeks(second?.amount||0))),
         installments:[{kind:"partner_first",amount:firstExpected,status:first?"paid":advanceReady?"payable":"pending",paidAt:first?.paymentDate||null},
           {kind:"partner_second",amount:secondExpected,status:second?"paid":secondReady?"payable":"pending",paidAt:second?.paymentDate||null}]};
     });
