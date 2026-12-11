@@ -348,7 +348,8 @@ async function loadCommissionSettlements(){
  }catch(error){summary.replaceChildren(el("p","muted","Новый финансовый реестр пока недоступен: "+error.message))}
 }
 async function loadCommission(){
- const root=$("commissionList"),summary=$("commissionSummary");root.replaceChildren(el("p","muted","Загружаем…"));summary.replaceChildren();
+ await loadCommissionSettlements();
+ const root=$("commissionList"),summary=$("commissionSummary");root.replaceChildren(el("p","muted","Загружаем исторические записи…"));summary.replaceChildren();
  try{
   const data=await api("/admin/commission"),items=data.items||[];
   const totals={adminAccrued:0,adminPaid:0,partnerAccrued:0,partnerPaid:0,poolAccrued:0,adminResidual:0};
