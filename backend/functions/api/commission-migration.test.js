@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const migration = await readFile(new URL("../../migrations/2026-12-08-commission-split.sql", import.meta.url), "utf8");
+const payoutDateMigration = await readFile(new URL("../../migrations/20261223_commission_payout_actual_date_guard.sql", import.meta.url), "utf8");
 const schema = await readFile(new URL("../../schema.sql", import.meta.url), "utf8");
 const repository = await readFile(new URL("./postgres-repository.js", import.meta.url), "utf8");
 const adminPage = await readFile(new URL("../../../admin.html", import.meta.url), "utf8");
@@ -186,3 +187,11 @@ test("partner commission second installment is guarded in schema and rollout mig
   }
 });
 
+
+
+test("commission payout date guard rejects future dates but allows actual historical transfer dates", () => {
+  assert.match(payoutDateMigration,/COMMISSION_PAYMENT_DATE_IN_FUTURE/);
+  assert.match(payoutDateMigration,/new\\.payment_date > v_today_moscow/);
+  assert.doesNotMatch(payoutDateMigration,/COMMISSION_PAYMENT_DATE_BACKDATED/);
+  assert.match(payoutDateMigration,/before insert on commission_payments/i);
+});
