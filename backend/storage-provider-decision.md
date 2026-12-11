@@ -31,7 +31,7 @@ Do not upload real client documents until ALL of the following are confirmed:
 6. Server-side IAM service account has only the required bucket permissions. Secrets stay in the backend secret manager/environment, never in Git, frontend JS, HTML or browser storage.
 7. Signed upload/download URLs are short-lived and minted only after role/tenant authorization. Never expose storage keys, object keys, credentials or permanent URLs to clients.
 8. Upload validation enforces size limits, extension allowlist, MIME sniffing, filename normalization and cryptographic checksum. Files are stored under opaque generated keys, not user-provided paths.
-9. New uploads enter quarantine. They must not be visible/downloadable by partners or companies until malware scanning is completed successfully and admin review is approved. A scanner/provider has not yet been selected; therefore upload activation remains blocked.
+9. New uploads enter a private quarantine prefix. Antivirus is deliberately deferred for the current pilot. When no scanner is configured, the API records `scan_status=not_scanned` (never `clean`), verifies actual file signature/MIME, byte count and SHA-256, then automatically releases the exact verified object to the private documents prefix. This does not detect all malware; keep the bucket private, limit formats/size, display the unscanned state, and use synthetic files until the separate localization, backup, IAM and incident-response gates are approved.
 10. Retention, deletion, audit, incident response and restore procedures are documented and tested.
 
 ## OBEKTIKA integration design
@@ -40,9 +40,10 @@ Keep the existing `documents` and `document_versions` registry as the source of 
 
 Add a provider-neutral storage adapter behind the backend API:
 - `createUploadIntent` — authorize actor, create pending document/version metadata, mint a short-lived signed upload URL to a quarantine prefix.
-- `completeUpload` — verify object existence, actual byte size and checksum; mark uploaded/quarantined.
-- `scanDocument` — run malware/content inspection; record clean/rejected result and audit event.
-- `createDownloadIntent` — re-check current document policy and tenant ownership, require clean scan plus approved review, then mint a short-lived signed GET URL.
+- `completeUpload` — verify object existence, actual byte size, file signature/MIME and SHA-256 from the stored bytes; record `clean`, `rejected`, or explicit `not_scanned` evidence.
+- `scanDocument` — optional future malware inspection. If enabled, only a definitive clean result is eligible for automatic release; infected/indeterminate results remain unavailable. With scanning disabled, the immutable `not_scanned` state is preserved.
+- `promoteDocument` — automatically copy and independently verify eligible bytes in the private documents prefix; commit `available` only after destination verification.
+- `createDownloadIntent` — re-check current availability, access-block state, role and tenant ownership, then mint a short-lived signed GET URL. An antivirus verdict is not fabricated when scanning is disabled.
 - `deleteObject` — privileged, audited retention/deletion workflow only.
 
 The provider adapter must not decide authorization. The existing OBEKTIKA policy remains authoritative. Never return storage keys, SHA-256 values, encrypted review notes, bucket names or permanent object URLs in cabinet DTOs.
@@ -52,9 +53,9 @@ The provider adapter must not decide authorization. The existing OBEKTIKA policy
 1. Confirm Russian hosting/localization and backup/restore gates.
 2. Create a private test bucket using synthetic files only.
 3. Implement and test the S3 adapter with upload/download disabled by default.
-4. Select and integrate malware scanning; verify quarantine and rejection flows.
-5. Add API tests for cross-tenant access, expired URLs, oversized files, MIME spoofing, checksum mismatch, rejected scans, pending review and revoked access.
-6. Only then enable uploads in a controlled pilot.
+4. Keep antivirus disabled for the agreed initial pilot; test explicit `not_scanned` handling, automatic private release, access blocking and incident response using synthetic files. Treat optional scanner integration as a later hardening project, not a launch prerequisite.
+5. Add API tests for cross-tenant access, expired URLs, oversized files, MIME/signature spoofing, checksum mismatch, rejected/indeterminate scanner results, automatic release retries and revoked access.
+6. Enable uploads only after Russian data-localization, bucket/IAM, conditional-write policy, backup/restore, retention and synthetic end-to-end checks are approved.
 
 ## Alternatives reviewed
 
@@ -66,6 +67,6 @@ The provider adapter must not decide authorization. The existing OBEKTIKA policy
 
 Pilot infrastructure status (2026-12-11): private bucket `obektika-documents-2026` (1 GB) created; service account `obektika-storage` created; static access key generated. Confirm the bucket's actual region in the Yandex Cloud console before enabling backend access. The access key has not been placed in this repository and must be stored only in the backend secret manager/environment. Next infrastructure steps: confirm region and account ownership/billing; restrict the service account to the exact bucket and minimum required S3 actions; add the bucket name, access-key ID and secret key as backend-only secrets; verify the private-bucket policy and short-lived signed URLs. The Yandex adapter is present in code, but runtime storage and scanner remain disabled until configuration is complete.
 
-ClamAV integration boundary: a real ClamAV INSTREAM adapter and runtime wiring are present in code, but no reachable private `clamd` service is configured. Set `DOCUMENT_SCANNER_PROVIDER=clamav` only after deploying a private scanner endpoint and configuring `CLAMAV_HOST`/optional `CLAMAV_PORT`; never expose clamd publicly. Upload completion, publication and downloads must remain fail-closed until both storage and scanner are operational and end-to-end tests pass.
+Optional ClamAV integration boundary: a real ClamAV INSTREAM adapter and runtime wiring are present in code, but no reachable private `clamd` service is configured. Antivirus is intentionally not a prerequisite for the current pilot. Leave `DOCUMENT_SCANNER_PROVIDER` unset. If scanning is added later, deploy a private scanner endpoint and configure `CLAMAV_HOST`/optional `CLAMAV_PORT`; never expose clamd publicly. Upload completion, automatic publication and downloads remain fail-closed when storage or required integrity checks fail.
 
 No database migration has been applied. Do not send real personal data or production documents to this branch.
