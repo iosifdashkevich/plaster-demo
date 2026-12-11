@@ -75,7 +75,6 @@ export function createClamAvScanObject({
       rejectResponse(error);
       socket.destroy();
     }, timeoutMs);
-    timer.unref?.();
 
     socket.setEncoding("utf8");
     socket.on("data", chunk => {
