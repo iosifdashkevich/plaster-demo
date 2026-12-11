@@ -814,7 +814,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         const contractAmount = Number(lead.rows[0].contract_amount || 0);
         const paidAmount = Number(lead.rows[0].paid_amount || 0);
         const verified = await client.query("select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where lead_id=$1",[leadId]);
-        if (contractAmount <= 0 || paidAmount < contractAmount || Number(verified.rows[0].total || 0) < contractAmount)
+        if (toKopeks(contractAmount) <= 0 || toKopeks(paidAmount) < toKopeks(contractAmount) || toKopeks(verified.rows[0].total || 0) < toKopeks(contractAmount))
           return { closeoutNotVerified: true, currentStatus: previousStatus };
       }
       const noteCipher = note ? security.encrypt(note) : null;
@@ -965,13 +965,13 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       await client.query("update leads set paid_amount=$1,updated_at=$2 where lead_id=$3",
         [total,createdAt,r.lead_id]);
       await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values($1,'payment.verified_registered','verified_payment',$2,$3::jsonb)",
-        [actorSubject,inserted.rows[0].payment_id,JSON.stringify({reportId:r.report_id,leadId:r.lead_id,companyId:r.company_id,partnerId:r.partner_id,amount:Number(amount),paymentDate,totalPaid:total,fullPaymentVerified:contract>0&&total>=contract})]);
+        [actorSubject,inserted.rows[0].payment_id,JSON.stringify({reportId:r.report_id,leadId:r.lead_id,companyId:r.company_id,partnerId:r.partner_id,amount:Number(amount),paymentDate,totalPaid:total,fullPaymentVerified:toKopeks(contract)>0&&toKopeks(total)>=toKopeks(contract)})]);
       const commissionTerms=await client.query("select partner_id,contract_signed_at,customer_advance_required from deal_commission_terms where lead_id=$1",[r.lead_id]);
       if(commissionTerms.rowCount){
         const terms=commissionTerms.rows[0], required=Number(terms.customer_advance_required||0);
         const contractReached=milestoneReached(terms.contract_signed_at);
-        const wasReady=contractReached&&leadPaid>0&&leadPaid>=required;
-        const isReady=contractReached&&total>0&&total>=required;
+        const wasReady=contractReached&&toKopeks(leadPaid)>0&&toKopeks(leadPaid)>=toKopeks(required);
+        const isReady=contractReached&&toKopeks(total)>0&&toKopeks(total)>=toKopeks(required);
         if(!wasReady&&isReady) await client.query(`insert into user_notifications
           (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
           select u.user_id,'partner','commission.partner_first_payable','Доступна первая выплата комиссии',
@@ -981,7 +981,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
           where u.partner_id=$3 and u.role='partner' and u.active=true
           on conflict (dedupe_key) do nothing`,[r.lead_id,createdAt,terms.partner_id]);
       }
-      return {paymentId:inserted.rows[0].payment_id,leadId:r.lead_id,amount:Number(amount),paymentDate,totalPaid:total,leadStatus:lead.rows[0].status,fullPaymentVerified:contract>0&&total>=contract};
+      return {paymentId:inserted.rows[0].payment_id,leadId:r.lead_id,amount:Number(amount),paymentDate,totalPaid:total,leadStatus:lead.rows[0].status,fullPaymentVerified:toKopeks(contract)>0&&toKopeks(total)>=toKopeks(contract)};
     });
   }
 
