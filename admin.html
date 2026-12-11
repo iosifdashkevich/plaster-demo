@@ -261,22 +261,33 @@ function chooseDate(title,description,{min="",max="",value="",optional=false}={}
  render();
 })}
 async function setupCommission(leadId){
- const activeCompanies=companies.filter(c=>c.status==="active");if(!activeCompanies.length){notice("Сначала добавьте активную строительную компанию.",true);return}
+ const activeCompanies=companies.filter(c=>c.status==="active");
+ if(!activeCompanies.length){notice("Сначала добавьте активную строительную компанию.",true);return}
  const companyChoices=activeCompanies.map((c,i)=>(i+1)+". "+c.name).join("\n");
- const companyChoice=prompt("Выберите строительную компанию по номеру — условия будут закреплены за ней:\n"+companyChoices,"1");if(companyChoice===null)return;
- const companyIndex=Number(companyChoice)-1;if(!Number.isInteger(companyIndex)||!activeCompanies[companyIndex]){notice("Неверный номер строительной компании.",true);return}
+ const companyChoice=prompt("Выберите строительную компанию по номеру — условия будут закреплены за ней:\n"+companyChoices,"1");
+ if(companyChoice===null)return;
+ const companyIndex=Number(companyChoice)-1;
+ if(!Number.isInteger(companyIndex)||!activeCompanies[companyIndex]){notice("Неверный номер строительной компании.",true);return}
  const companyId=activeCompanies[companyIndex].companyId;
- const estimate=prompt("Согласованная смета (₽):","");if(estimate===null)return;
- const total=prompt("Общий комиссионный пул, 5–8%:","6");if(total===null)return;
- const partnerRate=prompt("Ставка партнёра, 1–3%:","2");if(partnerRate===null)return;
- const today=businessDateISO();
- const signed=await chooseDate("Дата подписания договора","Укажите дату подписания: сегодня или будущая дата. Прошедшие даты запрещены. Если договор ещё не подписан, пропустите этот шаг.",{min:today,optional:true});if(signed===null)return;
- let accepted="";
- if(signed){accepted=await chooseDate("Дата приёмки объекта","Приёмку можно зафиксировать только после подписания договора. Укажите дату: сегодня или будущая дата.",{min:today,optional:true});if(accepted===null)return;}
- const pool=Number(total),partner=Number(partnerRate);
- const toISO=v=>v?v+"T12:00:00.000Z":"";
- if(!Number.isFinite(Number(estimate))||Number(estimate)<=0||pool<5||pool>8||partner<1||partner>3||partner>=pool){notice("Проверьте смету: общий пул должен быть 5–8%, ставка партнёра — 1–3% и быть меньше пула.",true);return}
- try{await api("/admin/leads/"+leadId+"/commission",{method:"PUT",body:JSON.stringify({estimateAmount:Number(estimate),totalPoolPercent:pool,partnerPercent:partner,customerAdvanceRequired:(percentMoney(estimate,8)).toFixed(2),companyId,contractSignedAt:toISO(signed),objectAcceptedAt:toISO(accepted)})});toast("Комиссионные условия сохранены");await loadCommission()}catch(e){notice("Не удалось сохранить условия: "+e.message,true)}
+ const estimate=prompt("Утверждённая смета = сумма основного договора (₽):","");
+ if(estimate===null)return;
+ const total=prompt("Общий комиссионный пул, 5–8%:","6");
+ if(total===null)return;
+ const partnerRate=prompt("Комиссия партнёра, 1–3%:","2");
+ if(partnerRate===null)return;
+ const amount=Number(String(estimate).trim().replace(",",".")),pool=Number(String(total).trim().replace(",",".")),partner=Number(String(partnerRate).trim().replace(",","."));
+ const decimal=/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/;
+ if(!decimal.test(String(estimate).trim().replace(",","."))||!Number.isFinite(amount)||amount<=0||
+    !Number.isFinite(pool)||pool<5||pool>8||!Number.isFinite(partner)||partner<1||partner>3||partner>=pool){
+  notice("Проверьте смету: общий пул должен быть 5–8%, комиссия партнёра — 1–3% и быть меньше пула.",true);return;
+ }
+ try{
+  await api("/admin/leads/"+leadId+"/commission",{method:"PUT",body:JSON.stringify({
+   estimateAmount:amount,totalPoolPercent:pool,partnerPercent:partner,companyId
+  })});
+  toast("Комиссионные условия сохранены. Клиентские платежи и даты траншей не требуются.");
+  await loadCommission();
+ }catch(e){notice("Не удалось сохранить условия: "+e.message,true)}
 }
 async function recordCommissionMilestones(t){
  const today=businessDateISO(),toISO=v=>v?v+"T12:00:00.000Z":"";
