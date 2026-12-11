@@ -343,4 +343,10 @@ test("admin document registry allows decisions only for quarantined clean pendin
     "approval must remain separate from publication and download");
   assert.ok(html.includes('await loadAdminDocuments()'),
     "the document queue must refresh after a successful decision");
+  assert.ok(html.includes('limit:String(pageSize),offset:String(docOffset)'),
+    "admin document queue must use server-side pagination");
+  assert.ok(html.includes('id="adminDocumentPager"')&&html.includes('id="prevAdminDocuments"')&&html.includes('id="nextAdminDocuments"'),
+    "document queue must expose accessible page status and navigation");
+  assert.ok(html.includes('docOffset=0;loadAdminDocuments()'),
+    "changing review filters must return to the first page");
 });
