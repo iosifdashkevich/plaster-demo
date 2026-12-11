@@ -79,11 +79,11 @@ export function createClamAvScanObject({
         rejectResponse(scannerError("CLAMAV_RESPONSE_INVALID"));
         return;
       }
-      if (response.includes("\\0")) resolveResponse(response.slice(0, response.indexOf("\\0")));
+      if (response.includes("\0")) resolveResponse(response.slice(0, response.indexOf("\0")));
     });
     socket.on("error", () => rejectResponse(scannerError("CLAMAV_CONNECTION_FAILED")));
     socket.on("close", () => {
-      if (!response.includes("\\0")) rejectResponse(scannerError("CLAMAV_RESPONSE_TRUNCATED"));
+      if (!response.includes("\0")) rejectResponse(scannerError("CLAMAV_RESPONSE_TRUNCATED"));
     });
 
     try {
@@ -91,7 +91,7 @@ export function createClamAvScanObject({
         socket.once("connect", resolve);
         socket.once("error", () => reject(scannerError("CLAMAV_CONNECTION_FAILED")));
       });
-      socket.write(Buffer.from("zINSTREAM\\0", "ascii"));
+      socket.write(Buffer.from("zINSTREAM\0", "ascii"));
 
       for await (const value of source) {
         const chunk = Buffer.isBuffer(value) ? value : Buffer.from(value);
