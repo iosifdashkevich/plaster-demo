@@ -1062,6 +1062,7 @@ test("document download lookup scopes tenant and returns only a released exact v
  assert.equal(result.document.currentVersion.uploadStatus,"available");
  assert.equal(result.filename,"estimate.pdf");
  assert.match(pool.calls[0].sql,/d\.partner_id=\$4/);
+ assert.match(pool.calls[0].sql,/\$3='admin' or d\.access_blocked_at is null/);
  assert.deepEqual(pool.calls[0].params,["doc-1","version-1","partner","partner-1",null]);
 });
 
