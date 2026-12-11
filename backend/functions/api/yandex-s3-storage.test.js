@@ -5,8 +5,13 @@ import { createYandexS3DocumentStorageAdapter, YANDEX_S3_DEFAULTS } from "./yand
 function fakeSdk() {
   const clients = [];
   class S3Client {
-    constructor(options) { this.options = options; clients.push(this); }
-    async send() { return {}; }
+    constructor(options) { this.options = options; clients.push(this); this.commands = []; }
+    async send(command) {
+      this.commands.push(command);
+      if (command instanceof GetObjectCommand) return { Body: { async *[Symbol.asyncIterator]() { yield Buffer.from("private quarantine stream"); } } };
+      if (command instanceof HeadObjectCommand) return { ContentLength: 1024, ContentType: "application/pdf" };
+      return {};
+    }
   }
   class PutObjectCommand { constructor(input) { this.input = input; } }
   class HeadObjectCommand { constructor(input) { this.input = input; } }
@@ -83,6 +88,23 @@ test("Yandex S3 adapter builds a private S3 client and signs quarantine uploads"
   assert.equal(signed[0].command.input.Bucket, "obektika-documents-2026");
   assert.equal(signed[0].command.input.ServerSideEncryption, undefined);
   assert.equal(signed[0].command.input.IfNoneMatch, "*");
+});
+
+test("Yandex S3 adapter streams only explicitly authorized quarantine objects for malware scanning", async () => {
+  const { sdk, clients } = fakeSdk();
+  const storage = createYandexS3DocumentStorageAdapter({ env: validEnv, sdk });
+  const documentId = "11111111-1111-4111-8111-111111111111";
+  const versionId = "22222222-2222-4222-8222-222222222222";
+  const key = `quarantine/${documentId}/${versionId}`;
+  await assert.rejects(storage.readQuarantineObject({ objectKey: key, authorized: false }), /STORAGE_SCAN_READ_FORBIDDEN/);
+  await assert.rejects(storage.readQuarantineObject({ objectKey: "documents/../../public", authorized: true }), /STORAGE_OBJECT_KEY_INVALID/);
+  assert.equal(clients[0].commands.length, 0);
+  const stream = await storage.readQuarantineObject({ objectKey: key, authorized: true });
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  assert.equal(Buffer.concat(chunks).toString(), "private quarantine stream");
+  assert.ok(clients[0].commands[0] instanceof sdk.GetObjectCommand);
+  assert.deepEqual(clients[0].commands[0].input, { Bucket: validEnv.DOCUMENT_STORAGE_BUCKET, Key: key });
 });
 
 test("Yandex S3 adapter signs downloads only for released private documents", async () => {
