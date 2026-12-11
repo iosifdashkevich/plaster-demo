@@ -674,7 +674,7 @@ create table if not exists document_versions (
   upload_status text not null default 'pending_upload'
     check (upload_status in ('pending_upload','uploaded','quarantined','available','failed')),
   scan_status text not null default 'pending'
-    check (scan_status in ('pending','clean','rejected')),
+    check (scan_status in ('pending','clean','rejected','not_scanned')),
   review_status text not null default 'pending_review'
     check (review_status in ('pending_review','approved','rejected')),
   uploaded_by text not null,
@@ -692,7 +692,7 @@ create table if not exists document_versions (
   check (scan_status <> 'clean' or scan_completed_at is not null),
   check (upload_status not in ('uploaded','quarantined','available') or uploaded_at is not null),
   check (upload_status not in ('uploaded','quarantined','available') or sha256_hex is not null),
-  check (upload_status <> 'available' or (scan_status = 'clean' and review_status = 'approved' and published_storage_key is not null))
+  check (upload_status <> 'available' or (scan_status in ('clean','not_scanned') and review_status = 'approved' and published_storage_key is not null))
 );
 
 create index if not exists document_versions_document_idx
@@ -788,7 +788,7 @@ begin
   end if;
   if old.published_storage_key is null and new.published_storage_key is not null
      and (old.upload_status <> 'quarantined' or new.upload_status <> 'available'
-       or old.scan_status <> 'clean' or old.review_status <> 'approved') then
+       or old.scan_status not in ('clean','not_scanned') or old.review_status <> 'approved') then
     raise exception 'DOCUMENT_PUBLICATION_TRANSITION_INVALID';
   end if;
 
@@ -812,11 +812,11 @@ begin
     raise exception 'DOCUMENT_REVIEW_DECISION_IMMUTABLE';
   end if;
   if new.review_status <> 'pending_review' and
-     (new.scan_status <> 'clean' or new.reviewed_by is null or new.reviewed_at is null) then
+     (new.scan_status not in ('clean','not_scanned') or new.reviewed_by is null or new.reviewed_at is null) then
     raise exception 'DOCUMENT_REVIEW_REQUIRES_CLEAN_SCAN';
   end if;
   if new.upload_status = 'available' and
-     (new.scan_status <> 'clean' or new.review_status <> 'approved' or new.published_storage_key is null) then
+     (new.scan_status not in ('clean','not_scanned') or new.review_status <> 'approved' or new.published_storage_key is null) then
     raise exception 'DOCUMENT_NOT_APPROVED_FOR_ACCESS';
   end if;
   return new;
@@ -839,6 +839,7 @@ create table if not exists document_audit_events (
     'upload.completed',
     'upload.failed',
     'scan.completed',
+    'scan.skipped',
     'review.approved',
     'review.rejected',
     'document.published',
