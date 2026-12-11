@@ -862,18 +862,36 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   // A fresh deal uses the new model: the company pays the whole pool to OBEKTIKA,
   // then the administrator records a separate partner distribution.
   const settlementLeadInsert = await pool.query(
-    `insert into leads(partner_id,company_id,client_name_cipher,client_phone_cipher,phone_hash,consent_at,consent_version,contract_amount)
-     values($1,$2,$3,$4,$5,$6,'settlement-integration-v1',100000) returning lead_id`,
-    [activated.partnerId,companyId,security.encrypt("Settlement Test Client"),security.encrypt("+79990000111"),
+    `insert into leads(partner_id,client_name_cipher,client_phone_cipher,phone_hash,consent_at,consent_version)
+     values($1,$2,$3,$4,$5,'settlement-integration-v1') returning lead_id`,
+    [activated.partnerId,security.encrypt("Settlement Test Client"),security.encrypt("+79990000111"),
       "settlement-phone-"+crypto.randomUUID(),now]
   );
   const settlementLeadId = settlementLeadInsert.rows[0].lead_id;
-  await pool.query(
-    `insert into deal_commission_terms
-      (lead_id,partner_id,company_id,estimate_amount,total_pool_percent,partner_percent,admin_amount,partner_amount,customer_advance_required,confirmed_by)
-     values($1,$2,$3,100000,6,2,4000,2000,0,'integration-admin')`,
-    [settlementLeadId,activated.partnerId,companyId]
-  );
+  const settlementApproved=await repository.reviewLead(settlementLeadId,{
+    status:"approved",note:"Settlement integration test",reviewerSubject:"integration-admin",
+    reviewedAt:new Date(Date.parse(now)+26000).toISOString(),allowedPreviousStatuses:["submitted"]
+  });
+  assert.equal(settlementApproved.status,"approved");
+  const settlementTerms=await repository.saveCommissionTerms(settlementLeadId,{
+    estimateAmount:100000,totalPoolPercent:6,partnerPercent:2,companyId,
+    actorSubject:"integration-admin",confirmedAt:new Date(Date.parse(now)+26100).toISOString()
+  });
+  assert.equal(settlementTerms.partnerAmount,2000);
+  const settlementAssigned=await repository.assignLeadToCompany(settlementLeadId,companyId,{
+    actorSubject:"integration-admin",assignedAt:new Date(Date.parse(now)+26200).toISOString()
+  });
+  assert.equal(settlementAssigned.status,"transferred");
+  const settlementStarted=await repository.updateCompanyLead(settlementLeadId,companyId,{
+    status:"in_progress",note:"Settlement test work started",actorSubject:"synthetic-company-user",
+    updatedAt:new Date(Date.parse(now)+26300).toISOString()
+  });
+  assert.equal(settlementStarted.status,"in_progress");
+  const settlementContract=await repository.updateCompanyLead(settlementLeadId,companyId,{
+    status:"contract",note:"Settlement test main contract",actorSubject:"synthetic-company-user",
+    updatedAt:new Date(Date.parse(now)+26400).toISOString()
+  });
+  assert.equal(settlementContract.status,"contract");
   const companyPoolReceipt = await repository.recordCompanyCommissionReceipt({
     leadId:settlementLeadId,amount:6000,paymentDate,
     referenceCipher:security.encrypt("synthetic-company-commission-pool"),
@@ -924,7 +942,6 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(adminSettlement.platformRetainedFromReceived,4000);
 
   // A company can close completed work without reporting or verifying any customer payments.
-  await pool.query("update leads set status='contract' where lead_id=$1",[settlementLeadId]);
   const workClosedWithoutCustomerPayment=await repository.updateCompanyLead(settlementLeadId,companyId,{
     status:"paid",note:"Synthetic completed work; no customer payment data supplied",workCompleted:true,
     actorSubject:"synthetic-company-user",updatedAt:new Date(Date.parse(now)+26000).toISOString()
