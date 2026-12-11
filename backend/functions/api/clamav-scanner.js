@@ -95,11 +95,14 @@ export function createClamAvScanObject({
     });
 
     try {
-      await new Promise((resolve, reject) => {
-        socket.once("connect", resolve);
-        socket.once("error", () => reject(scannerError("CLAMAV_CONNECTION_FAILED")));
-        socket.once("close", () => reject(scannerError("CLAMAV_CONNECTION_FAILED")));
-      });
+      await Promise.race([
+        new Promise((resolve, reject) => {
+          socket.once("connect", resolve);
+          socket.once("error", () => reject(scannerError("CLAMAV_CONNECTION_FAILED")));
+          socket.once("close", () => reject(scannerError("CLAMAV_CONNECTION_FAILED")));
+        }),
+        daemonResult
+      ]);
       socket.write(Buffer.from("zINSTREAM\0", "ascii"));
 
       for await (const value of source) {
