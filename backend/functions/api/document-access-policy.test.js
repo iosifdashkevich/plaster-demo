@@ -58,7 +58,7 @@ test("pending company representative may upload only own company verification fi
   }), false);
 });
 
-test("verified company can upload deal documents only for its own company scope", () => {
+test("verified company can upload deal documents only for its own company scope and cannot upload customer payment evidence", () => {
   assert.equal(canCreateDocument(verifiedCompany, {
     category: "company_estimate", companyId: "company-1", leadId: "lead-1"
   }), true);
@@ -66,8 +66,12 @@ test("verified company can upload deal documents only for its own company scope"
     category: "partner_company_contract", companyId: "company-1", leadId: "lead-1"
   }), true);
   assert.equal(canCreateDocument(verifiedCompany, {
-    category: "customer_payment_confirmation", companyId: "company-2", leadId: "lead-1"
-  }), false);
+    category: "customer_payment_confirmation", companyId: "company-1", leadId: "lead-1"
+  }), false, "customer payment confirmation is outside the OBEKTIKA workflow");
+  assert.equal(canReadDocument(verifiedCompany, {
+    category: "customer_payment_confirmation", companyId: "company-1", partnerId: "partner-1",
+    leadId: "lead-1", audience: "assigned_parties_and_admin"
+  }), true, "historical records remain readable for audit");
   assert.equal(canCreateDocument(verifiedCompany, {
     category: "partner_company_contract", companyId: "company-2", leadId: "lead-1"
   }), false);
