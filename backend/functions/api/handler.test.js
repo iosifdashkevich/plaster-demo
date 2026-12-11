@@ -648,56 +648,39 @@ test("partner overview rejects missing or inactive partner sessions", async () =
 });
 
 
-test("commission contract and acceptance dates reject backdating but allow today and future", async () => {
-  const parts = new Intl.DateTimeFormat("en-US",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
-  const values = Object.fromEntries(parts.map(part=>[part.type,part.value]));
-  const today = `${values.year}-${values.month}-${values.day}`;
-  const shift = (value, days) => { const d = new Date(value+"T12:00:00Z"); d.setUTCDate(d.getUTCDate()+days); return d.toISOString().slice(0,10)+"T12:00:00.000Z"; };
-  let saved = 0;
-  const repository = { ready:true, insertApplication:async x=>x, insertLead:async x=>x,
-    saveCommissionTerms:async (id,terms)=>(saved++,{leadId:id,...terms}) };
-  const auth={requireAdmin:async()=>({userId:"admin-date-check"})};
+test("commission terms use only approved estimate and commission percentages", async () => {
+  let saved=0,savedTerms=null;
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    saveCommissionTerms:async (id,terms)=>(saved++,savedTerms=terms,{leadId:id,...terms})};
+  const auth={requireAdmin:async()=>({userId:"admin-commission-terms"})};
   const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
   const handler=createHandler({repository,auth,security});
   const leadId="123e4567-e89b-12d3-a456-426614174000";
-  const terms={estimateAmount:100000,totalPoolPercent:8,partnerPercent:2,companyId:"123e4567-e89b-12d3-a456-426614174001",customerAdvanceRequired:0,
-    contractSignedAt:shift(today,0),objectAcceptedAt:shift(today,2)};
-  let savedTerms=null;
-  repository.saveCommissionTerms=async (id,terms)=>(saved++,savedTerms=terms,{leadId:id,...terms});
-  const ok=await handler(event("PUT","/admin/leads/"+leadId+"/commission",terms));
+  const base={estimateAmount:100000,totalPoolPercent:8,partnerPercent:2,
+    companyId:"123e4567-e89b-12d3-a456-426614174001",
+    customerAdvanceRequired:8000,contractSignedAt:"2000-01-01T12:00:00.000Z",
+    objectAcceptedAt:"1999-01-01T12:00:00.000Z"};
+  const ok=await handler(event("PUT","/admin/leads/"+leadId+"/commission",base));
   assert.equal(ok.statusCode,200);
   assert.equal(saved,1);
-  assert.equal(savedTerms.platformPercent,6);
-  assert.equal(savedTerms.customerAdvanceRequired,8000,"minimum advance is derived as 8% of the approved estimate");
-  assert.equal(Object.hasOwn(savedTerms,"adminPercent"),false);
-  const fractional=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,estimateAmount:1.15,customerAdvanceRequired:0.15}));
-  assert.equal(fractional.statusCode,200);
+  assert.equal(savedTerms.estimateAmount,100000);
+  assert.equal(savedTerms.totalPoolPercent,8);
+  assert.equal(savedTerms.partnerPercent,2);
+  assert.equal(Object.hasOwn(savedTerms,"customerAdvanceRequired"),false);
+  assert.equal(Object.hasOwn(savedTerms,"contractSignedAt"),false);
+  assert.equal(Object.hasOwn(savedTerms,"objectAcceptedAt"),false);
+  const partnerMax=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...base,partnerPercent:3}));
+  assert.equal(partnerMax.statusCode,200);
   assert.equal(saved,2);
-  const fractionalKopek=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,estimateAmount:1.155}));
-  assert.equal(fractionalKopek.statusCode,400);
-  const advanceFractionalKopek=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,customerAdvanceRequired:0.155}));
-  assert.equal(advanceFractionalKopek.statusCode,200,"client-supplied advance overrides are ignored; the server derives 8%");
-  assert.equal(savedTerms.customerAdvanceRequired,8000);
-  const upperBound=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,partnerPercent:3}));
-  assert.equal(upperBound.statusCode,200,"partner commission may be set to the agreed 3% maximum");
-  assert.equal(saved,4);
-  const aboveRange=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,partnerPercent:3.01}));
-  assert.equal(aboveRange.statusCode,400);
-  assert.equal(saved,4);
-  const partnerFractionalKopek=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,partnerPercent:1.001}));
-  assert.equal(partnerFractionalKopek.statusCode,400,"partner percentage must have at most two decimal places");
-  const poolFractionalKopek=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,totalPoolPercent:6.001}));
-  assert.equal(poolFractionalKopek.statusCode,400,"pool percentage must have at most two decimal places");
-  assert.equal(saved,4);
-  const past=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,contractSignedAt:shift(today,-1)}));
-  assert.equal(past.statusCode,400);
-  assert.equal(saved,4);
-  const acceptanceWithoutSigning=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,contractSignedAt:"",objectAcceptedAt:shift(today,1)}));
-  assert.equal(acceptanceWithoutSigning.statusCode,400);
-  assert.equal(saved,4);
-  const acceptanceBeforeSigning=await handler(event("PUT","/admin/leads/"+leadId+"/commission",{...terms,contractSignedAt:shift(today,2),objectAcceptedAt:shift(today,1)}));
-  assert.equal(acceptanceBeforeSigning.statusCode,400);
-  assert.equal(saved,4);
+  for(const body of [
+    {...base,partnerPercent:3.01},{...base,partnerPercent:0.99},
+    {...base,totalPoolPercent:4.99},{...base,totalPoolPercent:8.01},
+    {...base,estimateAmount:1.155},{...base,companyId:"not-a-company"}
+  ]){
+    const invalid=await handler(event("PUT","/admin/leads/"+leadId+"/commission",body));
+    assert.equal(invalid.statusCode,400);
+  }
+  assert.equal(saved,2);
 });
 
 test("commission milestones require admin and accept only today or future dates", async () => {
