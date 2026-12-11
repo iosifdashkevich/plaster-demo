@@ -769,19 +769,24 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if (!terms.rowCount) return { commissionTermsMissing: true, currentStatus: row.status };
       await client.query("update leads set company_id=$1,company_assigned_at=$2,status='transferred',updated_at=$2 where lead_id=$3",
         [companyId,assignedAt,leadId]);
-      const linkedPartnerDocuments=await client.query(
-        `update documents set company_id=$1
-         where lead_id=$2 and partner_id=$3 and company_id is null
-           and category='partner_source_material' and audience='assigned_parties_and_admin'
-         returning document_id`,
-        [companyId,leadId,row.partner_id]
+      const documentRegistry=await client.query(
+        "select to_regclass('public.documents') as documents,to_regclass('public.document_audit_events') as audit_events"
       );
-      for(const document of linkedPartnerDocuments.rows) {
-        await client.query(
-          `insert into document_audit_events(document_id,document_version_id,actor_subject,action,details,created_at)
-           values($1,null,$2,'document.assigned_company_linked',$3::jsonb,$4)`,
-          [document.document_id,actorSubject,JSON.stringify({companyId,leadId}),assignedAt]
+      if(documentRegistry.rows[0]?.documents && documentRegistry.rows[0]?.audit_events) {
+        const linkedPartnerDocuments=await client.query(
+          `update documents set company_id=$1
+           where lead_id=$2 and partner_id=$3 and company_id is null
+             and category='partner_source_material' and audience='assigned_parties_and_admin'
+           returning document_id`,
+          [companyId,leadId,row.partner_id]
         );
+        for(const document of linkedPartnerDocuments.rows) {
+          await client.query(
+            `insert into document_audit_events(document_id,document_version_id,actor_subject,action,details,created_at)
+             values($1,null,$2,'document.assigned_company_linked',$3::jsonb,$4)`,
+            [document.document_id,actorSubject,JSON.stringify({companyId,leadId}),assignedAt]
+          );
+        }
       }
 
       await client.query("insert into lead_status_events(lead_id,old_status,new_status,actor_subject,created_at) values ($1,'approved','transferred',$2,$3)",
