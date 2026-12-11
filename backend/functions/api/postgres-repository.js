@@ -1561,10 +1561,10 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       );
       await client.query(
         `insert into document_versions(document_version_id,document_id,version_number,storage_key,
-          original_filename,detected_mime_type,byte_size,upload_status,scan_status,review_status,uploaded_by,created_at)
-         values($1,$2,1,$3,$4,$5,$6,'pending_upload','pending','pending_review',$7,$8)`,
+          original_filename,detected_mime_type,byte_size,upload_status,scan_status,review_status,uploaded_by,created_at,upload_expires_at)
+         values($1,$2,1,$3,$4,$5,$6,'pending_upload','pending','pending_review',$7,$8,$9)`,
         [record.versionId,record.documentId,record.storageKey,record.filename,record.contentType,
-         record.contentLength,record.actorUserId,record.createdAt]
+         record.contentLength,record.actorUserId,record.createdAt,record.uploadExpiresAt]
       );
       const details = JSON.stringify({ category: record.category, audience: record.audience, versionNumber: 1 });
       await client.query(
@@ -1590,6 +1590,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
        from documents d join document_versions v on v.document_id=d.document_id
        where d.document_id=$1 and v.document_version_id=$2 and ${tenantColumn}=$3
          and v.uploaded_by=$4 and v.upload_status='pending_upload'
+         and (v.upload_expires_at is null or v.upload_expires_at > now() - interval '15 minutes')
          and d.deleted_at is null and ${categoryClause}
        limit 1`,
       [documentId,versionId,tenantId,userId]
