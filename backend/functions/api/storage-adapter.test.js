@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+const scannedSha256="b02735c91d83924b5a2508fb13f20c7dc8f47f95ae964da45dc25ceffd90f0f9";
 import {createDisabledDocumentStorageAdapter,createS3CompatibleDocumentStorageAdapter} from "./storage-adapter.js";
 const documentId="11111111-1111-4111-8111-111111111111",versionId="22222222-2222-4222-8222-222222222222",objectKey=`documents/${documentId}/${versionId}`;
-function makeAdapter({destinationLength=1024,destinationType="application/pdf",destinationChecksum="checksum",sourceType="application/pdf",sourceChecksum="checksum",copyError=null,deleteError=null,destinationExists=false}={}) {
+function makeAdapter({destinationLength=1024,destinationType="application/pdf",destinationChecksum="checksum",sourceType="application/pdf",sourceChecksum="checksum",sourceBytes="private quarantine bytes",destinationBytes=sourceBytes,copyError=null,deleteError=null,destinationExists=false}={}) {
  const calls=[]; let copied=destinationExists;
  class PutObjectCommand{constructor(input){this.input=input;}} class HeadObjectCommand{constructor(input){this.input=input;}} class GetObjectCommand{constructor(input){this.input=input;}} class DeleteObjectCommand{constructor(input){this.input=input;}} class CopyObjectCommand{constructor(input){this.input=input;}}
- const quarantineBody={async *[Symbol.asyncIterator](){yield Buffer.from("private quarantine bytes");}}; const client={send:async command=>{calls.push(command);if(command instanceof HeadObjectCommand){if(command.input.Key.startsWith("quarantine/"))return {ContentLength:1024,ContentType:sourceType,ChecksumSHA256:sourceChecksum};if(!copied){const error=new Error("NotFound");error.name="NotFound";error.$metadata={httpStatusCode:404};throw error;}return {ContentLength:destinationLength,ContentType:destinationType,ChecksumSHA256:destinationChecksum};}if(command instanceof GetObjectCommand)return {Body:quarantineBody};if(command instanceof CopyObjectCommand&&copyError)throw copyError;if(command instanceof CopyObjectCommand)copied=true;if(command instanceof DeleteObjectCommand&&deleteError)throw deleteError;return {}; }};
+ const bodyFor=value=>({async *[Symbol.asyncIterator](){yield Buffer.from(value);}}); const client={send:async command=>{calls.push(command);if(command instanceof HeadObjectCommand){if(command.input.Key.startsWith("quarantine/"))return {ContentLength:1024,ContentType:sourceType,ChecksumSHA256:sourceChecksum};if(!copied){const error=new Error("NotFound");error.name="NotFound";error.$metadata={httpStatusCode:404};throw error;}return {ContentLength:destinationLength,ContentType:destinationType,ChecksumSHA256:destinationChecksum};}if(command instanceof GetObjectCommand)return {Body:bodyFor(command.input.Key.startsWith("documents/")?destinationBytes:sourceBytes)};if(command instanceof CopyObjectCommand&&copyError)throw copyError;if(command instanceof CopyObjectCommand)copied=true;if(command instanceof DeleteObjectCommand&&deleteError)throw deleteError;return {}; }};
  const adapter=createS3CompatibleDocumentStorageAdapter({client,bucket:"obektika-private-test",commands:{PutObjectCommand,HeadObjectCommand,GetObjectCommand,DeleteObjectCommand,CopyObjectCommand},presignPutObject:async(_c,command,options)=>{calls.push({type:"put-presign",command,options});return "https://storage.example/upload";},presignGetObject:async(_c,command,options)=>{calls.push({type:"get-presign",command,options});return "https://storage.example/download";},clock:()=>new Date("2026-12-11T12:00:00.000Z"),enabled:true});
  return {adapter,calls,classes:{PutObjectCommand,HeadObjectCommand,GetObjectCommand,DeleteObjectCommand,CopyObjectCommand}};
 }
@@ -22,14 +23,33 @@ test("promotion requires a clean approved version and matching private object id
  await assert.rejects(adapter.promoteQuarantinedObject({sourceObjectKey,destinationObjectKey:objectKey,authorized:true,scanStatus:"pending",reviewStatus:"approved"}),/STORAGE_DOCUMENT_NOT_RELEASED/);
  await assert.rejects(adapter.promoteQuarantinedObject({sourceObjectKey,destinationObjectKey:`documents/${documentId}/33333333-3333-4333-8333-333333333333`,authorized:true,scanStatus:"clean",reviewStatus:"approved"}),/STORAGE_OBJECT_ID_MISMATCH/);
  assert.equal(calls.length,0);
- const result=await adapter.promoteQuarantinedObject({sourceObjectKey,destinationObjectKey:objectKey,authorized:true,scanStatus:"clean",reviewStatus:"approved",expectedContentLength:1024});
+ const result=await adapter.promoteQuarantinedObject({sourceObjectKey,destinationObjectKey:objectKey,authorized:true,scanStatus:"clean",reviewStatus:"approved",expectedContentLength:1024,expectedSha256Hex:scannedSha256});
  assert.deepEqual(result,{objectKey,sourceObjectKey,contentLength:1024,sourceRetained:true});
  assert.ok(calls[0] instanceof classes.HeadObjectCommand);
- assert.ok(calls[1] instanceof classes.HeadObjectCommand);
- assert.ok(calls[2] instanceof classes.CopyObjectCommand);
+ assert.ok(calls[1] instanceof classes.GetObjectCommand);
+ assert.ok(calls[2] instanceof classes.HeadObjectCommand);
+ assert.ok(calls[3] instanceof classes.CopyObjectCommand);
  assert.equal(calls[2].input.Key,objectKey);
  assert.equal(calls[2].input.ServerSideEncryption,"AES256");
- assert.ok(calls[3] instanceof classes.HeadObjectCommand);
+ assert.ok(calls[4] instanceof classes.HeadObjectCommand);
+ assert.ok(calls[5] instanceof classes.GetObjectCommand);
+ assert.equal(calls.some(command=>command instanceof classes.DeleteObjectCommand),false);
+});
+test("promotion refuses a quarantine object whose bytes differ from the malware-scanned digest",async()=>{
+ const {adapter,calls,classes}=makeAdapter({sourceBytes:"changed after scan"});
+ await assert.rejects(adapter.promoteQuarantinedObject({
+  sourceObjectKey:`quarantine/${documentId}/${versionId}`,destinationObjectKey:objectKey,
+  authorized:true,scanStatus:"clean",reviewStatus:"approved",expectedContentLength:1024,expectedSha256Hex:scannedSha256
+ }),/STORAGE_SCAN_DIGEST_MISMATCH/);
+ assert.equal(calls.some(command=>command instanceof classes.CopyObjectCommand),false);
+});
+test("promotion verifies destination bytes against the scanned digest after copy",async()=>{
+ const {adapter,calls,classes}=makeAdapter({destinationBytes:"different destination bytes"});
+ await assert.rejects(adapter.promoteQuarantinedObject({
+  sourceObjectKey:`quarantine/${documentId}/${versionId}`,destinationObjectKey:objectKey,
+  authorized:true,scanStatus:"clean",reviewStatus:"approved",expectedContentLength:1024,expectedSha256Hex:scannedSha256
+ }),/STORAGE_PROMOTION_VERIFICATION_FAILED/);
+ assert.equal(calls.some(command=>command instanceof classes.CopyObjectCommand),true);
  assert.equal(calls.some(command=>command instanceof classes.DeleteObjectCommand),false);
 });
 test("promotion retry reuses an existing exact private destination without overwriting it",async()=>{
