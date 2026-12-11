@@ -73,6 +73,9 @@ test("automatic document release migration adds auditable admin access blocks wi
  assert.match(migration,/document\.access_blocked/);
  assert.match(migration,/document\.access_unblocked/);
  assert.doesNotMatch(migration,/public_url|public_read|signed_url/i);
+ assert.match(schema,/access_blocked_at timestamptz/i);
+ assert.match(schema,/document\\.auto_released/);
+ assert.match(schema,/document\\.access_blocked/);
 });
 
 test("account schema separates login identifier from verified recovery email", async () => {
