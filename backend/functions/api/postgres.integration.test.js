@@ -490,6 +490,32 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     new Set([companyDocumentId,profileDocumentId,platformAgreementDocumentId,preAssignmentPartnerDocumentId,legacySharedDocumentId]));
   assert.equal((await repository.listCompanyDocuments(crypto.randomUUID())).total,0);
 
+  // A verified company can upload its own platform agreement without a lead.
+  // This exercises both the role allowlist and the profile-scoped repository query.
+  const companyAgreementUploadId=crypto.randomUUID(),companyAgreementVersionId=crypto.randomUUID();
+  const companyAgreementUpload=await repository.createDocumentUploadIntent({
+    documentId:companyAgreementUploadId,versionId:companyAgreementVersionId,leadId:null,
+    partnerId:null,companyId,category:"platform_company_contract",audience:"company_and_admin",
+    title:"Подписанный договор с OBEKTIKA",filename:"platform-agreement.pdf",
+    contentType:"application/pdf",contentLength:2048,
+    storageKey:`quarantine/${companyAgreementUploadId}/${companyAgreementVersionId}`,
+    uploadExpiresAt:new Date(Date.parse(now)+3600000).toISOString(),
+    actorRole:"company",actorUserId:"synthetic-company-uploader",
+    createdAt:new Date(Date.parse(now)+3600).toISOString()
+  });
+  assert.equal(companyAgreementUpload.created,true);
+  const companyAgreementIntent=await repository.getDocumentUploadIntent({
+    documentId:companyAgreementUploadId,versionId:companyAgreementVersionId,
+    actorRole:"company",tenantId:companyId,userId:"synthetic-company-uploader"
+  });
+  assert.equal(companyAgreementIntent.category,"platform_company_contract");
+  assert.equal(companyAgreementIntent.leadId,null);
+  assert.equal(companyAgreementIntent.companyId,companyId);
+  assert.equal((await repository.getDocumentUploadIntent({
+    documentId:companyAgreementUploadId,versionId:companyAgreementVersionId,
+    actorRole:"company",tenantId:crypto.randomUUID(),userId:"synthetic-company-uploader"
+  })),null);
+
   await assert.rejects(
     pool.query("update documents set title='tampered title' where document_id=$1",[partnerDocumentId]),
     /DOCUMENT_IDENTITY_IMMUTABLE/
