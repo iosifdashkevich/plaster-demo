@@ -1170,6 +1170,44 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           .map(({ partnerId, companyId, ...document }) => document);
         return response(200, { documents, total: result.total, limit, offset }, origin);
       }
+      const documentReviewMatch = path.match(/^\\/admin\\/documents\\/([0-9a-f-]{36})\\/versions\\/([0-9a-f-]{36})\\/review$/i);
+      if (method === "POST" && documentReviewMatch) {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal?.userId) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        if (typeof repository.reviewDocumentVersion !== "function")
+          return response(503, { error: "DOCUMENT_REVIEW_NOT_CONFIGURED" }, origin);
+        let body;
+        try { body = readBody(event); }
+        catch (error) {
+          return response(error.message === "BODY_TOO_LARGE" ? 413 : 400,
+            { error: error.message === "BODY_TOO_LARGE" ? "BODY_TOO_LARGE" : "INVALID_REQUEST_BODY" }, origin);
+        }
+        const decision = cleanString(body.decision, 16);
+        const note = typeof body.note === "string" ? body.note.trim() : "";
+        if (!["approved", "rejected"].includes(decision) || note.length > 2000)
+          return response(400, { error: "INVALID_DOCUMENT_REVIEW_DECISION" }, origin);
+        let result;
+        try {
+          result = await repository.reviewDocumentVersion({
+            documentId: documentReviewMatch[1], versionId: documentReviewMatch[2],
+            decision, note, actorSubject: principal.userId, reviewedAt: new Date().toISOString()
+          });
+        } catch (error) {
+          if (error?.code === "42P01" || error?.code === "42703")
+            return response(503, { error: "DOCUMENT_REGISTRY_MIGRATION_REQUIRED" }, origin);
+          throw error;
+        }
+        if (result?.notFound) return response(404, { error: "DOCUMENT_VERSION_NOT_FOUND" }, origin);
+        if (result?.notReviewable)
+          return response(409, { error: "DOCUMENT_VERSION_NOT_READY_FOR_REVIEW" }, origin);
+        if (result?.conflict) return response(409, { error: "DOCUMENT_VERSION_ALREADY_REVIEWED" }, origin);
+        if (!result?.reviewed) return response(503, { error: "DOCUMENT_REVIEW_FAILED" }, origin);
+        return response(200, {
+          documentId: documentReviewMatch[1], versionId: documentReviewMatch[2],
+          reviewStatus: result.decision, reviewedAt: result.reviewedAt
+        }, origin);
+      }
+
       if (method === "GET" && path === "/admin/documents") {
         const principal = await auth?.requireAdmin?.(event);
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
