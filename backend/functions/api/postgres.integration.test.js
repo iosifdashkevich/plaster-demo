@@ -511,6 +511,9 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(companyAgreementIntent.category,"platform_company_contract");
   assert.equal(companyAgreementIntent.leadId,null);
   assert.equal(companyAgreementIntent.companyId,companyId);
+  const companyDocsAfterAgreementUpload=await repository.listCompanyDocuments(companyId,{includeLeadDocuments:true,limit:25,offset:0});
+  assert.ok(companyDocsAfterAgreementUpload.items.some(item=>item.documentId===companyAgreementUploadId),
+    "the verified company must see its newly uploaded platform agreement in its own registry");
   assert.equal((await repository.getDocumentUploadIntent({
     documentId:companyAgreementUploadId,versionId:companyAgreementVersionId,
     actorRole:"company",tenantId:crypto.randomUUID(),userId:"synthetic-company-uploader"
