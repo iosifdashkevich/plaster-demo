@@ -336,13 +336,17 @@ async function loadCommissionSettlements(){
     field("Фактически распределено партнёру",money(item.partnerDistributed)),
     field("Остаток партнёрской доли",money(item.partnerRemaining)),
     field("Остаток платформы из полученной комиссии",money(item.platformRetainedFromReceived)));
-   if(item.poolOutstanding>0){
-    card.append(actionButton("Зафиксировать поступление от компании","",()=>recordCommissionSettlement("receipt",item.leadId,item.poolOutstanding)));
-   }
-   const availableForPartner=Math.max(0,Math.min(item.partnerRemaining,item.poolReceived-item.partnerDistributed));
-   if(availableForPartner>0){
-    card.append(actionButton("Зафиксировать выплату партнёру · до "+money(availableForPartner),"secondary",
-     ()=>recordCommissionSettlement("distribution",item.leadId,availableForPartner)));
+   if(item.legacyHistory){
+    card.append(el("p","muted","По этой сделке уже есть записи старого комиссионного реестра. Новые операции временно заблокированы, чтобы не задвоить поступления или выплаты. Сначала требуется сверить исторические переводы."));
+   }else{
+    if(item.poolOutstanding>0){
+     card.append(actionButton("Зафиксировать поступление от компании","",()=>recordCommissionSettlement("receipt",item.leadId,item.poolOutstanding)));
+    }
+    const availableForPartner=Math.max(0,Math.min(item.partnerRemaining,item.poolReceived-item.partnerDistributed));
+    if(availableForPartner>0){
+     card.append(actionButton("Зафиксировать выплату партнёру · до "+money(availableForPartner),"secondary",
+      ()=>recordCommissionSettlement("distribution",item.leadId,availableForPartner)));
+    }
    }
    root.append(card);
   });
