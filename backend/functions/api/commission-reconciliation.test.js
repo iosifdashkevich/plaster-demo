@@ -324,9 +324,9 @@ test("odd-kopek partner commission is split without losing or creating a kopek",
   const repo = repositoryWithQueries([
     { rows: [{
       lead_id:"lead-odd-cents",estimate_amount:"5.00",partner_amount:"0.05",
-      customer_advance_required:"0.08",contract_signed_at:"2026-12-10T12:00:00.000Z",
+      customer_advance_required:"0.40",contract_signed_at:"2026-12-10T12:00:00.000Z",
       object_accepted_at:null,city:"Москва",object_type:"Квартира",contract_amount:"5.00",
-      lead_status:"contract",customer_paid:"0.08"
+      lead_status:"contract",customer_paid:"0.40"
     }] },
     { rows: [] }
   ]);
@@ -341,7 +341,7 @@ test("recorded odd-kopek partner installments reconcile to the exact commission"
   const repo = repositoryWithQueries([
     { rows: [{
       lead_id:"lead-odd-paid",estimate_amount:"5.00",partner_amount:"0.05",
-      customer_advance_required:"0.08",contract_signed_at:"2026-12-10T12:00:00.000Z",
+      customer_advance_required:"0.40",contract_signed_at:"2026-12-10T12:00:00.000Z",
       object_accepted_at:null,city:"Москва",object_type:"Квартира",contract_amount:"5.00",
       lead_status:"contract",customer_paid:"0.08"
     }] },
