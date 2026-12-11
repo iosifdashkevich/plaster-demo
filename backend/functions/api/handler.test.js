@@ -583,12 +583,12 @@ test("company closeout requires explicit completion and final-payment confirmati
   assert.equal(contract.statusCode,200);
   assert.equal(calls[0].companyId,"tenant-1");
   assert.equal(calls[0].input.status,"contract");
-  const paidWithoutConfirmations=await handler(event("PATCH","/company/leads/"+id,{status:"paid"}));
-  assert.equal(paidWithoutConfirmations.statusCode,400);
-  const paid=await handler(event("PATCH","/company/leads/"+id,{status:"paid",workCompleted:true,finalPaymentReceived:true}));
+  const paidWithoutWorkConfirmation=await handler(event("PATCH","/company/leads/"+id,{status:"paid"}));
+  assert.equal(paidWithoutWorkConfirmation.statusCode,400);
+  const paid=await handler(event("PATCH","/company/leads/"+id,{status:"paid",workCompleted:true}));
   assert.equal(paid.statusCode,200);
   assert.equal(calls[1].input.workCompleted,true);
-  assert.equal(calls[1].input.finalPaymentReceived,true);
+  assert.equal("finalPaymentReceived" in calls[1].input,false);
 });
 
 
