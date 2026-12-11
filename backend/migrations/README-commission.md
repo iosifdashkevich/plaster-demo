@@ -75,3 +75,18 @@ Migration `20261229_company_commission_settlement_ledgers.sql` adds:
 - `company_commission_balance_by_lead`: read-only due/received/outstanding and partner/platform distribution summary.
 
 This migration is a protected additive storage layer. The current API still contains legacy customer-receipt eligibility and payout paths; those consumers must be switched in a subsequent tested release before this new model becomes the live source of financial status. Do not remove legacy tables or apply this migration to production outside the approved release.
+
+
+# Current OBEKTIKA operating model — supersedes legacy customer-payment rules above
+
+The operational model is now:
+1. The construction company owes and transfers the full agreed commission pool (5–8% of the approved estimate) directly to OBEKTIKA.
+2. OBEKTIKA records that company-to-platform commission receipt.
+3. The administrator separately records actual partner distributions within the partner's agreed 1–3% entitlement.
+4. The remainder of the received pool is retained by OBEKTIKA.
+5. The approved estimate is the same amount as the main contract and is the sole commission base. Additional work outside it is excluded.
+6. Customer payments are paid directly to the construction company. OBEKTIKA does not process, receive, verify, reconcile, or gate its commission on customer payments.
+
+The partner cabinet now reads the new partner distribution ledger. The company cabinet reports only contact, approved estimate/main contract amount, documents and work progress. Object closeout requires work completion only. Commission setup no longer requests an 8% customer advance or contract/acceptance milestone dates.
+
+Legacy customer payment and legacy commission payout write endpoints return HTTP 410. Legacy read-only history remains retained. Existing deals with rows in the old `commission_payments` ledger are flagged and blocked from new ledger entries until their history is reconciled. The new settlement migration is additive and must be applied through the approved release before production operations are enabled.
