@@ -1241,7 +1241,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           filename:intent.filename,contentType:intent.contentType},origin);
       }
 
-      const documentPublishMatch = path.match(/^\\/admin\\/documents\\/([0-9a-f-]{36})\\/versions\\/([0-9a-f-]{36})\\/publish$/i);
+      const documentPublishMatch = path.match(/^\/admin\/documents\/([0-9a-f-]{36})\/versions\/([0-9a-f-]{36})\/publish$/i);
       if (method === "POST" && documentPublishMatch) {
         const principal = await auth?.requireAdmin?.(event);
         if (!principal?.userId) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
