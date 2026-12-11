@@ -1087,10 +1087,12 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const locked=await client.query(
         `select 1 from commission_payments where lead_id=$1
          union all select 1 from verified_payments where lead_id=$1
+         union all select 1 from company_deal_reports where lead_id=$1
+            and (estimate_amount is not null or contract_amount is not null or coalesce(payment_amount,0)>0)
          union all select 1 from deal_commission_terms where lead_id=$1
            and (contract_signed_at is not null or object_accepted_at is not null)
          limit 1`,[leadId]);
-      if(locked.rowCount)return {conflict:true,reason:"COMMISSION_TERMS_LOCKED_AFTER_PAYMENT_OR_MILESTONE"};
+      if(locked.rowCount)return {conflict:true,reason:"COMMISSION_TERMS_LOCKED_AFTER_FINANCIAL_EVENT"};
       if (lead.rows[0].status !== "approved") return {conflict:true,reason:"COMMISSION_TERMS_MUST_BE_LOCKED_BEFORE_TRANSFER"};
       if (!companyId) return {conflict:true,reason:"COMMISSION_COMPANY_REQUIRED"};
       const company=await client.query("select company_id from companies where company_id=$1 and status='active'",[companyId]);
