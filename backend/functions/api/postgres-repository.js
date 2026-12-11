@@ -1726,8 +1726,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     const result=await pool.query(
       `select d.document_id,v.document_version_id,v.storage_key
        from documents d join document_versions v on v.document_id=d.document_id
-       where d.deleted_at is null and v.upload_status='available'
-         and v.quarantine_deleted_at is null
+       where v.upload_status='available' and v.quarantine_deleted_at is null
        order by v.uploaded_at asc limit $1`,[safeLimit]
     );
     return result.rows.map(row=>({documentId:row.document_id,versionId:row.document_version_id,objectKey:row.storage_key}));
@@ -1736,7 +1735,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   async function getPendingPublishedQuarantineCleanup({documentId,versionId}={}) {
     const result=await pool.query(
       `select v.storage_key from documents d join document_versions v on v.document_id=d.document_id
-       where d.document_id=$1 and v.document_version_id=$2 and d.deleted_at is null
+       where d.document_id=$1 and v.document_version_id=$2
          and v.upload_status='available' and v.quarantine_deleted_at is null limit 1`,
       [documentId,versionId]
     );
