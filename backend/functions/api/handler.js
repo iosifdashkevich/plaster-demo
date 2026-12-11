@@ -852,47 +852,32 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (result.conflict) return response(409, { error: result.reason }, origin);
         return response(201, result, origin);
       }
-      const commissionTermsRoute = /^\/admin\/leads\/([0-9a-f-]{36})\/commission$/.exec(path);
+      const commissionTermsRoute = /^\\/admin\\/leads\\/([0-9a-f-]{36})\\/commission$/.exec(path);
       if (commissionTermsRoute && method === "PUT") {
         const principal = await auth?.requireAdmin?.(event);
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        if (typeof repository.saveCommissionTerms !== "function")
+          return response(503, { error: "COMMISSION_REPOSITORY_NOT_CONFIGURED" }, origin);
         const body = readBody(event);
-        const estimateRaw = String(body.estimateAmount ?? "").trim();
-        const poolRaw = String(body.totalPoolPercent ?? "").trim();
-        const partnerRaw = String(body.partnerPercent ?? "").trim();
-        const estimate = Number(estimateRaw), poolRate = Number(poolRaw);
-        const partnerRate = Number(partnerRaw);
-        const companyId = cleanString(body.companyId, 36);
-        // The customer advance threshold is a platform rule, not an admin-entered value:
-        // at least 8% of the approved estimate (rounded to kopeks).
-        const advance = Number.isFinite(estimate) && estimate > 0 ? Math.round(Math.round(estimate * 100) * 8 / 100) / 100 : NaN;
-        const amountHasKopekPrecision = value => /^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(value);
-        const signedAt = cleanString(body.contractSignedAt, 40);
-        const acceptedAt = cleanString(body.objectAcceptedAt, 40);
-        const dateParts = new Intl.DateTimeFormat("en-US", { timeZone: BUSINESS_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
-        const dateValues = Object.fromEntries(dateParts.map(part => [part.type, part.value]));
-        const today = `${dateValues.year}-${dateValues.month}-${dateValues.day}`;
-        // No backdating: deal dates must be today or later.
-        const validDate = value => !value || (/^\d{4}-\d{2}-\d{2}T12:00:00\.000Z$/.test(value) &&
-          !Number.isNaN(Date.parse(value)) && new Date(value).toISOString() === value && value.slice(0,10) >= today);
-        if (!amountHasKopekPrecision(estimateRaw) || !amountHasKopekPrecision(poolRaw) || !amountHasKopekPrecision(partnerRaw) ||
-            !Number.isFinite(estimate) || estimate <= 0 ||
-            !Number.isFinite(poolRate) || poolRate < 5 || poolRate > 8 ||
-            !Number.isFinite(partnerRate) || partnerRate < 1 || partnerRate > 3 ||
-            !/^[0-9a-f-]{36}$/i.test(companyId) ||
-            partnerRate >= poolRate ||
-            !Number.isFinite(advance) || advance < 0 || advance > estimate ||
-            !validDate(signedAt) || !validDate(acceptedAt) || (acceptedAt && !signedAt) || (signedAt && acceptedAt && acceptedAt < signedAt))
-          return response(400, { error: "INVALID_COMMISSION_TERMS" }, origin);
-        const result = await repository.saveCommissionTerms(commissionTermsRoute[1], {
-          estimateAmount: estimate, totalPoolPercent: poolRate, platformPercent: poolRate-partnerRate,
-          partnerPercent: partnerRate, companyId, customerAdvanceRequired: advance,
-          contractSignedAt: signedAt || null, objectAcceptedAt: acceptedAt || null,
-          actorSubject: principal.userId, confirmedAt: new Date().toISOString()
+        const estimateRaw=String(body.estimateAmount??"").trim();
+        const poolRaw=String(body.totalPoolPercent??"").trim();
+        const partnerRaw=String(body.partnerPercent??"").trim();
+        const estimate=Number(estimateRaw),poolRate=Number(poolRaw),partnerRate=Number(partnerRaw);
+        const companyId=cleanString(body.companyId,36);
+        const amountHasKopekPrecision=value=>/^(?:\\d+(?:\\.\\d{1,2})?|\\.\\d{1,2})$/.test(value);
+        if(!amountHasKopekPrecision(estimateRaw)||!amountHasKopekPrecision(poolRaw)||!amountHasKopekPrecision(partnerRaw)||
+          !Number.isFinite(estimate)||estimate<=0||estimate>999999999999||
+          !Number.isFinite(poolRate)||poolRate<5||poolRate>8||
+          !Number.isFinite(partnerRate)||partnerRate<1||partnerRate>3||partnerRate>=poolRate||
+          !/^[0-9a-f-]{36}$/i.test(companyId))
+          return response(400,{error:"INVALID_COMMISSION_TERMS"},origin);
+        const result=await repository.saveCommissionTerms(commissionTermsRoute[1],{
+          estimateAmount:estimate,totalPoolPercent:poolRate,partnerPercent:partnerRate,companyId,
+          actorSubject:principal.userId,confirmedAt:new Date().toISOString()
         });
-        if (!result) return response(404, { error: "LEAD_NOT_FOUND" }, origin);
-        if (result.conflict) return response(409, { error: result.reason || "COMMISSION_TERMS_CONFLICT" }, origin);
-        return response(200, { terms: result }, origin);
+        if(!result)return response(404,{error:"LEAD_NOT_FOUND"},origin);
+        if(result.conflict)return response(409,{error:result.reason||"COMMISSION_TERMS_CONFLICT"},origin);
+        return response(200,{terms:result},origin);
       }
       const commissionMilestonesRoute = /^\/admin\/leads\/([0-9a-f-]{36})\/commission-milestones$/.exec(path);
       if (commissionMilestonesRoute && method === "PATCH") {
