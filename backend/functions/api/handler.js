@@ -1068,22 +1068,28 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (actorRole === "company" && upload.leadId && !companyVerified) {
           return response(403, { error: "COMPANY_REPRESENTATIVE_NOT_VERIFIED" }, origin);
         }
-        let object, scan;
+        let object;
         try {
           object = await storage.inspectQuarantineObject({
             objectKey: upload.objectKey, expectedContentLength: upload.contentLength
-          });
-          scan = await scanner.scanQuarantineObject({
-            objectKey: upload.objectKey, expectedContentType: upload.contentType,
-            expectedContentLength: upload.contentLength
           });
         } catch (error) {
           if (error?.code === "STORAGE_OBJECT_LENGTH_MISMATCH")
             return response(409, { error: "DOCUMENT_UPLOAD_LENGTH_MISMATCH" }, origin);
           return response(503, { error: "DOCUMENT_INSPECTION_UNAVAILABLE" }, origin);
         }
+        // Verify the stored object size before passing any bytes to the malware scanner.
         if (object.contentLength !== upload.contentLength)
           return response(409, { error: "DOCUMENT_UPLOAD_LENGTH_MISMATCH" }, origin);
+        let scan;
+        try {
+          scan = await scanner.scanQuarantineObject({
+            objectKey: upload.objectKey, expectedContentType: upload.contentType,
+            expectedContentLength: upload.contentLength
+          });
+        } catch {
+          return response(503, { error: "DOCUMENT_INSPECTION_UNAVAILABLE" }, origin);
+        }
         if (!scan || !["clean","infected","error"].includes(scan.status) ||
             !/^[0-9a-f]{64}$/.test(scan.sha256Hex || ""))
           return response(503, { error: "DOCUMENT_SCAN_EVIDENCE_INVALID" }, origin);
