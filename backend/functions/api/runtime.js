@@ -65,7 +65,7 @@ export function createRuntime({ pool, env = process.env } = {}) {
       })
     : null;
   const emailAuth = createEmailAuthService({
-    repository, security, mailer, publicUrl: env.APP_PUBLIC_URL || "https://iosifdashkevich.github.io/plaster-demo"
+    repository, security, mailer, publicUrl: env.APP_PUBLIC_URL || "https://obektika.ru"
   });
   const storage = createYandexS3DocumentStorageAdapter({ env }); // Disabled unless an explicit Yandex S3 configuration is supplied.
   const scannerProvider = String(env.DOCUMENT_SCANNER_PROVIDER || "").trim().toLowerCase();
