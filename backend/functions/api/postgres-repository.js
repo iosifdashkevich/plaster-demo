@@ -1060,10 +1060,13 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       // because of customer payment events (which OBEKTIKA does not process).
       const locked=await client.query(
         `select 1 from commission_payments where lead_id=$1
+         union all select 1 from verified_payments where lead_id=$1
          union all select 1 from company_commission_receipts where lead_id=$1
          union all select 1 from partner_commission_distributions where lead_id=$1
          union all select 1 from company_deal_reports where lead_id=$1
             and (estimate_amount is not null or contract_amount is not null)
+         union all select 1 from deal_commission_terms where lead_id=$1
+            and (contract_signed_at is not null or object_accepted_at is not null)
          limit 1`,[leadId]);
       if(locked.rowCount)return {conflict:true,reason:"COMMISSION_TERMS_LOCKED_AFTER_FINANCIAL_EVENT"};
       if (lead.rows[0].status !== "approved") return {conflict:true,reason:"COMMISSION_TERMS_MUST_BE_LOCKED_BEFORE_TRANSFER"};
