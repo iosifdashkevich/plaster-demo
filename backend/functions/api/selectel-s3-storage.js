@@ -12,8 +12,8 @@ import {
   createS3CompatibleDocumentStorageAdapter
 } from "./storage-adapter.js";
 
-const SELECTEL_ENDPOINT = "https://s3.ru-1.storage.selcloud.ru";
-const SELECTEL_REGION = "ru-1";
+const SELECTEL_ENDPOINT = "https://s3.ru-6.storage.selcloud.ru";
+const SELECTEL_REGION = "ru-6";
 const BUCKET_PATTERN = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
 
 function configurationError(code) {
@@ -41,7 +41,7 @@ export function createSelectelS3DocumentStorageAdapter({ env = process.env, sdk 
   if (!bucket || !BUCKET_PATTERN.test(bucket) || !accessKeyId || !secretAccessKey) {
     throw configurationError("DOCUMENT_STORAGE_CONFIGURATION_INCOMPLETE");
   }
-  // Pin the first integration to the documented ru-1 endpoint. A different
+  // Pin the first integration to the documented Moscow ru-6 endpoint. A different
   // pool/endpoint must be added deliberately after its endpoint is verified.
   if (endpoint !== SELECTEL_ENDPOINT || region !== SELECTEL_REGION) {
     throw configurationError("DOCUMENT_STORAGE_ENDPOINT_OR_REGION_INVALID");
