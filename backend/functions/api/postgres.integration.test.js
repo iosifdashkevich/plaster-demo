@@ -1423,6 +1423,18 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(Number(settlementBalance.rows[0].partner_remaining),0);
   assert.equal(Number(settlementBalance.rows[0].platform_retained_from_received),4000);
   assert.equal(settlementBalance.rows[0].legacy_history,false);
+
+  // A company can close completed work without reporting or verifying any customer payments.
+  await pool.query("update leads set status='contract' where lead_id=$1",[settlementLeadId]);
+  const workClosedWithoutCustomerPayment=await repository.updateCompanyLead(settlementLeadId,companyId,{
+    status:"paid",note:"Synthetic completed work; no customer payment data supplied",workCompleted:true,
+    actorSubject:"synthetic-company-user",updatedAt:new Date(Date.parse(now)+26000).toISOString()
+  });
+  assert.equal(workClosedWithoutCustomerPayment.status,"paid");
+  const noCustomerPaymentLedger=await pool.query(
+    "select paid_amount from leads where lead_id=$1",[settlementLeadId]);
+  assert.equal(Number(noCustomerPaymentLedger.rows[0].paid_amount),0);
+
   const overEntitlement = await repository.recordPartnerCommissionDistribution({
     leadId:settlementLeadId,amount:0.01,paymentDate,
     referenceCipher:security.encrypt("partner-over-entitlement"),
