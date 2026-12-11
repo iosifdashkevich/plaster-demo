@@ -281,3 +281,12 @@ It requires the same backend-only PostgreSQL, PII encryption/HMAC, and Yandex S3
 - The provider-neutral storage adapter now permits privileged deletion only for exact UUID-shaped `quarantine/{documentId}/{versionId}` keys. It rejects the `documents/` prefix even for privileged callers. The current call sites (expired-upload cleanup and post-publication quarantine cleanup) operate only on quarantine objects.
 - This is an application-level boundary, not a substitute for bucket IAM. The runtime service account and bucket policy must still be scoped to the minimum required actions.
 - For physical deletion by ordinary `DeleteObject`, verify the bucket is `VERSIONING_DISABLED`, not merely suspended. Yandex documents that pausing versioning leaves existing version IDs intact; version-specific erasure requires a separate version-aware process and approved retention policy.
+
+
+### Rejected-document retention policy boundary — 2026-12-11
+- Added a pure, fail-closed retention eligibility evaluator for malware-rejected and administrator-rejected document versions.
+- It requires an explicitly enabled and approved policy, a named approver, an explicitly recorded legalHold=false, a valid terminal-state timestamp, and an explicitly configured duration for the relevant class. No retention period is assumed by default.
+- Malware-rejected objects anchor retention to the scan completion timestamp; administrator-rejected objects anchor it to the recorded review decision timestamp.
+- The evaluator only returns whether an item may enter a separate administrator retention review. It explicitly never authorizes deletion. Any eventual erasure must be a distinct audited action after legal/evidence review and a version-aware storage decision.
+- Added tests for active/unknown holds, missing approval/duration/anchor, future approval, active periods, terminal-state selection and the non-deletion boundary.
+- This is an isolated policy primitive, not connected to the live API, database or cleanup worker. No retention schedule, legal hold, migration, cloud setting, scheduler, object deletion or production behavior has been enabled. A legally approved schedule and persistent hold metadata remain prerequisites for integration.
