@@ -187,6 +187,28 @@ Backend-only environment configuration:
 
 The endpoint and region default to the official Yandex values. The adapter rejects unknown providers, incomplete credentials, non-Yandex endpoints and other regions. It does not expose credentials or object keys to browser clients. Do not commit credentials, place them in frontend configuration, or send them through chat.
 
+#### Mandatory quarantine write protection
+
+The upload adapter signs every quarantine PUT with `If-None-Match: *`, so a valid upload URL can create its object only when that key does not already exist. Yandex Object Storage supports this conditional-write header, but the provider documents that conditional writes are optional unless a bucket policy enforces them. Before enabling uploads, add an explicit bucket-policy **Deny** for `s3:PutObject` to the `quarantine/*` prefix whenever `s3:if-none-match` is absent. Keep the rule scoped to `quarantine/*`; do not apply this particular condition to `documents/*`, where the backend uses server-side CopyObject during approved publication.
+
+For the current bucket, the policy statement to add is:
+
+```json
+{
+  "Effect": "Deny",
+  "Principal": "*",
+  "Action": "s3:PutObject",
+  "Resource": "arn:aws:s3:::obektika-documents-2026/quarantine/*",
+  "Condition": {
+    "Null": {
+      "s3:if-none-match": "true"
+    }
+  }
+}
+```
+
+This is an additional deny rule, not a complete bucket policy. Preserve the existing least-privilege allow rules. After applying it, verify with synthetic data that the signed upload with `If-None-Match: *` succeeds once, a second PUT to the same key fails with `412 Precondition Failed`, and the backend can still copy an approved test object from `quarantine/` to `documents/`. Do not enable real uploads until these checks pass.
+
 Document publication is serialized per document version with a PostgreSQL session-level advisory lock. The lock is acquired with `pg_try_advisory_lock`; a concurrent publisher receives HTTP 409 (`DOCUMENT_PUBLICATION_IN_PROGRESS`) without reading or mutating storage. The lock is held across the private object copy, database availability commit and quarantine cleanup, then explicitly released. If lock release fails, the database connection is discarded rather than returned to the pool. This uses PostgreSQL's existing advisory-lock facility and requires no schema migration. The quarantine source is deleted only after the database confirms publication; failed copy, verification or commit leaves the source available for retry.
 
 Yandex Object Storage documents `aws:kms` as its explicit S3 server-side-encryption option; this test bucket has no KMS key configured, so the adapter intentionally omits the AWS `AES256` header. The generic adapter retains its existing default for other compatible providers.
