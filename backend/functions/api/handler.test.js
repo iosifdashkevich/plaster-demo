@@ -1293,6 +1293,22 @@ test("company representative can submit own profile evidence before verification
   assert.equal(repositoryCalls, 1);
 });
 
+test("company estimate and signed deal documents are shared with the assigned partner and company",async()=>{
+ let saved;
+ const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+  getCompanyProfile:async()=>({status:"active",representativeVerificationStatus:"verified"}),
+  createDocumentUploadIntent:async record=>(saved=record,{created:true})};
+ const auth={requireRole:async()=>({companyId:"company-1",userId:"company-user",status:"active"})};
+ const storage={enabled:true,createQuarantineUpload:async input=>({objectKey:`quarantine/${input.documentId}/${input.versionId}`,
+  uploadUrl:"https://private.example/upload",expiresAt:"2026-12-11T12:02:00.000Z",requiredHeaders:{}})};
+ const result=await createHandler({repository,auth,storage,security:testSecurity,scanner:{enabled:false}})(
+  event("POST","/documents/upload-intents",{category:"company_estimate",leadId:"11111111-1111-4111-8111-111111111111",
+   filename:"estimate.pdf",contentType:"application/pdf",contentLength:1024}));
+ assert.equal(result.statusCode,201);
+ assert.equal(saved.audience,"assigned_parties_and_admin");
+ assert.equal(saved.companyId,"company-1");
+});
+
 test("document upload intent validates metadata and never trusts caller tenant IDs", async () => {
   let storageCalls = 0;
   const repository = { ready: true, insertApplication: async x => x, insertLead: async x => x,
