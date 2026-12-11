@@ -72,7 +72,7 @@
 <section id="loginPanel" class="panel login"><div class="head"><h1>Вход администратора</h1></div><p class="muted">Авторизация через защищённый сервер. Демо-аккаунтов и локальных тестовых записей нет.</p><form id="loginForm"><div class="field"><label for="email">Администратор (email)</label><input id="email" type="email" autocomplete="username" required></div><div class="field"><label for="password">Пароль</label><input id="password" type="password" autocomplete="current-password" required></div><button class="btn" type="submit" id="loginBtn">Войти</button></form><p class="muted"><a href="./account.html?action=forgot">Забыли пароль?</a> · <a href="./account.html?action=resend">Подтвердить email повторно</a></p>
 </section>
 <section id="workspace" class="hidden"><div class="panel"><div class="head"><h1>Панель управления</h1><button class="btn danger" id="logoutBtn" type="button">Выйти</button></div><p class="muted">Данные загружаются из API. Все решения и изменения статусов подтверждаются сервером.</p><div id="notice" class="alert hidden" role="status"></div><div class="tabs"><button class="tab active" data-tab="applications">Заявки партнёров</button><button class="tab" data-tab="partners">Партнёры</button><button class="tab" data-tab="leads">Рекомендации клиентов</button><button class="tab" data-tab="companies">Компании</button><button class="tab" data-tab="reports">Отчёты компаний</button><button class="tab" data-tab="commission">Комиссии</button><button class="tab" data-tab="documents">Документы</button></div></div>
-<section class="panel" id="overviewPanel"><div class="head"><h2>Сводка проекта</h2><button class="btn secondary" id="reloadOverview">Обновить сводку</button></div><p class="muted">Общие показатели воронки. Сумма оплат включает только платежи, подтверждённые администратором.</p><div id="overview" class="grid"><p class="muted">Загрузите сводку.</p></div></section>
+<section class="panel" id="overviewPanel"><div class="head"><h2>Сводка проекта</h2><button class="btn secondary" id="reloadOverview">Обновить сводку</button></div><p class="muted">Общие показатели воронки. Комиссионные поступления от строительных компаний и выплаты партнёрам отображаются отдельно в разделе «Комиссии».</p><div id="overview" class="grid"><p class="muted">Загрузите сводку.</p></div></section>
 <section class="panel" id="applicationsTab"><div class="head"><h2>Новые партнёры · заявки на подключение</h2><button class="btn secondary" id="reloadApplications">Обновить</button></div><p class="muted">Здесь заявки людей и компаний, которые хотят стать партнёрами. Проверка и одобрение выполняются отдельно.</p><div class="field"><label for="applicationFilter">Статус заявки</label><select id="applicationFilter"><option value="">Все</option><option value="pending_review">На проверке</option><option value="needs_info">Нужно уточнение</option><option value="approved">Одобрены</option><option value="rejected">Отклонены</option></select></div><div id="applications" class="list"><p class="muted">Войдите и загрузите очередь.</p></div><p id="applicationPager" class="muted"></p><button class="btn secondary hidden" id="moreApplications">Загрузить ещё</button><div class="partner-workspace-section"><h3>Действующие партнёры · их заявки клиентов</h3><p class="muted">Партнёры сгруппированы отдельно. Нажмите на партнёра, чтобы раскрыть переданные им рекомендации и статусы клиентов.</p><button class="btn secondary" id="reloadPartnerApplications" type="button">Обновить партнёров</button><div id="partnerApplications" class="list" style="margin-top:14px"><p class="muted">Загрузите список партнёров.</p></div></div></section>
 <section class="panel hidden" id="partnersTab"><div class="head"><h2>Действующие партнёры</h2><div class="actions"><button class="btn secondary" id="partnerArchiveToggle" type="button">Показать архив</button><button class="btn secondary" id="reloadPartners">Обновить</button></div></div><div id="partnerListView"><p class="muted">Партнёры с активированными кабинетами. Выберите партнёра, чтобы открыть его отдельную карточку с клиентами и рекомендациями.</p><div class="field"><label for="partnerSearch">Поиск партнёра</label><input id="partnerSearch" type="search" placeholder="ФИО, компания, город или направление" maxlength="100"></div><div id="partners" class="list"><p class="muted">Загрузите партнёров.</p></div><p id="partnerPager" class="muted"></p></div><div id="partnerDetail" class="hidden"></div></section><section class="panel hidden" id="leadsTab"><div class="head"><h2>Рекомендации клиентов</h2><button class="btn secondary" id="reloadLeads">Обновить</button></div><div class="grid"><div class="field"><label for="leadFilter">Статус</label><select id="leadFilter"><option value="">Все</option><option>submitted</option><option>duplicate_check</option><option>approved</option><option>duplicate</option><option>rejected</option><option>needs_info</option><option>transferred</option><option>in_progress</option><option>contract</option><option>paid</option><option>reward_due</option><option>reward_paid</option><option>closed</option></select></div><div class="field"><label for="leadSearch">Поиск по городу, типу объекта или услуге</label><input id="leadSearch" type="search" maxlength="80" placeholder="Например: Москва, квартира, приёмка"></div><div class="actions"><button class="btn" type="button" id="searchLeads">Найти</button><button class="btn secondary" type="button" id="clearLeadSearch">Сбросить поиск</button></div></div><div id="leads" class="list"><p class="muted">Войдите и загрузите рекомендации.</p></div><p id="leadPager" class="muted"></p><button class="btn secondary hidden" id="moreLeads">Загрузить ещё</button></section>
 <section class="panel hidden" id="companiesTab"><div class="head"><h2>Действующие строительные компании</h2><div class="actions"><button class="btn secondary" id="companyArchiveToggle" type="button">Показать архив</button><button class="btn secondary" id="reloadCompanies">Обновить</button></div></div>
@@ -497,40 +497,23 @@ function commissionStatus(t,kind,amount){
  if(paid)return "Подтверждено: "+money(paid.amount)+" · "+(paid.paymentDate||"дата не указана");
  return t.eligibility?.[kind]?"Условие выполнено — ожидает подтверждения перевода":"Пока не наступил срок выплаты";
 }
-function partnerLeadFinance(l,t){
- const box=el("details","partner-finance"),summary=el("summary","","Договор, поступления и комиссия");
+function partnerLeadFinance(lead,settlement){
+ const box=el("details","partner-finance"),summary=el("summary","","Комиссия OBEKTIKA по сделке");
  box.append(summary);
- const section=(title)=>{const s=el("div","partner-finance-section");s.append(el("h4","",title));box.append(s);return s};
- const deal=section("Договор и деньги клиента");
- deal.append(field("Сумма договора / утверждённая смета",Number(t?.estimateAmount)>0?money(t.estimateAmount):"Не утверждена"),field("Компания отчиталась об оплате",money(l.paidAmount)));
- if(t)deal.append(field("Поступило от клиента — подтверждено администратором",money(t.customerPaid)),
-  field("Комиссионная база (утверждённая смета; дополнительные работы не учитываются)",money(t.estimateAmount)),
-  field("Дата подписания договора",t.contractSignedAt||"Не отмечена"),
-  field("Дата приёмки объекта",t.objectAcceptedAt||"Не отмечена"));
- else deal.append(el("p","muted","Комиссионные условия для этой рекомендации пока не настроены. Подтверждённые поступления и доли комиссии появятся после настройки."));
- const customerLedger=section("Подтверждённые поступления от клиента");
- if(l.customerPayments?.length){
-  l.customerPayments.forEach(p=>{const line=el("div","partner-finance-payment");line.append(el("strong","",money(p.amount)+" · "+(p.paymentDate||"дата не указана")),el("p","muted","Платёж подтверждён администратором · "+(p.reference||"без номера")),el("p","muted","Подтвердил: "+(p.confirmedBy||"администратор")));customerLedger.append(line)});
- }else customerLedger.append(el("p","muted","Подтверждённых поступлений пока нет."));
- if(t){
-  const pool=section("Распределение комиссии · только администратор");
-  pool.append(field("Общий комиссионный пул",t.totalPoolPercent+"% · "+money(addMoney(t.adminAmount,t.partnerAmount))),
-   field("Площадка · остаток пула",Number(t.platformPercent)+"% · "+money(t.adminAmount)),
-   field("Комиссия партнёра",t.partnerPercent+"% · "+money(t.partnerAmount)));
-  const payments=section("Реестр выплат комиссии");
-  const paid=Object.fromEntries((t.payments||[]).map(p=>[p.kind,p]));
-  const parts=[["admin_single","Выплата площадке · одним платежом",t.adminAmount],
-   ["partner_first","Комиссия партнёра · 1-й транш",halfMoney(t.partnerAmount)],
-   ["partner_second","Комиссия партнёра · 2-й транш",subtractMoney(t.partnerAmount,halfMoney(t.partnerAmount))]];
-  parts.forEach(([kind,label,amount])=>{
-   const line=el("div","partner-finance-payment"),p=paid[kind];
-   line.append(el("strong","",label),el("p","",money(amount)),
-    el("p","muted",commissionStatus(t,kind,amount)));
-   if(p)line.append(el("p","muted","Дата: "+(p.paymentDate||"—")+" · Записал: "+(p.recordedBy||"администратор")));
-   payments.append(line);
-  });
-  payments.append(el("p","muted","Поступление денег от клиента строительной компании и выплата комиссии — разные операции. Статус заявки сам по себе не подтверждает выплату."));
+ box.append(field("Утверждённая смета = сумма основного договора",
+  Number(settlement?.estimateAmount||lead.contractAmount||0)>0?money(settlement?.estimateAmount||lead.contractAmount):"Не утверждена"));
+ if(!settlement){
+  box.append(el("p","muted","Комиссионные условия ещё не заданы либо новый реестр пока не подключён."));
+  return box;
  }
+ box.append(field("Комиссионный пул по условиям",money(settlement.poolDue)),
+  field("Получено OBEKTIKA от строительной компании",money(settlement.poolReceived)),
+  field("Остаток к получению от компании",money(settlement.poolOutstanding)),
+  field("Согласованная доля партнёра",money(settlement.partnerEntitlement)),
+  field("Фактически распределено партнёру",money(settlement.partnerDistributed)),
+  field("Остаток партнёрской доли",money(settlement.partnerRemaining)),
+  field("Остаток платформы из поступившей комиссии",money(settlement.platformRetainedFromReceived)));
+ if(settlement.legacyHistory)box.append(el("p","muted","По сделке есть исторические выплаты старого механизма. Новые операции заблокированы до сверки."));
  return box;
 }
 async function openPartner(partnerId,name,company){
@@ -539,8 +522,8 @@ async function openPartner(partnerId,name,company){
  detail.append(head,field("Компания / ИП",company||"Физическое лицо"),el("p","muted","Клиенты этого партнёра. Нажмите на финансовый блок, чтобы раскрыть договор, поступления и выплаты."));
  const list=el("div","list");list.append(el("p","muted","Загружаем клиентов…"));detail.append(list);detail.scrollIntoView({behavior:"smooth",block:"start"});
  try{
-  const [data,commissionData]=await Promise.all([api("/admin/partners/"+partnerId+"/leads?limit=100&offset=0"),api("/admin/commission").catch(()=>({items:[]}))]);
-  list.replaceChildren();const commissionByLead=new Map((commissionData.items||[]).map(t=>[t.leadId,t]));
+  const [data,settlementData]=await Promise.all([api("/admin/partners/"+partnerId+"/leads?limit=100&offset=0"),api("/admin/commission-settlements").catch(()=>({settlements:[]}))]);
+  list.replaceChildren();const commissionByLead=new Map((settlementData.settlements||[]).map(t=>[t.leadId,t]));
   (data.leads||[]).forEach(l=>{
    const card=el("article","card"),h=el("div","head");h.append(el("h3","",l.clientName||"Клиент"),el("span","status "+l.status,statusNames[l.status]||l.status));
    card.append(h,field("Город",l.city),field("Объект / услуга",(l.objectType||"—")+" · "+(l.requestedService||"—")),
