@@ -7,6 +7,7 @@ const payoutDateMigration = await readFile(new URL("../../migrations/20261223_co
 const schema = await readFile(new URL("../../schema.sql", import.meta.url), "utf8");
 const repository = await readFile(new URL("./postgres-repository.js", import.meta.url), "utf8");
 const adminPage = await readFile(new URL("../../../admin.html", import.meta.url), "utf8");
+const partnerPage = await readFile(new URL("../../../partner.html", import.meta.url), "utf8");
 const contractMigration = await readFile(new URL("../../migrations/20261209_lead_contract_clearance.sql", import.meta.url), "utf8");
 const residualMigration = await readFile(new URL("../../migrations/20261209_commission_partner_1_3_admin_residual.sql", import.meta.url), "utf8");
 const termsLockMigration = await readFile(new URL("../../migrations/20261212_commission_terms_lock_after_customer_payment.sql", import.meta.url), "utf8");
@@ -207,4 +208,17 @@ test("commission payout date guard rejects future dates but allows actual histor
   assert.doesNotMatch(payoutDateMigration,/COMMISSION_PAYMENT_DATE_BACKDATED/);
   assert.match(payoutDateMigration,/create or replace function enforce_commission_payout_integrity/i);
   assert.match(payoutDateMigration,/return new;/i);
+});
+
+
+test("admin and partner finance summaries aggregate currency in integer kopeks", () => {
+  assert.match(repository,/const toKopeks\s*=\s*value\s*=>/);
+  assert.match(repository,/const sumMoney\s*=\s*values\s*=>/);
+  assert.match(repository,/verifiedPaymentAmount:sumMoney/);
+  assert.match(repository,/paidAmount:sumMoney/);
+  assert.match(adminPage,/function moneyCents\(/);
+  assert.match(adminPage,/function addMoney\(/);
+  assert.match(adminPage,/totals\.adminAccrued=addMoney/);
+  assert.match(partnerPage,/function sumMoney\(/);
+  assert.match(partnerPage,/const totalPaid=sumMoney/);
 });
