@@ -1171,6 +1171,72 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         return response(200, { documents, total: result.total, limit, offset }, origin);
       }
 
+      const documentDownloadMatch = path.match(/^\/documents\/([0-9a-f-]{36})\/versions\/([0-9a-f-]{36})\/download$/i);
+      if (method === "GET" && documentDownloadMatch) {
+        const documentId=documentDownloadMatch[1],versionId=documentDownloadMatch[2];
+        let principal,actor,actorRole,partnerId=null,companyId=null;
+        if (event?.queryStringParameters?.role === "admin") {
+          principal=await auth?.requireAdmin?.(event);
+          if(!principal?.userId)return response(401,{error:"ADMIN_AUTH_REQUIRED"},origin);
+          actor={role:"admin",userId:principal.userId};actorRole="admin";
+        } else {
+          principal=await auth?.requireRole?.(event,["partner","company"]);
+          if(!principal?.userId)return response(401,{error:"AUTH_REQUIRED"},origin);
+          actorRole=principal.role;
+          if(actorRole==="partner") {
+            if(!principal.partnerId||principal.status!=="active")return response(401,{error:"PARTNER_AUTH_REQUIRED"},origin);
+            partnerId=principal.partnerId;actor={role:"partner",partnerId};
+          } else if(actorRole==="company") {
+            if(!principal.companyId||principal.status!=="active")return response(401,{error:"COMPANY_AUTH_REQUIRED"},origin);
+            companyId=principal.companyId;
+            if(typeof repository.getCompanyProfile!=="function")return response(503,{error:"COMPANY_PROFILE_NOT_CONFIGURED"},origin);
+            const profile=await repository.getCompanyProfile(companyId);
+            if(!profile)return response(404,{error:"COMPANY_NOT_FOUND"},origin);
+            if(profile.status!=="active")return response(403,{error:"COMPANY_INACTIVE"},origin);
+            actor={role:"company",companyId,companyStatus:profile.status,
+              representativeVerificationStatus:profile.representativeVerificationStatus||"unverified"};
+          } else return response(403,{error:"DOCUMENT_ACCESS_FORBIDDEN"},origin);
+        }
+        if(storage?.enabled!==true||typeof storage.createPrivateDownloadUrl!=="function")
+          return response(503,{error:"DOCUMENT_STORAGE_NOT_CONFIGURED"},origin);
+        if(typeof repository.getDocumentDownloadIntent!=="function"||
+           typeof repository.recordDocumentAccessGrant!=="function")
+          return response(503,{error:"DOCUMENT_ACCESS_NOT_CONFIGURED"},origin);
+        let intent;
+        try {
+          intent=await repository.getDocumentDownloadIntent({documentId,versionId,actorRole,partnerId,companyId});
+        } catch(error) {
+          if(error?.code==="42P01"||error?.code==="42703")
+            return response(503,{error:"DOCUMENT_REGISTRY_MIGRATION_REQUIRED"},origin);
+          throw error;
+        }
+        if(intent?.notFound)return response(404,{error:"DOCUMENT_VERSION_NOT_FOUND"},origin);
+        if(intent?.notAvailable)return response(409,{error:"DOCUMENT_NOT_AVAILABLE"},origin);
+        if(!intent?.document||!canReadDocument(actor,intent.document))
+          return response(404,{error:"DOCUMENT_VERSION_NOT_FOUND"},origin);
+        let signed;
+        try {
+          signed=await storage.createPrivateDownloadUrl({objectKey:intent.objectKey,authorized:true,
+            scanStatus:intent.document.currentVersion.scanStatus,
+            reviewStatus:intent.document.currentVersion.reviewStatus,expiresInSeconds:60});
+        } catch {
+          return response(503,{error:"DOCUMENT_DOWNLOAD_URL_FAILED"},origin);
+        }
+        if(typeof signed?.downloadUrl!=="string"||!signed.downloadUrl.startsWith("https://"))
+          return response(503,{error:"DOCUMENT_DOWNLOAD_URL_FAILED"},origin);
+        try {
+          const grant=await repository.recordDocumentAccessGrant({documentId,versionId,
+            actorSubject:principal.userId,actorRole,partnerId,companyId,grantedAt:new Date().toISOString()});
+          if(!grant?.granted)return response(404,{error:"DOCUMENT_VERSION_NOT_FOUND"},origin);
+        } catch(error) {
+          if(error?.code==="42P01"||error?.code==="42703")
+            return response(503,{error:"DOCUMENT_REGISTRY_MIGRATION_REQUIRED"},origin);
+          throw error;
+        }
+        return response(200,{downloadUrl:signed.downloadUrl,expiresAt:signed.expiresAt,
+          filename:intent.filename,contentType:intent.contentType},origin);
+      }
+
       const documentPublishMatch = path.match(/^\/admin\/documents\/([0-9a-f-]{36})\/versions\/([0-9a-f-]{36})\/publish$/i);
       if (method === "POST" && documentPublishMatch) {
         const principal = await auth?.requireAdmin?.(event);
