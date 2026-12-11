@@ -59,7 +59,6 @@ export function createClamAvScanObject({
     let bytesRead = 0;
     let prefix = Buffer.alloc(0);
     let response = "";
-    let settled = false;
     let resolveResponse;
     let rejectResponse;
     const daemonResult = new Promise((resolve, reject) => {
