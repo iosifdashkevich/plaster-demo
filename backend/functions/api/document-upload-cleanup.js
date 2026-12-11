@@ -44,7 +44,7 @@ export async function cleanupExpiredDocumentUploads({
       summary.failed++;
       summary.errors.push({
         documentId:candidate.documentId,versionId:candidate.versionId,
-        code:typeof error?.message==="string"?error.message:"DOCUMENT_CLEANUP_FAILED"
+        code:typeof error?.code==="string"&&/^[A-Z0-9_]{1,80}$/.test(error.code)?error.code:"DOCUMENT_CLEANUP_FAILED"
       });
     }
   }
