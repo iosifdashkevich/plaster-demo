@@ -64,6 +64,17 @@ test("notifications migration is role-scoped and stores no client contact data",
 });
 
 
+test("automatic document release migration adds auditable admin access blocks without public storage",async()=>{
+ const migration=await readFile(new URL("../../migrations/20261221_document_automatic_release_and_access_block.sql",import.meta.url),"utf8");
+ assert.match(migration,/add column if not exists access_blocked_at timestamptz/i);
+ assert.match(migration,/add column if not exists access_blocked_by text/i);
+ assert.match(migration,/document\.auto_released/);
+ assert.match(migration,/document\.auto_rejected/);
+ assert.match(migration,/document\.access_blocked/);
+ assert.match(migration,/document\.access_unblocked/);
+ assert.doesNotMatch(migration,/public_url|public_read|signed_url/i);
+});
+
 test("account schema separates login identifier from verified recovery email", async () => {
   assert.match(schema, /login_hash text not null unique/i);
   assert.match(schema, /login_cipher text not null/i);
