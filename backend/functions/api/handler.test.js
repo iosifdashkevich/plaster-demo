@@ -1383,3 +1383,48 @@ test("upload completion refuses an object with a different size before scanning"
   assert.equal(scanCalls,0);
   assert.equal(finalizeCalls,0);
 });
+
+test("admin document version review is admin-only and records an exact version decision", async () => {
+  let reviewed;
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    reviewDocumentVersion:async args=>(reviewed=args,{reviewed:true,decision:args.decision,reviewedAt:args.reviewedAt})};
+  const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
+  const url="/admin/documents/11111111-1111-4111-8111-111111111111/versions/22222222-2222-4222-8222-222222222222/review";
+  const denied=await createHandler({repository,auth:{requireAdmin:async()=>null},security})(
+    event("POST",url,{decision:"approved"}));
+  assert.equal(denied.statusCode,401);
+  assert.equal(reviewed,undefined);
+  const handler=createHandler({repository,auth:{requireAdmin:async()=>({userId:"admin-1"})},security});
+  const result=await handler(event("POST",url,{decision:"approved",note:"Сверены реквизиты"}));
+  assert.equal(result.statusCode,200);
+  assert.equal(reviewed.documentId,"11111111-1111-4111-8111-111111111111");
+  assert.equal(reviewed.versionId,"22222222-2222-4222-8222-222222222222");
+  assert.equal(reviewed.actorSubject,"admin-1");
+  assert.equal(reviewed.note,"Сверены реквизиты");
+  assert.equal(JSON.parse(result.body).reviewStatus,"approved");
+});
+
+test("admin document review rejects invalid decisions and oversized notes before repository access", async () => {
+  let calls=0;
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    reviewDocumentVersion:async()=>{calls++;return {reviewed:true,decision:"approved",reviewedAt:"now"};}};
+  const handler=createHandler({repository,auth:{requireAdmin:async()=>({userId:"admin-1"})},
+    security:{encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x}});
+  const url="/admin/documents/11111111-1111-4111-8111-111111111111/versions/22222222-2222-4222-8222-222222222222/review";
+  const invalid=await handler(event("POST",url,{decision:"available"}));
+  assert.equal(invalid.statusCode,400);
+  const oversized=await handler(event("POST",url,{decision:"rejected",note:"x".repeat(2001)}));
+  assert.equal(oversized.statusCode,400);
+  assert.equal(calls,0);
+});
+
+test("admin document review cannot override a version that has not passed scanning", async () => {
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    reviewDocumentVersion:async()=>({notReviewable:true,uploadStatus:"quarantined",scanStatus:"rejected"})};
+  const handler=createHandler({repository,auth:{requireAdmin:async()=>({userId:"admin-1"})},
+    security:{encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x}});
+  const url="/admin/documents/11111111-1111-4111-8111-111111111111/versions/22222222-2222-4222-8222-222222222222/review";
+  const result=await handler(event("POST",url,{decision:"rejected"}));
+  assert.equal(result.statusCode,409);
+  assert.equal(JSON.parse(result.body).error,"DOCUMENT_VERSION_NOT_READY_FOR_REVIEW");
+});
