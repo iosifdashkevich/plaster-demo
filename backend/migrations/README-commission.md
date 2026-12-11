@@ -14,8 +14,10 @@ The commission feature is additive and uses the existing API and PostgreSQL data
 8. Run `backend/migrations/20261210_customer_advance_minimum_8_percent.sql` to raise any existing advance threshold below 8% and add the database constraint.
 9. Run `backend/migrations/20261212_commission_terms_lock_after_customer_payment.sql` to enforce database-level immutability after customer payments or recorded milestones. It does not rewrite existing financial data.
 10. Run `backend/migrations/20261213_verified_payment_integrity_guard.sql` to enforce report ownership, report confirmation, reference presence, and report/contract payment caps for every new verified payment. Existing payment history is not rewritten.
-11. Confirm each statement completes successfully. Do not drop or recreate existing tables.
-12. Redeploy/restart the API service only as part of the approved release.
+11. Run `backend/migrations/20261217_partner_installment_sequence_guard.sql` to enforce the partner first/second installment sequence and partner ownership at the database layer.
+12. Run `backend/migrations/20261219_commission_payout_integrity_guard.sql` to enforce payout eligibility, exact installment amounts, signed/accepted milestone dates, verified customer-payment thresholds, and non-backdated payout dates for every new commission transfer. Existing payout history is not modified.
+13. Confirm each statement completes successfully. Do not drop or recreate existing tables.
+14. Redeploy/restart the API service only as part of the approved release.
 
 ## Commission and customer-payment rules
 
@@ -31,6 +33,7 @@ The commission feature is additive and uses the existing API and PostgreSQL data
 - The administrator records a commission transfer only after it has actually been sent, using its bank reference/date. Customer payments to the construction company and commission transfers are separate ledgers.
 - Partner API returns only the partner's own rate, total, installments, paid and remaining amounts. It does not expose the confidential pool or platform share.
 - Commission terms become immutable after the first verified customer payment or recorded contract/acceptance milestone; payout records are append-only. PostgreSQL independently blocks changes to locked financial terms and already-recorded milestone dates.
+- The API and PostgreSQL both validate commission payouts. The database guard rechecks the lead/partner relationship, signed contract, 8% verified advance, accepted object and full verified contract payment for the second tranche, and the exact amount of each payout. It also rejects backdated payout dates and empty bank references.
 
 The migrations do not create real payments, confirm company reports, or mark any existing lead as paid.
 
