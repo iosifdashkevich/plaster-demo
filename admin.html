@@ -93,7 +93,7 @@
 <div class="field"><label for="companyPassword">Пароль (минимум 12 символов)</label><input id="companyPassword" type="password" required minlength="12" maxlength="256" autocomplete="new-password"></div></div>
 <div class="field full" style="align-self:end"><button class="btn" type="submit" id="createCompanyBtn" disabled>Создать профиль и учётную запись</button></div>
 </form><p id="companyArchivePager" class="muted"></p><div id="companies" class="list"></div></section>
-<section class="panel hidden" id="commissionTab"><div class="head"><h2>Комиссии и расчёты OBEKTIKA</h2><button class="btn secondary" id="reloadCommission">Обновить</button></div><section class="card"><h3>Поступления от строительных компаний и распределение партнёрам</h3><p class="muted">Компания перечисляет весь комиссионный пул OBEKTIKA. Администратор фиксирует поступление, затем отдельно отмечает фактические выплаты партнёрам. Клиентские платежи в этом реестре не участвуют.</p><div id="commissionSettlementSummary" class="list"><p class="muted">Загрузка финансового реестра…</p></div><div id="commissionSettlementList" class="list"></div></section><details class="card" id="legacyCommissionDetails"><summary>Исторический финансовый механизм и старые записи</summary><p class="muted">Ниже сохранён прежний реестр для сверки истории. Он ещё содержит старые пороги по клиентским платежам и не является новым порядком расчётов OBEKTIKA.</p><div id="commissionSummary" class="list"><p class="muted">Загрузите исторические записи.</p></div><h3>Историческая детализация</h3><div id="commissionList" class="list"><p class="muted">Загрузите исторические записи.</p></div></details></section><section class="panel hidden" id="reportsTab"><div class="head"><h2>Отчёты компаний</h2><button class="btn secondary" id="reloadReports">Обновить</button></div><p class="muted">Сведения о контакте, утверждённой смете (она же сумма договора), документах и ходе работ. Клиентские платежи здесь не собираются и не подтверждаются.</p><div class="field"><label for="reportFilter">Состояние проверки отчёта</label><select id="reportFilter"><option value="pending_review">Ожидают проверки</option><option value="">Все</option><option value="confirmed">Подтверждены</option><option value="disputed">Есть расхождения</option></select></div><div id="companyReports" class="list"></div></section><section class="panel hidden" id="documentsTab"><div class="head"><h2>Реестр документов</h2><button class="btn secondary" id="reloadDocuments" type="button">Обновить</button></div><p class="muted">Файлы регистрируются и размещаются автоматически в приватном хранилище. Доступ партнёра и строительной компании определяется правами соответствующей сделки. Администратор может заблокировать доступ к отдельному документу.</p><div id="adminDocuments" class="list"><p class="muted">Загрузите очередь документов.</p></div><div class="head" style="margin-top:14px"><p id="adminDocumentPager" class="muted" aria-live="polite">0 документов</p><div class="actions"><button class="btn secondary" id="prevAdminDocuments" type="button" disabled>Назад</button><button class="btn secondary" id="nextAdminDocuments" type="button" disabled>Далее</button></div></div></section></section>
+<section class="panel hidden" id="commissionTab"><div class="head"><h2>Комиссии и расчёты OBEKTIKA</h2><button class="btn secondary" id="reloadCommission">Обновить</button></div><section class="card"><h3>Поступления от строительных компаний и распределение партнёрам</h3><p class="muted">Компания перечисляет весь комиссионный пул OBEKTIKA. Администратор фиксирует поступление, затем отдельно отмечает фактические выплаты партнёрам. Клиентские платежи в этом реестре не участвуют.</p><div id="commissionSettlementSummary" class="list"><p class="muted">Загрузка финансового реестра…</p></div><div id="commissionSettlementList" class="list"></div></section><section class="card" id="legacyCommissionDetails"><h3>Исторические финансовые записи</h3><p class="muted">Старые клиентские платёжные сверки и прежние транши сохранены в базе данных, но больше не участвуют в новых расчётах OBEKTIKA. Сделки с историческими выплатами отмечаются отдельно и блокируются от повторных операций до сверки. Новый порядок — поступление полного комиссионного пула от строительной компании и отдельное распределение партнёру.</p></section></section><section class="panel hidden" id="reportsTab"><div class="head"><h2>Отчёты компаний</h2><button class="btn secondary" id="reloadReports">Обновить</button></div><p class="muted">Сведения о контакте, утверждённой смете (она же сумма договора), документах и ходе работ. Клиентские платежи здесь не собираются и не подтверждаются.</p><div class="field"><label for="reportFilter">Состояние проверки отчёта</label><select id="reportFilter"><option value="pending_review">Ожидают проверки</option><option value="">Все</option><option value="confirmed">Подтверждены</option><option value="disputed">Есть расхождения</option></select></div><div id="companyReports" class="list"></div></section><section class="panel hidden" id="documentsTab"><div class="head"><h2>Реестр документов</h2><button class="btn secondary" id="reloadDocuments" type="button">Обновить</button></div><p class="muted">Файлы регистрируются и размещаются автоматически в приватном хранилище. Доступ партнёра и строительной компании определяется правами соответствующей сделки. Администратор может заблокировать доступ к отдельному документу.</p><div id="adminDocuments" class="list"><p class="muted">Загрузите очередь документов.</p></div><div class="head" style="margin-top:14px"><p id="adminDocumentPager" class="muted" aria-live="polite">0 документов</p><div class="actions"><button class="btn secondary" id="prevAdminDocuments" type="button" disabled>Назад</button><button class="btn secondary" id="nextAdminDocuments" type="button" disabled>Далее</button></div></div></section></section>
 </main><div class="toast" id="toast" role="status"></div>
 <script>
 function plasterConfirm(message,{title="Подтвердите действие",confirmText="Подтвердить",destructive=true}={}){
@@ -289,29 +289,8 @@ async function setupCommission(leadId){
   await loadCommission();
  }catch(e){notice("Не удалось сохранить условия: "+e.message,true)}
 }
-async function recordCommissionMilestones(t){
- const today=businessDateISO(),toISO=v=>v?v+"T12:00:00.000Z":"";
- let signed="",accepted="";
- if(!t.contractSignedAt){
-  signed=await chooseDate("Фактическая дата подписания договора","Зафиксируйте дату подписания. После сохранения изменить её будет нельзя.",{min:today,optional:true});
-  if(signed===null)return;
- }
- if(!t.objectAcceptedAt&&(t.contractSignedAt||signed)){
-  accepted=await chooseDate("Фактическая дата приёмки объекта","Доступна только после фиксации подписания договора. После сохранения изменить дату будет нельзя.",{min:today,optional:true});
-  if(accepted===null)return;
- }
- if(!signed&&!accepted){notice("Выберите хотя бы одно событие.",true);return}
- try{
-  await api("/admin/leads/"+t.leadId+"/commission-milestones",{method:"PATCH",body:JSON.stringify({contractSignedAt:toISO(signed),objectAcceptedAt:toISO(accepted)})});
-  toast("Фактические даты зафиксированы");await loadCommission();
- }catch(e){notice("Не удалось зафиксировать даты: "+e.message,true)}
-}
-async function recordCommission(kind,leadId,amount){
- const today=businessDateISO(),date=await chooseDate("Дата фактической выплаты","Укажите фактическую дату перевода. Можно выбрать прошедшую дату, если запись вносится позже; будущую дату выбрать нельзя.",{max:today,value:today});if(date===null)return;
- const ref=prompt("Уникальный идентификатор перевода из банковской выписки:","");if(ref===null||ref.trim().length<3){notice("Нужен идентификатор платежа.",true);return}
- if(!await plasterConfirm("Подтвердить, что перевод "+Number(amount).toLocaleString("ru-RU")+" ₽ действительно выполнен? Это отметит фактическую выплату в реестре."))return;
- try{await api("/admin/commission-payments",{method:"POST",body:JSON.stringify({leadId,paymentKind:kind,amount:Number(amount),paymentDate:date,reference:ref.trim()})});toast("Комиссионная выплата зафиксирована");await loadCommission()}catch(e){notice("Выплату не удалось зарегистрировать: "+e.message,true)}
-}
+
+
 async function recordCommissionSettlement(kind,leadId,maxAmount){
  const raw=prompt(kind==="receipt"?"Сумма комиссии, фактически поступившей от строительной компании:":"Сумма фактической выплаты партнёру:",String(maxAmount||""));
  if(raw===null)return;
@@ -390,90 +369,6 @@ async function loadCommissionSettlements(){
 }
 async function loadCommission(){
  await loadCommissionSettlements();
- const root=$("commissionList"),summary=$("commissionSummary");root.replaceChildren(el("p","muted","Загружаем исторические записи…"));summary.replaceChildren();
- try{
-  const data=await api("/admin/commission"),items=data.items||[];
-  const totals={adminAccrued:0,adminPaid:0,partnerAccrued:0,partnerPaid:0,poolAccrued:0,adminResidual:0};
-  const companiesByName=new Map();
-  const paidByKind=t=>Object.fromEntries((t.payments||[]).map(p=>[p.kind,p]));
-  items.forEach(t=>{
-   const paid=paidByKind(t),adminPaid=Number(t.paidAmounts?.admin??paid.admin_single?.amount??0),
-    partnerPaid=Number(t.paidAmounts?.partner??(addMoney(paid.partner_first?.amount||0,paid.partner_second?.amount||0))),
-    adminAccrued=Number(t.accruedAmounts?.admin||0),partnerAccrued=Number(t.accruedAmounts?.partner||0),
-    poolAmount=percentMoney(t.estimateAmount,t.totalPoolPercent),
-    adminResidual=Number(t.adminAmount||0),
-    name=t.companyName||"Компания не указана";
-   totals.adminAccrued=addMoney(totals.adminAccrued,adminAccrued);totals.adminPaid=addMoney(totals.adminPaid,adminPaid);
-   totals.partnerAccrued=addMoney(totals.partnerAccrued,partnerAccrued);totals.partnerPaid=addMoney(totals.partnerPaid,partnerPaid);
-   totals.poolAccrued=addMoney(totals.poolAccrued,poolAmount);totals.adminResidual=addMoney(totals.adminResidual,adminResidual);
-   const companyKey=t.companyId||name;
-   if(!companiesByName.has(companyKey))companiesByName.set(companyKey,{name,adminAccrued:0,adminPaid:0,partnerAccrued:0,partnerPaid:0,leads:0});
-   const g=companiesByName.get(companyKey);g.adminAccrued=addMoney(g.adminAccrued,adminAccrued);g.adminPaid=addMoney(g.adminPaid,adminPaid);
-   g.partnerAccrued=addMoney(g.partnerAccrued,partnerAccrued);g.partnerPaid=addMoney(g.partnerPaid,partnerPaid);g.leads++;
-  });
-  const metric=(title,accrued,paid)=>{const card=el("article","card");card.append(el("h3","",title),field("Начислено",money(accrued)),field("Выплачено",money(paid)),field("Остаток",money(subtractMoney(accrued,paid))));summary.append(card)};
-  metric("Доход площадки",totals.adminAccrued,totals.adminPaid);
-  metric("Комиссия партнёров",totals.partnerAccrued,totals.partnerPaid);
-  const poolCard=el("article","card");poolCard.append(el("h3","","Комиссионный пул"),field("Всего по сметам",money(totals.poolAccrued)),field("Доход площадки · остаток пула",money(totals.adminResidual)),el("p","muted","Весь остаток после партнёрской комиссии автоматически составляет доход площадки."));summary.append(poolCard);
-  const companies=el("section","card");companies.append(el("h3","","Сводка по строительным компаниям"));
-  if(!companiesByName.size)companies.append(el("p","muted","Пока нет сохранённых комиссионных условий."));
-  [...companiesByName.values()].sort((a,b)=>a.name.localeCompare(b.name,"ru")).forEach(g=>{
-   const block=el("div","event-row");block.append(el("strong","",g.name+" · "+g.leads+" заявок"),
-    field("Площадка · начислено / выплачено / остаток",money(g.adminAccrued)+" / "+money(g.adminPaid)+" / "+money(subtractMoney(g.adminAccrued,g.adminPaid))),
-    field("Партнёры · начислено / выплачено / остаток",money(g.partnerAccrued)+" / "+money(g.partnerPaid)+" / "+money(subtractMoney(g.partnerAccrued,g.partnerPaid))));companies.append(block)
-  });summary.append(companies);
-  root.replaceChildren();
-  items.forEach(t=>{
-   const card=el("article","card"),head=el("div","head"),paid=paidByKind(t);
-   const adminPaid=Number(t.paidAmounts?.admin??paid.admin_single?.amount??0),
-    partnerPaid=Number(t.paidAmounts?.partner??(addMoney(paid.partner_first?.amount||0,paid.partner_second?.amount||0))),
-    adminAccrued=Number(t.accruedAmounts?.admin||0),partnerAccrued=Number(t.accruedAmounts?.partner||0),
-    adminRemaining=Number(t.remainingPayableAmounts?.admin??subtractMoney(adminAccrued,adminPaid)),
-    partnerRemaining=Number(t.remainingPayableAmounts?.partner??subtractMoney(partnerAccrued,partnerPaid));
-   head.append(el("h3","","Сделка · "+(t.city||"город не указан")+" · "+(t.objectType||"объект")),el("span","status","Условия заданы"));
-   card.append(head,field("Строительная компания",t.companyName||"Не указана"),field("Заявка",t.leadId),field("Партнёр",t.partnerName||t.partnerId),field("Утверждённая смета",money(t.estimateAmount)),
-    field("Комиссионный пул",t.totalPoolPercent+"% · "+money(percentMoney(t.estimateAmount,t.totalPoolPercent))),
-    field("Доля площадки · остаток пула",Number(t.platformPercent)+"% · "+money(t.adminAmount)),
-    field("Площадка · начислено / выплачено / остаток",money(adminAccrued)+" / "+money(adminPaid)+" / "+money(adminRemaining)),
-    field("Партнёр · начислено / выплачено / остаток",money(partnerAccrued)+" / "+money(partnerPaid)+" / "+money(partnerRemaining)),
-    field("Потенциальная комиссия по условиям",money(t.adminAmount)+" площадке · "+money(t.partnerAmount)+" партнёру"),
-    field("Минимальный аванс клиента · 8% от сметы",money(t.customerAdvanceRequired)),
-    field("Заявлено компанией по поступлениям",money(t.reportedCustomerPaymentAmount||0)),
-    field("Заявлено, но ещё не подтверждено",money(t.unverifiedReportedCustomerPaymentAmount||0)),
-    field("Подтверждённые отчёты без полной сверки",money(t.confirmedReportedNotVerifiedAmount||0)),
-    field("Подтверждённые поступления сверх суммы подтверждённых отчётов",money(t.customerVerifiedAboveConfirmedReportsAmount||0)),
-    field("Отчёты компании по статусам",(()=>{const s=t.reportedByStatus||{};const line=(label,v)=>label+": "+money(v?.amount||0)+" · "+Number(v?.count||0)+" отч.";return [line("Ожидают проверки",s.pendingReview),line("Подтверждены администратором",s.confirmed),line("Оспорены",s.disputed)].join("\\n")})()),
-    field("Всего отчётов компании",Number(t.customerReportCount||0)),
-    field("Подтверждено поступлений клиента",money(t.customerPaid)),
-    field("Осталось до минимального аванса",money(Math.max(0,Number(t.customerAdvanceRequired||0)-Number(t.customerPaid||0)))),
-    field("Сверка финансов",(()=>{const labels={adminPayoutAboveAccrued:"выплата площадке выше начисления",partnerPayoutAboveAccrued:"выплата партнёру выше начисления",adminPayoutAboveTerms:"выплата площадке выше условий",partnerPayoutAboveTerms:"выплата партнёру выше условий",customerVerifiedAboveReported:"подтверждено больше, чем заявлено компанией",customerVerifiedAboveConfirmedReports:"подтверждено больше, чем сумма подтверждённых отчётов",customerReportedAboveContract:"заявления компании превышают договор",customerVerifiedAboveContract:"подтверждённые поступления превышают договор",commissionPayoutAbovePool:"комиссионные выплаты превышают пул"};const issues=Object.keys(labels).filter(key=>t.reconciliation?.[key]);return issues.length?"Требует проверки: "+issues.map(key=>labels[key]).join("; "):"Критичных расхождений не выявлено"})()),
-    field("Реестр поступлений клиента",(t.customerPayments||[]).length? (t.customerPayments||[]).map(p=>money(p.amount)+" · "+p.paymentDate+" · "+(p.reference||"референс не указан")+" · отчёт "+String(p.reportId||"").slice(0,8)).join("\\n"):"Подтверждённых записей нет"),
-    field("Реестр фактических комиссионных выплат",(t.payments||[]).length? (t.payments||[]).map(p=>p.kind+" · "+money(p.amount)+" · "+p.paymentDate+" · "+(p.reference||"референс не указан")).join("\\n"):"Комиссия ещё не выплачивалась"),
-    field("Дата подписания договора",t.contractSignedAt||"Не отмечена"),field("Дата приёмки объекта",t.objectAcceptedAt||"Не отмечена"));
-   if(!t.contractSignedAt||!t.objectAcceptedAt)card.append(actionButton("Зафиксировать даты договора и приёмки","secondary",()=>recordCommissionMilestones(t)));
-   const kinds=[["admin_single","Выплата администратору",t.adminAmount],["partner_first","Партнёр · первый транш",halfMoney(t.partnerAmount)],["partner_second","Партнёр · второй транш",subtractMoney(t.partnerAmount,halfMoney(t.partnerAmount))]];
-   kinds.forEach(([kind,label,amount])=>{
-    const pay=paid[kind],ready=t.eligibility?.[kind],line=el("div","partner-finance-payment");
-    line.append(el("strong","",label+" · "+money(amount)),el("p","muted",pay?"Выплачено · "+pay.paymentDate:ready?"Условие выполнено — ожидает подтверждения выплаты":"Условие выплаты пока не выполнено"));
-    if(pay)line.append(el("p","muted","Платёжный идентификатор: "+(pay.reference||"не указан")+" · Записал: "+(pay.recordedBy||"администратор")));
-    if(!pay&&ready)line.append(actionButton("Зафиксировать выплату","",()=>recordCommission(kind,t.leadId,amount)));
-    card.append(line);
-   });
-   card.append(el("p","muted","Выплата фиксируется только после фактического перевода. Статус заявки и отчёт компании сами по себе не подтверждают комиссионную выплату."));
-   card.append(actionButton("Изменить условия","secondary",()=>setupCommission(t.leadId)));
-   const compact=el("div","commission-compact");
-   compact.append(field("Заявка",t.leadId),field("Компания",t.companyName||"Не указана"),
-    field("Утверждённая смета",money(t.estimateAmount)),
-    field("Площадка · начислено",money(adminAccrued)),
-    field("Партнёр · начислено",money(partnerAccrued)),
-    field("Выплачено всего",money(adminPaid+partnerPaid)));
-   const details=el("details","commission-details"),detailsSummary=el("summary","","Подробности договора, расчёта и выплат"),detailsBody=el("div","commission-details-body");
-   details.append(detailsSummary,detailsBody);
-   while(card.children.length>1)detailsBody.append(card.children[1]);
-   card.append(compact,details);root.append(card)
-  });
-  if(!items.length)root.append(el("p","muted","Комиссионные условия ещё не заданы. Откройте «Рекомендации клиентов» и настройте комиссию по заявке."));
- }catch(e){summary.replaceChildren(el("p","muted","Не удалось загрузить финансовую сводку: "+e.message));root.replaceChildren(el("p","muted","Финансовый модуль пока недоступен. Возможно, additive migration ещё не выполнена: "+e.message))}
 }
 let companyArchiveMode=false;
 async function loadCompanies(){try{
