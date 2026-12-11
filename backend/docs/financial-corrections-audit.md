@@ -1,4 +1,6 @@
-# OBEKTIKA — аудит корректировок и возвратов финансовых операций
+# OBEKTIKA
+
+> Historical audit of the retired customer-payment-gated and two-installment commission model. It records earlier defects and remediation history; it is not the current operating specification. The active model is documented in `company-commission-settlement-model.md`: construction-company commission pool receipts to OBEKTIKA and separately recorded partner distributions. Do not reintroduce customer-advance gates or tranche logic from this historical audit. — аудит корректировок и возвратов финансовых операций
 
 Дата аудита: 2026-12-11  
 Рабочая ветка: `release/obektika-notifications-finance`  
