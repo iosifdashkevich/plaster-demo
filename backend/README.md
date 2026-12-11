@@ -189,7 +189,19 @@ The endpoint and region default to the official Yandex values. The adapter rejec
 
 Yandex Object Storage documents `aws:kms` as its explicit S3 server-side-encryption option; this test bucket has no KMS key configured, so the adapter intentionally omits the AWS `AES256` header. The generic adapter retains its existing default for other compatible providers.
 
-**The scanner remains disabled.** Enabling the S3 provider alone does not enable uploads: upload-intent and completion routes continue to fail closed until an actual malware/content scanner is configured and tested. Do not enable the provider in a live host or upload real personal documents as part of this code-only change. The test suite uses a fake SDK and synthetic data; it does not contact Yandex or validate cloud credentials.
+The scanner is disabled by default. Enabling the S3 provider alone does not enable uploads. A ClamAV adapter is now available through `functions/api/clamav-scanner.js` and is wired to the private quarantine-object stream. It remains disabled unless `DOCUMENT_SCANNER_PROVIDER=clamav` and the Yandex storage provider are both explicitly configured.
+
+Additional backend-only scanner settings:
+- `DOCUMENT_SCANNER_PROVIDER=clamav`
+- `CLAMAV_HOST` — private DNS name or private IP of the ClamAV daemon.
+- `CLAMAV_PORT` — optional TCP port; defaults to `3310`.
+- `CLAMAV_TIMEOUT_MS` — optional scan timeout; defaults to 30000 ms.
+
+The scanner streams bytes from the private quarantine object directly to Clamd using INSTREAM, computes SHA-256, checks the file signature against the declared MIME type, enforces the 15 MB limit and requires the actual byte count to match the storage metadata. Only the exact ClamAV `stream: OK` response is considered clean; FOUND is infected, and malformed responses, connection failures and timeouts fail closed.
+
+**Network requirement:** Clamd's raw TCP interface is not an authenticated public API. Never expose port 3310 to the public internet. Place the daemon on a private network reachable only from the backend, or use a properly secured private tunnel/gateway. Confirm that the selected serverless/container host permits outbound TCP to that private endpoint before enabling this setting. Maintain ClamAV signature updates and daemon resource limits.
+
+The scanner is still not enabled in the live runtime because no private ClamAV endpoint has been provisioned or tested. Do not set these variables until the private service is deployed and an end-to-end synthetic upload/scan/review test succeeds. The test suite uses synthetic data and a local fake daemon; it does not contact Yandex or a real ClamAV service.
 
 For browser-direct presigned uploads, configure bucket CORS only after the final trusted frontend origins are confirmed. Allow only the required origins, `PUT`, and the exact headers used by the upload flow; never use wildcard origins for private documents. Before real-data use, scope `storage.editor` to this bucket rather than inheriting it from the whole folder, review Russian personal-data localization and backups, and verify retention/deletion controls.
 
