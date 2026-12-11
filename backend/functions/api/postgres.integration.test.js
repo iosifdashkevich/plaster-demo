@@ -878,6 +878,12 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     actorSubject:"integration-admin",confirmedAt:new Date(Date.parse(now)+26100).toISOString()
   });
   assert.equal(settlementTerms.partnerAmount,2000);
+  const settlementClearance=await repository.saveLeadContractClearance(settlementLeadId,{
+    platformContractNumber:"PL-SETTLEMENT-001",platformContractDate:now.slice(0,10),
+    partnerContractNumber:"PT-SETTLEMENT-001",partnerContractDate:now.slice(0,10),
+    actorSubject:"integration-admin",recordedAt:new Date(Date.parse(now)+26150).toISOString()
+  });
+  assert.equal(settlementClearance.contractsRecorded,true);
   const settlementAssigned=await repository.assignLeadToCompany(settlementLeadId,companyId,{
     actorSubject:"integration-admin",assignedAt:new Date(Date.parse(now)+26200).toISOString()
   });
