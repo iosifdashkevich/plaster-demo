@@ -35,7 +35,7 @@ test("partner commission policy consistently allows the agreed 1–3 percent ran
 test("commission terms enforce total pool split and money calculations", () => {
   assert.match(migration, /total_pool_percent between 5 and 8/i);
   assert.match(migration, /partner_percent between 1 and 3/i);
-  assert.match(migration, /round\\(estimate_amount\\*total_pool_percent\\/100,2\\)-round\\(estimate_amount\\*partner_percent\\/100,2\\)/i);
+  assert.match(migration, /round\(estimate_amount\*total_pool_percent\/100,2\)-round\(estimate_amount\*partner_percent\/100,2\)/i);
   assert.match(migration, /round\(admin_percent \+ partner_percent,2\)<=round\(total_pool_percent,2\)/i);
   assert.match(migration, /round\(admin_amount\+partner_amount,2\)=round\(estimate_amount\*total_pool_percent\/100,2\)/i);
 });
