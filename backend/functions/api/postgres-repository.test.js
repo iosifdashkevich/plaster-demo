@@ -119,6 +119,30 @@ function fakePool(script) {
 }
 const security = { decrypt: value => "plain:" + value, encrypt: value => "enc:" + value };
 
+test("document publication lock uses a session advisory lock and always releases it", async () => {
+  const pool=fakePool(sql=>({rowCount:1,rows:[]}));
+  const repo=createPostgresRepository({pool,security});
+  let ran=false;
+  const result=await repo.withDocumentPublicationLock({
+    documentId:"11111111-1111-4111-8111-111111111111",
+    versionId:"22222222-2222-4222-8222-222222222222"
+  },async()=>{ran=true;return "published";});
+  assert.equal(result,"published");
+  assert.equal(ran,true);
+  assert.match(pool.calls[0].sql,/pg_advisory_lock\\(hashtextextended/);
+  assert.match(pool.calls[1].sql,/pg_advisory_unlock\\(hashtextextended/);
+  assert.deepEqual(pool.calls[0].params,pool.calls[1].params);
+});
+test("document publication lock releases its session lock when publication fails", async () => {
+  const pool=fakePool(sql=>({rowCount:1,rows:[]}));
+  const repo=createPostgresRepository({pool,security});
+  await assert.rejects(repo.withDocumentPublicationLock({
+    documentId:"11111111-1111-4111-8111-111111111111",
+    versionId:"22222222-2222-4222-8222-222222222222"
+  },async()=>{throw new Error("storage failed");}),/storage failed/);
+  assert.equal(pool.calls.length,2);
+  assert.match(pool.calls[1].sql,/pg_advisory_unlock/);
+});
 test("repository refuses missing dependencies", () => {
   assert.throws(() => createPostgresRepository({}), /REPOSITORY_DEPENDENCIES_REQUIRED/);
 });
