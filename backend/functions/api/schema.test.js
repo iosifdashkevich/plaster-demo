@@ -20,7 +20,7 @@ test("lead schema covers every server workflow status", () => {
 
 test("commission platform share is derived from pool and partner rate", () => {
   assert.match(schema, /platform_percent numeric\(5,2\) generated always as \(total_pool_percent - partner_percent\) stored/i);
-  assert.match(schema, /round\(admin_amount,2\)=round\(estimate_amount\*platform_percent\/100,2\)/i);
+  assert.match(schema, /round\\(admin_amount,2\\)=round\\(estimate_amount\\*total_pool_percent\\/100,2\\)-round\\(estimate_amount\\*partner_percent\\/100,2\\)/i);
   assert.doesNotMatch(schema, /admin_percent numeric\(5,2\) not null check \(admin_percent between 3 and 5\)/i);
 });
 
