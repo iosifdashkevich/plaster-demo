@@ -453,6 +453,16 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     /DOCUMENT_IDENTITY_IMMUTABLE/
   );
   await assert.rejects(
+    pool.query("update documents set company_id=$1 where document_id=$2",[companyId,partnerDocumentId]),
+    /DOCUMENT_IDENTITY_IMMUTABLE/,
+    "partner-only documents must not be made visible to a company by direct SQL"
+  );
+  await assert.rejects(
+    pool.query("update documents set company_id=$1 where document_id=$2",[crypto.randomUUID(),preAssignmentPartnerDocumentId]),
+    /DOCUMENT_IDENTITY_IMMUTABLE/,
+    "an assigned partner document cannot be reassigned to another company"
+  );
+  await assert.rejects(
     pool.query("update document_versions set storage_key='public/tampered' where document_version_id=$1",[documentVersionIds[0]]),
     /DOCUMENT_VERSION_CONTENT_IMMUTABLE/
   );
