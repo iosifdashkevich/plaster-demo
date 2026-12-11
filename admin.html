@@ -161,6 +161,18 @@ async function reviewAdminDocument(item,version,decision,noteField,actions){
   notice(message,true);
  }
 }
+async function downloadAdminDocument(item,version,button){
+ if(!item?.documentId||!version?.versionId)return;
+ button.disabled=true;
+ try{
+  const result=await api("/admin/documents/"+encodeURIComponent(item.documentId)+"/versions/"+encodeURIComponent(version.versionId)+"/download");
+  if(!result.downloadUrl||!result.downloadUrl.startsWith("https://"))throw new Error("DOCUMENT_DOWNLOAD_URL_FAILED");
+  window.location.assign(result.downloadUrl);
+ }catch(error){
+  const message=error.message==="DOCUMENT_STORAGE_NOT_CONFIGURED"?"Скачивание пока недоступно: защищённое хранилище ещё не подключено.":error.message==="DOCUMENT_NOT_AVAILABLE"?"Документ ещё не опубликован.":"Не удалось получить ссылку на скачивание: "+error.message;
+  notice(message,true);
+ }finally{button.disabled=false}
+}
 async function publishAdminDocument(item,version,actions){
  if(!item?.documentId||!version?.versionId)return;
  if(!await plasterConfirm("Опубликовать именно эту одобренную и проверенную версию? Файл станет доступен только согласно правам участников сделки.",{title:"Публикация документа",confirmText:"Опубликовать"}))return;
@@ -198,6 +210,7 @@ async function loadAdminDocuments(){
     card.append(publishActions,el("p","muted","Публикация выполняется в закрытое хранилище. Скачивание откроется только после отдельной проверки прав доступа."));
    }else if(version.uploadStatus==="available"){
     card.append(el("p","muted","Документ опубликован. Доступ к скачиванию регулируется отдельной проверкой прав."));
+    if(item.documentId&&version.versionId){const downloadActions=el("div","actions"),download=actionButton("Скачать документ","secondary",button=>downloadAdminDocument(item,version,button));downloadActions.append(download);card.append(downloadActions)}
    }else{
     card.append(el("p","muted","Публикация и скачивание остаются закрытыми до выполнения всех проверок."));
    }
