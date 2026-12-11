@@ -1319,6 +1319,33 @@ test("upload completion inspects private object and scans bytes before finalizin
   assert.equal(finalized.scanStatus,"clean");
 });
 
+test("document upload cannot be finalized when malware scanning is unavailable or evidence is invalid", async () => {
+  for (const scanner of [
+    { enabled: true, scanQuarantineObject: async () => { throw new Error("daemon unavailable"); } },
+    { enabled: true, scanQuarantineObject: async () => ({ status: "clean", sha256Hex: "invalid", detectedContentType: "application/pdf" }) },
+    { enabled: true, scanQuarantineObject: async () => ({ status: "clean", sha256Hex: "a".repeat(64), detectedContentType: "image/png" }) }
+  ]) {
+    let finalized = false;
+    const repository = {
+      ready: true, insertApplication: async x => x, insertLead: async x => x,
+      getDocumentUploadIntent: async args => ({
+        documentId: args.documentId, versionId: args.versionId,
+        objectKey: "quarantine/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
+        contentType: "application/pdf", contentLength: 1024, leadId: "lead-1"
+      }),
+      completeDocumentUpload: async () => { finalized = true; return { completed: true }; }
+    };
+    const auth = { requirePartner: async () => ({ partnerId: "partner-1", userId: "user-1", status: "active" }) };
+    const storage = { enabled: true, inspectQuarantineObject: async () => ({ contentLength: 1024, contentType: "application/pdf" }) };
+    const result = await createHandler({ repository, auth, storage, scanner,
+      security: { encrypt: x => x, contactHash: x => x, hashOpaque: x => x } })(
+      event("POST", "/documents/11111111-1111-4111-8111-111111111111/versions/22222222-2222-4222-8222-222222222222/complete-upload")
+    );
+    assert.equal(result.statusCode, 503);
+    assert.equal(finalized, false);
+  }
+});
+
 test("infected document is quarantined as rejected and never marked clean", async () => {
   let finalized;
   const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
