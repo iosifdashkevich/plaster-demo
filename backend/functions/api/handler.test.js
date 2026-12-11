@@ -1808,3 +1808,54 @@ test("concurrent upload cleanup lock prevents document completion from reading o
   assert.equal(scanned,false);
   assert.equal(finalized,false);
 });
+
+
+test("commission settlement ledger endpoints are admin-only and keep customer payments out of the flow", async () => {
+  const calls = [];
+  const repository = {
+    ready: true,
+    insertApplication: async value => value,
+    insertLead: async value => value,
+    listAdminCommissionSettlements: async () => [{ leadId: "11111111-1111-4111-8111-111111111111", poolDue: 6000, poolReceived: 6000 }],
+    recordCompanyCommissionReceipt: async value => { calls.push({ kind: "companyReceipt", value }); return { receiptId: "receipt-1", ...value }; },
+    recordPartnerCommissionDistribution: async value => { calls.push({ kind: "partnerDistribution", value }); return { distributionId: "distribution-1", ...value }; }
+  };
+  const security = {
+    encrypt: value => "encrypted:" + value,
+    contactHash: value => "contact:" + value,
+    hashOpaque: value => "hash:" + value
+  };
+  const denied = createHandler({ repository, security, auth: { requireAdmin: async () => null } });
+  const deniedResult = await denied(event("GET", "/admin/commission-settlements"));
+  assert.equal(deniedResult.statusCode, 401);
+
+  const handler = createHandler({ repository, security, auth: { requireAdmin: async () => ({ userId: "admin-1" }) } });
+  const list = await handler(event("GET", "/admin/commission-settlements"));
+  assert.equal(list.statusCode, 200);
+  assert.equal(JSON.parse(list.body).settlements[0].poolDue, 6000);
+
+  const leadId = "11111111-1111-4111-8111-111111111111";
+  const paymentDate = currentDateInTimeZone();
+  const receipt = await handler(event("POST", `/admin/leads/${leadId}/commission-receipts`, {
+    amount: "6000.00", paymentDate, reference: "company-pool-transfer-001"
+  }));
+  assert.equal(receipt.statusCode, 201);
+  assert.equal(calls[0].kind, "companyReceipt");
+  assert.equal(calls[0].value.leadId, leadId);
+  assert.equal(calls[0].value.referenceCipher, "encrypted:company-pool-transfer-001");
+  assert.equal(calls[0].value.referenceHash, "hash:company-pool-transfer-001");
+
+  const distribution = await handler(event("POST", `/admin/leads/${leadId}/partner-distributions`, {
+    amount: "2000", paymentDate, reference: "partner-transfer-001"
+  }));
+  assert.equal(distribution.statusCode, 201);
+  assert.equal(calls[1].kind, "partnerDistribution");
+  assert.equal(calls[1].value.amount, 2000);
+  assert.equal(calls[1].value.referenceCipher, "encrypted:partner-transfer-001");
+
+  const invalid = await handler(event("POST", `/admin/leads/${leadId}/commission-receipts`, {
+    amount: "1.001", paymentDate, reference: "bad-precision"
+  }));
+  assert.equal(invalid.statusCode, 400);
+  assert.equal(calls.length, 2);
+});
