@@ -11,12 +11,10 @@ export const DOCUMENT_CATEGORIES = Object.freeze([
   "customer_company_contract",
   "platform_company_contract",
   "partner_company_contract",
-  "platform_company_contract",
   "customer_payment_confirmation",
   "acceptance_act",
   "company_registration",
-  "representative_authority",
-  "platform_company_contract"
+  "representative_authority"
 ]);
 
 export const DOCUMENT_AUDIENCES = Object.freeze([
