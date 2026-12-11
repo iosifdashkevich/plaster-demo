@@ -35,7 +35,8 @@ test("runtime wires a persistent repository and reports health only when configu
   assert.deepEqual(payload.capabilities, {
     documentStorage: false,
     malwareScanning: false,
-    documentUploads: false
+    documentUploads: false,
+    documentManualReview: false
   });
 });
 
