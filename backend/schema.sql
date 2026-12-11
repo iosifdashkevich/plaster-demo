@@ -665,6 +665,7 @@ create table if not exists document_versions (
   document_id uuid not null references documents(document_id) on delete restrict,
   version_number integer not null check (version_number > 0),
   storage_key text not null unique,
+  published_storage_key text unique,
   original_filename text not null,
   detected_mime_type text not null,
   byte_size bigint not null check (byte_size > 0),
@@ -689,7 +690,7 @@ create table if not exists document_versions (
   check (scan_status <> 'clean' or scan_completed_at is not null),
   check (upload_status not in ('uploaded','quarantined','available') or uploaded_at is not null),
   check (upload_status not in ('uploaded','quarantined','available') or sha256_hex is not null),
-  check (upload_status <> 'available' or (scan_status = 'clean' and review_status = 'approved'))
+  check (upload_status <> 'available' or (scan_status = 'clean' and review_status = 'approved' and published_storage_key is not null))
 );
 
 create index if not exists document_versions_document_idx
@@ -777,6 +778,15 @@ begin
     raise exception 'DOCUMENT_VERSION_CONTENT_IMMUTABLE';
   end if;
 
+  if old.published_storage_key is not null and new.published_storage_key is distinct from old.published_storage_key then
+    raise exception 'DOCUMENT_PUBLISHED_STORAGE_KEY_IMMUTABLE';
+  end if;
+  if old.published_storage_key is null and new.published_storage_key is not null
+     and (old.upload_status <> 'quarantined' or new.upload_status <> 'available'
+       or old.scan_status <> 'clean' or old.review_status <> 'approved') then
+    raise exception 'DOCUMENT_PUBLICATION_TRANSITION_INVALID';
+  end if;
+
   -- The SHA-256 is server-derived only after the object has arrived. It may be
   -- filled once while leaving pending_upload; a supplied/client digest is never trusted.
   if old.sha256_hex is not null and new.sha256_hex is distinct from old.sha256_hex then
@@ -801,7 +811,7 @@ begin
     raise exception 'DOCUMENT_REVIEW_REQUIRES_CLEAN_SCAN';
   end if;
   if new.upload_status = 'available' and
-     (new.scan_status <> 'clean' or new.review_status <> 'approved') then
+     (new.scan_status <> 'clean' or new.review_status <> 'approved' or new.published_storage_key is null) then
     raise exception 'DOCUMENT_NOT_APPROVED_FOR_ACCESS';
   end if;
   return new;
@@ -826,6 +836,7 @@ create table if not exists document_audit_events (
     'scan.completed',
     'review.approved',
     'review.rejected',
+    'document.published',
     'document.soft_deleted',
     'access.granted'
   )),
