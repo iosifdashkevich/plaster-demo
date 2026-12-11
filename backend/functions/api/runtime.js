@@ -8,7 +8,8 @@ import { createAuthService } from "./auth.js";
 import { createNotiSendMailer } from "./notisend.js";
 import { createEmailAuthService } from "./email-auth.js";
 import { createYandexS3DocumentStorageAdapter } from "./yandex-s3-storage.js";
-import { createDisabledDocumentScanner } from "./document-scanner.js";
+import { createDisabledDocumentScanner, createDocumentScannerAdapter } from "./document-scanner.js";
+import { createClamAvScanObject } from "./clamav-scanner.js";
 
 /**
  * PostgreSQL-backed fixed-window rate limiter.
@@ -67,7 +68,21 @@ export function createRuntime({ pool, env = process.env } = {}) {
     repository, security, mailer, publicUrl: env.APP_PUBLIC_URL || "https://iosifdashkevich.github.io/plaster-demo"
   });
   const storage = createYandexS3DocumentStorageAdapter({ env }); // Disabled unless an explicit Yandex S3 configuration is supplied.
-  const scanner = createDisabledDocumentScanner(); // No upload intent without an approved content scanner.
+  const scannerProvider = String(env.DOCUMENT_SCANNER_PROVIDER || "").trim().toLowerCase();
+  let scanner = createDisabledDocumentScanner();
+  if (scannerProvider && scannerProvider !== "clamav") throw new Error("DOCUMENT_SCANNER_PROVIDER_UNSUPPORTED");
+  if (scannerProvider === "clamav") {
+    if (!storage.enabled || typeof storage.readQuarantineObject !== "function") {
+      throw new Error("DOCUMENT_SCANNER_STORAGE_STREAM_UNAVAILABLE");
+    }
+    const scanObject = createClamAvScanObject({
+      host: env.CLAMAV_HOST,
+      port: env.CLAMAV_PORT ? Number(env.CLAMAV_PORT) : 3310,
+      timeoutMs: env.CLAMAV_TIMEOUT_MS ? Number(env.CLAMAV_TIMEOUT_MS) : 30000,
+      readObject: ({ objectKey }) => storage.readQuarantineObject({ objectKey, authorized: true })
+    });
+    scanner = createDocumentScannerAdapter({ scanObject, enabled: true });
+  }
   return createHandler({ repository, auth, limiter, security, emailAuth, storage, scanner, bootstrapSecret: env.ADMIN_BOOTSTRAP_TOKEN || "" });
 }
 
