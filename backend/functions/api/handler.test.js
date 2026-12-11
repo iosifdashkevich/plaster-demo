@@ -1486,6 +1486,28 @@ test("admin document publication copies privately, commits availability, then cl
   assert.equal(calls[2].args.objectKey,"quarantine/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222");
 });
 
+test("document publication returns conflict without touching storage when another publisher owns the lock", async () => {
+  let publicationReads=0,storageCalls=0;
+  const repository={
+    ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    withDocumentPublicationLock:async()=>({locked:false}),
+    getDocumentPublicationIntent:async()=>{publicationReads++;return {};},
+    markDocumentVersionAvailable:async()=>{throw new Error("must not run");}
+  };
+  const storage={
+    enabled:true,
+    promoteQuarantinedObject:async()=>{storageCalls++;},
+    deleteObject:async()=>{storageCalls++;}
+  };
+  const url="/admin/documents/11111111-1111-4111-8111-111111111111/versions/22222222-2222-4222-8222-222222222222/publish";
+  const result=await createHandler({repository,storage,security:testSecurity,
+    auth:{requireAdmin:async()=>({userId:"admin-1"})}})(event("POST",url));
+  assert.equal(result.statusCode,409);
+  assert.equal(JSON.parse(result.body).error,"DOCUMENT_PUBLICATION_IN_PROGRESS");
+  assert.equal(publicationReads,0);
+  assert.equal(storageCalls,0);
+});
+
 test("repeated publication is idempotent after the database already marks the version available", async () => {
   const calls = [];
   const repository = {
