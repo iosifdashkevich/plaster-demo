@@ -45,7 +45,8 @@ function validPhone(value) {
 function validConsent(body) {
   return body.consent === true && cleanString(body.consentVersion, 40).length > 0;
 }
-function profileVerificationPending(upload) { return false; }\nfunction requestId(event) {
+function profileVerificationPending(upload) { return false; }
+function requestId(event) {
   return cleanString(event?.headers?.["x-request-id"] || event?.headers?.["X-Request-Id"], 80) || crypto.randomUUID();
 }
 import crypto from "node:crypto";
