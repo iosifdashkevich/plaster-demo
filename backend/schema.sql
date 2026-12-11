@@ -315,6 +315,9 @@ begin
     raise exception 'COMPANY_REPORT_SINGLE_AMOUNT_REQUIRED';
   end if;
   if new.estimate_amount is null then
+    if coalesce(new.payment_amount, 0) > 0 then
+      raise exception 'COMPANY_REPORT_PAYMENT_REQUIRES_CANONICAL_AMOUNT';
+    end if;
     return new;
   end if;
   if new.estimate_amount is distinct from new.contract_amount then
@@ -334,16 +337,10 @@ end;
 $company_report_amount_guard$;
 drop trigger if exists company_report_single_contract_base_guard on company_deal_reports;
 create trigger company_report_single_contract_base_guard
-before insert or update of lead_id, company_id, partner_id, estimate_amount, contract_amount
+before insert or update of lead_id, company_id, partner_id, estimate_amount, contract_amount, payment_amount
 on company_deal_reports
 for each row execute function enforce_company_report_single_contract_base();
 
-create index if not exists company_deal_reports_company_date_idx on company_deal_reports(company_id,created_at desc);
-create index if not exists company_deal_reports_lead_date_idx on company_deal_reports(lead_id,created_at desc);
-create index if not exists company_deal_reports_review_idx on company_deal_reports(review_status,created_at);
-
--- Submitted company report facts cannot be edited or deleted. Review is a one-way
--- administrator decision: pending_review -> confirmed/disputed, then immutable.
 create or replace function protect_company_deal_report_facts() returns trigger
 language plpgsql as $company_report_guard$
 begin
