@@ -153,7 +153,7 @@ export function createS3CompatibleDocumentStorageAdapter({client,bucket,commands
     if(authorized!==true) throw storageError("STORAGE_DOWNLOAD_FORBIDDEN");
     if(!validObjectKey(objectKey,"documents")) throw storageError("STORAGE_OBJECT_KEY_INVALID");
     if(!["clean","not_scanned"].includes(scanStatus)||reviewStatus!=="approved") throw storageError("STORAGE_DOCUMENT_NOT_RELEASED");
-    const ttl=validateTtl(expiresInSeconds,60), command=new commands.GetObjectCommand({Bucket:bucket,Key:objectKey});
+    const ttl=validateTtl(expiresInSeconds,60), command=new commands.GetObjectCommand({Bucket:bucket,Key:objectKey,ResponseContentDisposition:"attachment"});
     const url=await presignGetObject(client,command,{expiresIn:ttl});
     if(typeof url!=="string"||!url.startsWith("https://")) throw storageError("STORAGE_PRESIGN_FAILED");
     return Object.freeze({downloadUrl:url,expiresAt:new Date(clock().getTime()+ttl*1000).toISOString()});
