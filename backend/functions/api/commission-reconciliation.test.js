@@ -17,7 +17,7 @@ function makeRepository(queryHandler) {
 test("partner commission projection reads platform distributions and exposes only partner entitlement",async()=>{
  const {repo,calls}=makeRepository((sql,params)=>{
   if(sql.includes("to_regclass('public.company_commission_receipts')"))
-   return {rows:[{receipts:"company_commission_receipts",distributions:"partner_commission_distributions",balance:"company_commission_balance_by_lead"}]};
+   return {rows:[{receipts:"company_commission_receipts",distributions:"partner_commission_distributions",balance:"company_commission_balance_by_lead",advance_gate_removed:true}]};
   if(sql.includes("from deal_commission_terms t join leads l"))
    return {rows:[{lead_id:"lead-1",estimate_amount:"100000",partner_amount:"2000",city:"Москва",object_type:"Квартира",legacy_history:false,platform_received:true}]};
   if(sql.includes("from commission_payments"))
@@ -42,7 +42,7 @@ test("partner commission projection reads platform distributions and exposes onl
 test("partner projection falls back to historical payout rows without activating old customer payment gates",async()=>{
  const {repo}=makeRepository((sql)=>{
   if(sql.includes("to_regclass('public.company_commission_receipts')"))
-   return {rows:[{receipts:null,distributions:null,balance:null}]};
+   return {rows:[{receipts:null,distributions:null,balance:null,advance_gate_removed:false}]};
   if(sql.includes("from deal_commission_terms t join leads l"))
    return {rows:[{lead_id:"legacy-lead",estimate_amount:"100000",partner_amount:"2000",city:"Москва",object_type:"Квартира",legacy_history:true}]};
   if(sql.includes("from commission_payments"))
