@@ -77,3 +77,12 @@ test("cleanup records failure and can safely retry after an object deletion erro
   assert.equal(result.errors[0].code,"STORAGE_TEMPORARY_FAILURE");
   assert.equal(calls.marked.length,0);
 });
+
+test("cleanup validates its audit clock before irreversible object deletion",async()=>{
+  const {repository,storage,calls}=fixture();
+  const result=await cleanupExpiredDocumentUploads({repository,storage,now:()=>new Date("invalid")});
+  assert.equal(result.failed,1);
+  assert.equal(result.errors[0].code,"DOCUMENT_CLEANUP_CLOCK_INVALID");
+  assert.equal(calls.deleted.length,0);
+  assert.equal(calls.marked.length,0);
+});
