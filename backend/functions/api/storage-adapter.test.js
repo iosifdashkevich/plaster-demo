@@ -25,10 +25,11 @@ test("promotion requires a clean approved version and matching private object id
  const result=await adapter.promoteQuarantinedObject({sourceObjectKey,destinationObjectKey:objectKey,authorized:true,scanStatus:"clean",reviewStatus:"approved",expectedContentLength:1024});
  assert.deepEqual(result,{objectKey,sourceObjectKey,contentLength:1024,sourceRetained:true});
  assert.ok(calls[0] instanceof classes.HeadObjectCommand);
- assert.ok(calls[1] instanceof classes.CopyObjectCommand);
- assert.equal(calls[1].input.Key,objectKey);
- assert.equal(calls[1].input.ServerSideEncryption,"AES256");
- assert.ok(calls[2] instanceof classes.HeadObjectCommand);
+ assert.ok(calls[1] instanceof classes.HeadObjectCommand);
+ assert.ok(calls[2] instanceof classes.CopyObjectCommand);
+ assert.equal(calls[2].input.Key,objectKey);
+ assert.equal(calls[2].input.ServerSideEncryption,"AES256");
+ assert.ok(calls[3] instanceof classes.HeadObjectCommand);
  assert.equal(calls.some(command=>command instanceof classes.DeleteObjectCommand),false);
 });
 test("promotion retry reuses an existing exact private destination without overwriting it",async()=>{
