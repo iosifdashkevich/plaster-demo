@@ -1441,7 +1441,7 @@ test("document upload cannot be finalized when malware scanning is unavailable o
     getDocumentUploadIntent: async args => ({
         documentId: args.documentId, versionId: args.versionId,
         objectKey: "quarantine/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
-        contentType: "application/pdf", contentLength: 1024, leadId: "lead-1"
+        contentType: "application/pdf", contentLength: 1024, uploadStatus: "pending_upload", leadId: "lead-1"
       }),
       completeDocumentUpload: async () => { finalized = true; return { completed: true }; }
     };
