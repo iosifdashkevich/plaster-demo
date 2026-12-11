@@ -22,7 +22,7 @@ function fakeSdk() {
   return {
     clients, signed,
     sdk: { S3Client, PutObjectCommand, HeadObjectCommand, GetObjectCommand, DeleteObjectCommand, CopyObjectCommand,
-      getSignedUrl: async (client, command, options) => { signed.push({client,command,options}); return "https://obektika-test.s3.ru-1.storage.selcloud.ru/signed"; }
+      getSignedUrl: async (client, command, options) => { signed.push({client,command,options}); return "https://obektika-test.s3.ru-6.storage.selcloud.ru/signed"; }
     }
   };
 }
@@ -49,17 +49,17 @@ test("Selectel provider rejects unknown providers and incomplete secrets", () =>
   }), /DOCUMENT_STORAGE_CONFIGURATION_INCOMPLETE/);
 });
 
-test("Selectel provider pins the verified ru-1 endpoint and signing region", () => {
+test("Selectel provider pins the verified Moscow ru-6 endpoint and signing region", () => {
   const { sdk } = fakeSdk();
   assert.throws(() => createSelectelS3DocumentStorageAdapter({
-    env: { ...validEnv, DOCUMENT_STORAGE_ENDPOINT: "http://s3.ru-1.storage.selcloud.ru" }, sdk
+    env: { ...validEnv, DOCUMENT_STORAGE_ENDPOINT: "http://s3.ru-6.storage.selcloud.ru" }, sdk
   }), /DOCUMENT_STORAGE_ENDPOINT_OR_REGION_INVALID/);
   assert.throws(() => createSelectelS3DocumentStorageAdapter({
     env: { ...validEnv, DOCUMENT_STORAGE_REGION: "us-east-1" }, sdk
   }), /DOCUMENT_STORAGE_ENDPOINT_OR_REGION_INVALID/);
   assert.deepEqual(SELECTEL_S3_DEFAULTS, {
-    endpoint: "https://s3.ru-1.storage.selcloud.ru",
-    region: "ru-1"
+    endpoint: "https://s3.ru-6.storage.selcloud.ru",
+    region: "ru-6"
   });
 });
 
@@ -69,7 +69,7 @@ test("Selectel adapter signs private quarantine uploads with If-None-Match", asy
   assert.equal(storage.enabled, true);
   assert.equal(clients.length, 1);
   assert.equal(clients[0].options.endpoint, SELECTEL_S3_DEFAULTS.endpoint);
-  assert.equal(clients[0].options.region, "ru-1");
+  assert.equal(clients[0].options.region, "ru-6");
   assert.equal(clients[0].options.forcePathStyle, false);
   assert.deepEqual(clients[0].options.credentials, {
     accessKeyId: "test-access-key-id",
