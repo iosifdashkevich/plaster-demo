@@ -687,6 +687,7 @@ create table if not exists document_versions (
   uploaded_by text not null,
   -- The signed PUT expiry is persisted so stale pending intents can be rejected and swept safely.
   upload_expires_at timestamptz,
+  quarantine_deleted_at timestamptz,
   uploaded_at timestamptz,
   scan_completed_at timestamptz,
   reviewed_by text,
@@ -711,6 +712,10 @@ create index if not exists document_versions_scan_idx
 create index if not exists document_versions_pending_upload_expiry_idx
   on document_versions(upload_expires_at)
   where upload_status='pending_upload' and upload_expires_at is not null;
+
+create index if not exists document_versions_pending_quarantine_cleanup_idx
+  on document_versions(uploaded_at)
+  where upload_status='available' and quarantine_deleted_at is null;
 
 -- A lead-scoped document must match the lead's partner and, when supplied,
 -- the lead's assigned company. A company cannot attach a document to another tenant.
