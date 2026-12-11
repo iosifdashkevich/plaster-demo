@@ -1001,9 +1001,10 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
             representativeVerificationStatus: profile.representativeVerificationStatus || "unverified",
             userId: principal.userId };
           actorRole = "company";
-          audience = ["company_registration","representative_authority"].includes(category)
+          audience = ["company_registration","representative_authority","platform_company_contract","customer_payment_confirmation"].includes(category)
             ? "company_and_admin"
-            : category === "partner_company_contract" ? "assigned_parties_and_admin" : "company_and_admin";
+            : ["company_estimate","customer_company_contract","partner_company_contract","acceptance_act"].includes(category)
+              ? "assigned_parties_and_admin" : "company_and_admin";
         }
         const policyInput = { category, leadId, partnerId, companyId };
         if (!canCreateDocument(actor, policyInput))
