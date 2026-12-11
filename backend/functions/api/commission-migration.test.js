@@ -94,7 +94,7 @@ test("contract and acceptance dates prevent backdating while actual commission p
   assert.match(payoutUi,/\{max:today,value:today\}/, "actual payout date permits historical dates and defaults to today");
   assert.match(payoutUi,/прошедшую дату[\s\S]*будущую дату выбрать нельзя/i, "actual payout date explains the allowed date range");
   assert.doesNotMatch(adminPage, /Сумма аванса клиента, которую компания должна получить до выплат/);
-  assert.match(adminPage, /customerAdvanceRequired:\(Math\.round\(Number\(estimate\)\*8\)\/100\)\.toFixed\(2\)/, "admin save request must carry the derived 8% threshold required by the API");
+  assert.match(adminPage, /customerAdvanceRequired:\(percentMoney\(estimate,8\)\)\.toFixed\(2\)/, "admin save request must carry the derived 8% threshold using integer kopeks");
   assert.doesNotMatch(adminPage, /<input[^>]*customerAdvanceRequired/i, "admin must not manually edit the customer advance threshold");
   assert.match(repository, /const customerAdvanceRequired\s*=\s*percentOfMoney\(terms\.estimateAmount,8\)/, "repository independently enforces the 8% threshold using integer kopeks");
   assert.ok(adminPage.includes("Минимальный аванс клиента · 8% от сметы"), "admin must see the automatically calculated minimum advance");
