@@ -1339,7 +1339,7 @@ test("company document access grant rechecks both active client consents", async
   const result=await repository.recordDocumentAccessGrant({documentId:"doc-1",versionId:"version-1",
     actorSubject:"company-user",actorRole:"company",companyId:"company-1",grantedAt:"2026-12-12T10:00:00.000Z"});
   assert.deepEqual(result,{notFound:true});
-  const guard=pool.calls.find(call=>call.sql.includes("select d.document_id,v.document_version_id"));
+  const guard=pool.calls.find(call=>call.sql.includes("select d.document_id,d.lead_id,v.document_version_id"));
   assert.ok(guard.sql.includes("cp.purpose='client_processing' and cp.status='active'"));
   assert.ok(guard.sql.includes("ct.purpose='company_transfer'"));
   assert.ok(guard.sql.includes("ct.verification_method='email_otp'"));
