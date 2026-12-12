@@ -146,7 +146,8 @@ create index if not exists auth_email_tokens_expiry_idx
   on auth_email_tokens(expires_at) where consumed_at is null;
 
 -- Outbox stores encrypted delivery data and opaque provider state only.
--- It permits safe retry after transient provider errors without storing plaintext PII.
+-- It preserves pending/failed delivery state for controlled recovery without plaintext PII.
+-- This migration does not install a background worker or automatic retry processor.
 create table if not exists transactional_email_outbox (
   outbox_id uuid primary key default gen_random_uuid(),
   user_id uuid not null references users(user_id) on delete cascade,
