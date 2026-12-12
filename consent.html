@@ -52,9 +52,12 @@ function status(message,error=false){$("loadStatus").textContent=message;$("load
 function renderText(){
  if(!request)return;
  const company=request.companySnapshot||{};
+ const lead=company.lead||{};
  const values={"{{SUBJECT_NAME}}":$("clientName").value.trim()||"________________",
  "{{COMPANY_NAME}}":company.name||"","{{COMPANY_INN}}":company.inn||"",
- "{{COMPANY_ADDRESS}}":company.address||"","{{COMPANY_PRIVACY_URL}}":company.privacyPolicyUrl||""};
+ "{{COMPANY_ADDRESS}}":company.address||"","{{COMPANY_PRIVACY_URL}}":company.privacyPolicyUrl||"",
+ "{{LEAD_CITY}}":lead.city||"","{{LEAD_OBJECT_TYPE}}":lead.objectType||"",
+ "{{LEAD_SERVICE}}":lead.requestedService||""};
  let text=request.textTemplate;
  for(const [key,value] of Object.entries(values))text=text.split(key).join(value);
  $("consentText").textContent=text;
@@ -76,6 +79,11 @@ async function load(){
     policy.target="_blank";policy.rel="noopener noreferrer";policy.style.display="block";policy.style.marginTop="6px";
     $("companyInfo").append(policy);
    }
+   const lead=c.lead||{};
+   const summary=document.createElement("p");
+   summary.textContent="Заявка: "+[lead.city,lead.objectType,lead.requestedService].filter(Boolean).join(" · ");
+   summary.style.margin="10px 0 0";
+   $("companyInfo").append(summary);
    $("companyInfo").classList.remove("hidden");
    $("processingFields").classList.add("hidden");
    $("transferOtpNotice").classList.remove("hidden");
