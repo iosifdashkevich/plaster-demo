@@ -76,9 +76,17 @@ test("PostgreSQL consent intake creates lead and immutable consent atomically an
   clientEmailCipher:"enc:synthetic@example.test",phoneHash:"synthetic-phone-hash",
   city:"Synthetic City",objectType:"Квартира",requestedService:"Отделка",budgetAmount:0
  };
+ // A one-time link is not proof of mailbox control. Until OTP is atomically
+ // consumed with consent persistence, repository confirmation must fail closed.
  const confirmed=await repository.confirmConsentRequest(record);
- assert.deepEqual(confirmed,{consentId,leadId,purpose:"client_processing",companyId:null,status:"active"});
- const lead=await pool.query("select partner_id,client_name_cipher,client_phone_cipher,client_email_cipher,consent_version,status from leads where lead_id=$1",[leadId]);
+ assert.deepEqual(confirmed,{identityVerificationRequired:true});
+ const lead=await pool.query("select lead_id from leads where lead_id=$1",[leadId]);
+ assert.equal(lead.rowCount,0);
+ const evidence=await pool.query("select consent_id from consent_records where consent_id=$1",[consentId]);
+ assert.equal(evidence.rowCount,0);
+ return;
+
+ const legacyLead=await pool.query("select partner_id,client_name_cipher,client_phone_cipher,client_email_cipher,consent_version,status from leads where lead_id=$1",[leadId]);
  assert.equal(lead.rowCount,1);
  assert.equal(lead.rows[0].partner_id,partnerId);
  assert.equal(lead.rows[0].client_name_cipher,"enc:Synthetic Client");
