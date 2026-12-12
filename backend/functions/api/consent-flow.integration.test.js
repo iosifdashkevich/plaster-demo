@@ -118,6 +118,36 @@ test("PostgreSQL consent intake creates lead and immutable consent atomically an
  });
  assert.equal(companyConsent.purpose,"company_transfer");
  assert.equal(companyConsent.companyId,companyId);
+
+ // A second link may have been issued before the first consent was confirmed.
+ // Confirmation must still serialize on the lead and reject a second active grant.
+ const duplicateCompanyRequestId=crypto.randomUUID();
+ const duplicateCompanyTokenHash=crypto.createHash("sha256").update("synthetic-company-consent-token-duplicate").digest("hex");
+ await pool.query(
+  "insert into consent_requests(request_id,token_hash,purpose,text_version,template_sha256,lead_id,company_id,company_snapshot,created_by,created_at,expires_at) values($1,$2,'company_transfer',$3,$4,$5,$6,$7::jsonb,'synthetic-admin',now(),now()+interval '24 hours')",
+  [duplicateCompanyRequestId,duplicateCompanyTokenHash,companyPreview.version,companyPreview.templateSha256,leadId,companyId,JSON.stringify(companyPreview.companySnapshot)]
+ );
+ const duplicateCompanyConsent=await repository.confirmConsentRequest({
+  tokenHash:duplicateCompanyTokenHash,revocationTokenHash:crypto.createHash("sha256").update("synthetic-company-revocation-token-duplicate").digest("hex"),
+  consentId:crypto.randomUUID(),leadId:crypto.randomUUID(),textVersion:companyPreview.version,
+  templateSha256:companyPreview.templateSha256,textSnapshot:companyText,
+  textSnapshotCipher:security.encrypt(companyText),textSha256:crypto.createHash("sha256").update(companyText,"utf8").digest("hex"),
+  grantedAt:new Date().toISOString(),clientName:"Synthetic Client",clientPhone:"+79990000001",
+  clientNameCipher:"enc:Synthetic Client",clientPhoneCipher:"enc:+79990000001",phoneHash:"synthetic-phone-hash"
+ });
+ assert.deepEqual(duplicateCompanyConsent,{companyConsentAlreadyActive:true});
+ const duplicateActiveCount=await pool.query(
+  "select count(*)::int as count from consent_records where lead_id=$1 and purpose='company_transfer' and company_id=$2 and status='active'",
+  [leadId,companyId]
+ );
+ assert.equal(duplicateActiveCount.rows[0].count,1);
+ const repeatedRequest=await repository.createConsentRequest({
+  requestId:crypto.randomUUID(),tokenHash:crypto.createHash("sha256").update("synthetic-company-consent-repeat").digest("hex"),
+  purpose:"company_transfer",leadId,companyId,companyPrivacyPolicyUrl:"https://build.example/privacy",
+  actorSubject:"synthetic-admin",createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+86400000).toISOString()
+ });
+ assert.equal(repeatedRequest.companyConsentAlreadyActive,true);
+
  const wrongRecipient=await repository.assignLeadToCompany(leadId,otherCompanyId,{actorSubject:"synthetic-admin",assignedAt:new Date().toISOString()});
  assert.equal(wrongRecipient.companyConsentMissing,true);
  const identityGate=await repository.assignLeadToCompany(leadId,companyId,{actorSubject:"synthetic-admin",assignedAt:new Date().toISOString()});
