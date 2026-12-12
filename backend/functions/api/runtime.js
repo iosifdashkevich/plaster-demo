@@ -19,19 +19,29 @@ import { createClamAvScanObject } from "./clamav-scanner.js";
  */
 export function createPostgresRateLimiter({ pool, security, clock = () => new Date() }) {
   if (!pool?.query || typeof security?.hashOpaque !== "function") throw new Error("RATE_LIMITER_DEPENDENCIES_REQUIRED");
+  // Each API instance performs retention cleanup at most once per ten-minute
+  // boundary. Set the marker before awaiting so concurrent requests do not all
+  // issue the same DELETE; roll it back on failure so a later request can retry.
+  let lastCleanupBoundary = null;
   return {
     async allow(ip, path) {
       const now = clock();
       const bucketStart = new Date(Math.floor(now.getTime() / 60_000) * 60_000);
+      const cleanupBoundary = Math.floor(now.getTime() / 600_000) * 600_000;
       const key = security.hashOpaque(String(ip) + "|" + String(path));
-      const limit = /login|activation|bootstrap|password|verification|email\/(change|verify)/i.test(path) ? 10 : 60;
-      // Run bounded retention cleanup once per ten-minute boundary; keep one day
-      // of buckets for diagnostics while preventing unbounded table growth.
-      if (bucketStart.getUTCMinutes() % 10 === 0) {
-        await pool.query(
-          "delete from api_rate_limits where bucket_start < $1::timestamptz - interval '24 hours'",
-          [bucketStart.toISOString()]
-        );
+      const limit = /login|activation|bootstrap|password|verification|email\\/(change|verify)/i.test(path) ? 10 : 60;
+      if (lastCleanupBoundary !== cleanupBoundary) {
+        const previousBoundary = lastCleanupBoundary;
+        lastCleanupBoundary = cleanupBoundary;
+        try {
+          await pool.query(
+            "delete from api_rate_limits where bucket_start < $1::timestamptz - interval '24 hours'",
+            [new Date(cleanupBoundary).toISOString()]
+          );
+        } catch (error) {
+          if (lastCleanupBoundary === cleanupBoundary) lastCleanupBoundary = previousBoundary;
+          throw error;
+        }
       }
       const result = await pool.query(
         `insert into api_rate_limits(bucket_key,bucket_start,hits)
