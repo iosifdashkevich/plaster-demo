@@ -1,0 +1,71 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import { createHandler } from "./handler.js";
+
+const origin="https://iosifdashkevich.github.io";
+const event=(method,path,body={})=>({httpMethod:method,path,headers:{origin},body:JSON.stringify(body)});
+const base={ready:true,insertApplication:async()=>({}),insertLead:async()=>({})};
+const security={encrypt:value=>"enc:"+value,contactHash:value=>"phonehash:"+value,hashOpaque:value=>"hmac:"+value};
+
+test("partner creates a one-time client consent link without disclosing client data to API",async()=>{
+ let saved;
+ const repository={...base,createConsentRequest:async record=>(saved=record,{requestId:record.requestId,purpose:record.purpose,version:"client-processing-v1",expiresAt:record.expiresAt})};
+ const handler=createHandler({repository,security,auth:{requirePartner:async()=>({partnerId:"partner-1",userId:"partner-user",status:"active"})}});
+ const res=await handler(event("POST","/partner/consent-requests",{}));
+ assert.equal(res.statusCode,201);
+ const payload=JSON.parse(res.body);
+ assert.match(payload.consentUrl,/^https:\/\/obektika\.ru\/consent\.html\?t=[A-Za-z0-9_-]{43}$/);
+ assert.equal(saved.purpose,"client_processing");
+ assert.equal(saved.partnerId,"partner-1");
+ assert.match(saved.tokenHash,/^hmac:/);
+});
+
+test("consent link preview does not consume the one-time token",async()=>{
+ let confirmed=false,receivedHash;
+ const repository={...base,
+  getConsentRequest:async hash=>(receivedHash=hash,{purpose:"client_processing",version:"client-processing-v1",templateSha256:"a".repeat(64),textTemplate:"Я, {{SUBJECT_NAME}}, согласен.",expiresAt:"2026-12-13T00:00:00.000Z"}),
+  confirmConsentRequest:async()=>{confirmed=true}};
+ const handler=createHandler({repository,security});
+ const res=await handler(event("GET","/consent/requests/"+"A".repeat(43)));
+ assert.equal(res.statusCode,200);
+ assert.equal(receivedHash,"hmac:"+"A".repeat(43));
+ assert.equal(confirmed,false);
+ assert.equal(JSON.parse(res.body).purpose,"client_processing");
+});
+
+test("client confirmation stores the exact rendered text and encrypted contact data",async()=>{
+ let saved;
+ const repository={...base,
+  getConsentRequest:async()=>({purpose:"client_processing",version:"client-processing-v1",templateSha256:"b".repeat(64),
+   textTemplate:"Я, {{SUBJECT_NAME}}, согласен на обработку. Не передавать компании."}),
+  confirmConsentRequest:async record=>(saved=record,{consentId:record.consentId,leadId:record.leadId,purpose:"client_processing",status:"active"})};
+ const handler=createHandler({repository,security});
+ const res=await handler(event("POST","/consent/confirm",{
+  token:"B".repeat(43),consent:true,consentVersion:"client-processing-v1",templateSha256:"b".repeat(64),
+  clientName:"Synthetic Client",clientPhone:"+79990000001",clientEmail:"synthetic@example.test",
+  city:"Тестовый город",objectType:"Квартира",requestedService:"Отделка"
+ }));
+ assert.equal(res.statusCode,201);
+ assert.equal(saved.clientNameCipher,"enc:Synthetic Client");
+ assert.equal(saved.clientPhoneCipher,"enc:+79990000001");
+ assert.equal(saved.clientEmailCipher,"enc:synthetic@example.test");
+ assert.equal(saved.phoneHash,"phonehash:+79990000001");
+ assert.equal(saved.textSnapshot,"Я, Synthetic Client, согласен на обработку. Не передавать компании.");
+ assert.equal(saved.textSha256,crypto.createHash("sha256").update(saved.textSnapshot,"utf8").digest("hex"));
+});
+
+test("company consent request is bound to the exact selected lead and company",async()=>{
+ let saved;
+ const leadId="123e4567-e89b-42d3-a456-426614174000",companyId="223e4567-e89b-42d3-a456-426614174000";
+ const repository={...base,createConsentRequest:async record=>(saved=record,{requestId:record.requestId,purpose:record.purpose,expiresAt:record.expiresAt})};
+ const handler=createHandler({repository,security,auth:{requireAdmin:async()=>({userId:"admin-user"})}});
+ const res=await handler(event("POST",`/admin/leads/${leadId}/company-consent-request`,{
+  companyId,companyPrivacyPolicyUrl:"https://company.example/privacy"
+ }));
+ assert.equal(res.statusCode,201);
+ assert.equal(saved.purpose,"company_transfer");
+ assert.equal(saved.leadId,leadId);
+ assert.equal(saved.companyId,companyId);
+ assert.equal(saved.companyPrivacyPolicyUrl,"https://company.example/privacy");
+});
