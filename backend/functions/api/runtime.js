@@ -7,6 +7,7 @@ import { createPostgresAuthStores } from "./postgres-auth-store.js";
 import { createAuthService } from "./auth.js";
 import { createNotiSendMailer } from "./notisend.js";
 import { createEmailAuthService } from "./email-auth.js";
+import { createClientConsentOtpService } from "./client-consent-otp.js";
 import { createYandexS3DocumentStorageAdapter } from "./yandex-s3-storage.js";
 import { createSelectelS3DocumentStorageAdapter } from "./selectel-s3-storage.js";
 import { createDisabledDocumentScanner, createDocumentScannerAdapter } from "./document-scanner.js";
@@ -78,6 +79,7 @@ export function createRuntime({ pool, env = process.env } = {}) {
   const emailAuth = createEmailAuthService({
     repository, security, mailer, publicUrl: env.APP_PUBLIC_URL || "https://obektika.ru"
   });
+  const clientConsentOtp = createClientConsentOtpService({ repository, security, mailer });
   const storageProvider = String(env.DOCUMENT_STORAGE_PROVIDER || "").trim().toLowerCase();
   let storage;
   if (!storageProvider || storageProvider === "selectel_s3") {
@@ -105,7 +107,7 @@ export function createRuntime({ pool, env = process.env } = {}) {
     scanner = createDocumentScannerAdapter({ scanObject, enabled: true });
   }
   return createHandler({
-    repository, auth, limiter, security, emailAuth, storage, scanner,
+    repository, auth, limiter, security, emailAuth, clientConsentOtp, storage, scanner,
     bootstrapSecret: env.ADMIN_BOOTSTRAP_TOKEN || "",
     personalDataIntakeEnabled: String(env.PERSONAL_DATA_INTAKE_ENABLED || "").trim().toLowerCase() === "true"
   });
