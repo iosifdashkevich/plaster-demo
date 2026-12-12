@@ -643,6 +643,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if(result.leadNotFound)return response(404,{error:"LEAD_NOT_FOUND"},origin);
         if(result.leadConflict)return response(409,{error:"LEAD_NO_LONGER_ELIGIBLE"},origin);
         if(result.clientConsentMissing)return response(409,{error:"CLIENT_PROCESSING_CONSENT_REQUIRED"},origin);
+        if(result.clientEmailMissing)return response(409,{error:"CLIENT_EMAIL_REQUIRED_FOR_TRANSFER"},origin);
         if(result.companyInactive)return response(409,{error:"COMPANY_NOT_ACTIVE"},origin);
         if(result.representativeUnverified)return response(409,{error:"COMPANY_REPRESENTATIVE_NOT_VERIFIED"},origin);
         if(result.contractsMissing)return response(409,{error:"LEAD_CONTRACTS_REQUIRED"},origin);
