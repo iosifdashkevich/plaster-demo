@@ -23,6 +23,15 @@ with checks(migration, marker, present) as (
   select '20261208_partner_archive_status', 'partners_status_check contains archived',
          exists(select 1 from pg_constraint where conrelid=to_regclass('public.partners') and conname='partners_status_check' and pg_get_constraintdef(oid) ilike '%archived%')
   union all
+  select '20261209_lead_contract_clearance', 'lead_contract_clearances table',
+         to_regclass('public.lead_contract_clearances') is not null
+  union all
+  select '2026-12-09-admin-leads-commission-repair', 'company_deal_reports table',
+         to_regclass('public.company_deal_reports') is not null
+  union all
+  select '2026-12-09-admin-leads-commission-repair', 'verified_payments table',
+         to_regclass('public.verified_payments') is not null
+  union all
   select '20261209_company_phone_client_email', 'companies.company_phone_cipher',
          exists(select 1 from information_schema.columns where table_schema='public' and table_name='companies' and column_name='company_phone_cipher')
   union all
