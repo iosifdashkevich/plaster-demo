@@ -2184,7 +2184,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       `insert into document_storage_cleanup_queue(object_key,document_id,document_version_id,reason,created_by,created_at)
        select $1,d.document_id,v.document_version_id,'publication_denied_after_copy',$4,$5
        from documents d join document_versions v on v.document_id=d.document_id
-       where d.document_id=$2 and v.document_version_id=$3 and d.deleted_at is null
+       where d.document_id=$2 and v.document_version_id=$3
          and not (v.upload_status='available' and v.published_storage_key=$1)
        on conflict(object_key) do nothing returning object_key`,
       [objectKey,documentId,versionId,actorSubject,createdAt]
