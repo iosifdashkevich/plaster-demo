@@ -17,6 +17,8 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   await pool.query(schema);
   const clientConsentMigration = await readFile(new URL("../../migrations/20261212_client_electronic_consent_registry.sql", import.meta.url), "utf8");
   await pool.query(clientConsentMigration);
+  const consentTimestampGuardMigration = await readFile(new URL("../../migrations/20261212_consent_revocation_timestamp_guard.sql", import.meta.url), "utf8");
+  await pool.query(consentTimestampGuardMigration);
   const documentRegistryMigration = await readFile(new URL("../../migrations/20261211_document_registry_foundation.sql", import.meta.url), "utf8");
   await pool.query(documentRegistryMigration);
   const documentPublicationMigration = await readFile(new URL("../../migrations/20261218_document_publication_state.sql", import.meta.url), "utf8");
