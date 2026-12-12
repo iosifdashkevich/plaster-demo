@@ -80,7 +80,7 @@ form{display:grid;gap:14px;max-width:460px}label{font-weight:650;font-size:14px}
 <div id="appStatus" class="statusline" role="status"></div><div id="leads" class="grid"></div>
 <div class="list-pager" id="companyLeadPager"><button class="secondary" id="companyLeadPrev" type="button" disabled>Назад</button><span id="companyLeadPageInfo" aria-live="polite">Загрузка списка…</span><button class="secondary" id="companyLeadNext" type="button" disabled>Далее</button></div><section class="panel" id="companyReportHistoryPanel" style="margin-top:20px"><div class="toolbar"><h2>История отчётов</h2><button class="secondary" id="refreshReportsButton" type="button">Обновить</button></div><p>Здесь отображаются ваши отправленные отчёты и решение администратора. Клиентские платежи в OBEKTIKA не передаются и не подтверждаются.</p><div id="companyReports" class="grid" style="margin-top:16px"></div>
 <div class="list-pager" id="companyReportPager"><button class="secondary" id="companyReportPrev" type="button" disabled>Назад</button><span id="companyReportPageInfo" aria-live="polite">Загрузка истории…</span><button class="secondary" id="companyReportNext" type="button" disabled>Далее</button></div></section></section>
-</main><footer>OBEKTIKA · История передачи и действий фиксируется платформой.</footer>
+</main><footer>OBEKTIKA · История передачи и действий фиксируется платформой. · <a href="./privacy.html" rel="noopener">Политика обработки персональных данных</a></footer>
 <script>
 function plasterConfirm(message,{title="Подтвердите действие",confirmText="Подтвердить",destructive=true}={}){
   if(!("HTMLDialogElement" in window)||typeof document.createElement("dialog").showModal!=="function")return Promise.resolve(window.confirm(message));
