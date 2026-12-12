@@ -487,3 +487,11 @@ test("admin transfer UI requires a separate consent-evidence reference and expli
  assert.ok(handler.includes("body.consentEvidenceConfirmed !== true"));
  assert.ok(handler.includes("consentEvidenceReference.length < 5"));
 });
+
+
+test("partner intake UI explains the compliance hold instead of showing a generic network error",()=>{
+ const partner=fs.readFileSync(new URL("./partner.html",import.meta.url),"utf8");
+ assert.ok(partner.includes('error.message==="PERSONAL_DATA_INTAKE_DISABLED"'));
+ assert.ok(partner.includes("Приём новых заявок временно закрыт"));
+ assert.ok(partner.includes("Приём новых рекомендаций временно закрыт"));
+});
