@@ -58,7 +58,7 @@ export async function cleanupExpiredDocumentUploads({
         const expirationTime = now();
         if (!(expirationTime instanceof Date) || !Number.isFinite(expirationTime.getTime()))
           throw new Error("DOCUMENT_CLEANUP_CLOCK_INVALID");
-        await storage.deleteOrphanedPublishedObject({objectKey:current.objectKey,privileged:true});
+        await storage.deleteObject({objectKey:current.objectKey,privileged:true});
         const marked = await repository.markDocumentUploadExpired({
           documentId:current.documentId,versionId:current.versionId,graceMinutes,actorSubject,expiredAt:expirationTime.toISOString()
         });
@@ -113,7 +113,7 @@ export async function cleanupPublishedDocumentQuarantine({
         const cleanedAt=now();
         if(!(cleanedAt instanceof Date)||!Number.isFinite(cleanedAt.getTime()))
           throw new Error("DOCUMENT_CLEANUP_CLOCK_INVALID");
-        await storage.deleteOrphanedPublishedObject({objectKey:current.objectKey,privileged:true});
+        await storage.deleteObject({objectKey:current.objectKey,privileged:true});
         const marked=await repository.markDocumentQuarantineCleanupComplete({
           documentId:current.documentId,versionId:current.versionId,actorSubject,cleanedAt:cleanedAt.toISOString()
         });
@@ -169,7 +169,7 @@ export async function cleanupOrphanedPublishedObjects({
         if(!(deletedAt instanceof Date)||!Number.isFinite(deletedAt.getTime()))
           throw new Error("DOCUMENT_CLEANUP_CLOCK_INVALID");
         try {
-          await storage.deleteObject({objectKey:current.objectKey,privileged:true});
+          await storage.deleteOrphanedPublishedObject({objectKey:current.objectKey,privileged:true});
         } catch(error) {
           await repository.recordOrphanedPublishedObjectCleanupFailure({
             objectKey:current.objectKey,
