@@ -1355,20 +1355,15 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
               throw error;
             }
             const discardUnpublishedCopy=async()=>{
-              try {
-                await storage.deleteObject({objectKey:publication.destinationObjectKey,privileged:true});
-                return false;
-              } catch {
-                if(typeof repository.enqueueOrphanedPublishedObject!=="function")
-                  throw new Error("DOCUMENT_ORPHAN_CLEANUP_NOT_CONFIGURED");
-                const queued=await repository.enqueueOrphanedPublishedObject({
-                  documentId,versionId,objectKey:publication.destinationObjectKey,
-                  actorSubject:"system:auto_upload",createdAt:new Date().toISOString()
-                });
-                if(queued?.queued===true) return true;
-                if(queued?.alreadyCleaned===true) return false;
-                throw new Error("DOCUMENT_ORPHAN_CLEANUP_QUEUE_FAILED");
-              }
+              if(typeof repository.enqueueOrphanedPublishedObject!=="function")
+                throw new Error("DOCUMENT_ORPHAN_CLEANUP_NOT_CONFIGURED");
+              const queued=await repository.enqueueOrphanedPublishedObject({
+                documentId,versionId,objectKey:publication.destinationObjectKey,
+                actorSubject:"system:auto_upload",createdAt:new Date().toISOString()
+              });
+              if(queued?.queued===true) return true;
+              if(queued?.alreadyCleaned===true) return false;
+              throw new Error("DOCUMENT_ORPHAN_CLEANUP_QUEUE_FAILED");
             };
             if (marked?.consentRevoked) {
               let cleanupPending=true;
