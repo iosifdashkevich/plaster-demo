@@ -72,7 +72,7 @@ Required for account activation and transactional authentication email:
 - `NOTISEND_API_TOKEN` — NotiSend API token; backend secret only.
 - `NOTISEND_FROM_EMAIL` — verified sender address on the OBEKTIKA domain.
 - `NOTISEND_PAYMENT_MODE` — explicit provider billing mode: `subscriber_priority`, `credit_priority`, `subscriber` or `credit`. Never rely on the provider default.
-- `APP_PUBLIC_URL` — public HTTPS origin used to construct account links; runtime fallback is `https://obektika.ru`. The account page currently returns HTTP 404 on the published site because `account.html` is only present in the release branch. Do not enable real verification/reset email delivery until the release is published and `https://obektika.ru/account.html` returns HTTP 200. The GitHub Pages path is not a valid fallback until it also serves the account page.
+- `APP_PUBLIC_URL` — public HTTPS origin used to construct account links; runtime fallback is `https://obektika.ru`. Both `account.html` and `privacy.html` currently return HTTP 404 on the published site although they exist in the release branch. Do not enable real verification/reset email delivery or personal-data intake until the release is published and both `https://obektika.ru/account.html` and `https://obektika.ru/privacy.html` return HTTP 200. The GitHub Pages path is not a valid fallback until it also serves both pages.
 
 Optional email setting:
 - `NOTISEND_FROM_NAME` — sender display name; defaults to `OBEKTIKA`.
