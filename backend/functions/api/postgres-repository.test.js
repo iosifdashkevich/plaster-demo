@@ -1190,9 +1190,7 @@ test("approved lead transfer remains available before the partner document assig
   });
   const repository=createPostgresRepository({pool,security});
   const result=await repository.assignLeadToCompany("lead-1","company-1",{
-    actorSubject:"admin-1",assignedAt:"2026-12-11T10:00:00.000Z",
-    consentEvidenceConfirmed:true,
-    consentEvidenceReference:"Signed paper consent, 2026-12-10, original retained by partner"
+    actorSubject:"admin-1",assignedAt:"2026-12-11T10:00:00.000Z"
   });
   assert.deepEqual(result,{leadId:"lead-1",companyId:"company-1",status:"transferred"});
   assert.equal(pool.calls.some(call=>call.sql.startsWith("update documents set company_id")),false);
@@ -1241,7 +1239,9 @@ test("approved lead transfer requires signed agreements and commission terms, th
   });
   const repository=createPostgresRepository({pool,security});
   const result=await repository.assignLeadToCompany("lead-1","company-1",{
-    actorSubject:"admin-1",assignedAt:"2026-12-11T10:00:00.000Z"
+    actorSubject:"admin-1",assignedAt:"2026-12-11T10:00:00.000Z",
+    consentEvidenceConfirmed:true,
+    consentEvidenceReference:"Signed paper consent, 2026-12-10, original retained by partner"
   });
   assert.deepEqual(result,{leadId:"lead-1",companyId:"company-1",status:"transferred"});
   const transfer=pool.calls.find(call=>call.sql.startsWith("update leads set company_id"));
