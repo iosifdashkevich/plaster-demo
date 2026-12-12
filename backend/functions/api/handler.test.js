@@ -1857,3 +1857,31 @@ test("commission settlement ledger endpoints are admin-only and keep customer pa
   assert.equal(invalid.statusCode, 400);
   assert.equal(calls.length, 2);
 });
+
+test("commission receipt and partner distribution writes reject non-admin callers before ledger access", async () => {
+  let writes = 0;
+  const repository = {
+    ready: true,
+    insertApplication: async value => value,
+    insertLead: async value => value,
+    recordCompanyCommissionReceipt: async () => { writes += 1; throw new Error("receipt ledger must not be called"); },
+    recordPartnerCommissionDistribution: async () => { writes += 1; throw new Error("distribution ledger must not be called"); }
+  };
+  const security = {
+    encrypt: value => "encrypted:" + value,
+    contactHash: value => "contact:" + value,
+    hashOpaque: value => "hash:" + value
+  };
+  const handler = createHandler({ repository, security, auth: { requireAdmin: async () => null } });
+  const leadId = "11111111-1111-4111-8111-111111111111";
+  const paymentDate = currentDateInTimeZone();
+  for (const [path, body] of [
+    [`/admin/leads/${leadId}/commission-receipts`, { amount: "100.00", paymentDate, reference: "company-transfer-123" }],
+    [`/admin/leads/${leadId}/partner-distributions`, { amount: "50.00", paymentDate, reference: "partner-transfer-123" }]
+  ]) {
+    const response = await handler(event("POST", path, body));
+    assert.equal(response.statusCode, 401);
+    assert.equal(JSON.parse(response.body).error, "ADMIN_AUTH_REQUIRED");
+  }
+  assert.equal(writes, 0);
+});
