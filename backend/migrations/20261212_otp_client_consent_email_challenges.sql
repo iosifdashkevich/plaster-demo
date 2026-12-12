@@ -31,3 +31,6 @@ create index if not exists consent_email_otp_expiry_idx
 create unique index if not exists consent_email_otp_one_active_challenge_idx
   on consent_email_otp_challenges(request_id,purpose)
   where consumed_at is null and invalidated_at is null;
+
+create index if not exists consent_email_otp_email_created_idx
+  on consent_email_otp_challenges(email_hash,created_at desc);
