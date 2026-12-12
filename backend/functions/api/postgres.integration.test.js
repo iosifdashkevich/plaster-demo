@@ -27,6 +27,8 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   await pool.query(documentNoScannerMigration);
   const documentAutomaticReleaseMigration = await readFile(new URL("../../migrations/20261221_document_automatic_release_and_access_block.sql", import.meta.url), "utf8");
   await pool.query(documentAutomaticReleaseMigration);
+  const documentOrphanCleanupMigration = await readFile(new URL("../../migrations/20261212_document_orphan_cleanup_queue.sql", import.meta.url), "utf8");
+  await pool.query(documentOrphanCleanupMigration);
   const partnerSourceAssignmentMigration = await readFile(new URL("../../migrations/20261225_partner_source_document_assignment.sql", import.meta.url), "utf8");
   await pool.query(partnerSourceAssignmentMigration);
   const contractAmountGuardMigration = await readFile(new URL("../../migrations/20261215_lead_contract_amount_guard.sql", import.meta.url), "utf8");
