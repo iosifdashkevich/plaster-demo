@@ -459,7 +459,8 @@ test("OBEKTIKA privacy policy is first-party and linked from public and partner 
   assert.ok(!landing.includes("plaster.su/privacy"));
   assert.ok(!partner.includes("plaster.su/privacy"));
   assert.ok(partner.includes('consentVersion:CONSENT_VERSION'));
-  assert.ok(handler.includes('body.consentVersion !== LEAD_CONSENT_VERSION'));
+  assert.ok(handler.includes('CLIENT_CONSENT_FLOW_NOT_CONFIGURED'));
+  assert.ok(handler.includes('CLIENT_CONSENT_REGISTRY_NOT_CONFIGURED'));
   assert.ok(company.includes("./privacy.html"));
   assert.ok(admin.includes("./privacy.html"));
   assert.ok(account.includes("./privacy.html"));
@@ -478,23 +479,24 @@ test("admin and company portals label the referral consent timestamp as partner 
 });
 
 
-test("admin transfer UI requires a separate consent-evidence reference and explicit confirmation",()=>{
+test("admin UI and API fail closed until an immutable client-origin consent record exists",()=>{
  const admin=fs.readFileSync(new URL("./admin.html",import.meta.url),"utf8");
  const handler=fs.readFileSync(new URL("./backend/functions/api/handler.js",import.meta.url),"utf8");
- assert.ok(admin.includes("Укажите реквизиты отдельного согласия клиента на передачу данных именно этой компании"));
- assert.ok(admin.includes("проверил отдельное согласие клиента на передачу данных именно выбранной строительной компании."));
- assert.ok(admin.includes("consentEvidenceConfirmed:true"));
- assert.ok(admin.includes("consentEvidenceReference:evidenceReference.trim()"));
- assert.ok(handler.includes("body.consentEvidenceConfirmed !== true"));
- assert.ok(handler.includes("consentEvidenceReference.length < 5"));
+ assert.ok(admin.includes("CLIENT_CONSENT_REGISTRY_NOT_CONFIGURED"));
+ assert.ok(admin.includes("Передача клиентских данных временно заблокирована"));
+ assert.ok(!admin.includes("consentEvidenceConfirmed:true"));
+ assert.ok(!admin.includes("consentEvidenceReference:evidenceReference.trim()"));
+ assert.ok(handler.includes("CLIENT_CONSENT_REGISTRY_NOT_CONFIGURED"));
 });
 
 
-test("partner intake UI explains the compliance hold instead of showing a generic network error",()=>{
+test("partner intake UI blocks client details until client-origin consent links are implemented",()=>{
  const partner=fs.readFileSync(new URL("./partner.html",import.meta.url),"utf8");
- assert.ok(partner.includes('error.message==="PERSONAL_DATA_INTAKE_DISABLED"'));
- assert.ok(partner.includes("Приём новых заявок временно закрыт"));
- assert.ok(partner.includes("Приём новых рекомендаций временно закрыт"));
+ assert.ok(partner.includes("Не вводите и не передавайте ФИО, телефон или email клиента"));
+ assert.ok(partner.includes('id="clientName" required minlength="2" maxlength="120" disabled'));
+ assert.ok(partner.includes('id="clientPhone" type="tel" required maxlength="40" placeholder="+7…" disabled'));
+ assert.ok(partner.includes("CLIENT_CONSENT_FLOW_NOT_CONFIGURED"));
+ assert.ok(partner.includes("Рекомендации временно недоступны"));
 });
 
 
@@ -502,8 +504,8 @@ test("privacy policy describes the current hosting uncertainty and consent-evide
  const policy=fs.readFileSync(new URL("./privacy.html",import.meta.url),"utf8");
  assert.ok(policy.includes("EthioDeploy"));
  assert.ok(policy.includes("физическую страну/регион размещения"));
- assert.ok(policy.includes("отметка администратора о проверке отдельного согласия клиента"));
- assert.ok(policy.includes("сам документ текущей версией платформы не хранится"));
+ assert.ok(policy.includes("передача заявки конкретной компании временно заблокирована до появления электронного согласия клиента"));
+ assert.ok(policy.includes("текущая версия платформы не принимает текстовую отметку администратора вместо согласия клиента"));
  assert.ok(policy.includes("данные удостоверяющих документов"));
  assert.ok(policy.includes("части 5 статьи 18"));
  assert.ok(policy.includes("отдельное уведомление по статье 12"));
