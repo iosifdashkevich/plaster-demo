@@ -90,7 +90,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
     }
     const ip = cleanString(event.requestContext?.identity?.sourceIp || event.requestContext?.http?.sourceIp, 64) || "unknown";
     if (limiter && !(await limiter.allow(ip, path))) return response(429, { error: "RATE_LIMITED" }, origin);
-    if (!personalDataIntakeEnabled && method === "POST" && ["/partner-applications", "/partner-leads", "/partner/consent-requests", "/consent/confirm"].includes(path)) {
+    if (!personalDataIntakeEnabled && method === "POST" && ["/partner-applications", "/partner-leads", "/partner/consent-requests", "/consent/confirm", "/admin/companies"].includes(path)) {
       return response(503, { error: "PERSONAL_DATA_INTAKE_DISABLED", message: "Приём новых заявок временно закрыт до подтверждения юридической и инфраструктурной готовности обработки персональных данных." }, origin);
     }
 
