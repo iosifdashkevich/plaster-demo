@@ -624,4 +624,5 @@ document.getElementById("obNotifyDeleteAll").addEventListener("click",async()=>{
 
 if(!API){$("loginBtn").disabled=true;$("loginBtn").textContent="Сначала подключить API"}if(token){signedIn();loadCompanies().then(()=>Promise.all([loadOverview(),loadApplications(),loadPartnerApplications(),loadLeads(),loadCompanyReports(),loadCommission()])).then(()=>obNotifyLoad()).catch(()=>signedOut())}const requestedSection=new URLSearchParams(location.search).get("section");if(token&&["leads","reports"].includes(requestedSection))document.querySelector('[data-tab="'+requestedSection+'"]')?.click();window.addEventListener("focus",obNotifyLoad);document.addEventListener("visibilitychange",()=>{if(!document.hidden)obNotifyLoad()});window.setInterval(()=>{if(!document.hidden)obNotifyLoad()},60000);
 })();
-</script></body></html>
+</script><footer style="max-width:900px;margin:24px auto;padding:12px 16px;text-align:center;color:#69766c;font:12px/1.5 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif"><a href="./privacy.html" style="color:#426c50;font-weight:700">Политика обработки персональных данных OBEKTIKA</a></footer>
+</body></html>
