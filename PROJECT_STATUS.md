@@ -4,6 +4,16 @@
 
 Актуальность: 12.12.2026 (обновлено после server-receipt flow). Репозиторий: `iosifdashkevich/plaster-demo`. Рабочая ветка: `release/obektika-notifications-finance`.
 
+## Подтверждённая архитектура инфраструктуры — не менять без отдельного решения
+
+- Frontend: GitHub Pages; основной домен проекта — `obektika.ru`, кабинеты используют домены OBEKTIKA.
+- Backend/API: **EthioDeploy**, сервис `plaster-demo-web-staging`, порт приложения 3000, health path `/health`; исторически проверенный API origin — `https://plaster-demo.ethiodeploy.app`. Ответ `{"status":"ready"}` подтверждает только доступность health route, а не соответствие backend текущей release-ветке.
+- Database: PostgreSQL 16 в EthioDeploy; приложение использует внутренний `DATABASE_URL`, внешний доступ к БД отключён. Ранее были указаны daily backups; физический регион приложения, БД и резервных копий и соответствие требованиям локализации РФ документально не подтверждены.
+- Document storage: **Selectel S3, ru-6**, endpoint `https://s3.ru-6.storage.selcloud.ru`, выбранный bucket `obektika-documents-2026`; Yandex adapter — только legacy, не выбирать как текущий runtime provider. Selectel credentials — только в backend secrets. Реальный synthetic E2E, действующая bucket policy с conditional write, точный CORS, virtual-hosted addressing и версия bucket должны быть подтверждены в Selectel перед включением runtime/cleanup. Не запускать cleanup, пока фактическое отключение versioning не проверено.
+- Email: **NotiSend** планируется на финальном этапе после публикации актуальных страниц OBEKTIKA и проверки email-auth flow. Интеграция использует HTTP API, не SMTP; production credentials и реальная доставка не подключены. Не отправлять реальные письма.
+- **Render в проекте не используется. Не проверять его, не создавать там ресурсы и не предлагать перенос.** Не менять EthioDeploy, PostgreSQL, Selectel или GitHub Pages без отдельного решения владельца.
+
+
 ## Текущее состояние выпуска
 
 ### Партнёрское электронное согласие — серверный receipt (12.12.2026)
