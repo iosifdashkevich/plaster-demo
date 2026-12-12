@@ -580,9 +580,10 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   }
 
   async function listPartnerLeadEvents(partnerId, leadId, { limit = 100 } = {}) {
-    // Partner sees only the lifecycle of their own referral. No client data,
-    // internal notes, company identities, customer receipts or platform finance.
-    const [statuses, payouts] = await Promise.all([
+    // Partner sees only the lifecycle of their own referral and actual partner payouts.
+    // Customer receipts, company identities, bank references and platform finance stay private.
+    const settlementReady=await commissionSettlementSchemaReady();
+    const [statuses, legacyPayouts, settlementPayouts] = await Promise.all([
       pool.query(`select e.old_status,e.new_status,e.created_at
         from lead_status_events e join leads l on l.lead_id=e.lead_id
         where l.partner_id=$1 and e.lead_id=$2
@@ -592,7 +593,13 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       pool.query(`select p.payment_kind,p.amount,p.payment_date,p.recorded_at
         from commission_payments p join leads l on l.lead_id=p.lead_id and l.partner_id=p.partner_id
         where l.partner_id=$1 and p.lead_id=$2
-        order by p.recorded_at asc limit $3`, [partnerId, leadId, limit])
+        order by p.recorded_at asc limit $3`, [partnerId, leadId, limit]),
+      settlementReady
+        ? pool.query(`select p.amount,p.payment_date,p.recorded_at
+            from partner_commission_distributions p join leads l on l.lead_id=p.lead_id and l.partner_id=p.partner_id
+            where l.partner_id=$1 and p.lead_id=$2
+            order by p.recorded_at asc limit $3`, [partnerId, leadId, limit])
+        : Promise.resolve({rows:[]})
     ]);
     const events = [
       ...statuses.rows.map(row => ({
@@ -600,9 +607,15 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         title: row.old_status ? "Изменился этап рекомендации" : "Рекомендация создана",
         oldStatus: row.old_status, newStatus: row.new_status, createdAt: iso(row.created_at)
       })),
-      ...payouts.rows.map(row => ({
+      ...legacyPayouts.rows.map(row => ({
         eventType: "partner_payout",
         title: row.payment_kind === "partner_first" ? "Первая выплата партнёру зафиксирована" : "Вторая выплата партнёру зафиксирована",
+        description: Number(row.amount).toLocaleString("ru-RU") + " ₽ · " + row.payment_date,
+        createdAt: iso(row.recorded_at)
+      })),
+      ...settlementPayouts.rows.map(row => ({
+        eventType: "partner_payout",
+        title: "Комиссия перечислена",
         description: Number(row.amount).toLocaleString("ru-RU") + " ₽ · " + row.payment_date,
         createdAt: iso(row.recorded_at)
       }))
