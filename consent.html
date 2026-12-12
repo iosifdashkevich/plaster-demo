@@ -14,7 +14,7 @@
 <div class="brand">OBEKTIKA</div>
 <section class="card">
 <h1>Подтверждение согласия</h1>
-<p class="muted">Пожалуйста, внимательно прочитайте текст. Согласие подтверждается лично вами, не партнёром и не представителем OBEKTIKA.</p>
+<p class="muted">Пожалуйста, внимательно прочитайте текст. Согласие подтверждается лично вами, не партнёром и не представителем OBEKTIKA.</p><div class="notice">Не пересылайте эту ссылку другим лицам. Сейчас она подтверждает владение одноразовой ссылкой, но не является отдельной проверкой вашей личности.</div>
 <div id="loadStatus" class="notice">Проверяем защищённую ссылку…</div>
 <div id="content" class="hidden">
 <div id="companyInfo" class="notice hidden"></div>
@@ -66,7 +66,12 @@ async function load(){
   $("purposeTitle").textContent=data.purpose==="company_transfer"?"Согласие на передачу конкретной компании":"Согласие на обработку данных OBEKTIKA";
   if(data.purpose==="company_transfer"){
    const c=data.companySnapshot||{};
-   $("companyInfo").textContent="Получатель: "+[c.name,c.inn?"ИНН "+c.inn:"",c.address,c.privacyPolicyUrl].filter(Boolean).join(" · ");
+   $("companyInfo").replaceChildren(document.createTextNode("Получатель: "+[c.name,c.inn?"ИНН "+c.inn:"",c.address].filter(Boolean).join(" · ")));
+   if(c.privacyPolicyUrl){
+    const policy=document.createElement("a");policy.href=c.privacyPolicyUrl;policy.textContent="Политика обработки персональных данных получателя";
+    policy.target="_blank";policy.rel="noopener noreferrer";policy.style.display="block";policy.style.marginTop="6px";
+    $("companyInfo").append(policy);
+   }
    $("companyInfo").classList.remove("hidden");
    $("processingFields").classList.add("hidden");
    $("city").required=false;$("objectType").required=false;$("service").required=false;
