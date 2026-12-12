@@ -955,6 +955,78 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     companyId,status:"verified",noteCipher:security.encrypt("Settlement integration re-verification"),
     actorSubject:"integration-admin",verifiedAt:new Date(Date.parse(now)+26180).toISOString()
   });
+  // This second synthetic deal also receives both consent records; no legacy consent field authorizes assignment.
+  const settlementConsentCreatedAt=new Date(Date.parse(now)+26185).toISOString();
+  const settlementConsentGrantedAt=new Date(Date.parse(now)+26190).toISOString();
+  const settlementConsentExpiresAt=new Date(Date.parse(now)+86400000).toISOString();
+  const settlementLeadEvidence=(await pool.query(
+    "select client_name_cipher,client_phone_cipher,client_email_cipher,phone_hash from leads where lead_id=$1",[settlementLeadId]
+  )).rows[0];
+  const settlementCompanyEvidence=(await pool.query(
+    "select company_id,full_name_cipher,name_cipher,inn,legal_address_cipher from companies where company_id=$1",[companyId]
+  )).rows[0];
+  const settlementClientName=security.decrypt(settlementLeadEvidence.client_name_cipher);
+  const settlementCompanySnapshot={
+    companyId:settlementCompanyEvidence.company_id,
+    name:security.decrypt(settlementCompanyEvidence.full_name_cipher)||security.decrypt(settlementCompanyEvidence.name_cipher),
+    inn:settlementCompanyEvidence.inn,address:security.decrypt(settlementCompanyEvidence.legal_address_cipher),
+    privacyPolicyUrl:"https://synthetic.example/privacy"
+  };
+  const settlementProcessingTemplate=(await pool.query(
+    "select version,sha256_hex,text_content from consent_text_versions where purpose='client_processing' and active=true"
+  )).rows[0];
+  const settlementTransferTemplate=(await pool.query(
+    "select version,sha256_hex,text_content from consent_text_versions where purpose='company_transfer' and active=true"
+  )).rows[0];
+  const settlementProcessingText=settlementProcessingTemplate.text_content.replace("{{SUBJECT_NAME}}",settlementClientName);
+  const settlementTransferText=settlementTransferTemplate.text_content
+    .replace("{{SUBJECT_NAME}}",settlementClientName)
+    .replace("{{COMPANY_NAME}}",settlementCompanySnapshot.name)
+    .replace("{{COMPANY_INN}}",settlementCompanySnapshot.inn)
+    .replace("{{COMPANY_ADDRESS}}",settlementCompanySnapshot.address)
+    .replace("{{COMPANY_PRIVACY_URL}}",settlementCompanySnapshot.privacyPolicyUrl);
+  const settlementProcessingRequestId=crypto.randomUUID(),settlementTransferRequestId=crypto.randomUUID();
+  const settlementProcessingConsentId=crypto.randomUUID(),settlementTransferConsentId=crypto.randomUUID();
+  await pool.query(
+    "insert into consent_requests(request_id,token_hash,purpose,text_version,template_sha256,partner_id,created_by,created_at,expires_at,consumed_at) values($1,$2,'client_processing',$3,$4,$5,'synthetic-client',$6,$7,$8)",
+    [settlementProcessingRequestId,crypto.createHash("sha256").update(crypto.randomUUID()).digest("hex"),
+     settlementProcessingTemplate.version,settlementProcessingTemplate.sha256_hex,activated.partnerId,
+     settlementConsentCreatedAt,settlementConsentExpiresAt,settlementConsentGrantedAt]
+  );
+  await pool.query(
+    "insert into consent_requests(request_id,token_hash,purpose,text_version,template_sha256,lead_id,company_id,company_snapshot,created_by,created_at,expires_at,consumed_at) values($1,$2,'company_transfer',$3,$4,$5,$6,$7::jsonb,'synthetic-client',$8,$9,$10)",
+    [settlementTransferRequestId,crypto.createHash("sha256").update(crypto.randomUUID()).digest("hex"),
+     settlementTransferTemplate.version,settlementTransferTemplate.sha256_hex,settlementLeadId,companyId,
+     JSON.stringify(settlementCompanySnapshot),settlementConsentCreatedAt,settlementConsentExpiresAt,settlementConsentGrantedAt]
+  );
+  await pool.query(
+    "insert into consent_records(consent_id,request_id,lead_id,purpose,subject_name_cipher,subject_phone_cipher,subject_email_cipher,subject_phone_hash,text_version,template_sha256,text_sha256,text_snapshot_cipher,granted_at,capture_method,verification_method,status) values($1,$2,$3,'client_processing',$4,$5,$6,$7,$8,$9,$10,$11,$12,'client_one_time_link','email_otp','active')",
+    [settlementProcessingConsentId,settlementProcessingRequestId,settlementLeadId,settlementLeadEvidence.client_name_cipher,
+     settlementLeadEvidence.client_phone_cipher,settlementLeadEvidence.client_email_cipher,settlementLeadEvidence.phone_hash,
+     settlementProcessingTemplate.version,settlementProcessingTemplate.sha256_hex,
+     crypto.createHash("sha256").update(settlementProcessingText,"utf8").digest("hex"),
+     security.encrypt(settlementProcessingText),settlementConsentGrantedAt]
+  );
+  await pool.query(
+    "insert into consent_records(consent_id,request_id,lead_id,purpose,company_id,company_snapshot,subject_name_cipher,subject_phone_cipher,subject_email_cipher,subject_phone_hash,text_version,template_sha256,text_sha256,text_snapshot_cipher,granted_at,capture_method,verification_method,status) values($1,$2,$3,'company_transfer',$4,$5::jsonb,$6,$7,$8,$9,$10,$11,$12,$13,$14,'client_one_time_link','email_otp','active')",
+    [settlementTransferConsentId,settlementTransferRequestId,settlementLeadId,companyId,JSON.stringify(settlementCompanySnapshot),
+     settlementLeadEvidence.client_name_cipher,settlementLeadEvidence.client_phone_cipher,settlementLeadEvidence.client_email_cipher,
+     settlementLeadEvidence.phone_hash,settlementTransferTemplate.version,settlementTransferTemplate.sha256_hex,
+     crypto.createHash("sha256").update(settlementTransferText,"utf8").digest("hex"),
+     security.encrypt(settlementTransferText),settlementConsentGrantedAt]
+  );
+  await pool.query(
+    "insert into consent_events(consent_id,actor_subject,event_type,details,created_at) values($1,'synthetic-client','consent.granted',$2::jsonb,$3),($4,'synthetic-client','consent.granted',$5::jsonb,$3)",
+    [settlementProcessingConsentId,JSON.stringify({purpose:"client_processing",verificationMethod:"email_otp",testOnly:true}),
+     settlementConsentGrantedAt,settlementTransferConsentId,
+     JSON.stringify({purpose:"company_transfer",companyId,verificationMethod:"email_otp",testOnly:true})]
+  );
+  await pool.query(
+    "insert into consent_revocation_credentials(consent_id,token_hash,created_at) values($1,$2,$3),($4,$5,$3)",
+    [settlementProcessingConsentId,crypto.createHash("sha256").update(crypto.randomUUID()).digest("hex"),settlementConsentGrantedAt,
+     settlementTransferConsentId,crypto.createHash("sha256").update(crypto.randomUUID()).digest("hex")]
+  );
+
   const settlementAssigned=await repository.assignLeadToCompany(settlementLeadId,companyId,{
     actorSubject:"integration-admin",assignedAt:new Date(Date.parse(now)+26200).toISOString()
   });
