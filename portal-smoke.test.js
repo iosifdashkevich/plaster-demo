@@ -538,3 +538,10 @@ test("partner referral form links both separate client-consent templates and des
  assert.ok(partner.includes("второе отдельное согласие"));
  assert.ok(policy.includes("полное наименование, ИНН и адрес конкретной компании"));
 });
+
+
+test("admin QR library is pinned with Subresource Integrity and no referrer",()=>{
+ const admin=fs.readFileSync(new URL("./admin.html",import.meta.url),"utf8");
+ assert.ok(admin.includes('integrity="sha512-CNgIRecGo7nphbeZ04Sc13ka07paqdeTu0WR1IM4kNcpmBAUSHSQX0FslNhTDadL4O5SAGapGt4FodqL8My0mA=="'));
+ assert.ok(admin.includes('crossorigin="anonymous" referrerpolicy="no-referrer"'));
+});
