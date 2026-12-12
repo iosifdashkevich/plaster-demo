@@ -1319,7 +1319,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const company = await client.query("select company_id,name_cipher,full_name_cipher,inn,legal_address_cipher,privacy_policy_url,representative_verification_status from companies where company_id=$1 and status='active' for share",[companyId]);
       if (!company.rowCount) return { invalidCompany: true };
       if (company.rows[0].representative_verification_status !== "verified") return { representativeUnverified: true };
-      const lead = await client.query("select status,company_id,partner_id from leads where lead_id=$1 for update",[leadId]);
+      const lead = await client.query("select status,company_id,partner_id,city,object_type,requested_service from leads where lead_id=$1 for update",[leadId]);
       if (!lead.rowCount) return null;
       const row = lead.rows[0];
       const processingConsent = await client.query(
@@ -1342,6 +1342,11 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
           companySnapshot.name !== currentCompanyName || companySnapshot.inn !== currentCompany.inn ||
           companySnapshot.address !== currentCompanyAddress || companySnapshot.privacyPolicyUrl !== currentCompany.privacy_policy_url) {
         return { companyConsentMismatch: true, currentStatus: row.status };
+      }
+      if (!companySnapshot.lead || companySnapshot.lead.city !== row.city ||
+          companySnapshot.lead.objectType !== row.object_type ||
+          companySnapshot.lead.requestedService !== row.requested_service) {
+        return { leadDetailsChanged: true, currentStatus: row.status };
       }
       if (row.status !== "approved" || row.company_id) return { conflict: true, currentStatus: row.status };
       const contracts = await client.query("select 1 from lead_contract_clearances where lead_id=$1 and platform_contract_number<>'' and partner_contract_number<>'' and platform_contract_date is not null and partner_contract_date is not null",[leadId]);
