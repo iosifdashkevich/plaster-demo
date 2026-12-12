@@ -31,7 +31,7 @@ begin
      is distinct from row(old.object_key,old.document_id,old.document_version_id,old.reason,old.created_by,old.created_at) then
     raise exception 'DOCUMENT_CLEANUP_QUEUE_IDENTITY_IMMUTABLE';
   end if;
-  if old.status='deleted' and row(new.status,new.deleted_at) is distinct from row(old.status,old.deleted_at) then
+  if old.status='deleted' and row(new.status,new.deleted_at,new.deleted_by) is distinct from row(old.status,old.deleted_at,old.deleted_by) then
     raise exception 'DOCUMENT_CLEANUP_QUEUE_TERMINAL_STATE_IMMUTABLE';
   end if;
   if old.status='pending' and new.status='deleted' and new.deleted_at is null then
