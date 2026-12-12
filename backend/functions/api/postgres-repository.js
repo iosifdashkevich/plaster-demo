@@ -1133,7 +1133,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return { items: rows.rows.map(row => ({ leadId: row.lead_id, clientName: decryptOrNull(row.client_name_cipher),
       clientPhone: decryptOrNull(row.client_phone_cipher), clientEmail: decryptOrNull(row.client_email_cipher), city: row.city, objectType: row.object_type,
       requestedService: row.requested_service, status: row.status, consentAt: iso(row.consent_at), consentVersion: row.consent_version, createdAt: iso(row.created_at), updatedAt: iso(row.updated_at) })),
-      total: count.rows[0].total };
+      total: Number(count.rows[0]?.total ?? 0) };
   }
 
   async function updateCompanyLead(leadId, companyId, { status, note, workCompleted, actorSubject, updatedAt }) {
