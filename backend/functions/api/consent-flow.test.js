@@ -34,7 +34,7 @@ test("partner creates a one-time client consent link without disclosing client d
  const res=await handler(event("POST","/partner/consent-requests",{}));
  assert.equal(res.statusCode,201);
  const payload=JSON.parse(res.body);
- assert.match(payload.consentUrl,/^https:\/\/obektika\.ru\/consent\.html\?t=[A-Za-z0-9_-]{43}$/);
+ assert.match(payload.consentUrl,/^https:\/\/obektika\.ru\/consent\.html#t=[A-Za-z0-9_-]{43}$/);
  assert.equal(saved.purpose,"client_processing");
  assert.equal(saved.partnerId,"partner-1");
  assert.match(saved.tokenHash,/^hmac:/);
