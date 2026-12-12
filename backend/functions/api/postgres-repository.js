@@ -1707,16 +1707,16 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
           `insert into document_audit_events(document_id,document_version_id,actor_subject,action,details,created_at)
            values($1,$2,$3,'upload.completed',$4::jsonb,$5),
                  ($1,$2,$3,'scan.skipped',$4::jsonb,$5),
-                 ($1,$2,$3,case when $6='rejected' then 'document.auto_rejected' else 'document.auto_released' end,$4::jsonb,$5)`,
-          [documentId,versionId,actorSubject,details,completedAt,scanStatus]
+                 ($1,$2,$3,'document.auto_rejected',$4::jsonb,$5)`,
+          [documentId,versionId,actorSubject,details,completedAt]
         );
       } else {
         await client.query(
           `insert into document_audit_events(document_id,document_version_id,actor_subject,action,details,created_at)
            values($1,$2,$3,'upload.completed',$4::jsonb,$5),
                  ($1,$2,$3,'scan.completed',$4::jsonb,$5),
-                 ($1,$2,$3,case when $6='rejected' then 'document.auto_rejected' else 'document.auto_released' end,$4::jsonb,$5)`,
-          [documentId,versionId,actorSubject,details,completedAt,scanStatus]
+                 ($1,$2,$3,'document.auto_rejected',$4::jsonb,$5)`,
+          [documentId,versionId,actorSubject,details,completedAt]
         );
       }
       return {completed:true,scanStatus};
@@ -1908,11 +1908,19 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         [documentId,versionId,publishedStorageKey]
       );
       if(!updated.rowCount)return {conflict:true};
+      const publicationDetails=JSON.stringify({uploadStatus:"available"});
       await client.query(
         `insert into document_audit_events(document_id,document_version_id,actor_subject,action,details,created_at)
          values($1,$2,$3,'document.published',$4::jsonb,$5)`,
-        [documentId,versionId,actorSubject,JSON.stringify({uploadStatus:"available"}),publishedAt]
+        [documentId,versionId,actorSubject,publicationDetails,publishedAt]
       );
+      if(row.scan_status==="not_scanned") {
+        await client.query(
+          `insert into document_audit_events(document_id,document_version_id,actor_subject,action,details,created_at)
+           values($1,$2,$3,'document.auto_released',$4::jsonb,$5)`,
+          [documentId,versionId,actorSubject,publicationDetails,publishedAt]
+        );
+      }
       return {published:true,alreadyPublished:false,publishedAt};
     });
   }
