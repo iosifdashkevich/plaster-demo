@@ -38,9 +38,6 @@ with checks(migration, marker, present) as (
   select '20261209_company_phone_client_email', 'leads.client_email_cipher',
          exists(select 1 from information_schema.columns where table_schema='public' and table_name='leads' and column_name='client_email_cipher')
   union all
-  select '20261209_lead_contract_clearance', 'lead_contract_clearances table',
-         to_regclass('public.lead_contract_clearances') is not null
-  union all
   select '20261210_user_notifications', 'user_notifications table',
          to_regclass('public.user_notifications') is not null
   union all
