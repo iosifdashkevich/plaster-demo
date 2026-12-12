@@ -563,7 +563,7 @@ test("client can privately view and revoke consent with a separate one-time cred
 
 test("client consent record page inline script parses",()=>{
  const page=fs.readFileSync(new URL("./consent-record.html",import.meta.url),"utf8");
- const script=page.match(/<script>([\\s\\S]*?)<\\/script>/);
+ const script=page.match(/<script>([\s\S]*?)<\/script>/);
  assert.ok(script,"consent record page inline script exists");
  assert.doesNotThrow(()=>new vm.Script(script[1]));
 });
