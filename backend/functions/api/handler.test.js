@@ -66,7 +66,7 @@ test("does not accept real data while storage is disconnected", async () => {
 
 test("partner applications fail closed until immutable electronic consent is implemented", async () => {
   let inserted = false;
-  const repository = { ready: true, insertApplication: async value => { inserted = true; return value; } };
+  const repository = { ready: true, insertApplication: async value => { inserted = true; return value; }, insertLead: async value => value };
   const security = { encrypt: value => "enc:" + value, contactHash: value => "hmac:" + value, hashOpaque: value => "token-hash:" + value };
   const res = await createHandler({ repository, security })(
     event("POST", "/partner-applications", {
