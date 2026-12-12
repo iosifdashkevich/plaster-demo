@@ -190,4 +190,12 @@ test("PostgreSQL consent intake fails closed without OTP and persists only hashe
  assert.equal(transferEvidence.rows[0].company_snapshot.companyId,companyId);
  const transferConsumed=await pool.query("select consumed_at from consent_email_otp_challenges where challenge_id=$1",[transferChallengeId]);
  assert.ok(transferConsumed.rows[0].consumed_at);
+ await pool.query("update leads set city='Changed City' where lead_id=$1",[leadId]);
+ const mismatch=await repository.assignLeadToCompany(leadId,companyId,{actorSubject:"synthetic-admin",assignedAt:new Date().toISOString()});
+ assert.equal(mismatch.leadDetailsChanged,true);
+ await pool.query("update leads set city='Synthetic City' where lead_id=$1",[leadId]);
+ const assigned=await repository.assignLeadToCompany(leadId,companyId,{actorSubject:"synthetic-admin",assignedAt:new Date().toISOString()});
+ assert.equal(assigned.leadId,leadId);
+ assert.equal(assigned.companyId,companyId);
+ assert.equal(assigned.status,"transferred");
 });
