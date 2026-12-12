@@ -290,6 +290,15 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
           await client.query("update consent_requests set consumed_at=$1 where request_id=$2",[record.grantedAt,request.request_id]);
           return {companyConsentAlreadyActive:true};
         }
+        const revokedAfterRequest=await client.query(
+          "select 1 from consent_records where lead_id=$1 and purpose='company_transfer' and company_id=$2 and status='revoked' and revoked_at >= $3 limit 1 for share",
+          [request.lead_id,request.company_id,request.created_at]
+        );
+        if(revokedAfterRequest.rowCount){
+          // A link issued before a later revocation must not restore the grant.
+          await client.query("update consent_requests set consumed_at=$1 where request_id=$2",[record.grantedAt,request.request_id]);
+          return {consentRequestSuperseded:true};
+        }
       } else return {invalid:true};
 
       const insertedConsent=await client.query(
