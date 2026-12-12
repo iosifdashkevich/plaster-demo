@@ -622,12 +622,36 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const principal = await auth?.requireAdmin?.(event);
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
         if (!personalDataIntakeEnabled) return response(503, { error: "PERSONAL_DATA_INTAKE_DISABLED" }, origin);
-        // Never issue a transfer-consent link that cannot complete the mandatory independent identity check.
-        // The current consent registry only records link_possession; company assignment requires email_otp.
-        return response(503, {
-          error: "CLIENT_EMAIL_OTP_NOT_CONFIGURED",
-          message: "Подтверждение передачи данных компании временно недоступно до внедрения отдельной проверки email клиента."
-        }, origin);
+        if (typeof repository.createConsentRequest !== "function")
+          return response(503,{error:"CONSENT_REGISTRY_NOT_CONFIGURED"},origin);
+        const body=readBody(event);
+        const companyId=cleanString(body.companyId,36);
+        const privacyUrl=cleanString(body.companyPrivacyPolicyUrl,500);
+        let parsedPrivacyUrl;
+        try { parsedPrivacyUrl=new URL(privacyUrl); } catch {}
+        if(!/^[0-9a-f-]{36}$/i.test(companyId) || !parsedPrivacyUrl ||
+           parsedPrivacyUrl.protocol!=="https:" || parsedPrivacyUrl.username || parsedPrivacyUrl.password)
+          return response(400,{error:"COMPANY_PRIVACY_POLICY_URL_REQUIRED"},origin);
+        const now=new Date();
+        const token=crypto.randomBytes(32).toString("base64url");
+        const result=await repository.createConsentRequest({
+          requestId:crypto.randomUUID(),tokenHash:security.hashOpaque(token),purpose:"company_transfer",
+          leadId:companyConsentRequest[1],companyId,companyPrivacyPolicyUrl:privacyUrl,
+          actorSubject:principal.userId||"admin",createdAt:now.toISOString(),
+          expiresAt:new Date(now.getTime()+24*60*60*1000).toISOString()
+        });
+        if(result.leadNotFound)return response(404,{error:"LEAD_NOT_FOUND"},origin);
+        if(result.leadConflict)return response(409,{error:"LEAD_NO_LONGER_ELIGIBLE"},origin);
+        if(result.clientConsentMissing)return response(409,{error:"CLIENT_PROCESSING_CONSENT_REQUIRED"},origin);
+        if(result.companyInactive)return response(409,{error:"COMPANY_NOT_ACTIVE"},origin);
+        if(result.representativeUnverified)return response(409,{error:"COMPANY_REPRESENTATIVE_NOT_VERIFIED"},origin);
+        if(result.contractsMissing)return response(409,{error:"LEAD_CONTRACTS_REQUIRED"},origin);
+        if(result.commissionTermsMissing)return response(409,{error:"COMMISSION_TERMS_REQUIRED"},origin);
+        if(result.companyProfileIncomplete)return response(409,{error:"COMPANY_PRIVACY_POLICY_URL_REQUIRED"},origin);
+        if(result.companyConsentAlreadyActive)return response(409,{error:"CLIENT_COMPANY_TRANSFER_CONSENT_ALREADY_ACTIVE"},origin);
+        if(result.templateMissing)return response(503,{error:"CONSENT_TEMPLATE_NOT_CONFIGURED"},origin);
+        return response(201,{requestId:result.requestId,purpose:result.purpose,version:result.version,expiresAt:result.expiresAt,
+          consentUrl:"https://obektika.ru/consent.html#t="+encodeURIComponent(token)},origin);
       }
 
       const companyAssignment = /^\/admin\/leads\/([0-9a-f-]{36})\/company$/.exec(path);
@@ -990,12 +1014,18 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const body=readBody(event);
         const token=cleanString(body.token,80);
         const email=cleanString(body.email,180).toLowerCase();
-        const accepted={status:"accepted",message:"Если запрос действителен, код будет отправлен на указанный email."};
-        if(!/^[A-Za-z0-9_-]{43}$/.test(token) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
-          return response(202,accepted,origin);
+        const accepted={status:"accepted",message:"Если запрос действителен, код будет отправлен на email, указанный при подаче заявки."};
+        if(!/^[A-Za-z0-9_-]{43}$/.test(token))return response(202,accepted,origin);
         const request=await repository.getConsentRequest(security.hashOpaque(token));
-        if(request?.purpose==="client_processing" && request.requestId)
+        if(request?.purpose==="client_processing" && request.requestId &&
+           /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
           await clientConsentOtp.issue({requestId:request.requestId,purpose:request.purpose,email});
+        } else if(request?.purpose==="company_transfer" && request.requestId &&
+                  typeof repository.getConsentTransferOtpTarget==="function") {
+          const target=await repository.getConsentTransferOtpTarget(request.requestId);
+          if(target)await clientConsentOtp.issue({requestId:request.requestId,purpose:request.purpose,
+            email:target.email,leadId:target.leadId,companyId:target.companyId});
+        }
         return response(202,accepted,origin);
       }
 
@@ -1009,10 +1039,6 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           return response(400,{error:"CLIENT_CONSENT_CONFIRMATION_REQUIRED"},origin);
         const request=await repository.getConsentRequest(security.hashOpaque(token));
         if(!request)return response(404,{error:"CONSENT_REQUEST_INVALID_OR_EXPIRED"},origin);
-        // Company-transfer remains blocked until its own stored-email OTP path is wired.
-        if(request.purpose==="company_transfer")
-          return response(503,{error:"CLIENT_EMAIL_OTP_NOT_CONFIGURED",
-            message:"Подтверждение передачи компании временно недоступно до независимой проверки email клиента."},origin);
         if(cleanString(body.consentVersion,80)!==request.version || cleanString(body.templateSha256,64)!==request.templateSha256)
           return response(409,{error:"CONSENT_TEXT_VERSION_MISMATCH"},origin);
         const clientName=cleanString(body.clientName,120);
@@ -1022,7 +1048,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if(request.purpose==="client_processing" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clientEmail))
           return response(400,{error:"CLIENT_EMAIL_REQUIRED_OR_INVALID"},origin);
         const otpCode=cleanString(body.otpCode,6);
-        if(request.purpose==="client_processing" && !/^\d{6}$/.test(otpCode))
+        if(!/^\d{6}$/.test(otpCode))
           return response(400,{error:"CLIENT_EMAIL_OTP_REQUIRED"},origin);
         const company=request.companySnapshot||{};
         const replacements={
@@ -1046,7 +1072,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           clientNameCipher:security.encrypt(clientName),
           clientPhoneCipher:security.encrypt(clientPhone),
           clientEmailCipher:request.purpose==="client_processing"?security.encrypt(clientEmail):null,
-          otpCode:request.purpose==="client_processing"?otpCode:null,
+          otpCode,
           city:cleanString(body.city,100),objectType:cleanString(body.objectType,80),
           requestedService:cleanString(body.requestedService,160),
           budgetAmount:Number.isSafeInteger(body.budgetAmount)&&body.budgetAmount>=0?body.budgetAmount:0
@@ -1068,7 +1094,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if(result.representativeUnverified)return response(409,{error:"COMPANY_REPRESENTATIVE_NOT_VERIFIED"},origin);
         return response(201,{consentId:result.consentId,leadId:result.leadId,purpose:result.purpose,status:result.status,
           revocationToken,
-          message:request.purpose==="client_processing"?"Согласие сохранено. Заявка передана на проверку.":"Согласие на передачу этой компании сохранено; передача остаётся закрытой до дополнительной проверки личности."},origin);
+          message:request.purpose==="client_processing"?"Согласие сохранено. Заявка передана на проверку.":"Согласие на передачу этой компании сохранено. Администратор может завершить назначение компании."},origin);
       }
 
       if (method === "POST" && path === "/consent/record") {
