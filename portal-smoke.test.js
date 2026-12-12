@@ -527,7 +527,7 @@ test("electronic consent templates and server routes are separate by purpose",()
  assert.ok(handler.includes('path === "/consent/confirm"'));
  assert.ok(handler.includes('path === "/partner/consent-requests"'));
  assert.ok(repository.includes("consent_text_versions"));
- assert.ok(page.includes("/consent/requests/"));
+ assert.ok(page.includes("/consent/preview"));
  assert.ok(page.includes("/consent/confirm"));
  assert.ok(first.includes("Оно не разрешает передачу моих контактных данных строительной компании."));
  assert.ok(second.includes("Наименование строительной компании"));
