@@ -58,7 +58,8 @@ function render(record){
  $("version").textContent=record.textVersion||"—";$("hash").textContent=record.textSha256||"—";
  const verificationLabels={link_possession:"Владение одноразовой ссылкой — личность не удостоверена",email_otp:"Одноразовый код email"};
  $("verification").textContent=verificationLabels[record.verificationMethod]||record.verificationMethod||"Не указано";
- $("text").textContent=record.textSnapshot||"Текст доказательства недоступен.";
+ $("integrityWarning").classList.toggle("hidden",!record.integrityError);
+ $("text").textContent=record.integrityError?"Текст скрыт: проверка SHA-256 не пройдена.":(record.textSnapshot||"Текст доказательства недоступен.");
  if(record.revokedAt){$("revoked").textContent=new Date(record.revokedAt).toLocaleString("ru-RU");$("revokedRow").classList.remove("hidden")}
  if(record.companySnapshot){
   const c=record.companySnapshot;
