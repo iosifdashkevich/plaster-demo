@@ -452,6 +452,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (typeof repository.reissueInvitation !== "function") return response(503, { error: "PARTNER_ACTIVATION_NOT_CONFIGURED" }, origin);
         const invitation = await repository.reissueInvitation(invitationReissue[1], { reviewerSubject: principal.userId, reviewedAt: new Date().toISOString() });
         if (!invitation) return response(404, { error: "APPLICATION_NOT_FOUND" }, origin);
+        if (invitation.consentMissing) return response(409,{error:"PARTNER_APPLICATION_CONSENT_REQUIRED"},origin);
         if (invitation.conflict) return response(409, { error: invitation.reason || "APPLICATION_NOT_APPROVED", currentStatus: invitation.currentStatus }, origin);
         const link = invitationUrl("https://partner.obektika.ru/partner.html", invitation.token);
         return response(200, { invitation: { partnerName: invitation.partnerName, contact: invitation.contact, expiresAt: invitation.expiresAt, link } }, origin);
@@ -469,6 +470,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           status, note, reviewerSubject: principal.userId, reviewedAt: new Date().toISOString(), allowedPreviousStatuses: applicationAllowedPreviousStatuses(status)
         });
         if (!result) return response(404, { error: "APPLICATION_NOT_FOUND" }, origin);
+        if (result.consentMissing) return response(409,{error:"PARTNER_APPLICATION_CONSENT_REQUIRED"},origin);
         if (result.conflict) return response(409, { error: result.reason || "APPLICATION_STATUS_CONFLICT", currentStatus: result.currentStatus ?? null }, origin);
         if (!isValidApplicationTransition(result.previousStatus, result.status)) {
           return response(409, { error: "INVALID_APPLICATION_TRANSITION", currentStatus: result.previousStatus ?? null }, origin);
