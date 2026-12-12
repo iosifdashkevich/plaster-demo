@@ -495,3 +495,12 @@ test("partner intake UI explains the compliance hold instead of showing a generi
  assert.ok(partner.includes("Приём новых заявок временно закрыт"));
  assert.ok(partner.includes("Приём новых рекомендаций временно закрыт"));
 });
+
+
+test("privacy policy describes the current hosting uncertainty and consent-evidence audit",()=>{
+ const policy=fs.readFileSync(new URL("./privacy.html",import.meta.url),"utf8");
+ assert.ok(policy.includes("EthioDeploy"));
+ assert.ok(policy.includes("физическую страну/регион размещения"));
+ assert.ok(policy.includes("отметка администратора о проверке отдельного согласия клиента"));
+ assert.ok(policy.includes("сам документ текущей версией платформы не хранится"));
+});
