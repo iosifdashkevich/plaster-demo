@@ -992,6 +992,9 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           return response(400,{error:"CLIENT_CONSENT_CONFIRMATION_REQUIRED"},origin);
         const request=await repository.getConsentRequest(security.hashOpaque(token));
         if(!request)return response(404,{error:"CONSENT_REQUEST_INVALID_OR_EXPIRED"},origin);
+        // A previously issued transfer link must not bypass the independent client identity check.
+        if(request.purpose==="company_transfer")return response(503,{error:"CLIENT_EMAIL_OTP_NOT_CONFIGURED",
+          message:"Подтверждение передачи данных компании недоступно до независимой проверки email клиента."},origin);
         if(cleanString(body.consentVersion,80)!==request.version || cleanString(body.templateSha256,64)!==request.templateSha256)
           return response(409,{error:"CONSENT_TEXT_VERSION_MISMATCH"},origin);
         const clientName=cleanString(body.clientName,120);
