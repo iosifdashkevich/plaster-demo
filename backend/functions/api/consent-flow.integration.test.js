@@ -123,6 +123,7 @@ test("PostgreSQL consent intake creates lead and immutable consent atomically an
  assert.equal(viewed.consentId,consentId);
  assert.equal(viewed.status,"active");
  assert.equal(viewed.textSnapshot,textSnapshot);
+ assert.equal(viewed.verificationMethod,"link_possession");
  const revoked=await repository.revokeConsent(revocationTokenHash,new Date().toISOString());
  assert.deepEqual(revoked,{revoked:true,consentId,leadId,purpose:"client_processing",companyId:null});
  const afterRevoke=await repository.getConsentByRevocationToken(revocationTokenHash);
