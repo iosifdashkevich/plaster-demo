@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cleanupExpiredDocumentUploads } from "./document-upload-cleanup.js";
+import { cleanupExpiredDocumentUploads, cleanupOrphanedPublishedObjects } from "./document-upload-cleanup.js";
 
 const item = {documentId:"11111111-1111-4111-8111-111111111111",
   versionId:"22222222-2222-4222-8222-222222222222",
@@ -124,5 +124,58 @@ test("published quarantine cleanup rejects mismatched object keys and never dele
   const result=await cleanupPublishedDocumentQuarantine({repository,storage});
   assert.equal(result.failed,1);
   assert.equal(result.errors[0].code,"DOCUMENT_CLEANUP_OBJECT_KEY_INVALID");
+  assert.equal(deleted,0);
+});
+
+
+test("orphaned published object cleanup deletes only the exact queued private object",async()=>{
+  const candidate={documentId:item.documentId,versionId:item.versionId,
+    objectKey:`documents/${item.documentId}/${item.versionId}`};
+  const calls={deleted:[],marked:[]};
+  const repository={
+    listPendingOrphanedPublishedObjects:async()=>[candidate],
+    getPendingOrphanedPublishedObject:async()=>candidate,
+    recordOrphanedPublishedObjectCleanupFailure:async()=>({recorded:true}),
+    markOrphanedPublishedObjectCleaned:async value=>{calls.marked.push(value);return {cleaned:true};},
+    withDocumentPublicationLock:async(_,operation)=>({locked:true,result:await operation()})
+  };
+  const storage={enabled:true,deleteObject:async value=>calls.deleted.push(value)};
+  const result=await cleanupOrphanedPublishedObjects({repository,storage,now:()=>new Date("2026-12-12T10:00:00.000Z")});
+  assert.equal(result.deleted,1);
+  assert.deepEqual(calls.deleted,[{objectKey:candidate.objectKey,privileged:true}]);
+  assert.equal(calls.marked[0].actorSubject,"system:document-upload-cleanup");
+});
+
+test("orphaned published object cleanup records failed deletion for retry",async()=>{
+  const candidate={documentId:item.documentId,versionId:item.versionId,
+    objectKey:`documents/${item.documentId}/${item.versionId}`};
+  let failures=0,marked=0;
+  const repository={
+    listPendingOrphanedPublishedObjects:async()=>[candidate],
+    getPendingOrphanedPublishedObject:async()=>candidate,
+    recordOrphanedPublishedObjectCleanupFailure:async()=>{failures++;return {recorded:true};},
+    markOrphanedPublishedObjectCleaned:async()=>{marked++;return {cleaned:true};},
+    withDocumentPublicationLock:async(_,operation)=>({locked:true,result:await operation()})
+  };
+  const storage={enabled:true,deleteObject:async()=>{throw Object.assign(new Error("temporary"),{code:"STORAGE_TEMPORARY_FAILURE"});}};
+  const result=await cleanupOrphanedPublishedObjects({repository,storage});
+  assert.equal(result.failed,1);
+  assert.equal(failures,1);
+  assert.equal(marked,0);
+});
+
+test("orphaned published object cleanup rejects a mismatched storage key",async()=>{
+  const candidate={documentId:item.documentId,versionId:item.versionId,objectKey:"documents/other/object"};
+  let deleted=0;
+  const repository={
+    listPendingOrphanedPublishedObjects:async()=>[candidate],
+    getPendingOrphanedPublishedObject:async()=>candidate,
+    recordOrphanedPublishedObjectCleanupFailure:async()=>({recorded:true}),
+    markOrphanedPublishedObjectCleaned:async()=>({cleaned:true}),
+    withDocumentPublicationLock:async(_,operation)=>({locked:true,result:await operation()})
+  };
+  const storage={enabled:true,deleteObject:async()=>{deleted++;}};
+  const result=await cleanupOrphanedPublishedObjects({repository,storage});
+  assert.equal(result.failed,1);
   assert.equal(deleted,0);
 });
