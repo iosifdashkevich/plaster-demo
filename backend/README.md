@@ -76,7 +76,7 @@ Required for account activation and transactional authentication email:
 Optional email setting:
 - `NOTISEND_FROM_NAME` — sender display name; defaults to `OBEKTIKA`.
 
-Configure SPF/DKIM and verify the sender domain in NotiSend before enabling real delivery. Do not send API tokens through chat or put them in the frontend. If the mailer is not configured, account creation/activation requiring verification fails closed; public recovery routes return a configuration error. CI uses a mock mailer and never sends real email.
+Configure SPF/DKIM and verify the sender domain in NotiSend before enabling real delivery. Do not send API tokens through chat or put them in the frontend. If the mailer is not configured, account creation/activation requiring verification fails closed; public recovery routes return a configuration error. Verification and reset messages are currently sent synchronously by the API request after the encrypted outbox/token transaction commits. The outbox records delivery state, but no background worker or automatic retry processor is installed; do not describe pending/failed rows as automatically retried. CI uses a mock mailer and never sends real email.
 
 Optional PostgreSQL TLS configuration:
 
