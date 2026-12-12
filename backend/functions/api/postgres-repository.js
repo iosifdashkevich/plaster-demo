@@ -2819,13 +2819,6 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
          values($1,$2,$3,'document.published',$4::jsonb,$5)`,
         [documentId,versionId,actorSubject,publicationDetails,publishedAt]
       );
-      if(row.scan_status==="not_scanned") {
-        await client.query(
-          `insert into document_audit_events(document_id,document_version_id,actor_subject,action,details,created_at)
-           values($1,$2,$3,'document.auto_released',$4::jsonb,$5)`,
-          [documentId,versionId,actorSubject,publicationDetails,publishedAt]
-        );
-      }
       return {published:true,alreadyPublished:false,publishedAt};
     });
   }
