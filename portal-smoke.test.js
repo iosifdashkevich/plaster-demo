@@ -599,6 +599,8 @@ test("partner application requires a separate standalone applicant consent docum
  assert.ok(partner.includes('const APPLICATION_CONSENT_VERSION="partner-application-consent-v2"'));
  assert.ok(partner.includes("./partner-application-consent.html"));
  assert.ok(partner.includes("Я отдельно подписал согласие заявителя"));
+ assert.ok(partner.includes('error.message==="PARTNER_APPLICATION_E_CONSENT_NOT_CONFIGURED"'));
+ assert.ok(partner.includes("Заявка не отправлена и не сохранена."));
  assert.ok(handler.includes('const APPLICATION_CONSENT_VERSION = "partner-application-consent-v2"'));
  assert.ok(template.includes("Согласие заявителя на обработку персональных данных"));
  assert.ok(template.includes("отдельно от самой заявки"));
