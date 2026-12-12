@@ -221,3 +221,15 @@ test("manual-review files cannot be promoted or downloaded before approval",asyn
  await assert.rejects(adapter.createPrivateDownloadUrl({objectKey,authorized:true,scanStatus:"not_scanned",reviewStatus:"pending_review"}),/STORAGE_DOCUMENT_NOT_RELEASED/);
  assert.equal(calls.length,0);
 });
+
+
+test("orphaned published-object deletion requires privilege and an exact documents UUID key",async()=>{
+ const {adapter,calls,classes}=makeAdapter();
+ await assert.rejects(adapter.deleteOrphanedPublishedObject({objectKey,privileged:false}),/STORAGE_DELETE_FORBIDDEN/);
+ await assert.rejects(adapter.deleteOrphanedPublishedObject({objectKey:`quarantine/${documentId}/${versionId}`,privileged:true}),/STORAGE_DELETE_SCOPE_FORBIDDEN/);
+ await assert.rejects(adapter.deleteOrphanedPublishedObject({objectKey:"documents/../../public",privileged:true}),/STORAGE_DELETE_SCOPE_FORBIDDEN/);
+ assert.equal(calls.length,0);
+ assert.deepEqual(await adapter.deleteOrphanedPublishedObject({objectKey,privileged:true}),{deleted:true});
+ assert.ok(calls[0] instanceof classes.DeleteObjectCommand);
+ assert.deepEqual(calls[0].input,{Bucket:"obektika-private-test",Key:objectKey});
+});
