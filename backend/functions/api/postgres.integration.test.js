@@ -1133,7 +1133,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   // A company can close completed work without reporting or verifying any customer payments.
   const workClosedWithoutCustomerPayment=await repository.updateCompanyLead(settlementLeadId,companyId,{
     status:"paid",note:"Synthetic completed work; no customer payment data supplied",workCompleted:true,
-    actorSubject:"synthetic-company-user",updatedAt:new Date(Date.parse(now)+26000).toISOString()
+    actorSubject:"synthetic-company-user",updatedAt:new Date(Date.parse(now)+26500).toISOString()
   });
   assert.equal(workClosedWithoutCustomerPayment.status,"paid");
   const noCustomerPaymentLedger=await pool.query(
