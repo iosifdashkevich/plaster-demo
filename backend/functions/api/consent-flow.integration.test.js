@@ -100,6 +100,11 @@ test("PostgreSQL consent intake fails closed without OTP and persists only hashe
  assert.deepEqual(withoutOtp,{identityVerificationRequired:true});
  const evidenceBeforeOtp=await pool.query("select consent_id from consent_records where consent_id=$1",[consentId]);
  assert.equal(evidenceBeforeOtp.rowCount,0);
+ const wrongCode=await repository.confirmConsentRequest({...record,clientEmailHash:security.contactHash("synthetic@example.test"),otpCode:"000000"});
+ assert.deepEqual(wrongCode,{otpInvalid:true});
+ const afterWrongCode=await pool.query("select attempts,consumed_at from consent_email_otp_challenges where challenge_id=$1",[challengeId]);
+ assert.equal(afterWrongCode.rows[0].attempts,1);
+ assert.equal(afterWrongCode.rows[0].consumed_at,null);
  const confirmed=await repository.confirmConsentRequest({...record,clientEmailHash:security.contactHash("synthetic@example.test"),otpCode});
  assert.equal(confirmed.purpose,"client_processing");
  assert.equal(confirmed.leadId,leadId);
