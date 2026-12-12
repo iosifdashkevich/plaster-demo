@@ -199,8 +199,18 @@ const consentTemplate=el("a","muted","Открыть шаблон отдельн
 async function recordLeadContracts(leadId){const today=businessDateISO();const platformContractNumber=prompt("Номер договора OBEKTIKA с этой строительной компанией:","");if(platformContractNumber===null)return;const platformContractDate=prompt("Фактическая дата подписания договора OBEKTIKA–строительная компания (ГГГГ-ММ-ДД), сегодня или ранее:",today);if(platformContractDate===null)return;const partnerContractNumber=prompt("Номер договора партнёра с этой строительной компанией:","");if(partnerContractNumber===null)return;const partnerContractDate=prompt("Фактическая дата подписания договора партнёр–строительная компания (ГГГГ-ММ-ДД), сегодня или ранее:",today);if(partnerContractDate===null)return;try{await api("/admin/leads/"+leadId+"/contracts",{method:"PUT",body:JSON.stringify({platformContractNumber:platformContractNumber.trim(),platformContractDate,partnerContractNumber:partnerContractNumber.trim(),partnerContractDate})});toast("Оба договора зафиксированы. Передача откроется после отдельного электронного согласия клиента для выбранной компании.");await loadLeads()}catch(e){notice("Не удалось зафиксировать договоры: "+e.message,true)}}
 async function assignLead(leadId,companyId){
  if(!companyId)return;
- notice("Передача временно заблокирована. Нужна электронная запись согласия, которую клиент подтвердил самостоятельно для конкретной строительной компании.",true);
- return;
+ const companyPrivacyPolicyUrl=prompt("Укажите HTTPS-ссылку на Политику обработки персональных данных выбранной строительной компании. Эта ссылка будет показана клиенту в тексте отдельного согласия:","");
+ if(companyPrivacyPolicyUrl===null)return;
+ try{
+  const result=await api("/admin/leads/"+encodeURIComponent(leadId)+"/company-consent-request",{
+   method:"POST",body:JSON.stringify({companyId,companyPrivacyPolicyUrl:companyPrivacyPolicyUrl.trim()})
+  });
+  try{await navigator.clipboard.writeText(result.consentUrl);toast("Одноразовая ссылка согласия скопирована. Передайте её клиенту; передача компании пока не выполнена.")}
+  catch{prompt("Передайте клиенту эту одноразовую ссылку. Передача компании пока не выполнена:",result.consentUrl)}
+ }catch(error){
+  const messages={PERSONAL_DATA_INTAKE_DISABLED:"Создание запросов согласия отключено до закрытия юридических и инфраструктурных условий.",COMPANY_PRIVACY_POLICY_URL_REQUIRED:"Нужна действующая HTTPS-ссылка на политику выбранной компании.",COMPANY_REPRESENTATIVE_NOT_VERIFIED:"Представитель выбранной компании ещё не проверен.",LEAD_CONTRACTS_REQUIRED:"Сначала зафиксируйте оба подписанных договора.",COMMISSION_TERMS_REQUIRED:"Сначала зафиксируйте комиссионные условия."};
+  notice(messages[error.message]||("Не удалось создать запрос согласия: "+error.message),true);
+ }
 }
 async function reviewCompanyReport(id,status){let note="";if(status==="disputed"){note=prompt("Укажите причину расхождения (обязательно):","");if(note===null)return;if(note.trim().length<3){notice("Причина должна содержать не менее 3 символов.",true);return}}else{if(!await plasterConfirm("Подтвердить проверку отчёта? Это не подтверждает фактическое поступление денег."))return;note=prompt("Комментарий к проверке (необязательно):","")||""}try{await api("/admin/company-reports/"+id,{method:"PATCH",body:JSON.stringify({status,note})});toast(status==="confirmed"?"Отчёт подтверждён":"Отмечено расхождение");await loadCompanyReports()}catch(e){notice("Не удалось проверить отчёт: "+e.message,true)}}
 
