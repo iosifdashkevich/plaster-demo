@@ -782,6 +782,12 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (name.length < 2 || !validPhone(contact) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || city.length < 2 || role.length < 2 || body.consent !== true || body.consentVersion !== APPLICATION_CONSENT_VERSION) {
           return response(400, { error: "VALIDATION_FAILED", fields: ["name", "contact", "email", "city", "role", "consent"] }, origin);
         }
+        // The current paper/PDF acknowledgement has no immutable electronic consent evidence.
+        // Do not persist an application until the approved e-consent capture is implemented.
+        return response(503, {
+          error: "PARTNER_APPLICATION_E_CONSENT_NOT_CONFIGURED",
+          message: "Электронная подача заявок партнёров временно недоступна до внедрения и утверждения электронного согласия."
+        }, origin);
         const result = await repository.insertApplication({
           applicationId: crypto.randomUUID(), nameCipher: security.encrypt(name), contactCipher: security.encrypt(contact), contactHash: security.contactHash(contact),
           emailCipher: security.encrypt(email), emailHash: security.contactHash(email), city, role,
