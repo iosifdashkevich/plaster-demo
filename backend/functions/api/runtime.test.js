@@ -161,6 +161,15 @@ test("email verification and password recovery routes use the strict authenticat
 });
 
 
+test("client OTP endpoints receive a stricter shared rate limit", async () => {
+  const calls = [];
+  const pool = { query: async (sql, params) => { calls.push({ sql, params }); return { rowCount: 1, rows: [{ hits: 1 }] }; } };
+  const limiter = createPostgresRateLimiter({ pool, security, clock: () => new Date("2026-12-12T10:21:00.000Z") });
+  for (const path of ["/consent/email-otp/request", "/consent/email-otp/verify", "/consent/company-transfer/otp/request"])
+    assert.equal(await limiter.allow("127.0.0.1", path), true);
+  assert.deepEqual(calls.map(call => call.params[2]), [5, 5, 5]);
+});
+
 test("runtime keeps partner and referral personal-data intake disabled unless explicitly enabled",async()=>{
  const pool={query:async()=>({rowCount:1,rows:[{hits:1}]}),connect:async()=>({query:async()=>({rows:[]}),release(){}})};
  const baseEnv={
