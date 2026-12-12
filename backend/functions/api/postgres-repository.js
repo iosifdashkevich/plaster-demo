@@ -1185,10 +1185,13 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if (!allowedPreviousStatuses.includes(row.status)) return { conflict: true, currentStatus: row.status };
       let invitation = null;
       if (status === "approved") {
-        const consentEvidence=await client.query(
-          "select 1 from partner_application_consent_records where application_id=$1 and text_version=$2 and subject_email_hash=$3 and checkbox_checked=true limit 1",
-          [applicationId,row.consent_version,row.email_hash]
-        );
+        let consentEvidence;
+        try{
+          consentEvidence=await client.query(
+            "select 1 from partner_application_consent_records where application_id=$1 and text_version=$2 and subject_email_hash=$3 and checkbox_checked=true limit 1",
+            [applicationId,row.consent_version,row.email_hash]
+          );
+        }catch(error){if(error?.code==="42P01")return {consentMissing:true,currentStatus:row.status};throw error;}
         if(!consentEvidence.rowCount)return {consentMissing:true,currentStatus:row.status};
         // Serialize approval attempts for the same contact across separate applications.
         await client.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [row.contact_hash]);
@@ -1226,10 +1229,13 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         [application.contact_hash, applicationId, reviewedAt]
       );
       if (otherLiveInvitation.rowCount) return { conflict: true, currentStatus: application.status, reason: "INVITATION_ALREADY_ISSUED" };
-      const consentEvidence=await client.query(
-        "select 1 from partner_application_consent_records where application_id=$1 and text_version=$2 and subject_email_hash=$3 and checkbox_checked=true limit 1",
-        [applicationId,application.consent_version,application.email_hash]
-      );
+      let consentEvidence;
+      try{
+        consentEvidence=await client.query(
+          "select 1 from partner_application_consent_records where application_id=$1 and text_version=$2 and subject_email_hash=$3 and checkbox_checked=true limit 1",
+          [applicationId,application.consent_version,application.email_hash]
+        );
+      }catch(error){if(error?.code==="42P01")return {consentMissing:true,currentStatus:application.status};throw error;}
       if(!consentEvidence.rowCount)return {consentMissing:true,currentStatus:application.status};
       await client.query("update partner_invitations set consumed_at=$1 where application_id=$2 and consumed_at is null", [reviewedAt,applicationId]);
       const invitation = await issuePartnerInvitation(client, application, { security, reviewerSubject, reviewedAt });
