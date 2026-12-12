@@ -1937,3 +1937,30 @@ test("public partner and referral intake fails closed when personal-data readine
  assert.equal(lead.statusCode,503);
  assert.equal(JSON.parse(lead.body).error,"PERSONAL_DATA_INTAKE_DISABLED");
 });
+
+test("company account creation remains disabled while personal-data intake readiness is closed", async () => {
+  let created = false;
+  const repository = {
+    ready: true,
+    insertApplication: async value => value,
+    insertLead: async value => value,
+    createCompany: async value => { created = true; return value; }
+  };
+  const res = await createHandler({
+    personalDataIntakeEnabled: false,
+    repository,
+    emailAuth: { ready: true },
+    auth: { requireAdmin: async () => ({ userId: "admin-1" }) },
+    security: { encrypt: value => value, contactHash: value => value, hashOpaque: value => value }
+  })(event("POST", "/admin/companies", {
+    name: "Synthetic company",
+    email: "company@example.test",
+    phone: "+79990000000",
+    password: "A-strong-password",
+    inn: "7707083893",
+    representativeName: "Synthetic Representative"
+  }));
+  assert.equal(res.statusCode, 503);
+  assert.equal(JSON.parse(res.body).error, "PERSONAL_DATA_INTAKE_DISABLED");
+  assert.equal(created, false);
+});
