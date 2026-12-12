@@ -172,6 +172,17 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const count=Number(recent.rows[0]?.total||0);
       if(count>=4)return {created:false,resendLimit:true};
 
+      // Cross-request throttling prevents an attacker from bypassing the
+      // per-request resend cap by creating multiple consent links.
+      const emailRecent=await client.query(
+        `select count(*)::int as total
+         from consent_email_otp_challenges
+         where email_hash=$1 and created_at > $2::timestamptz - interval '1 hour'`,
+        [record.emailHash,record.createdAt]
+      );
+      if(Number(emailRecent.rows[0]?.total||0)>=5)
+        return {created:false,emailRateLimited:true};
+
       await client.query(
         `update consent_email_otp_challenges
          set invalidated_at=$3
