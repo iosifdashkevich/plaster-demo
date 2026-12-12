@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#17251e"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>Моё согласие — OBEKTIKA</title>
+<style>
+:root{--bg:#f4f3ed;--surface:#fffefa;--ink:#1c2922;--muted:#758078;--line:#e1e5dd;--green:#315c40;--amber:#fff1d7;--red:#f6e5e0}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}.app{max-width:680px;margin:auto;padding:calc(22px + env(safe-area-inset-top)) 16px calc(36px + env(safe-area-inset-bottom))}.brand{font-weight:900;letter-spacing:.14em;color:var(--green);font-size:13px;margin:6px 0 28px}.card{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:20px;margin:14px 0;box-shadow:0 12px 30px #1a2a2010}h1{font-size:clamp(27px,7vw,36px);line-height:1.08;letter-spacing:-.05em;margin:0 0 10px}.muted{color:var(--muted);font-size:13px}.notice{padding:13px 15px;border-radius:13px;background:var(--amber);font-size:13px;margin:14px 0}.notice.error{background:var(--red);color:#8b4e43}.evidence{white-space:pre-wrap;background:#f8f8f3;border:1px solid var(--line);border-radius:13px;padding:15px;font-size:13px;line-height:1.7;max-height:420px;overflow:auto}.btn{border:0;border-radius:13px;background:var(--green);color:white;font-weight:850;padding:14px 17px;min-height:49px;width:100%;font:inherit;cursor:pointer}.btn:disabled{opacity:.5}.hidden{display:none!important}.status{font-size:13px;margin-top:12px}.foot{color:var(--muted);font-size:11px;text-align:center;margin-top:28px}a{color:var(--green)}
+</style>
+<script src="./api-config.js"></script>
+</head>
+<body><main class="app">
+<div class="brand">OBEKTIKA</div>
+<section class="card">
+<h1>Моё согласие</h1>
+<p class="muted">Здесь можно посмотреть сохранённое доказательство согласия и отозвать его.</p>
+<div class="notice">Код доступа является отдельным секретом. Его владение позволяет открыть запись и отправить отзыв, но не удостоверяет личность владельца. Не передавайте код партнёру или строительной компании.</div>
+<div id="status" class="notice">Загружаем запись…</div>
+<div id="record" class="hidden">
+<p><strong>Вид согласия:</strong> <span id="purpose"></span></p>
+<p><strong>Статус:</strong> <span id="state"></span></p>
+<p><strong>Подтверждено:</strong> <span id="granted"></span></p>
+<p id="revokedRow" class="hidden"><strong>Отозвано:</strong> <span id="revoked"></span></p>
+<div id="recipient" class="notice hidden"></div>
+<h2>Текст, подтверждённый вами</h2>
+<div id="text" class="evidence"></div>
+<button id="revoke" class="btn hidden" type="button">Отозвать согласие</button>
+<div id="actionStatus" class="status" role="status" aria-live="polite"></div>
+</div>
+</section>
+<div class="foot">OBEKTIKA · <a href="./privacy.html" target="_blank" rel="noopener">Политика обработки персональных данных</a></div>
+</main>
+<script>
+(()=>{
+"use strict";
+const $=id=>document.getElementById(id);
+const apiBase=String(window.PLASTER_API_BASE||"").replace(/\/$/,"");
+const token=new URLSearchParams(location.hash.replace(/^#/,"")).get("r")||"";
+let current=null;
+const purposeLabel=p=>p==="company_transfer"?"Передача данных конкретной строительной компании":"Обработка данных OBEKTIKA";
+async function post(path,body){
+ const res=await fetch(apiBase+path,{method:"POST",headers:{"content-type":"application/json","accept":"application/json"},
+  body:JSON.stringify(body),cache:"no-store",credentials:"omit",redirect:"error"});
+ const data=await res.json().catch(()=>({}));
+ if(!res.ok)throw new Error(data.error||"REQUEST_FAILED");
+ return data;
+}
+function render(record){
+ current=record;
+ $("purpose").textContent=purposeLabel(record.purpose);
+ $("state").textContent=record.status==="active"?"Действует":"Отозвано";
+ $("granted").textContent=record.grantedAt?new Date(record.grantedAt).toLocaleString("ru-RU"):"—";
+ $("text").textContent=record.textSnapshot||"Текст доказательства недоступен.";
+ if(record.revokedAt){$("revoked").textContent=new Date(record.revokedAt).toLocaleString("ru-RU");$("revokedRow").classList.remove("hidden")}
+ if(record.companySnapshot){
+  const c=record.companySnapshot;
+  $("recipient").textContent="Получатель: "+[c.name,c.inn?"ИНН "+c.inn:"",c.address].filter(Boolean).join(" · ");
+  $("recipient").classList.remove("hidden");
+ }
+ if(record.status==="active")$("revoke").classList.remove("hidden");
+ $("record").classList.remove("hidden");
+ $("status").classList.add("hidden");
+}
+async function load(){
+ if(!apiBase){$("status").textContent="Сервис пока не подключён."; $("status").classList.add("error");return}
+ if(!/^[A-Za-z0-9_-]{43}$/.test(token)){$("status").textContent="Код доступа недействителен."; $("status").classList.add("error");return}
+ try{const data=await post("/consent/record",{revocationToken:token});render(data.record)}
+ catch{$("status").textContent="Запись не найдена или код доступа недействителен."; $("status").classList.add("error")}
+}
+$("revoke").addEventListener("click",async()=>{
+ if(!current||current.status!=="active")return;
+ if(!window.confirm("Отозвать это согласие? После отзыва оно перестанет считаться действующим."))return;
+ $("revoke").disabled=true;
+ try{
+  const result=await post("/consent/revoke",{revocationToken:token,confirm:true});
+  $("actionStatus").textContent=result.status==="revoked"?"Согласие отозвано.":"Согласие уже было отозвано.";
+  await load();
+ }catch(error){
+  $("actionStatus").textContent=error.message==="CONSENT_REVOCATION_TOKEN_ALREADY_USED"?"Код отзыва уже использован. Обновите запись.":"Не удалось отозвать согласие. Попробуйте ещё раз.";
+  $("revoke").disabled=false;
+ }
+});
+load();
+})();
+</script>
+</body></html>
