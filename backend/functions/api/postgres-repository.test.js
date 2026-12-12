@@ -1511,3 +1511,19 @@ test("partner lifecycle events require active client processing consent while pa
   assert.ok(lifecycle.sql.includes("c.purpose='client_processing' and c.status='active'"));
   assert.equal(payout.sql.includes("client_processing"),false);
 });
+
+
+test("orphan cleanup selection rechecks that a queued private copy has not become the published object",async()=>{
+  const pool=fakePool(()=>({rowCount:0,rows:[]}));
+  const repository=createPostgresRepository({pool,security});
+  assert.deepEqual(await repository.listPendingOrphanedPublishedObjects({limit:10}),[]);
+  assert.equal(await repository.getPendingOrphanedPublishedObject({
+    documentId:"11111111-1111-4111-8111-111111111111",
+    versionId:"22222222-2222-4222-8222-222222222222",
+    objectKey:"documents/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222"
+  }),null);
+  for(const call of pool.calls) {
+    assert.ok(call.sql.includes("join document_versions v"));
+    assert.ok(call.sql.includes("not (v.upload_status='available' and v.published_storage_key=q.object_key)"));
+  }
+});
