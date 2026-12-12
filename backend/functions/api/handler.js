@@ -663,6 +663,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if(result.leadConflict)return response(409,{error:"LEAD_NO_LONGER_ELIGIBLE"},origin);
         if(result.clientConsentMissing)return response(409,{error:"CLIENT_PROCESSING_CONSENT_REQUIRED"},origin);
         if(result.clientEmailMissing)return response(409,{error:"CLIENT_EMAIL_REQUIRED_FOR_TRANSFER"},origin);
+        if(result.leadDetailsMissing)return response(409,{error:"LEAD_DETAILS_REQUIRED"},origin);
         if(result.companyInactive)return response(409,{error:"COMPANY_NOT_ACTIVE"},origin);
         if(result.representativeUnverified)return response(409,{error:"COMPANY_REPRESENTATIVE_NOT_VERIFIED"},origin);
         if(result.contractsMissing)return response(409,{error:"LEAD_CONTRACTS_REQUIRED"},origin);
@@ -1076,7 +1077,10 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           "{{COMPANY_NAME}}":cleanString(company.name,240),
           "{{COMPANY_INN}}":cleanString(company.inn,12),
           "{{COMPANY_ADDRESS}}":cleanString(company.address,400),
-          "{{COMPANY_PRIVACY_URL}}":cleanString(company.privacyPolicyUrl,500)
+          "{{COMPANY_PRIVACY_URL}}":cleanString(company.privacyPolicyUrl,500),
+          "{{LEAD_CITY}}":cleanString(company.lead?.city,100),
+          "{{LEAD_OBJECT_TYPE}}":cleanString(company.lead?.objectType,80),
+          "{{LEAD_SERVICE}}":cleanString(company.lead?.requestedService,160)
         };
         let textSnapshot=request.textTemplate;
         for(const [key,value] of Object.entries(replacements))textSnapshot=textSnapshot.split(key).join(value);
@@ -1109,6 +1113,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if(result.clientConsentMissing)return response(409,{error:"CLIENT_PROCESSING_CONSENT_REQUIRED"},origin);
         if(result.companyInactive)return response(409,{error:"COMPANY_NOT_ACTIVE"},origin);
         if(result.companyProfileChanged)return response(409,{error:"COMPANY_PROFILE_CHANGED"},origin);
+        if(result.leadDetailsChanged)return response(409,{error:"LEAD_DETAILS_CHANGED"},origin);
         if(result.companyConsentAlreadyActive)return response(409,{error:"CLIENT_COMPANY_TRANSFER_CONSENT_ALREADY_ACTIVE"},origin);
         if(result.consentRequestSuperseded)return response(409,{error:"CONSENT_REQUEST_SUPERSEDED"},origin);
         if(result.representativeUnverified)return response(409,{error:"COMPANY_REPRESENTATIVE_NOT_VERIFIED"},origin);
