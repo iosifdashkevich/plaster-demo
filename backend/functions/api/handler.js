@@ -61,7 +61,7 @@ import { canCreateDocument, canReadDocument } from "./document-access-policy.js"
  * Dependencies are injected so the function fails closed until the PostgreSQL repository
  * and persistent authentication implementation are configured. Never substitute localStorage.
  */
-export function createHandler({ repository = null, auth = null, limiter = null, security = null, emailAuth = null, storage = null, scanner = null, bootstrapSecret = "", lookupCompanyByInn = inn => lookupEgrulByInn(inn) } = {}) {
+export function createHandler({ repository = null, auth = null, limiter = null, security = null, emailAuth = null, storage = null, scanner = null, bootstrapSecret = "", personalDataIntakeEnabled = false, lookupCompanyByInn = inn => lookupEgrulByInn(inn) } = {}) {
   return async function handler(event = {}) {
     const method = String(event.httpMethod || event.requestContext?.http?.method || "GET").toUpperCase();
     const path = String(event.path || event.rawPath || event.requestContext?.http?.path || "/").replace(/\/+$/, "") || "/";
@@ -90,6 +90,9 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
     }
     const ip = cleanString(event.requestContext?.identity?.sourceIp || event.requestContext?.http?.sourceIp, 64) || "unknown";
     if (limiter && !(await limiter.allow(ip, path))) return response(429, { error: "RATE_LIMITED" }, origin);
+    if (!personalDataIntakeEnabled && method === "POST" && ["/partner-applications", "/partner-leads"].includes(path)) {
+      return response(503, { error: "PERSONAL_DATA_INTAKE_DISABLED", message: "Приём новых заявок временно закрыт до подтверждения юридической и инфраструктурной готовности обработки персональных данных." }, origin);
+    }
 
     try {
       const requireVerifiedCompany = async () => {
