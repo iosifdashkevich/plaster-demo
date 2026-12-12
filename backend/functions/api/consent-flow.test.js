@@ -53,29 +53,23 @@ test("consent link preview does not consume the one-time token",async()=>{
  assert.equal(JSON.parse(res.body).purpose,"client_processing");
 });
 
-test("client confirmation stores the exact rendered text and encrypted contact data",async()=>{
- let saved;
+test("client_processing confirmation fails closed until independent email OTP exists",async()=>{
+ let confirmCalls=0;
  const repository={...base,
   getConsentRequest:async()=>({purpose:"client_processing",version:"client-processing-v1",templateSha256:"b".repeat(64),
-   textTemplate:"Я, {{SUBJECT_NAME}}, согласен на обработку. Не передавать компании."}),
-  confirmConsentRequest:async record=>(saved=record,{consentId:record.consentId,leadId:record.leadId,purpose:"client_processing",status:"active"})};
+   textTemplate:"Я, {{SUBJECT_NAME}}, согласен на обработку."}),
+  confirmConsentRequest:async()=>{confirmCalls++;throw new Error("must not persist without verified OTP")}
+ };
  const handler=createEnabledHandler({repository,security});
  const res=await handler(event("POST","/consent/confirm",{
   token:"B".repeat(43),consent:true,consentVersion:"client-processing-v1",templateSha256:"b".repeat(64),
   clientName:"Synthetic Client",clientPhone:"+79990000001",clientEmail:"synthetic@example.test",
-  city:"Тестовый город",objectType:"Квартира",requestedService:"Отделка"
+  city:"Тестовый город",objectType:"Квартира",requestedService:"Отделка",
+  email_otp:true,emailOtpVerified:true,verification_method:"email_otp"
  }));
- assert.equal(res.statusCode,201);
- assert.equal(saved.clientNameCipher,"enc:Synthetic Client");
- assert.equal(saved.clientPhoneCipher,"enc:+79990000001");
- assert.equal(saved.clientEmailCipher,"enc:synthetic@example.test");
- assert.equal(saved.phoneHash,"phonehash:+79990000001");
- assert.equal(saved.textSnapshot,"Я, Synthetic Client, согласен на обработку. Не передавать компании.");
- assert.equal(saved.textSnapshotCipher,"enc:Я, Synthetic Client, согласен на обработку. Не передавать компании.");
- assert.equal(saved.textSha256,crypto.createHash("sha256").update(saved.textSnapshot,"utf8").digest("hex"));
- const payload=JSON.parse(res.body);
- assert.match(payload.revocationToken,/^[A-Za-z0-9_-]{43}$/);
- assert.equal(saved.revocationTokenHash,"hmac:"+payload.revocationToken);
+ assert.equal(res.statusCode,503);
+ assert.equal(JSON.parse(res.body).error,"CLIENT_EMAIL_OTP_NOT_CONFIGURED");
+ assert.equal(confirmCalls,0);
 });
 
 test("company transfer consent links fail closed until independent client email OTP exists",async()=>{
