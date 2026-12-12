@@ -104,7 +104,11 @@ export function createRuntime({ pool, env = process.env } = {}) {
     });
     scanner = createDocumentScannerAdapter({ scanObject, enabled: true });
   }
-  return createHandler({ repository, auth, limiter, security, emailAuth, storage, scanner, bootstrapSecret: env.ADMIN_BOOTSTRAP_TOKEN || "" });
+  return createHandler({
+    repository, auth, limiter, security, emailAuth, storage, scanner,
+    bootstrapSecret: env.ADMIN_BOOTSTRAP_TOKEN || "",
+    personalDataIntakeEnabled: String(env.PERSONAL_DATA_INTAKE_ENABLED || "").trim().toLowerCase() === "true"
+  });
 }
 
 export function createPostgresPoolOptions(env = process.env) {
