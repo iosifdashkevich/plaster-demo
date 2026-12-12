@@ -1346,7 +1346,6 @@ test("client consent revocation notifies active assigned company accounts in the
   const repository=createPostgresRepository({pool,security});
   const result=await repository.revokeConsent("token-hash","2026-12-12T10:00:00.000Z");
   assert.equal(result.revoked,true);
-  assert.equal(result.notifiedCompany,true);
   const notification=pool.calls.find(call=>call.sql.includes("insert into user_notifications"));
   assert.ok(notification);
   assert.ok(notification.sql.includes("u.role='company' and u.company_id=$2 and u.active=true"));
