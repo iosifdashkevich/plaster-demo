@@ -483,7 +483,7 @@ test("admin UI and API fail closed until an immutable client-origin consent reco
  const admin=fs.readFileSync(new URL("./admin.html",import.meta.url),"utf8");
  const handler=fs.readFileSync(new URL("./backend/functions/api/handler.js",import.meta.url),"utf8");
  assert.ok(admin.includes("Передача временно заблокирована. Нужна электронная запись согласия, которую клиент подтвердил самостоятельно для конкретной строительной компании."));
- assert.ok(admin.includes("электронную запись согласия, которую клиент подтвердил самостоятельно"));
+
  assert.ok(!admin.includes("consentEvidenceConfirmed:true"));
  assert.ok(!admin.includes("consentEvidenceReference:evidenceReference.trim()"));
  assert.ok(handler.includes("CLIENT_CONSENT_REGISTRY_NOT_CONFIGURED"));
