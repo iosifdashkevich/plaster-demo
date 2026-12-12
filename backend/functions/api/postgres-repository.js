@@ -235,6 +235,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         if(!lead.rowCount)return {leadNotFound:true};
         if(lead.rows[0].status!=="approved" || lead.rows[0].company_id)return {leadConflict:true};
         if(decryptOrNull(lead.rows[0].client_name_cipher)!==record.clientName || lead.rows[0].phone_hash!==record.phoneHash)return {subjectMismatch:true};
+        subjectNameCipher=record.clientNameCipher;subjectPhoneCipher=record.clientPhoneCipher;
+        subjectPhoneHash=record.phoneHash;
         const company=await client.query("select status,representative_verification_status from companies where company_id=$1 for share",[request.company_id]);
         if(!company.rowCount || company.rows[0].status!=="active")return {companyInactive:true};
         if(company.rows[0].representative_verification_status!=="verified")return {representativeUnverified:true};
