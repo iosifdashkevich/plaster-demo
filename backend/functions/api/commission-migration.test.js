@@ -26,7 +26,7 @@ test("production migration inspection rejects disabled, miswired, or incorrectly
     assert.ok(migrationInventory.includes(fn), "inspection must verify " + fn);
     assert.ok(migrationInventory.includes(event), "inspection must verify event " + event);
   }
-  assert.equal((migrationInventory.match(/t\\.tgenabled in \\('O','A'\\)/g) || []).length, 7,
+  assert.equal(migrationInventory.split("t.tgenabled in ('O','A')").length - 1, 7,
     "all seven financial guards must be enabled for normal or always execution");
 });
 
