@@ -279,6 +279,25 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     });
   }
 
+  async function getConsentTransferOtpTarget(requestId) {
+    const result=await pool.query(
+      `select r.request_id,r.lead_id,r.company_id,l.client_email_cipher
+       from consent_requests r
+       join leads l on l.lead_id=r.lead_id
+       where r.request_id=$1 and r.purpose='company_transfer'
+         and r.consumed_at is null and r.expires_at>now()
+         and l.status='approved' and l.company_id is null
+         and exists(select 1 from consent_records c where c.lead_id=l.lead_id
+           and c.purpose='client_processing' and c.status='active')
+       limit 1`,
+      [requestId]
+    );
+    if(!result.rowCount)return null;
+    const email=decryptOrNull(result.rows[0].client_email_cipher);
+    if(typeof email!=="string" || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email.trim()))return null;
+    return {email:email.trim().toLowerCase(),leadId:result.rows[0].lead_id,companyId:result.rows[0].company_id};
+  }
+
   async function getConsentRequest(tokenHash) {
     const result = await pool.query(
       `select r.request_id,r.purpose,r.text_version,r.template_sha256,r.partner_id,r.lead_id,r.company_id,
@@ -317,74 +336,87 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
          request.template_sha256.trim()!==record.templateSha256 ||
          request.text_version!==record.textVersion)return {templateChanged:true};
       if(!record.textSnapshot || crypto.createHash("sha256").update(record.textSnapshot,"utf8").digest("hex")!==record.textSha256 || !/^[0-9a-f]{64}$/.test(record.revocationTokenHash||""))return {textIntegrityError:true};
-      // The client-processing OTP is checked and consumed under the same request lock
-      // and transaction that writes the lead and immutable consent evidence.
-      // Company-transfer remains fail-closed until its stored-email OTP path is added.
+            // Both consent purposes require an OTP delivered to the email address already
+      // bound to the subject. For company_transfer, never accept an address supplied
+      // by the browser: retrieve it from the encrypted lead record under this transaction.
       let verificationMethod = "link_possession";
+      let verifiedEmail = null;
       if (request.purpose === "client_processing") {
-        const submittedEmail = decryptOrNull(record.clientEmailCipher);
-        if (!request.partner_id || !submittedEmail || !record.clientNameCipher || !record.clientPhoneCipher ||
+        verifiedEmail = decryptOrNull(record.clientEmailCipher);
+        if (!request.partner_id || !verifiedEmail || !record.clientNameCipher || !record.clientPhoneCipher ||
             !record.phoneHash || !record.city || !record.objectType || !record.requestedService)
           return { intakeInvalid: true };
-        if (typeof record.otpCode !== "string" || !/^\d{6}$/.test(record.otpCode))
-          return { identityVerificationRequired: true };
-
-        const emailHash = security.contactHash(submittedEmail);
-        const challengeResult = await client.query(
-          `select challenge_id,email_hash,code_hash,attempts,expires_at
-           from consent_email_otp_challenges
-           where request_id=$1 and purpose='client_processing'
-             and consumed_at is null and invalidated_at is null
-           order by created_at desc limit 1 for update`,
-          [request.request_id]
+      } else if (request.purpose === "company_transfer") {
+        if (!request.lead_id || !request.company_id || !record.clientName || !record.clientPhone)
+          return { intakeInvalid: true };
+        const target = await client.query(
+          "select client_email_cipher from leads where lead_id=$1 and status='approved' and company_id is null for update",
+          [request.lead_id]
         );
-        if (!challengeResult.rowCount) return { identityVerificationRequired: true };
-        const challenge = challengeResult.rows[0];
-        if (String(challenge.email_hash).trim() !== emailHash)
-          return { identityVerificationRequired: true };
+        if (!target.rowCount) return { leadConflict: true };
+        verifiedEmail = decryptOrNull(target.rows[0].client_email_cipher);
+      } else return { invalid: true };
 
-        if (new Date(challenge.expires_at).getTime() <= new Date(record.grantedAt).getTime() ||
-            Number(challenge.attempts) >= 5) {
-          await client.query(
-            `update consent_email_otp_challenges set invalidated_at=$2
-             where challenge_id=$1 and consumed_at is null and invalidated_at is null`,
-            [challenge.challenge_id, record.grantedAt]
-          );
-          return { identityVerificationRequired: true };
-        }
+      if (typeof verifiedEmail !== "string" ||
+          !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(verifiedEmail.trim()) ||
+          typeof record.otpCode !== "string" || !/^\\d{6}$/.test(record.otpCode))
+        return { identityVerificationRequired: true };
 
-        const expectedCodeHash = security.hashOpaque([
-          "obektika", "client-consent-otp", "v1", challenge.challenge_id, request.purpose, record.otpCode
-        ].join(":"));
-        const storedCodeHash = String(challenge.code_hash).trim();
-        const expectedBuffer = Buffer.from(expectedCodeHash, "hex");
-        const storedBuffer = Buffer.from(storedCodeHash, "hex");
-        const codeMatches = /^[0-9a-f]{64}$/.test(storedCodeHash) &&
-          expectedBuffer.length === storedBuffer.length && crypto.timingSafeEqual(expectedBuffer, storedBuffer);
-        if (!codeMatches) {
-          await client.query(
-            `update consent_email_otp_challenges
-             set attempts=attempts+1,
-                 invalidated_at=case when attempts+1>=5 then $2 else invalidated_at end
-             where challenge_id=$1 and consumed_at is null and invalidated_at is null`,
-            [challenge.challenge_id, record.grantedAt]
-          );
-          return { otpInvalid: true };
-        }
+      const emailHash = security.contactHash(verifiedEmail.trim().toLowerCase());
+      const challengeResult = await client.query(
+        `select challenge_id,email_hash,code_hash,attempts,expires_at
+         from consent_email_otp_challenges
+         where request_id=$1 and purpose=$2
+           and (($2='client_processing' and lead_id is null and company_id is null)
+             or ($2='company_transfer' and lead_id=$3 and company_id=$4))
+           and consumed_at is null and invalidated_at is null
+         order by created_at desc limit 1 for update`,
+        [request.request_id,request.purpose,request.lead_id,request.company_id]
+      );
+      if (!challengeResult.rowCount) return { identityVerificationRequired: true };
+      const challenge = challengeResult.rows[0];
+      if (String(challenge.email_hash).trim() !== emailHash)
+        return { identityVerificationRequired: true };
 
-        const consumed = await client.query(
-          `update consent_email_otp_challenges
-           set consumed_at=$2
-           where challenge_id=$1 and consumed_at is null and invalidated_at is null
-             and expires_at>$2 and attempts<5
-           returning challenge_id`,
+      if (new Date(challenge.expires_at).getTime() <= new Date(record.grantedAt).getTime() ||
+          Number(challenge.attempts) >= 5) {
+        await client.query(
+          `update consent_email_otp_challenges set invalidated_at=$2
+           where challenge_id=$1 and consumed_at is null and invalidated_at is null`,
           [challenge.challenge_id, record.grantedAt]
         );
-        if (!consumed.rowCount) return { identityVerificationRequired: true };
-        verificationMethod = "email_otp";
-      } else {
         return { identityVerificationRequired: true };
       }
+
+      const expectedCodeHash = security.hashOpaque([
+        "obektika", "client-consent-otp", "v1", challenge.challenge_id, request.purpose, record.otpCode
+      ].join(":"));
+      const storedCodeHash = String(challenge.code_hash).trim();
+      const expectedBuffer = Buffer.from(expectedCodeHash, "hex");
+      const storedBuffer = Buffer.from(storedCodeHash, "hex");
+      const codeMatches = /^[0-9a-f]{64}$/.test(storedCodeHash) &&
+        expectedBuffer.length === storedBuffer.length && crypto.timingSafeEqual(expectedBuffer, storedBuffer);
+      if (!codeMatches) {
+        await client.query(
+          `update consent_email_otp_challenges
+           set attempts=attempts+1,
+               invalidated_at=case when attempts+1>=5 then $2 else invalidated_at end
+           where challenge_id=$1 and consumed_at is null and invalidated_at is null`,
+          [challenge.challenge_id, record.grantedAt]
+        );
+        return { otpInvalid: true };
+      }
+
+      const consumed = await client.query(
+        `update consent_email_otp_challenges
+         set consumed_at=$2
+         where challenge_id=$1 and consumed_at is null and invalidated_at is null
+           and expires_at>$2 and attempts<5
+         returning challenge_id`,
+        [challenge.challenge_id, record.grantedAt]
+      );
+      if (!consumed.rowCount) return { identityVerificationRequired: true };
+      verificationMethod = "email_otp";
 
       let leadId=request.lead_id;
       let subjectNameCipher=null,subjectPhoneCipher=null,subjectEmailCipher=null,subjectPhoneHash=null;
@@ -2888,5 +2920,5 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return {deleted:Number(result.rowCount||0)};
   }
 
-  return { createConsentOtpChallenge, invalidateConsentOtpChallenge, createConsentRequest, getConsentRequest, confirmConsentRequest, getConsentByRevocationToken, listLeadConsents, revokeConsent, enqueueOrphanedPublishedObject, listPendingOrphanedPublishedObjects, getPendingOrphanedPublishedObject, recordOrphanedPublishedObjectCleanupFailure, markOrphanedPublishedObjectCleaned, listPendingPublishedQuarantineCleanup, getPendingPublishedQuarantineCleanup, markDocumentQuarantineCleanupComplete, listExpiredDocumentUploadIntents, getExpiredDocumentUploadCleanupIntent, markDocumentUploadExpired, getAccountByEmailHash, setPendingAccountEmail, createAuthEmailToken, markAuthEmailOutboxSent, markAuthEmailOutboxFailed, consumeAuthEmailToken, createDocumentUploadIntent, getDocumentUploadIntent, completeDocumentUpload, withDocumentPublicationLock, getDocumentPublicationIntent, markDocumentVersionAvailable, reviewDocumentVersion, getDocumentDownloadIntent, setDocumentAccessBlocked, recordDocumentAccessGrant, listPartnerDocuments, listCompanyDocuments, listAdminDocuments, createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, deleteAllNotifications, reconcilePartnerCommissionNotifications, recordCommissionMilestones, ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, listCompanyLeadEvents, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCompanyCommissionReceipt, recordPartnerCommissionDistribution, listAdminCommissionSettlements, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listPartnerLeadEvents, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
+  return { createConsentOtpChallenge, invalidateConsentOtpChallenge, createConsentRequest, getConsentRequest, getConsentTransferOtpTarget, confirmConsentRequest, getConsentByRevocationToken, listLeadConsents, revokeConsent, enqueueOrphanedPublishedObject, listPendingOrphanedPublishedObjects, getPendingOrphanedPublishedObject, recordOrphanedPublishedObjectCleanupFailure, markOrphanedPublishedObjectCleaned, listPendingPublishedQuarantineCleanup, getPendingPublishedQuarantineCleanup, markDocumentQuarantineCleanupComplete, listExpiredDocumentUploadIntents, getExpiredDocumentUploadCleanupIntent, markDocumentUploadExpired, getAccountByEmailHash, setPendingAccountEmail, createAuthEmailToken, markAuthEmailOutboxSent, markAuthEmailOutboxFailed, consumeAuthEmailToken, createDocumentUploadIntent, getDocumentUploadIntent, completeDocumentUpload, withDocumentPublicationLock, getDocumentPublicationIntent, markDocumentVersionAvailable, reviewDocumentVersion, getDocumentDownloadIntent, setDocumentAccessBlocked, recordDocumentAccessGrant, listPartnerDocuments, listCompanyDocuments, listAdminDocuments, createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, deleteAllNotifications, reconcilePartnerCommissionNotifications, recordCommissionMilestones, ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, listCompanyLeadEvents, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCompanyCommissionReceipt, recordPartnerCommissionDistribution, listAdminCommissionSettlements, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listPartnerLeadEvents, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }
