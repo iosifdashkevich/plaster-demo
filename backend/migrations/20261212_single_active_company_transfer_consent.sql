@@ -11,8 +11,8 @@ begin
   ) then
     raise exception 'CONSENT_DUPLICATE_ACTIVE_COMPANY_TRANSFER';
   end if;
-end
-$$;
+end;
+$;
 
 create unique index if not exists consent_records_one_active_company_transfer_idx
   on consent_records(lead_id,company_id)
