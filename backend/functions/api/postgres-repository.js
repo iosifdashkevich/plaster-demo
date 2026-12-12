@@ -355,7 +355,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
           from users u where u.role='company' and u.company_id=$2 and u.active=true
           on conflict (dedupe_key) do nothing`,[row.lead_id,affectedCompanyId,revokedAt]);
       }
-      return {revoked:true,consentId:row.consent_id,leadId:row.lead_id,purpose:row.purpose,companyId:row.company_id,notifiedCompany:Boolean(affectedCompanyId)};
+      return {revoked:true,consentId:row.consent_id,leadId:row.lead_id,purpose:row.purpose,companyId:row.company_id};
     });
   }
 
