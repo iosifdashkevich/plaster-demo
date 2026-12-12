@@ -287,6 +287,29 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           throw error;
         }
       }
+      const companyPrivacyPolicy = /^\\/admin\\/companies\\/([0-9a-f-]{36})\\/privacy-policy$/.exec(path);
+      if(companyPrivacyPolicy && method==="PATCH"){
+        const principal=await auth?.requireAdmin?.(event);
+        if(!principal)return response(401,{error:"ADMIN_AUTH_REQUIRED"},origin);
+        const privacyPolicyUrl=cleanString(readBody(event).privacyPolicyUrl,500);
+        let parsed;
+        try{parsed=new URL(privacyPolicyUrl);}catch{}
+        if(!parsed || parsed.protocol!=="https:" || parsed.username || parsed.password || parsed.hash)
+          return response(400,{error:"COMPANY_PRIVACY_POLICY_URL_REQUIRED"},origin);
+        if(typeof repository.updateCompanyPrivacyPolicyUrl!=="function")
+          return response(503,{error:"COMPANY_PRIVACY_POLICY_REPOSITORY_NOT_CONFIGURED"},origin);
+        try{
+          const result=await repository.updateCompanyPrivacyPolicyUrl({
+            companyId:companyPrivacyPolicy[1],privacyPolicyUrl:parsed.toString(),
+            actorSubject:principal.userId,updatedAt:new Date().toISOString()
+          });
+          if(!result)return response(404,{error:"COMPANY_NOT_FOUND"},origin);
+          return response(200,result,origin);
+        }catch(error){
+          if(error?.code==="42703")return response(503,{error:"COMPANY_PROFILE_MIGRATION_REQUIRED"},origin);
+          throw error;
+        }
+      }
       const representativeVerification = /^\/admin\/companies\/([0-9a-f-]{36})\/representative-verification$/.exec(path);
       if (representativeVerification && method === "PATCH") {
         const principal = await auth?.requireAdmin?.(event);
@@ -626,17 +649,13 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           return response(503,{error:"CONSENT_REGISTRY_NOT_CONFIGURED"},origin);
         const body=readBody(event);
         const companyId=cleanString(body.companyId,36);
-        const privacyUrl=cleanString(body.companyPrivacyPolicyUrl,500);
-        let parsedPrivacyUrl;
-        try { parsedPrivacyUrl=new URL(privacyUrl); } catch {}
-        if(!/^[0-9a-f-]{36}$/i.test(companyId) || !parsedPrivacyUrl ||
-           parsedPrivacyUrl.protocol!=="https:" || parsedPrivacyUrl.username || parsedPrivacyUrl.password)
-          return response(400,{error:"COMPANY_PRIVACY_POLICY_URL_REQUIRED"},origin);
+        if(!/^[0-9a-f-]{36}$/i.test(companyId))
+          return response(400,{error:"INVALID_COMPANY_ID"},origin);
         const now=new Date();
         const token=crypto.randomBytes(32).toString("base64url");
         const result=await repository.createConsentRequest({
           requestId:crypto.randomUUID(),tokenHash:security.hashOpaque(token),purpose:"company_transfer",
-          leadId:companyConsentRequest[1],companyId,companyPrivacyPolicyUrl:privacyUrl,
+          leadId:companyConsentRequest[1],companyId,
           actorSubject:principal.userId||"admin",createdAt:now.toISOString(),
           expiresAt:new Date(now.getTime()+24*60*60*1000).toISOString()
         });
