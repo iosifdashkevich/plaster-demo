@@ -621,6 +621,13 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
       if (companyConsentRequest && method === "POST") {
         const principal = await auth?.requireAdmin?.(event);
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        // Never issue a transfer-consent link that cannot complete the mandatory independent identity check.
+        // The current consent registry only records link_possession; company assignment requires email_otp.
+        return response(503, {
+          error: "CLIENT_EMAIL_OTP_NOT_CONFIGURED",
+          message: "Подтверждение передачи данных компании временно недоступно до внедрения отдельной проверки email клиента."
+        }, origin);
+        /*
         if (!personalDataIntakeEnabled) return response(503, { error: "PERSONAL_DATA_INTAKE_DISABLED" }, origin);
         if (typeof repository.createConsentRequest !== "function") return response(503, { error: "CONSENT_REGISTRY_NOT_CONFIGURED" }, origin);
         const body = readBody(event);
@@ -996,6 +1003,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (result.templateMissing) return response(503,{error:"CONSENT_TEMPLATE_NOT_CONFIGURED"},origin);
         return response(201,{requestId:result.requestId,purpose:result.purpose,version:result.version,expiresAt:result.expiresAt,
           consentUrl:"https://obektika.ru/consent.html#t="+encodeURIComponent(token)},origin);
+        */
       }
 
       if (method === "POST" && path === "/consent/preview") {
