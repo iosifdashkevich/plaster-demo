@@ -114,11 +114,11 @@ test("PostgreSQL consent intake creates lead and immutable consent atomically an
  assert.equal(companyConsent.companyId,companyId);
  const wrongRecipient=await repository.assignLeadToCompany(leadId,otherCompanyId,{actorSubject:"synthetic-admin",assignedAt:new Date().toISOString()});
  assert.equal(wrongRecipient.companyConsentMissing,true);
- const assigned=await repository.assignLeadToCompany(leadId,companyId,{actorSubject:"synthetic-admin",assignedAt:new Date().toISOString()});
- assert.deepEqual(assigned,{leadId,companyId,status:"transferred"});
- const transferred=await pool.query("select company_id,status from leads where lead_id=$1",[leadId]);
- assert.equal(transferred.rows[0].company_id,companyId);
- assert.equal(transferred.rows[0].status,"transferred");
+ const identityGate=await repository.assignLeadToCompany(leadId,companyId,{actorSubject:"synthetic-admin",assignedAt:new Date().toISOString()});
+ assert.equal(identityGate.companyConsentIdentityUnverified,true);
+ const notTransferred=await pool.query("select company_id,status from leads where lead_id=$1",[leadId]);
+ assert.equal(notTransferred.rows[0].company_id,null);
+ assert.equal(notTransferred.rows[0].status,"approved");
  const viewed=await repository.getConsentByRevocationToken(revocationTokenHash);
  assert.equal(viewed.consentId,consentId);
  assert.equal(viewed.status,"active");
