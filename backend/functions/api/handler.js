@@ -1,7 +1,7 @@
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" };
 const MAX_BODY_BYTES = 16_384;
 const LEAD_CONSENT_VERSION = "partner-referral-consent-v3";
-const APPLICATION_CONSENT_VERSION = "partner-application-consent-v1";
+const APPLICATION_CONSENT_VERSION = "partner-application-consent-v2";
 const BUSINESS_TIME_ZONE = "Europe/Moscow";
 const ALLOWED_ORIGINS = new Set([
   "https://iosifdashkevich.github.io",
