@@ -48,7 +48,7 @@ test("PostgreSQL consent intake fails closed without OTP and persists only hashe
  await client.query(legalApprovalGate);
  const singleActiveCompanyConsentMigration=await readFile(new URL("../../migrations/20261212_single_active_company_transfer_consent.sql",import.meta.url),"utf8");
  await client.query(singleActiveCompanyConsentMigration);
- const otpMigration=await readFile(new URL("../../migrations/20261212_client_consent_email_otp_challenges.sql",import.meta.url),"utf8");
+ const otpMigration=await readFile(new URL("../../migrations/20261212_otp_client_consent_email_challenges.sql",import.meta.url),"utf8");
  await client.query(otpMigration);
  // Draft legal copy is activated only as synthetic test data in this isolated schema.
  await client.query("update consent_text_versions set active=true where purpose in ('client_processing','company_transfer')");
