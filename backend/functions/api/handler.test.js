@@ -128,6 +128,26 @@ test("partner application consent is separately accepted by the server and bound
  assert.match(saved.consentReceiptNonce,/^[0-9a-f]{64}$/);
 });
 
+test("partner consent receipt issuance is blocked before reading personal data when intake is disabled",async()=>{
+ let templateReads=0;
+ const repository={ready:true,getPartnerApplicationConsentTemplate:async()=>{
+  templateReads++;
+  return {version:"partner-v1",templateSha256:"a".repeat(64),textTemplate:"{{SUBJECT_NAME}} {{SUBJECT_EMAIL}}"};
+ }};
+ const handler=createHandler({
+  repository,
+  security:{encrypt:x=>x,contactHash:()=> "b".repeat(64),hashOpaque:x=>x},
+  personalDataIntakeEnabled:false
+ });
+ const res=await handler(event("POST","/partner-application-consent/accept",{
+  name:"Test User",email:"partner@example.com",version:"partner-v1",
+  templateSha256:"a".repeat(64),confirmed:true
+ }));
+ assert.equal(res.statusCode,503);
+ assert.equal(JSON.parse(res.body).error,"PERSONAL_DATA_INTAKE_DISABLED");
+ assert.equal(templateReads,0,"disabled intake must reject before loading or issuing a receipt");
+});
+
 test("partner application remains blocked by the global personal data intake flag",async()=>{
  let inserted=false;
  const repository={ready:true,
