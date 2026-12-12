@@ -17,6 +17,29 @@ with checks(migration, marker, present) as (
   select 'migration-ledger', 'public.migration_history table',
          to_regclass('public.migration_history') is not null
   union all
+  select '2026-12-08-commission-split', 'deal_commission_terms table',
+         to_regclass('public.deal_commission_terms') is not null
+  union all
+  select '2026-12-08-commission-split', 'legacy commission_payments table retained',
+         to_regclass('public.commission_payments') is not null
+  union all
+  select '2026-12-08-approved-estimate-contract-base', 'all existing approved estimates equal leads.contract_amount',
+         not exists(
+           select 1
+           from public.deal_commission_terms t
+           join public.leads l on l.lead_id=t.lead_id
+           where t.estimate_amount > 0
+             and l.contract_amount is distinct from t.estimate_amount
+         )
+  union all
+  select '20261209_commission_partner_1_3_admin_residual', 'partner commission range is constrained to 1–3 percent',
+         exists(select 1 from pg_constraint where conrelid=to_regclass('public.deal_commission_terms') and conname='deal_commission_partner_range_check'
+           and pg_get_constraintdef(oid) ilike '%partner_percent%' and pg_get_constraintdef(oid) ilike '%1%' and pg_get_constraintdef(oid) ilike '%3%')
+  union all
+  select '20261209_commission_partner_1_3_admin_residual', 'admin residual formula guard function exists',
+         exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+           where n.nspname='public' and p.proname='enforce_commission_admin_residual')
+  union all
   select '20261208_company_registry_profile', 'companies.representative_verification_status',
          exists(select 1 from information_schema.columns where table_schema='public' and table_name='companies' and column_name='representative_verification_status')
   union all
