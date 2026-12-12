@@ -547,6 +547,27 @@ test("client consent inline script parses and the checkbox is not preselected",(
  assert.doesNotMatch(page,/<input id="consent"[^>]*checked/i);
 });
 
+test("client can privately view and revoke consent with a separate one-time credential",()=>{
+ const page=fs.readFileSync(new URL("./consent-record.html",import.meta.url),"utf8");
+ const consent=fs.readFileSync(new URL("./consent.html",import.meta.url),"utf8");
+ const admin=fs.readFileSync(new URL("./admin.html",import.meta.url),"utf8");
+ assert.ok(page.includes('name="robots" content="noindex,nofollow"'));
+ assert.ok(page.includes('location.hash'));
+ assert.ok(page.includes('/consent/record'));
+ assert.ok(page.includes('/consent/revoke'));
+ assert.ok(page.includes('confirm:true'));
+ assert.ok(consent.includes('./consent-record.html#r='));
+ assert.ok(admin.includes('Согласия и доказательства'));
+ assert.ok(admin.includes('/consents'));
+});
+
+test("client consent record page inline script parses",()=>{
+ const page=fs.readFileSync(new URL("./consent-record.html",import.meta.url),"utf8");
+ const script=page.match(/<script>([\\s\\S]*?)<\\/script>/);
+ assert.ok(script,"consent record page inline script exists");
+ assert.doesNotThrow(()=>new vm.Script(script[1]));
+});
+
 test("client consent page is noindex, displays exact text and requires an explicit unchecked confirmation",()=>{
  const page=fs.readFileSync(new URL("./consent.html",import.meta.url),"utf8");
  assert.ok(page.includes('name="robots" content="noindex,nofollow"'));
