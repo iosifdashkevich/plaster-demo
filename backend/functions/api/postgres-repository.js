@@ -170,7 +170,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     );
     if (!result.rowCount) return null;
     const row=result.rows[0];
-    if (row.template_sha256 !== row.template_sha256.trim() || !row.text_content) return null;
+    if (!row.text_content) return null;
     return {
       requestId:row.request_id,purpose:row.purpose,version:row.text_version,templateSha256:row.template_sha256.trim(),
       partnerId:row.partner_id,leadId:row.lead_id,companyId:row.company_id,
@@ -194,7 +194,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if(request.template_sha256.trim()!==request.current_template_sha256.trim() ||
          request.template_sha256.trim()!==record.templateSha256 ||
          request.text_version!==record.textVersion)return {templateChanged:true};
-      if(!record.textSnapshot || record.textSha256!==record.computedTextSha256)return {textIntegrityError:true};
+      if(!record.textSnapshot || crypto.createHash("sha256").update(record.textSnapshot,"utf8").digest("hex")!==record.textSha256)return {textIntegrityError:true};
 
       let leadId=request.lead_id;
       let subjectNameCipher=null,subjectPhoneCipher=null,subjectEmailCipher=null,subjectPhoneHash=null;
