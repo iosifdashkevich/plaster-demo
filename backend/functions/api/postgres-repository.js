@@ -1299,13 +1299,17 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   }
 
   async function listCompanyDealReports(companyId, { limit=25, offset=0 }={}) {
+    const activeConsentScope = `and exists(select 1 from consent_records cp where cp.lead_id=l.lead_id and cp.purpose='client_processing' and cp.status='active')
+      and exists(select 1 from consent_records ct where ct.lead_id=l.lead_id and ct.purpose='company_transfer'
+        and ct.company_id=l.company_id and ct.status='active' and ct.verification_method='email_otp')`;
     const rows=await pool.query(
       `select r.report_id,r.lead_id,r.contacted_at,r.estimate_amount,r.contract_amount,
        r.note_cipher,r.review_status,r.reviewed_at,r.review_note_cipher,r.created_at,l.city,l.object_type
        from company_deal_reports r join leads l on l.lead_id=r.lead_id
-       where r.company_id=$1 order by r.created_at desc limit $2 offset $3`,
+       where r.company_id=$1 ${activeConsentScope} order by r.created_at desc limit $2 offset $3`,
       [companyId,limit,offset]);
-    const count=await pool.query("select count(*)::int as total from company_deal_reports where company_id=$1",[companyId]);
+    const count=await pool.query(`select count(*)::int as total from company_deal_reports r join leads l on l.lead_id=r.lead_id
+      where r.company_id=$1 ${activeConsentScope}`,[companyId]);
     return {items:rows.rows.map(row=>({
       reportId:row.report_id,leadId:row.lead_id,city:row.city,objectType:row.object_type,
       contactedAt:iso(row.contacted_at),estimateAmount:row.estimate_amount==null?null:Number(row.estimate_amount),
