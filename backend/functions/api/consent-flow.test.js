@@ -9,6 +9,24 @@ const base={ready:true,insertApplication:async()=>({}),insertLead:async()=>({})}
 const security={encrypt:value=>"enc:"+value,contactHash:value=>"phonehash:"+value,hashOpaque:value=>"hmac:"+value};
 const createEnabledHandler=options=>createHandler({personalDataIntakeEnabled:true,...options});
 
+test("all consent intake routes remain fail-closed when personal-data readiness is disabled",async()=>{
+ const repository={...base,createConsentRequest:async()=>{throw new Error("must not create")}};
+ const handler=createHandler({repository,security,personalDataIntakeEnabled:false,
+  auth:{requirePartner:async()=>({partnerId:"partner-1",userId:"partner-user",status:"active"}),
+   requireAdmin:async()=>({userId:"admin-user"})}});
+ const partner=await handler(event("POST","/partner/consent-requests",{}));
+ assert.equal(partner.statusCode,503);
+ assert.equal(JSON.parse(partner.body).error,"PERSONAL_DATA_INTAKE_DISABLED");
+ const confirm=await handler(event("POST","/consent/confirm",{token:"C".repeat(43),consent:true}));
+ assert.equal(confirm.statusCode,503);
+ assert.equal(JSON.parse(confirm.body).error,"PERSONAL_DATA_INTAKE_DISABLED");
+ const admin=await handler(event("POST","/admin/leads/123e4567-e89b-42d3-a456-426614174000/company-consent-request",{
+  companyId:"223e4567-e89b-42d3-a456-426614174000",companyPrivacyPolicyUrl:"https://company.example/privacy"
+ }));
+ assert.equal(admin.statusCode,503);
+ assert.equal(JSON.parse(admin.body).error,"PERSONAL_DATA_INTAKE_DISABLED");
+});
+
 test("partner creates a one-time client consent link without disclosing client data to API",async()=>{
  let saved;
  const repository={...base,createConsentRequest:async record=>(saved=record,{requestId:record.requestId,purpose:record.purpose,version:"client-processing-v1",expiresAt:record.expiresAt})};
