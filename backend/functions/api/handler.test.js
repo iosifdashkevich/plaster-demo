@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHandler, currentDateInTimeZone } from "./handler.js";
+import { createHandler as createHandlerImplementation, currentDateInTimeZone } from "./handler.js";
+
+const createHandler = (options = {}) => createHandlerImplementation({ personalDataIntakeEnabled: true, ...options });
 
 const origin = "https://iosifdashkevich.github.io";
 const testSecurity = { encrypt: value => value, contactHash: value => value, hashOpaque: value => value };
@@ -1904,4 +1906,22 @@ test("admin lead transfer requires a separate client-consent evidence confirmati
  assert.equal(accepted.statusCode,200);
  assert.equal(assignment.details.consentEvidenceConfirmed,true);
  assert.match(assignment.details.consentEvidenceReference,/Signed paper consent/);
+});
+
+
+test("public partner and referral intake fails closed when personal-data readiness is not enabled",async()=>{
+ const repository={ready:true,insertApplication:async()=>{throw new Error("must not store")},insertLead:async()=>{throw new Error("must not store")}};
+ const handler=createHandlerImplementation({repository,security:testSecurity,personalDataIntakeEnabled:false,
+   auth:{requirePartner:async()=>({partnerId:"partner-1",status:"active"})}});
+ const application=await handler(event("POST","/partner-applications",{
+  name:"Synthetic",contact:"+79990000001",email:"synthetic@example.test",city:"Тест",role:"agent",
+  consent:true,consentVersion:"partner-application-consent-v1"
+ }));
+ assert.equal(application.statusCode,503);
+ assert.equal(JSON.parse(application.body).error,"PERSONAL_DATA_INTAKE_DISABLED");
+ const lead=await handler(event("POST","/partner-leads",{
+  clientName:"Synthetic Client",clientPhone:"+79990000002",consent:true,consentVersion:"partner-referral-consent-v2"
+ }));
+ assert.equal(lead.statusCode,503);
+ assert.equal(JSON.parse(lead.body).error,"PERSONAL_DATA_INTAKE_DISABLED");
 });
