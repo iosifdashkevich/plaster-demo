@@ -1702,20 +1702,19 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       );
       if(!updated.rowCount)return {conflict:true};
       const details=JSON.stringify({scanStatus,detectedContentType,sha256Hex});
-      if(scanStatus==="not_scanned") {
+      const completionActions=scanStatus==="not_scanned"
+        ? ["upload.completed","scan.skipped"]
+        : ["upload.completed","scan.completed"];
+      await client.query(
+        `insert into document_audit_events(document_id,document_version_id,actor_subject,action,details,created_at)
+         values($1,$2,$3,$6,$4::jsonb,$5),
+               ($1,$2,$3,$7,$4::jsonb,$5)`,
+        [documentId,versionId,actorSubject,details,completedAt,null,completionActions[0],completionActions[1]]
+      );
+      if(scanStatus==="rejected") {
         await client.query(
           `insert into document_audit_events(document_id,document_version_id,actor_subject,action,details,created_at)
-           values($1,$2,$3,'upload.completed',$4::jsonb,$5),
-                 ($1,$2,$3,'scan.skipped',$4::jsonb,$5),
-                 ($1,$2,$3,'document.auto_rejected',$4::jsonb,$5)`,
-          [documentId,versionId,actorSubject,details,completedAt]
-        );
-      } else {
-        await client.query(
-          `insert into document_audit_events(document_id,document_version_id,actor_subject,action,details,created_at)
-           values($1,$2,$3,'upload.completed',$4::jsonb,$5),
-                 ($1,$2,$3,'scan.completed',$4::jsonb,$5),
-                 ($1,$2,$3,'document.auto_rejected',$4::jsonb,$5)`,
+           values($1,$2,$3,'document.auto_rejected',$4::jsonb,$5)`,
           [documentId,versionId,actorSubject,details,completedAt]
         );
       }
