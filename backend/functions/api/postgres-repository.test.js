@@ -1407,3 +1407,44 @@ test("partner document upload intent is rejected after client processing consent
   assert.deepEqual(result,{consentRevoked:true});
   assert.equal(pool.calls.some(call=>call.sql.startsWith("insert into documents(")),false);
 });
+
+
+test("document completion refuses to finalize a lead upload after consent revocation", async () => {
+  const pool=fakePool(sql=>{
+    if(sql.startsWith("select d.document_id,d.lead_id,d.company_id,d.category,v.document_version_id"))
+      return {rowCount:1,rows:[{document_id:"doc-1",lead_id:"lead-1",company_id:"company-1",category:"company_estimate",
+        document_version_id:"version-1",upload_status:"pending_upload",scan_status:"pending"}]};
+    if(sql.startsWith("select purpose from consent_records"))return {rowCount:0,rows:[]};
+    return {rowCount:1,rows:[]};
+  });
+  const repository=createPostgresRepository({pool,security});
+  const result=await repository.completeDocumentUpload({documentId:"doc-1",versionId:"version-1",
+    actorSubject:"company-user",sha256Hex:"a".repeat(64),scanStatus:"clean",
+    detectedContentType:"application/pdf",completedAt:"2026-12-12T10:00:00.000Z"});
+  assert.deepEqual(result,{consentRevoked:true});
+  assert.equal(pool.calls.some(call=>call.sql.startsWith("update document_versions")),false);
+});
+
+test("document publication is blocked if consent is revoked after review", async () => {
+  const pool=fakePool(sql=>{
+    if(sql.startsWith("select d.lead_id,d.company_id,d.category,v.upload_status"))
+      return {rowCount:1,rows:[{lead_id:"lead-1",company_id:"company-1",category:"company_estimate",
+        upload_status:"quarantined",scan_status:"clean",review_status:"approved",published_storage_key:null}]};
+    if(sql.startsWith("select purpose from consent_records"))return {rowCount:0,rows:[]};
+    return {rowCount:1,rows:[]};
+  });
+  const repository=createPostgresRepository({pool,security});
+  const result=await repository.markDocumentVersionAvailable({documentId:"doc-1",versionId:"version-1",
+    publishedStorageKey:"documents/doc-1/version-1",actorSubject:"system:publisher",publishedAt:"2026-12-12T10:00:00.000Z"});
+  assert.deepEqual(result,{consentRevoked:true});
+  assert.equal(pool.calls.some(call=>call.sql.startsWith("update document_versions set upload_status='available'")),false);
+});
+
+test("publication intent query excludes lead documents without active consent", async () => {
+  const pool=fakePool(()=>({rowCount:0,rows:[]}));
+  const repository=createPostgresRepository({pool,security});
+  const result=await repository.getDocumentPublicationIntent({documentId:"doc-1",versionId:"version-1"});
+  assert.deepEqual(result,{notFound:true});
+  assert.ok(pool.calls[0].sql.includes("cp.purpose='client_processing' and cp.status='active'"));
+  assert.ok(pool.calls[0].sql.includes("ct.purpose='company_transfer'"));
+});
