@@ -95,8 +95,39 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return Boolean(row?.receipts&&row?.distributions&&row?.balance&&row?.advance_gate_removed&&row?.approved_pool_policy_ready);
   }
 
+  async function getPartnerApplicationConsentTemplate() {
+    const result=await pool.query(
+      "select version,sha256_hex,text_content from partner_application_consent_text_versions where active=true limit 1"
+    );
+    if(!result.rowCount)return null;
+    const row=result.rows[0];
+    const sha=String(row.sha256_hex).trim();
+    if(!/^[0-9a-f]{64}$/.test(sha) ||
+       crypto.createHash("sha256").update(row.text_content,"utf8").digest("hex")!==sha)
+      throw new Error("PARTNER_APPLICATION_CONSENT_TEMPLATE_INTEGRITY_FAILED");
+    return {version:row.version,templateSha256:sha,textTemplate:row.text_content};
+  }
+
   async function insertApplication(record) {
     return withTransaction(async client => {
+      // Validate and lock the active, separately presented consent text before any application PII is written.
+      const template=await client.query(
+        "select version,sha256_hex,text_content from partner_application_consent_text_versions where version=$1 and active=true for share",
+        [record.consentVersion]
+      );
+      if(!template.rowCount)return {consentTemplateUnavailable:true};
+      const templateSha=String(template.rows[0].sha256_hex).trim();
+      if(templateSha!==record.consentTemplateSha256 ||
+         crypto.createHash("sha256").update(template.rows[0].text_content,"utf8").digest("hex")!==templateSha)
+        return {consentTemplateMismatch:true};
+      const expectedSnapshot=template.rows[0].text_content
+        .replaceAll("{{SUBJECT_NAME}}",record.name)
+        .replaceAll("{{SUBJECT_EMAIL}}",record.email);
+      if(expectedSnapshot!==record.consentTextSnapshot ||
+         crypto.createHash("sha256").update(expectedSnapshot,"utf8").digest("hex")!==record.consentTextSha256 ||
+         !record.consentTextSnapshotCipher || record.consentCaptureMethod!=="separate_checkbox")
+        return {consentEvidenceInvalid:true};
+
       // Serialize email registration attempts and prevent a pending application from
       // colliding with an existing account's login or recovery address.
       await client.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [record.emailHash]);
@@ -116,6 +147,21 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
          returning application_id`,
         [record.applicationId,record.nameCipher,record.contactCipher,record.contactHash,record.emailCipher,record.emailHash,
          record.city,record.role,record.companyCipher,record.commentCipher,record.consentAt,record.consentVersion,record.status,record.createdAt]
+      );
+      await client.query(
+        `insert into partner_application_consent_records
+         (application_id,text_version,template_sha256,text_sha256,text_snapshot_cipher,subject_email_hash,
+          granted_at,capture_method,checkbox_checked,created_at)
+         values($1,$2,$3,$4,$5,$6,$7,'separate_checkbox',true,$7)`,
+        [result.rows[0].application_id,record.consentVersion,templateSha,record.consentTextSha256,
+          record.consentTextSnapshotCipher,record.emailHash,record.consentAt]
+      );
+      await client.query(
+        "insert into audit_log(actor_subject,action,entity_type,entity_id,details) values($1,'partner_application.consent_granted','partner_application',$2,$3::jsonb)",
+        [record.emailHash,result.rows[0].application_id,JSON.stringify({
+          consentVersion:record.consentVersion,templateSha256:templateSha,
+          textSha256:record.consentTextSha256,captureMethod:"separate_checkbox",grantedAt:record.consentAt
+        })]
       );
       return { applicationId: result.rows[0].application_id };
     });
@@ -2973,5 +3019,5 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return {deleted:Number(result.rowCount||0)};
   }
 
-  return { createConsentOtpChallenge, invalidateConsentOtpChallenge, createConsentRequest, getConsentRequest, getConsentTransferOtpTarget, confirmConsentRequest, getConsentByRevocationToken, listLeadConsents, revokeConsent, enqueueOrphanedPublishedObject, listPendingOrphanedPublishedObjects, getPendingOrphanedPublishedObject, recordOrphanedPublishedObjectCleanupFailure, markOrphanedPublishedObjectCleaned, listPendingPublishedQuarantineCleanup, getPendingPublishedQuarantineCleanup, markDocumentQuarantineCleanupComplete, listExpiredDocumentUploadIntents, getExpiredDocumentUploadCleanupIntent, markDocumentUploadExpired, getAccountByEmailHash, setPendingAccountEmail, createAuthEmailToken, markAuthEmailOutboxSent, markAuthEmailOutboxFailed, consumeAuthEmailToken, createDocumentUploadIntent, getDocumentUploadIntent, completeDocumentUpload, withDocumentPublicationLock, getDocumentPublicationIntent, markDocumentVersionAvailable, reviewDocumentVersion, getDocumentDownloadIntent, setDocumentAccessBlocked, recordDocumentAccessGrant, listPartnerDocuments, listCompanyDocuments, listAdminDocuments, createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, deleteAllNotifications, reconcilePartnerCommissionNotifications, recordCommissionMilestones, ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyPrivacyPolicyUrl, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, listCompanyLeadEvents, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCompanyCommissionReceipt, recordPartnerCommissionDistribution, listAdminCommissionSettlements, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listPartnerLeadEvents, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
+  return { createConsentOtpChallenge, invalidateConsentOtpChallenge, createConsentRequest, getConsentRequest, getConsentTransferOtpTarget, confirmConsentRequest, getConsentByRevocationToken, listLeadConsents, revokeConsent, enqueueOrphanedPublishedObject, listPendingOrphanedPublishedObjects, getPendingOrphanedPublishedObject, recordOrphanedPublishedObjectCleanupFailure, markOrphanedPublishedObjectCleaned, listPendingPublishedQuarantineCleanup, getPendingPublishedQuarantineCleanup, markDocumentQuarantineCleanupComplete, listExpiredDocumentUploadIntents, getExpiredDocumentUploadCleanupIntent, markDocumentUploadExpired, getAccountByEmailHash, setPendingAccountEmail, createAuthEmailToken, markAuthEmailOutboxSent, markAuthEmailOutboxFailed, consumeAuthEmailToken, createDocumentUploadIntent, getDocumentUploadIntent, completeDocumentUpload, withDocumentPublicationLock, getDocumentPublicationIntent, markDocumentVersionAvailable, reviewDocumentVersion, getDocumentDownloadIntent, setDocumentAccessBlocked, recordDocumentAccessGrant, listPartnerDocuments, listCompanyDocuments, listAdminDocuments, createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, deleteAllNotifications, reconcilePartnerCommissionNotifications, recordCommissionMilestones, ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyPrivacyPolicyUrl, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, listCompanyLeadEvents, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCompanyCommissionReceipt, recordPartnerCommissionDistribution, listAdminCommissionSettlements, recordCommissionPayment, listAdminCommission, getPartnerCommission, getPartnerApplicationConsentTemplate, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listPartnerLeadEvents, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }
