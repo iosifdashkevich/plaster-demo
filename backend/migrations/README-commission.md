@@ -46,9 +46,11 @@ The migration chain below contains compatibility steps from the retired customer
 - There is no active 8% customer-advance gate and no active 50/50 partner-installment schedule. The old customer-payment and two-tranche tables remain only for historical reads/reconciliation.
 - The partner-facing API exposes only the partner's own entitlement, actual distributions and remaining amount. It does not expose the confidential total pool or the platform remainder.
 
-## Company report and payment reconciliation
+## Legacy company-report and customer-payment reconciliation — historical records only
 
-The administrator finance ledger groups each immutable company report by its review status (pending_review, confirmed, disputed). Reported amounts are claims, not receipts. Only verified payment rows attached to confirmed reports count as customer cash received. The outstanding unverified claim amount is calculated as pending claims + disputed claims + any confirmed claim balance not yet covered by verified receipts; it is not calculated by subtracting all verified receipts from every report indiscriminately. Verified receipts are separately checked against confirmed report totals and the approved contract cap. The unique company_id/reference_hash constraint prevents the same bank reference from being registered under a second report for the same company.
+The following describes the retained legacy customer-payment reconciliation subsystem. It is not part of the current OBEKTIKA commission operating model and must not be used to calculate, authorize, delay or reconcile company-to-platform commission receipts or partner distributions. New company reports in the current workflow record the approved estimate/main-contract amount and work-progress facts; the company cabinet does not submit customer payment amounts or dates.
+
+For historical records only, the administrator finance ledger groups immutable legacy company reports by review status (pending_review, confirmed, disputed). Reported amounts are claims, not receipts. Only verified legacy payment rows attached to confirmed reports count as historical customer cash received. The outstanding unverified legacy claim amount is calculated as pending claims + disputed claims + any confirmed claim balance not yet covered by verified receipts; it is not calculated by subtracting all verified receipts from every report indiscriminately. Historical verified receipts remain checked against confirmed report totals and the approved contract cap. The unique company_id/reference_hash constraint prevents the same historical bank reference from being registered under a second report for the same company.
 
 
 ## OBEKTIKA company commission settlement — current agreed model
