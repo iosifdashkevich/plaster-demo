@@ -93,6 +93,48 @@ test("PostgreSQL rate limiter skips retention scan between ten-minute boundaries
   assert.match(calls[0].sql,/insert into api_rate_limits/i);
 });
 
+test("PostgreSQL rate limiter runs retention cleanup once per boundary and again at the next boundary", async () => {
+  const calls = [];
+  let now = new Date("2026-12-08T10:20:33.000Z");
+  const pool = {
+    query: async (sql, params) => {
+      calls.push({ sql, params });
+      return { rowCount: 1, rows: [{ hits: 1 }] };
+    }
+  };
+  const limiter = createPostgresRateLimiter({ pool, security, clock: () => now });
+  await limiter.allow("127.0.0.1", "/auth/login");
+  now = new Date("2026-12-08T10:29:59.000Z");
+  await limiter.allow("127.0.0.1", "/auth/login");
+  now = new Date("2026-12-08T10:30:01.000Z");
+  await limiter.allow("127.0.0.1", "/auth/login");
+  const cleanup = calls.filter(call => call.sql.startsWith("delete from api_rate_limits"));
+  assert.equal(cleanup.length, 2);
+  assert.deepEqual(cleanup.map(call => call.params[0]), [
+    "2026-12-08T10:20:00.000Z",
+    "2026-12-08T10:30:00.000Z"
+  ]);
+});
+
+test("PostgreSQL rate limiter retries retention cleanup after a failed cleanup query", async () => {
+  let cleanupAttempts = 0;
+  const pool = {
+    query: async sql => {
+      if (sql.startsWith("delete from api_rate_limits")) {
+        cleanupAttempts += 1;
+        if (cleanupAttempts === 1) throw new Error("temporary database failure");
+      }
+      return { rowCount: 1, rows: [{ hits: 1 }] };
+    }
+  };
+  const limiter = createPostgresRateLimiter({
+    pool, security, clock: () => new Date("2026-12-08T10:20:33.000Z")
+  });
+  await assert.rejects(limiter.allow("127.0.0.1", "/auth/login"), /temporary database failure/);
+  assert.equal(await limiter.allow("127.0.0.1", "/auth/login"), true);
+  assert.equal(cleanupAttempts, 2);
+});
+
 test("PostgreSQL pool preserves EthioDeploy private DATABASE_URL without forcing SSL", () => {
   const options = createPostgresPoolOptions({ DATABASE_URL: "postgres://internal.example/private" });
   assert.equal(options.connectionString, "postgres://internal.example/private");
