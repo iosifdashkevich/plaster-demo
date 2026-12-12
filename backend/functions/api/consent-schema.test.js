@@ -69,7 +69,7 @@ test("consent preview, issuance and confirmation serialize against template deac
 });
 
 test("only one active company-transfer consent can exist per lead and recipient",()=>{
- assert.match(singleActiveCompanyConsent,/group by lead_id,company_id having count\(\*\)>1/i);
+ assert.match(singleActiveCompanyConsent,/group by lead_id,company_id\\s+having count\\(\\*\\)>1/i);
  assert.match(singleActiveCompanyConsent,/CONSENT_DUPLICATE_ACTIVE_COMPANY_TRANSFER/);
  assert.match(singleActiveCompanyConsent,/create unique index if not exists consent_records_one_active_company_transfer_idx/i);
  assert.match(singleActiveCompanyConsent,/where purpose='company_transfer' and status='active'/i);
