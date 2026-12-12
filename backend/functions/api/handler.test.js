@@ -98,6 +98,16 @@ test("partner application consent is separately accepted by the server and bound
  const receipt=JSON.parse(accepted.body);
  assert.ok(receipt.receiptToken);
  assert.ok(receipt.grantedAt);
+ const encoded=receipt.receiptToken.split(".")[0];
+ const expiredPayload=JSON.parse(Buffer.from(encoded,"base64url").toString("utf8"));
+ expiredPayload.issuedAt-=31*60*1000;
+ const expiredEncoded=Buffer.from(JSON.stringify(expiredPayload),"utf8").toString("base64url");
+ const expiredReceipt=expiredEncoded+"."+hash("obektika-partner-application-consent:v1:"+expiredEncoded);
+ const expired=await handler(event("POST","/partner-applications",{
+  name:"Test User",contact:"+79991234567",email:"partner@example.com",city:"Москва",role:"designer",consentReceipt:expiredReceipt
+ }));
+ assert.equal(expired.statusCode,409);
+ assert.equal(JSON.parse(expired.body).error,"PARTNER_APPLICATION_CONSENT_RECEIPT_INVALID_OR_EXPIRED");
  const forged=await handler(event("POST","/partner-applications",{
   name:"Test User",contact:"+79991234567",email:"partner@example.com",city:"Москва",role:"designer",consent:true
  }));
