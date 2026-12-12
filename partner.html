@@ -282,6 +282,8 @@ $("#appConsentAccept").addEventListener("click",async()=>{
  }catch(error){
   $("#applyMsg").textContent=error.message==="PARTNER_APPLICATION_E_CONSENT_NOT_CONFIGURED"
    ?"Отдельное согласие пока не активировано. Заявка не отправлена."
+   :error.message==="PERSONAL_DATA_INTAKE_DISABLED"
+   ?"Приём заявок временно закрыт до завершения правовых и инфраструктурных проверок."
    :"Не удалось зафиксировать согласие на сервере. Повторите подтверждение.";
  }finally{$("#appConsentAccept").disabled=!$("#appConsentCheck").checked}
 });
