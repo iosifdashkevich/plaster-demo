@@ -136,7 +136,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         if (!lead.rowCount) return { leadNotFound: true };
         if (lead.rows[0].status !== "approved" || lead.rows[0].company_id) return { leadConflict: true };
         const clientConsent = await client.query(
-          "select 1 from consent_records where lead_id=$1 and purpose='client_processing' and status='active' limit 1",
+          "select 1 from consent_records where lead_id=$1 and purpose='client_processing' and status='active' limit 1 for share",
           [record.leadId]
         );
         if (!clientConsent.rowCount) return { clientConsentMissing: true };
@@ -256,7 +256,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         if(!lead.rowCount)return {leadNotFound:true};
         if(lead.rows[0].status!=="approved" || lead.rows[0].company_id)return {leadConflict:true};
         const clientConsent=await client.query(
-          "select 1 from consent_records where lead_id=$1 and purpose='client_processing' and status='active' limit 1",
+          "select 1 from consent_records where lead_id=$1 and purpose='client_processing' and status='active' limit 1 for share",
           [request.lead_id]);
         if(!clientConsent.rowCount)return {clientConsentMissing:true};
         if(decryptOrNull(lead.rows[0].client_name_cipher)!==record.clientName || lead.rows[0].phone_hash!==record.phoneHash)return {subjectMismatch:true};
