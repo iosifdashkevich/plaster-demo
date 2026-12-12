@@ -145,6 +145,7 @@ test("PostgreSQL consent intake fails closed without OTP and persists only hashe
  const transferPreview=await repository.getConsentRequest(transferTokenHash);
  assert.equal(transferPreview.companySnapshot.companyId,companyId);
  assert.equal(transferPreview.companySnapshot.name,"ООО Тестовая компания");
+ assert.deepEqual(transferPreview.companySnapshot.lead,{city:"Synthetic City",objectType:"Квартира",requestedService:"Отделка"});
  assert.equal(transferPreview.companySnapshot.privacyPolicyUrl,"https://company.example.test/privacy");
  const otpTarget=await repository.getConsentTransferOtpTarget(transferRequestId);
  assert.deepEqual(otpTarget,{email:"synthetic@example.test",leadId,companyId});
@@ -161,7 +162,10 @@ test("PostgreSQL consent intake fails closed without OTP and persists only hashe
   .replaceAll("{{COMPANY_NAME}}",transferPreview.companySnapshot.name)
   .replaceAll("{{COMPANY_INN}}",transferPreview.companySnapshot.inn)
   .replaceAll("{{COMPANY_ADDRESS}}",transferPreview.companySnapshot.address)
-  .replaceAll("{{COMPANY_PRIVACY_URL}}",transferPreview.companySnapshot.privacyPolicyUrl);
+  .replaceAll("{{COMPANY_PRIVACY_URL}}",transferPreview.companySnapshot.privacyPolicyUrl)
+  .replaceAll("{{LEAD_CITY}}",transferPreview.companySnapshot.lead.city)
+  .replaceAll("{{LEAD_OBJECT_TYPE}}",transferPreview.companySnapshot.lead.objectType)
+  .replaceAll("{{LEAD_SERVICE}}",transferPreview.companySnapshot.lead.requestedService);
  const transferConsentId=crypto.randomUUID(),transferGrantedAt=new Date().toISOString();
  const transferRecord={
   tokenHash:transferTokenHash,consentId:transferConsentId,leadId,
