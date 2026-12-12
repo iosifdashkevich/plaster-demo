@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 const migration=await readFile(new URL("../../migrations/20261212_client_electronic_consent_registry.sql",import.meta.url),"utf8");
 const timestampGuard=await readFile(new URL("../../migrations/20261212_consent_revocation_timestamp_guard.sql",import.meta.url),"utf8");
 const legalApprovalGate=await readFile(new URL("../../migrations/20261212_consent_templates_legal_approval_gate.sql",import.meta.url),"utf8");
+const draftTemplates=await readFile(new URL("../../migrations/20261212_consent_templates_draft_v2.sql",import.meta.url),"utf8");
 const singleActiveCompanyConsent=await readFile(new URL("../../migrations/20261212_single_active_company_transfer_consent.sql",import.meta.url),"utf8");
 const repositorySource=await readFile(new URL("./postgres-repository.js",import.meta.url),"utf8");
 
@@ -57,6 +58,20 @@ test("unapproved consent drafts are inactive and the follow-up gate deactivates 
  assert.match(legalApprovalGate,/set active=false/i);
  assert.match(legalApprovalGate,/client-processing-v1/);
  assert.match(legalApprovalGate,/company-transfer-v1/);
+});
+
+test("new release consent templates match supported fields and remain inactive drafts",()=>{
+ assert.match(draftTemplates,/client-processing-draft-2026-12-12/);
+ assert.match(draftTemplates,/company-transfer-draft-2026-12-12/);
+ assert.equal((draftTemplates.match(/\\$client\\$/g)||[]).length,4);
+ assert.equal((draftTemplates.match(/\\$company\\$/g)||[]).length,4);
+ assert.match(draftTemplates,/{{COMPANY_NAME}}/);
+ assert.match(draftTemplates,/{{COMPANY_INN}}/);
+ assert.match(draftTemplates,/{{COMPANY_ADDRESS}}/);
+ assert.match(draftTemplates,/{{COMPANY_PRIVACY_URL}}/);
+ assert.doesNotMatch(draftTemplates,/{{COMPANY_OGRN}}|{{COMPANY_PRIVACY_CONTACT}}/);
+ assert.match(draftTemplates,/email, ранее сохранённый в исходной заявке/);
+ assert.match(draftTemplates,/false\\s*\\)/);
 });
 
 test("consent preview, issuance and confirmation serialize against template deactivation",()=>{
