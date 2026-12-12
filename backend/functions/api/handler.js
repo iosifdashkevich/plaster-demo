@@ -1359,7 +1359,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
                 throw new Error("DOCUMENT_ORPHAN_CLEANUP_NOT_CONFIGURED");
               const queued=await repository.enqueueOrphanedPublishedObject({
                 documentId,versionId,objectKey:publication.destinationObjectKey,
-                actorSubject:system:auto_upload,createdAt:new Date().toISOString()
+                actorSubject:"system:auto_upload",createdAt:new Date().toISOString()
               });
               if(queued?.queued===true) return true;
               if(queued?.alreadyCleaned===true) return false;
