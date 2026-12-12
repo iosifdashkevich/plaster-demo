@@ -803,9 +803,12 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
 
   const ownLeads = await repository.listPartnerLeads(activated.partnerId, { limit: 20, offset: 0 });
   // The duplicate candidate is still this partner's referral and remains visible in their own history.
-  assert.equal(ownLeads.total, 3);
+  assert.equal(ownLeads.total, 1, "only leads with active client-origin processing consent are visible");
   assert.equal(ownLeads.items.some(item => item.leadId === leadId && item.status === "paid"), true);
-  assert.equal(ownLeads.items.some(item => item.leadId === duplicate.leadId && item.status === "duplicate_check"), true);
+  assert.equal(ownLeads.items.some(item => item.leadId === chronologyLeadId), false,
+    "legacy partner-origin lead without client-origin consent remains hidden");
+  assert.equal(ownLeads.items.some(item => item.leadId === duplicate.leadId && item.status === "duplicate_check"), false,
+    "legacy duplicate without client-origin consent remains hidden");
   const otherPartnerLeads = await repository.listPartnerLeads(crypto.randomUUID(), { limit: 20, offset: 0 });
   assert.equal(otherPartnerLeads.total, 0);
 
