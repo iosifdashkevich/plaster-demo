@@ -1152,7 +1152,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         `select a.application_id,a.name_cipher,a.contact_cipher,a.city,a.role,a.company_cipher,a.comment_cipher,a.status,a.created_at,a.consent_at,a.consent_version,
           exists(select 1 from partner_application_consent_records pc
             where pc.application_id=a.application_id and pc.text_version=a.consent_version
-              and pc.checkbox_checked=true) as has_consent_evidence
+              and pc.checkbox_checked=true and pc.capture_method='server_signed_receipt' and pc.receipt_nonce is not null) as has_consent_evidence
          from partner_applications a ${where.replaceAll("status","a.status")} order by a.created_at desc limit ${lim} offset ${off}`,args
       );
     }catch(error){
