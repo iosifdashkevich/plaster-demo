@@ -79,10 +79,11 @@ jobs:
       - name: Syntax-check shared API config and all client and portal JavaScript
         run: |
           node --check api-config.js
-          node --input-type=module -e 'import fs from "node:fs"; for (const file of ["partner.html","admin.html","company.html","account.html","consent.html","consent-record.html"]) { const html=fs.readFileSync(file,"utf8"); const start=html.lastIndexOf("<script>")+8; const end=html.indexOf("</script>",start); if(start<8||end<0) throw new Error(file+" script not found"); fs.writeFileSync("/tmp/"+file.replace(".html",".js"),html.slice(start,end)); }'
+          node --input-type=module -e 'import fs from "node:fs"; for (const file of ["partner.html","admin.html","company.html","account.html","consent.html","consent-record.html","partner-application-consent.html"]) { const html=fs.readFileSync(file,"utf8"); const start=html.lastIndexOf("<script>")+8; const end=html.indexOf("</script>",start); if(start<8||end<0) throw new Error(file+" script not found"); fs.writeFileSync("/tmp/"+file.replace(".html",".js"),html.slice(start,end)); }'
           node --check /tmp/partner.js
           node --check /tmp/admin.js
           node --check /tmp/company.js
           node --check /tmp/account.js
           node --check /tmp/consent.js
           node --check /tmp/consent-record.js
+          node --check /tmp/partner-application-consent.js
