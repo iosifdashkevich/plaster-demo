@@ -1710,6 +1710,10 @@ test("admin document review rejects invalid decisions and oversized notes before
   const url="/admin/documents/11111111-1111-4111-8111-111111111111/versions/22222222-2222-4222-8222-222222222222/review";
   const invalid=await handler(event("POST",url,{decision:"available"}));
   assert.equal(invalid.statusCode,400);
+  const missingNote=await handler(event("POST",url,{decision:"rejected"}));
+  assert.equal(missingNote.statusCode,400);
+  const shortNote=await handler(event("POST",url,{decision:"rejected",note:"ok"}));
+  assert.equal(shortNote.statusCode,400);
   const oversized=await handler(event("POST",url,{decision:"rejected",note:"x".repeat(2001)}));
   assert.equal(oversized.statusCode,400);
   assert.equal(calls,0);
@@ -1721,7 +1725,7 @@ test("admin document review cannot override a version that has not passed scanni
   const handler=createHandler({repository,auth:{requireAdmin:async()=>({userId:"admin-1"})},
     security:{encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x}});
   const url="/admin/documents/11111111-1111-4111-8111-111111111111/versions/22222222-2222-4222-8222-222222222222/review";
-  const result=await handler(event("POST",url,{decision:"rejected"}));
+  const result=await handler(event("POST",url,{decision:"rejected",note:"Проверка файла"}));
   assert.equal(result.statusCode,409);
   assert.equal(JSON.parse(result.body).error,"DOCUMENT_VERSION_NOT_READY_FOR_REVIEW");
 });

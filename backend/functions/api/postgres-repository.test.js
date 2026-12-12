@@ -1028,20 +1028,28 @@ test("document review refuses pending uploads and infected documents without wri
   const repository=createPostgresRepository({pool,security});
   const result=await repository.reviewDocumentVersion({
     documentId:"doc-1",versionId:"version-1",decision:"rejected",
-    actorSubject:"admin-1",reviewedAt:"2026-12-11T12:00:00.000Z"
+    note:"Файл заражён",actorSubject:"admin-1",reviewedAt:"2026-12-11T12:00:00.000Z"
   });
   assert.deepEqual(result,{notReviewable:true,uploadStatus:"quarantined",scanStatus:"rejected"});
   assert.equal(pool.calls.some(call=>call.sql.startsWith("update document_versions")),false);
   assert.equal(pool.calls.some(call=>call.sql.startsWith("insert into document_audit_events")),false);
 });
 
-test("document review validates decision before opening a transaction", async () => {
+test("document review validates decision and mandatory audit note before opening a transaction", async () => {
   const pool=fakePool(()=>({rowCount:0,rows:[]}));
   const repository=createPostgresRepository({pool,security});
   await assert.rejects(repository.reviewDocumentVersion({
-    documentId:"doc-1",versionId:"version-1",decision:"available",
+    documentId:"doc-1",versionId:"version-1",decision:"available",note:"Причина",
     actorSubject:"admin-1",reviewedAt:"2026-12-11T12:00:00.000Z"
   }),/DOCUMENT_REVIEW_INPUT_INVALID/);
+  await assert.rejects(repository.reviewDocumentVersion({
+    documentId:"doc-1",versionId:"version-1",decision:"rejected",note:"  ",
+    actorSubject:"admin-1",reviewedAt:"2026-12-11T12:00:00.000Z"
+  }),/DOCUMENT_REVIEW_NOTE_REQUIRED/);
+  await assert.rejects(repository.reviewDocumentVersion({
+    documentId:"doc-1",versionId:"version-1",decision:"rejected",note:"ок",
+    actorSubject:"admin-1",reviewedAt:"2026-12-11T12:00:00.000Z"
+  }),/DOCUMENT_REVIEW_NOTE_REQUIRED/);
   assert.equal(pool.calls.length,0);
 });
 test("document publication commits exact private destination and append-only audit atomically", async () => {

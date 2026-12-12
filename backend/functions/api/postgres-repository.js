@@ -2833,8 +2833,10 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   async function reviewDocumentVersion({documentId,versionId,decision,note="",actorSubject,reviewedAt}={}) {
     if (!["approved","rejected"].includes(decision) || typeof actorSubject !== "string" || !actorSubject.trim())
       throw new Error("DOCUMENT_REVIEW_INPUT_INVALID");
-    const noteText=typeof note === "string" ? note.trim().slice(0,2000) : "";
-    const noteCipher=noteText ? security.encrypt(noteText) : null;
+    const noteText=typeof note === "string" ? note.trim() : "";
+    if (noteText.length < 3 || noteText.length > 2000)
+      throw new Error("DOCUMENT_REVIEW_NOTE_REQUIRED");
+    const noteCipher=security.encrypt(noteText);
     return withTransaction(async client => {
       const current=await client.query(
         `select d.document_id,d.lead_id,v.document_version_id,v.upload_status,v.scan_status,v.review_status
