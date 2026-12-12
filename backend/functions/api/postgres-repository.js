@@ -26,6 +26,18 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   }
 
   const decryptOrNull = value => value == null ? null : security.decrypt(value);
+  const decodeCompanySnapshot = snapshot => {
+    if(!snapshot)return null;
+    const decoded={...snapshot};
+    if(snapshot.lead){
+      decoded.lead={
+        city:decryptOrNull(snapshot.lead.cityCipher),
+        objectType:decryptOrNull(snapshot.lead.objectTypeCipher),
+        requestedService:decryptOrNull(snapshot.lead.requestedServiceCipher)
+      };
+    }
+    return decoded;
+  };
   const decryptForDisplay = value => {
     if (value == null) return { value: null, unavailable: false };
     try { return { value: security.decrypt(value), unavailable: false }; }
@@ -310,9 +322,9 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
           address:decryptOrNull(c.legal_address_cipher)||"",
           privacyPolicyUrl:c.privacy_policy_url||"",
           lead:{
-            city:lead.rows[0].city,
-            objectType:lead.rows[0].object_type,
-            requestedService:lead.rows[0].requested_service
+            cityCipher:security.encrypt(lead.rows[0].city),
+            objectTypeCipher:security.encrypt(lead.rows[0].object_type),
+            requestedServiceCipher:security.encrypt(lead.rows[0].requested_service)
           }
         };
         if (!snapshot.name || !snapshot.inn || !snapshot.address || !snapshot.privacyPolicyUrl) return { companyProfileIncomplete: true };
@@ -370,10 +382,13 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     if (!result.rowCount) return null;
     const row=result.rows[0];
     if (!row.text_content || crypto.createHash("sha256").update(row.text_content,"utf8").digest("hex")!==row.template_sha256.trim()) return null;
+    const companySnapshot=decodeCompanySnapshot(row.company_snapshot);
+    if(row.purpose==="company_transfer" &&
+       (!companySnapshot?.lead?.city || !companySnapshot?.lead?.objectType || !companySnapshot?.lead?.requestedService))return null;
     return {
       requestId:row.request_id,purpose:row.purpose,version:row.text_version,templateSha256:row.template_sha256.trim(),
       partnerId:row.partner_id,leadId:row.lead_id,companyId:row.company_id,
-      companySnapshot:row.company_snapshot,expiresAt:iso(row.expires_at),textTemplate:row.text_content
+      companySnapshot,expiresAt:iso(row.expires_at),textTemplate:row.text_content
     };
   }
 
@@ -479,7 +494,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
 
       let leadId=request.lead_id;
       let subjectNameCipher=null,subjectPhoneCipher=null,subjectEmailCipher=null,subjectPhoneHash=null;
-      let companySnapshot=request.company_snapshot;
+      let companySnapshot=decodeCompanySnapshot(request.company_snapshot);
       if(request.purpose==="client_processing"){
         if(!request.partner_id || !record.clientNameCipher || !record.clientPhoneCipher || !record.phoneHash ||
            !record.city || !record.objectType || !record.requestedService)return {intakeInvalid:true};
@@ -568,7 +583,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
          values($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11,$12,$13,$14,$15,'client_one_time_link',$16,'active')
          returning consent_id`,
         [record.consentId,request.request_id,leadId,request.purpose,request.company_id||null,
-         companySnapshot?JSON.stringify(companySnapshot):null,subjectNameCipher,subjectPhoneCipher,subjectEmailCipher,subjectPhoneHash,
+         request.company_snapshot?JSON.stringify(request.company_snapshot):null,subjectNameCipher,subjectPhoneCipher,subjectEmailCipher,subjectPhoneHash,
          request.text_version,request.template_sha256.trim(),record.textSha256,record.textSnapshotCipher,record.grantedAt,verificationMethod]);
       await client.query("insert into consent_revocation_credentials(consent_id,token_hash,created_at) values($1,$2,$3)",
         [insertedConsent.rows[0].consent_id,record.revocationTokenHash,record.grantedAt]);
@@ -594,7 +609,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     const integrityError=typeof textSnapshot!=="string" ||
       crypto.createHash("sha256").update(textSnapshot,"utf8").digest("hex")!==textSha256;
     return {consentId:row.consent_id,leadId:row.lead_id,purpose:row.purpose,companyId:row.company_id,
-      companySnapshot:row.company_snapshot,textVersion:row.text_version,templateSha256:row.template_sha256.trim(),
+      companySnapshot:decodeCompanySnapshot(row.company_snapshot),textVersion:row.text_version,templateSha256:row.template_sha256.trim(),
       textSha256,textSnapshot:integrityError?null:textSnapshot,integrityError,
       captureMethod:row.capture_method,verificationMethod:row.verification_method,
       grantedAt:iso(row.granted_at),status:row.status,revokedAt:iso(row.revoked_at)};
@@ -611,7 +626,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const integrityError=typeof textSnapshot!=="string" ||
         crypto.createHash("sha256").update(textSnapshot,"utf8").digest("hex")!==textSha256;
       return {consentId:row.consent_id,leadId:row.lead_id,purpose:row.purpose,
-        companyId:row.company_id,companySnapshot:row.company_snapshot,textVersion:row.text_version,
+        companyId:row.company_id,companySnapshot:decodeCompanySnapshot(row.company_snapshot),textVersion:row.text_version,
         templateSha256:row.template_sha256.trim(),textSha256,
         textSnapshot:integrityError?null:textSnapshot,integrityError,captureMethod:row.capture_method,
         verificationMethod:row.verification_method,grantedAt:iso(row.granted_at),
@@ -1397,7 +1412,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if (!transferConsent.rowCount) return { companyConsentMissing: true, currentStatus: row.status };
       const companyEvidence = transferConsent.rows[0];
       if (companyEvidence.verification_method !== "email_otp") return { companyConsentIdentityUnverified: true, currentStatus: row.status };
-      const companySnapshot = companyEvidence.company_snapshot;
+      const companySnapshot = decodeCompanySnapshot(companyEvidence.company_snapshot);
       const currentCompany = company.rows[0];
       const currentCompanyName = decryptOrNull(currentCompany.full_name_cipher) || decryptOrNull(currentCompany.name_cipher);
       const currentCompanyAddress = decryptOrNull(currentCompany.legal_address_cipher) || "";
