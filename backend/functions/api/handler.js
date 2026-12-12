@@ -90,7 +90,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
     }
     const ip = cleanString(event.requestContext?.identity?.sourceIp || event.requestContext?.http?.sourceIp, 64) || "unknown";
     if (limiter && !(await limiter.allow(ip, path))) return response(429, { error: "RATE_LIMITED" }, origin);
-    if (!personalDataIntakeEnabled && method === "POST" && ["/partner-applications", "/partner-leads"].includes(path)) {
+    if (!personalDataIntakeEnabled && method === "POST" && ["/partner-applications", "/partner-leads", "/partner/consent-requests", "/consent/confirm"].includes(path)) {
       return response(503, { error: "PERSONAL_DATA_INTAKE_DISABLED", message: "Приём новых заявок временно закрыт до подтверждения юридической и инфраструктурной готовности обработки персональных данных." }, origin);
     }
 
@@ -617,6 +617,41 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         return response(200, result, origin);
       }
 
+      const companyConsentRequest = /^\/admin\/leads\/([0-9a-f-]{36})\/company-consent-request$/.exec(path);
+      if (companyConsentRequest && method === "POST") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        if (!personalDataIntakeEnabled) return response(503, { error: "PERSONAL_DATA_INTAKE_DISABLED" }, origin);
+        if (typeof repository.createConsentRequest !== "function") return response(503, { error: "CONSENT_REGISTRY_NOT_CONFIGURED" }, origin);
+        const body = readBody(event);
+        const companyId = cleanString(body.companyId,36);
+        let privacyUrl = cleanString(body.companyPrivacyPolicyUrl,500);
+        try {
+          const parsed = new URL(privacyUrl);
+          if (parsed.protocol !== "https:" || parsed.username || parsed.password) throw new Error("INVALID_URL");
+          privacyUrl = parsed.toString();
+        } catch { return response(400,{error:"COMPANY_PRIVACY_POLICY_URL_REQUIRED"},origin); }
+        if (!/^[0-9a-f-]{36}$/i.test(companyId)) return response(400,{error:"INVALID_COMPANY_ID"},origin);
+        const token = crypto.randomBytes(32).toString("base64url");
+        const createdAt = new Date();
+        const result = await repository.createConsentRequest({
+          requestId:crypto.randomUUID(),tokenHash:security.hashOpaque(token),purpose:"company_transfer",
+          leadId:companyConsentRequest[1],companyId,companyPrivacyPolicyUrl:privacyUrl,
+          actorSubject:principal.userId,createdAt:createdAt.toISOString(),
+          expiresAt:new Date(createdAt.getTime()+24*60*60*1000).toISOString()
+        });
+        if (result.leadNotFound) return response(404,{error:"LEAD_NOT_FOUND"},origin);
+        if (result.leadConflict) return response(409,{error:"LEAD_NOT_ELIGIBLE_FOR_TRANSFER_CONSENT"},origin);
+        if (result.companyInactive) return response(409,{error:"COMPANY_NOT_ACTIVE"},origin);
+        if (result.representativeUnverified) return response(409,{error:"COMPANY_REPRESENTATIVE_NOT_VERIFIED"},origin);
+        if (result.contractsMissing) return response(409,{error:"LEAD_CONTRACTS_REQUIRED"},origin);
+        if (result.commissionTermsMissing) return response(409,{error:"COMMISSION_TERMS_REQUIRED"},origin);
+        if (result.companyProfileIncomplete) return response(409,{error:"COMPANY_LEGAL_PROFILE_INCOMPLETE"},origin);
+        if (result.templateMissing) return response(503,{error:"CONSENT_TEMPLATE_NOT_CONFIGURED"},origin);
+        return response(201,{requestId:result.requestId,purpose:result.purpose,expiresAt:result.expiresAt,
+          consentUrl:"https://obektika.ru/consent.html?t="+encodeURIComponent(token)},origin);
+      }
+
       const companyAssignment = /^\/admin\/leads\/([0-9a-f-]{36})\/company$/.exec(path);
       if (companyAssignment && method === "PATCH") {
         const principal = await auth?.requireAdmin?.(event);
@@ -929,6 +964,87 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         }));
         return response(200, { leads, total: result.total ?? null, limit, offset }, origin);
       }
+      if (method === "POST" && path === "/partner/consent-requests") {
+        const principal = await auth?.requirePartner?.(event);
+        if (!principal?.partnerId || principal.status !== "active")
+          return response(401,{error:"PARTNER_AUTH_REQUIRED"},origin);
+        if (!personalDataIntakeEnabled) return response(503,{error:"PERSONAL_DATA_INTAKE_DISABLED"},origin);
+        if (typeof repository.createConsentRequest !== "function") return response(503,{error:"CONSENT_REGISTRY_NOT_CONFIGURED"},origin);
+        const now = new Date();
+        const token = crypto.randomBytes(32).toString("base64url");
+        const result = await repository.createConsentRequest({
+          requestId:crypto.randomUUID(),tokenHash:security.hashOpaque(token),purpose:"client_processing",
+          partnerId:principal.partnerId,actorSubject:principal.userId||principal.partnerId,
+          createdAt:now.toISOString(),expiresAt:new Date(now.getTime()+24*60*60*1000).toISOString()
+        });
+        if (result.partnerInactive) return response(403,{error:"PARTNER_INACTIVE"},origin);
+        if (result.templateMissing) return response(503,{error:"CONSENT_TEMPLATE_NOT_CONFIGURED"},origin);
+        return response(201,{requestId:result.requestId,purpose:result.purpose,version:result.version,expiresAt:result.expiresAt,
+          consentUrl:"https://obektika.ru/consent.html?t="+encodeURIComponent(token)},origin);
+      }
+
+      const consentPreview = /^\/consent\/requests\/([A-Za-z0-9_-]{43})$/.exec(path);
+      if (method === "GET" && consentPreview) {
+        if (typeof repository.getConsentRequest !== "function") return response(503,{error:"CONSENT_REGISTRY_NOT_CONFIGURED"},origin);
+        const request = await repository.getConsentRequest(security.hashOpaque(consentPreview[1]));
+        if (!request) return response(404,{error:"CONSENT_REQUEST_INVALID_OR_EXPIRED"},origin);
+        return response(200,{purpose:request.purpose,version:request.version,templateSha256:request.templateSha256,
+          textTemplate:request.textTemplate,companySnapshot:request.companySnapshot,expiresAt:request.expiresAt},origin);
+      }
+
+      if (method === "POST" && path === "/consent/confirm") {
+        if (!personalDataIntakeEnabled) return response(503,{error:"PERSONAL_DATA_INTAKE_DISABLED"},origin);
+        if (typeof repository.getConsentRequest !== "function" || typeof repository.confirmConsentRequest !== "function")
+          return response(503,{error:"CONSENT_REGISTRY_NOT_CONFIGURED"},origin);
+        const body=readBody(event);
+        const token=cleanString(body.token,80);
+        if (!/^[A-Za-z0-9_-]{43}$/.test(token) || body.consent!==true)
+          return response(400,{error:"CLIENT_CONSENT_CONFIRMATION_REQUIRED"},origin);
+        const request=await repository.getConsentRequest(security.hashOpaque(token));
+        if(!request)return response(404,{error:"CONSENT_REQUEST_INVALID_OR_EXPIRED"},origin);
+        if(cleanString(body.consentVersion,80)!==request.version || cleanString(body.templateSha256,64)!==request.templateSha256)
+          return response(409,{error:"CONSENT_TEXT_VERSION_MISMATCH"},origin);
+        const clientName=cleanString(body.clientName,120);
+        const clientPhone=cleanString(body.clientPhone,40);
+        if(clientName.length<2 || !validPhone(clientPhone))return response(400,{error:"CLIENT_CONTACT_INVALID"},origin);
+        const company=request.companySnapshot||{};
+        const replacements={
+          "{{SUBJECT_NAME}}":clientName,
+          "{{COMPANY_NAME}}":cleanString(company.name,240),
+          "{{COMPANY_INN}}":cleanString(company.inn,12),
+          "{{COMPANY_ADDRESS}}":cleanString(company.address,400),
+          "{{COMPANY_PRIVACY_URL}}":cleanString(company.privacyPolicyUrl,500)
+        };
+        let textSnapshot=request.textTemplate;
+        for(const [key,value] of Object.entries(replacements))textSnapshot=textSnapshot.split(key).join(value);
+        if(/\{\{[A-Z_]+\}\}/.test(textSnapshot))return response(503,{error:"CONSENT_TEMPLATE_PLACEHOLDER_UNRESOLVED"},origin);
+        const grantedAt=new Date().toISOString();
+        const consentId=crypto.randomUUID();
+        const result=await repository.confirmConsentRequest({
+          tokenHash:security.hashOpaque(token),consentId,leadId:crypto.randomUUID(),
+          textVersion:request.version,templateSha256:request.templateSha256,textSnapshot,
+          textSha256:crypto.createHash("sha256").update(textSnapshot,"utf8").digest("hex"),
+          grantedAt,clientName,clientPhone,phoneHash:security.contactHash(clientPhone),
+          clientNameCipher:request.purpose==="client_processing"?security.encrypt(clientName):null,
+          clientPhoneCipher:request.purpose==="client_processing"?security.encrypt(clientPhone):null,
+          clientEmailCipher:request.purpose==="client_processing"&&cleanString(body.clientEmail,180)?security.encrypt(cleanString(body.clientEmail,180).toLowerCase()):null,
+          city:cleanString(body.city,100),objectType:cleanString(body.objectType,80),
+          requestedService:cleanString(body.requestedService,160),
+          budgetAmount:Number.isSafeInteger(body.budgetAmount)&&body.budgetAmount>=0?body.budgetAmount:0
+        });
+        if(result.invalid||result.consumed)return response(409,{error:"CONSENT_REQUEST_ALREADY_USED_OR_INVALID"},origin);
+        if(result.expired)return response(410,{error:"CONSENT_REQUEST_EXPIRED"},origin);
+        if(result.templateChanged)return response(409,{error:"CONSENT_TEXT_VERSION_MISMATCH"},origin);
+        if(result.textIntegrityError)return response(409,{error:"CONSENT_EVIDENCE_INTEGRITY_FAILED"},origin);
+        if(result.intakeInvalid)return response(400,{error:"CLIENT_INTAKE_FIELDS_REQUIRED"},origin);
+        if(result.subjectMismatch)return response(403,{error:"CLIENT_IDENTITY_MISMATCH"},origin);
+        if(result.leadConflict)return response(409,{error:"LEAD_NO_LONGER_ELIGIBLE"},origin);
+        if(result.companyInactive)return response(409,{error:"COMPANY_NOT_ACTIVE"},origin);
+        if(result.representativeUnverified)return response(409,{error:"COMPANY_REPRESENTATIVE_NOT_VERIFIED"},origin);
+        return response(201,{consentId:result.consentId,leadId:result.leadId,purpose:result.purpose,status:result.status,
+          message:request.purpose==="client_processing"?"Согласие сохранено. Заявка передана на проверку.":"Согласие на передачу этой компании сохранено; передача остаётся закрытой до дополнительной проверки личности."},origin);
+      }
+
       if (method === "POST" && path === "/partner-leads") {
         const principal = await auth?.requirePartner?.(event);
         if (!principal?.partnerId || principal.status !== "active")
