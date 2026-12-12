@@ -271,6 +271,7 @@ $("#appConsentAccept").addEventListener("click",async()=>{
     templateSha256:current.templateSha256,confirmed:true}),cache:"no-store",credentials:"omit"
   });
   const data=await response.json();if(!response.ok)throw new Error(data.error||"CONSENT_ACCEPT_FAILED");
+  if(!data.receiptToken)throw new Error("CONSENT_RECEIPT_MISSING");
   if(applicationConsent!==current)return;
   applicationConsent.receiptToken=data.receiptToken;
   applicationConsent.grantedAt=data.grantedAt;
@@ -293,7 +294,7 @@ $("#appConsentAccept").addEventListener("click",async()=>{
 $("#applyForm").addEventListener("submit",async e=>{
  e.preventDefault();
  const name=$("#appName").value.trim(),email=$("#appEmail").value.trim().toLowerCase();
- if(!applicationConsent?.accepted||applicationConsent.name!==name||applicationConsent.email!==email){
+ if(!applicationConsent?.accepted||!applicationConsent.receiptToken||applicationConsent.name!==name||applicationConsent.email!==email){
   $("#applyMsg").textContent="Перед отправкой заявки необходимо отдельно прочитать и подтвердить согласие.";
   return;
  }
