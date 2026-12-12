@@ -287,7 +287,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         if(existingCompanyConsent.rowCount){
           // Consume this now-redundant link so it cannot become a surprise re-consent
           // after the existing grant is later revoked.
-          await client.query("update consent_requests set consumed_at=$1 where request_id=$2",[record.grantedAt,request.request_id]);
+          await client.query("update consent_requests set consumed_at=greatest($1,created_at) where request_id=$2",[record.grantedAt,request.request_id]);
           return {companyConsentAlreadyActive:true};
         }
         const revokedAfterRequest=await client.query(
@@ -296,7 +296,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         );
         if(revokedAfterRequest.rowCount){
           // A link issued before a later revocation must not restore the grant.
-          await client.query("update consent_requests set consumed_at=$1 where request_id=$2",[record.grantedAt,request.request_id]);
+          await client.query("update consent_requests set consumed_at=greatest($1,created_at) where request_id=$2",[record.grantedAt,request.request_id]);
           return {consentRequestSuperseded:true};
         }
       } else return {invalid:true};
@@ -316,7 +316,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         [insertedConsent.rows[0].consent_id,JSON.stringify({purpose:request.purpose,companyId:request.company_id||null,requestId:request.request_id,verificationMethod:"link_possession"}),record.grantedAt]);
       await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values('client_consent_link','consent.granted','consent',$1,$2::jsonb)",
         [insertedConsent.rows[0].consent_id,JSON.stringify({leadId,purpose:request.purpose,companyId:request.company_id||null,textVersion:request.text_version,verificationMethod:"link_possession"})]);
-      await client.query("update consent_requests set consumed_at=$1 where request_id=$2",[record.grantedAt,request.request_id]);
+      await client.query("update consent_requests set consumed_at=greatest($1,created_at) where request_id=$2",[record.grantedAt,request.request_id]);
       return {consentId:insertedConsent.rows[0].consent_id,leadId,purpose:request.purpose,companyId:request.company_id||null,status:"active"};
     });
   }
