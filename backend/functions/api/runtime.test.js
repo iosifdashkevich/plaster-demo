@@ -159,3 +159,20 @@ test("email verification and password recovery routes use the strict authenticat
     assert.equal(await limiter.allow("127.0.0.1", path), true);
   assert.deepEqual(calls.map(call => call.params[2]), [10, 10, 10, 10]);
 });
+
+
+test("runtime keeps partner and referral personal-data intake disabled unless explicitly enabled",async()=>{
+ const pool={query:async()=>({rowCount:1,rows:[{hits:1}]}),connect:async()=>({query:async()=>({rows:[]}),release(){}})};
+ const baseEnv={
+  PII_ENCRYPTION_KEY:Buffer.alloc(32,1).toString("base64"),
+  PII_LOOKUP_HMAC_KEY:Buffer.alloc(32,2).toString("base64")
+ };
+ const disabled=createRuntime({pool,env:baseEnv});
+ const blocked=await disabled({httpMethod:"POST",path:"/partner-applications",headers:{origin:"https://obektika.ru"},body:JSON.stringify({})});
+ assert.equal(blocked.statusCode,503);
+ assert.equal(JSON.parse(blocked.body).error,"PERSONAL_DATA_INTAKE_DISABLED");
+ const enabled=createRuntime({pool,env:{...baseEnv,PERSONAL_DATA_INTAKE_ENABLED:"true"}});
+ const validation=await enabled({httpMethod:"POST",path:"/partner-applications",headers:{origin:"https://obektika.ru"},body:JSON.stringify({})});
+ assert.equal(validation.statusCode,400);
+ assert.equal(JSON.parse(validation.body).error,"VALIDATION_FAILED");
+});
