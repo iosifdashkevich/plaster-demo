@@ -22,6 +22,7 @@
 <p><strong>Статус:</strong> <span id="state"></span></p>
 <p><strong>Подтверждено:</strong> <span id="granted"></span></p>
 <p><strong>Версия текста:</strong> <span id="version"></span></p>
+<p><strong>Способ подтверждения:</strong> <span id="verification"></span></p>
 <p><strong>SHA-256 текста:</strong> <span id="hash"></span></p>
 <p id="revokedRow" class="hidden"><strong>Отозвано:</strong> <span id="revoked"></span></p>
 <div id="recipient" class="notice hidden"></div>
@@ -54,6 +55,8 @@ function render(record){
  $("state").textContent=record.status==="active"?"Действует":"Отозвано";
  $("granted").textContent=record.grantedAt?new Date(record.grantedAt).toLocaleString("ru-RU"):"—";
  $("version").textContent=record.textVersion||"—";$("hash").textContent=record.textSha256||"—";
+ const verificationLabels={link_possession:"Владение одноразовой ссылкой — личность не удостоверена",email_otp:"Одноразовый код email"};
+ $("verification").textContent=verificationLabels[record.verificationMethod]||record.verificationMethod||"Не указано";
  $("text").textContent=record.textSnapshot||"Текст доказательства недоступен.";
  if(record.revokedAt){$("revoked").textContent=new Date(record.revokedAt).toLocaleString("ru-RU");$("revokedRow").classList.remove("hidden")}
  if(record.companySnapshot){
