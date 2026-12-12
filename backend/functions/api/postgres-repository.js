@@ -2503,9 +2503,9 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const updated=await client.query(
         `update document_versions
          set sha256_hex=$3,upload_status='quarantined',scan_status=$4,
-             review_status=case when $4='clean' then 'approved' else 'pending_review' end,
-             reviewed_by=case when $4='clean' then 'system:auto_upload' else null end,
-             reviewed_at=case when $4='clean' then $5 else null end,uploaded_at=$5,
+             review_status=case when $4 in ('clean','not_scanned') then 'approved' else 'pending_review' end,
+             reviewed_by=case when $4 in ('clean','not_scanned') then 'system:auto_upload' else null end,
+             reviewed_at=case when $4 in ('clean','not_scanned') then $5 else null end,uploaded_at=$5,
              scan_completed_at=case when $4 in ('clean','rejected') then $5 else null end
          where document_version_id=$2 and document_id=$1 and upload_status='pending_upload'
          returning document_version_id`,
@@ -2783,7 +2783,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       throw new Error("DOCUMENT_PUBLICATION_INPUT_INVALID");
     return withTransaction(async client=>{
       const current=await client.query(
-        `select d.lead_id,d.company_id,d.category,v.upload_status,v.scan_status,v.review_status,v.published_storage_key
+        `select d.lead_id,d.company_id,d.category,v.upload_status,v.scan_status,v.review_status,v.reviewed_by,v.published_storage_key
          from documents d join document_versions v on v.document_id=d.document_id
          where d.document_id=$1 and v.document_version_id=$2 and d.deleted_at is null
          for update of d,v`,
@@ -2819,6 +2819,13 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
          values($1,$2,$3,'document.published',$4::jsonb,$5)`,
         [documentId,versionId,actorSubject,publicationDetails,publishedAt]
       );
+      if(row.scan_status==="not_scanned" && row.reviewed_by==="system:auto_upload") {
+        await client.query(
+          `insert into document_audit_events(document_id,document_version_id,actor_subject,action,details,created_at)
+           values($1,$2,$3,'document.auto_released',$4::jsonb,$5)`,
+          [documentId,versionId,actorSubject,JSON.stringify({reason:"scanner_unavailable",releaseMode:"automatic"}),publishedAt]
+        );
+      }
       return {published:true,alreadyPublished:false,publishedAt};
     });
   }
