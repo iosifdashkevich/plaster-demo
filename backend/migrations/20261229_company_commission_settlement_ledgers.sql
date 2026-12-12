@@ -8,9 +8,9 @@ create table if not exists company_commission_receipts (
   company_id uuid not null references companies(company_id) on delete restrict,
   amount numeric(14,2) not null check (amount > 0),
   payment_date date not null,
-  reference_cipher text not null,
-  reference_hash text not null unique,
-  recorded_by text not null,
+  reference_cipher text not null check (length(btrim(reference_cipher)) > 0),
+  reference_hash text not null unique check (length(btrim(reference_hash)) > 0),
+  recorded_by text not null check (length(btrim(recorded_by)) > 0),
   recorded_at timestamptz not null default now()
 );
 create index if not exists company_commission_receipts_lead_idx
@@ -22,9 +22,9 @@ create table if not exists partner_commission_distributions (
   partner_id uuid not null references partners(partner_id) on delete restrict,
   amount numeric(14,2) not null check (amount > 0),
   payment_date date not null,
-  reference_cipher text not null,
-  reference_hash text not null unique,
-  recorded_by text not null,
+  reference_cipher text not null check (length(btrim(reference_cipher)) > 0),
+  reference_hash text not null unique check (length(btrim(reference_hash)) > 0),
+  recorded_by text not null check (length(btrim(recorded_by)) > 0),
   recorded_at timestamptz not null default now()
 );
 create index if not exists partner_commission_distributions_lead_idx
