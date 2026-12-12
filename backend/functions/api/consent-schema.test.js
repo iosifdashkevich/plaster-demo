@@ -63,6 +63,6 @@ test("consent preview, issuance and confirmation serialize against template deac
  assert.match(repositorySource,/r\.expires_at>now\(\) and t\.active=true/);
  assert.match(repositorySource,/t\.version=r\.text_version and t\.active=true/);
  assert.match(repositorySource,/for update of r for share of t/i);
- assert.equal((repositorySource.match(/purpose='client_processing' and status='active' limit 1 for share/g)||[]).length,2,
-   "request creation and company-transfer confirmation must serialize against consent revocation");
+ assert.equal((repositorySource.match(/purpose='client_processing' and status='active' limit 1 for share/g)||[]).length,4,
+   "request issuance, confirmation, assignment and document upload must serialize against consent revocation");
 });
