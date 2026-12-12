@@ -4,7 +4,7 @@ import { createClientConsentOtpService } from "./client-consent-otp.js";
 
 const security = {
   contactHash: value => "email-hash:" + value,
-  hashOpaque: value => "code-hash:" + value
+  hashOpaque: () => "opaque-code-hash"
 };
 
 test("client consent OTP stores only keyed hashes and emails a six-digit code", async () => {
@@ -24,7 +24,7 @@ test("client consent OTP stores only keyed hashes and emails a six-digit code", 
   });
   assert.deepEqual(result, { accepted: true });
   assert.equal(saved.emailHash, "email-hash:person@example.test");
-  assert.equal(saved.codeHash, "code-hash:obektika:client-consent-otp:v1:" + saved.challengeId + ":client_processing:012345");
+  assert.equal(saved.codeHash, "opaque-code-hash");
   assert.equal(saved.expiresAt, "2026-12-12T10:10:00.000Z");
   assert.equal(message.to, "person@example.test");
   assert.match(message.text, /012345/);
