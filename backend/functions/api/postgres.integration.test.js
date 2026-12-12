@@ -325,17 +325,6 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     assert.equal(Object.hasOwn(partnerCommissionForLead, secretField), false, "partner commission must not expose " + secretField);
   }
   assert.deepEqual(await repository.getPartnerCommission(crypto.randomUUID()), []);
-  const preAssignmentPartnerDocumentId=crypto.randomUUID(),preAssignmentPartnerVersionId=crypto.randomUUID();
-  const preAssignmentPartnerDocument=await repository.createDocumentUploadIntent({
-    documentId:preAssignmentPartnerDocumentId,versionId:preAssignmentPartnerVersionId,leadId,
-    partnerId:activated.partnerId,companyId:null,category:"partner_source_material",
-    audience:"assigned_parties_and_admin",title:"Материалы до назначения компании",
-    filename:"pre-assignment.pdf",contentType:"application/pdf",contentLength:2048,
-    storageKey:`quarantine/${preAssignmentPartnerDocumentId}/${preAssignmentPartnerVersionId}`,
-    uploadExpiresAt:new Date(Date.parse(now)+3600000).toISOString(),actorRole:"partner",
-    actorUserId:"synthetic-pre-assignment-uploader",createdAt:new Date(Date.parse(now)+1900).toISOString()
-  });
-  assert.equal(preAssignmentPartnerDocument.created,true);
   // Synthetic independent email-OTP evidence exercises the positive repository path.
   // The production client flow currently records link possession only and therefore stays blocked.
   const consentGrantedAt=new Date(Date.parse(now)+1990).toISOString();
@@ -401,6 +390,18 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
      transferConsentId,crypto.createHash("sha256").update("synthetic-transfer-revocation").digest("hex")]
   );
 
+
+  const preAssignmentPartnerDocumentId=crypto.randomUUID(),preAssignmentPartnerVersionId=crypto.randomUUID();
+  const preAssignmentPartnerDocument=await repository.createDocumentUploadIntent({
+    documentId:preAssignmentPartnerDocumentId,versionId:preAssignmentPartnerVersionId,leadId,
+    partnerId:activated.partnerId,companyId:null,category:"partner_source_material",
+    audience:"assigned_parties_and_admin",title:"Материалы до назначения компании",
+    filename:"pre-assignment.pdf",contentType:"application/pdf",contentLength:2048,
+    storageKey:`quarantine/${preAssignmentPartnerDocumentId}/${preAssignmentPartnerVersionId}`,
+    uploadExpiresAt:new Date(Date.parse(now)+3600000).toISOString(),actorRole:"partner",
+    actorUserId:"synthetic-pre-assignment-uploader",createdAt:new Date(Date.parse(now)+1900).toISOString()
+  });
+  assert.equal(preAssignmentPartnerDocument.created,true);
   const assigned = await repository.assignLeadToCompany(leadId, companyId, {
     actorSubject: "integration-admin", assignedAt: new Date(Date.parse(now) + 2000).toISOString()
   });
