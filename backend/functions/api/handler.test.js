@@ -98,6 +98,8 @@ test("partner application consent is separately accepted by the server and bound
  const receipt=JSON.parse(accepted.body);
  assert.ok(receipt.receiptToken);
  assert.ok(receipt.grantedAt);
+ const receiptPayload=JSON.parse(Buffer.from(receipt.receiptToken.split(".")[0],"base64url").toString("utf8"));
+ assert.equal(receiptPayload.nameHash,hash("obektika-partner-applicant-name:v1:Test User"),"applicant names must use a dedicated keyed-hash domain, not the phone/email normalizer");
  const encoded=receipt.receiptToken.split(".")[0];
  const expiredPayload=JSON.parse(Buffer.from(encoded,"base64url").toString("utf8"));
  expiredPayload.issuedAt-=31*60*1000;
