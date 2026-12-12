@@ -591,6 +591,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const leads = (result.items || []).map(item => ({
           leadId: item.leadId, partnerId: item.partnerId, partnerName: item.partnerName ?? null,
           clientName: item.clientName ?? null, clientPhone: item.clientPhone ?? null,
+          clientEmail: item.clientEmail ?? null, companyConsent: item.companyConsent ?? null,
           city: item.city ?? null, objectType: item.objectType ?? null,
           requestedService: item.requestedService ?? null, budgetAmount: item.budgetAmount ?? 0,
           status: item.status, consentAt: item.consentAt ?? null, consentVersion: item.consentVersion ?? null, internalNote: item.internalNote ?? null,
