@@ -1601,7 +1601,7 @@ test("consent OTP issuance enforces a shared hourly limit per keyed email across
     if(q.startsWith("insert into consent_email_otp_challenges"))inserted++;
     return {rowCount:1,rows:[]};
   },release:()=>{}};
-  const repository=createPostgresRepository({pool:{connect:async()=>client},security});
+  const repository=createPostgresRepository({pool:{connect:async()=>client},security:{...security,contactHash:()=> "a".repeat(64)}});
   const result=await repository.createConsentOtpChallenge({
     challengeId:"423e4567-e89b-42d3-a456-426614174000",requestId:"123e4567-e89b-42d3-a456-426614174000",
     purpose:"client_processing",emailHash:"a".repeat(64),codeHash:"b".repeat(64),
