@@ -137,8 +137,18 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         .replaceAll("{{SUBJECT_EMAIL}}",record.email);
       if(expectedSnapshot!==record.consentTextSnapshot ||
          crypto.createHash("sha256").update(expectedSnapshot,"utf8").digest("hex")!==record.consentTextSha256 ||
-         !record.consentTextSnapshotCipher || record.consentCaptureMethod!=="separate_checkbox")
+         !record.consentTextSnapshotCipher || record.consentCaptureMethod!=="server_signed_receipt" ||
+         !/^[0-9a-f]{64}$/.test(record.consentReceiptNonce || ""))
         return {consentEvidenceInvalid:true};
+
+      // A signed receipt is single-use even if the same email later submits a new application.
+      await client.query("select pg_advisory_xact_lock(hashtextextended($1, 0))",
+        ["partner-application-consent-receipt:" + record.consentReceiptNonce]);
+      const usedReceipt=await client.query(
+        "select 1 from partner_application_consent_records where receipt_nonce=$1 limit 1",
+        [record.consentReceiptNonce]
+      );
+      if(usedReceipt.rowCount)return {consentReceiptConsumed:true};
 
       // Serialize email registration attempts and prevent a pending application from
       // colliding with an existing account's login or recovery address.
@@ -163,16 +173,16 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       await client.query(
         `insert into partner_application_consent_records
          (application_id,text_version,template_sha256,text_sha256,text_snapshot_cipher,subject_email_hash,
-          granted_at,capture_method,checkbox_checked,created_at)
-         values($1,$2,$3,$4,$5,$6,$7,'separate_checkbox',true,$7)`,
+          granted_at,capture_method,checkbox_checked,receipt_nonce,created_at)
+         values($1,$2,$3,$4,$5,$6,$7,'server_signed_receipt',true,$8,$7)`,
         [result.rows[0].application_id,record.consentVersion,templateSha,record.consentTextSha256,
-          record.consentTextSnapshotCipher,record.emailHash,record.consentAt]
+          record.consentTextSnapshotCipher,record.emailHash,record.consentAt,record.consentReceiptNonce]
       );
       await client.query(
         "insert into audit_log(actor_subject,action,entity_type,entity_id,details) values($1,'partner_application.consent_granted','partner_application',$2,$3::jsonb)",
         [record.emailHash,result.rows[0].application_id,JSON.stringify({
           consentVersion:record.consentVersion,templateSha256:templateSha,
-          textSha256:record.consentTextSha256,captureMethod:"separate_checkbox",grantedAt:record.consentAt
+          textSha256:record.consentTextSha256,captureMethod:"server_signed_receipt",grantedAt:record.consentAt
         })]
       );
       return { applicationId: result.rows[0].application_id };
