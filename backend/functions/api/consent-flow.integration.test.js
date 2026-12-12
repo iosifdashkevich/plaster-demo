@@ -110,6 +110,11 @@ test("PostgreSQL consent intake creates lead and immutable consent atomically an
   .replace("{{SUBJECT_NAME}}","Synthetic Client").replace("{{COMPANY_NAME}}","Build Co LLC")
   .replace("{{COMPANY_INN}}","1234567890").replace("{{COMPANY_ADDRESS}}","Synthetic legal address")
   .replace("{{COMPANY_PRIVACY_URL}}","https://build.example/privacy");
+ const staleCompanyTokenHash=crypto.createHash("sha256").update("synthetic-stale-company-consent-token").digest("hex");
+ await pool.query(
+  "insert into consent_requests(request_id,token_hash,purpose,text_version,template_sha256,lead_id,company_id,company_snapshot,created_by,created_at,expires_at) values($1,$2,'company_transfer',$3,$4,$5,$6,$7::jsonb,'synthetic-admin',now()-interval '2 minutes',now()+interval '24 hours')",
+  [crypto.randomUUID(),staleCompanyTokenHash,companyPreview.version,companyPreview.templateSha256,leadId,companyId,JSON.stringify(companyPreview.companySnapshot)]
+ );
  const companyGrantedAt=new Date().toISOString();
  const companyConsent=await repository.confirmConsentRequest({
   tokenHash:companyRequestHash,revocationTokenHash:companyRevocationHash,consentId:crypto.randomUUID(),leadId:crypto.randomUUID(),
@@ -167,6 +172,39 @@ test("PostgreSQL consent intake creates lead and immutable consent atomically an
  const notTransferred=await pool.query("select company_id,status from leads where lead_id=$1",[leadId]);
  assert.equal(notTransferred.rows[0].company_id,null);
  assert.equal(notTransferred.rows[0].status,"approved");
+
+ // Revoking a recipient-specific grant invalidates every older, still-pending link.
+ const companyEvidence=await pool.query(
+  "select consent_id,status from consent_records where purpose='company_transfer' and company_id=$1 and lead_id=$2",
+  [companyId,leadId]);
+ assert.equal(companyEvidence.rowCount,1);
+ assert.equal(companyEvidence.rows[0].status,"active");
+ const companyRevoked=await repository.revokeConsent(companyRevocationHash,new Date().toISOString());
+ assert.deepEqual(companyRevoked,{
+  revoked:true,consentId:companyEvidence.rows[0].consent_id,leadId,purpose:"company_transfer",companyId
+ });
+ const companyEvidenceAfter=await repository.getConsentByRevocationToken(companyRevocationHash);
+ assert.equal(companyEvidenceAfter.status,"revoked");
+ assert.equal(companyEvidenceAfter.companyId,companyId);
+ const staleAttempt=await repository.confirmConsentRequest({
+  tokenHash:staleCompanyTokenHash,revocationTokenHash:crypto.createHash("sha256").update("synthetic-stale-company-revocation").digest("hex"),
+  consentId:crypto.randomUUID(),leadId:crypto.randomUUID(),textVersion:companyPreview.version,
+  templateSha256:companyPreview.templateSha256,textSnapshot:companyText,
+  textSnapshotCipher:security.encrypt(companyText),textSha256:crypto.createHash("sha256").update(companyText,"utf8").digest("hex"),
+  grantedAt:new Date().toISOString(),clientName:"Synthetic Client",clientPhone:"+79990000001",
+  clientNameCipher:"enc:Synthetic Client",clientPhoneCipher:"enc:+79990000001",phoneHash:"synthetic-phone-hash"
+ });
+ assert.deepEqual(staleAttempt,{consentRequestSuperseded:true});
+ const staleRequest=await pool.query("select consumed_at from consent_requests where token_hash=$1",[staleCompanyTokenHash]);
+ assert.ok(staleRequest.rows[0].consumed_at);
+ const companyEvents=await pool.query(
+  "select event_type from consent_events where consent_id=$1 order by created_at",
+  [companyEvidence.rows[0].consent_id]);
+ assert.deepEqual(companyEvents.rows.map(row=>row.event_type),["consent.granted","consent.revoked"]);
+ assert.deepEqual(await repository.revokeConsent(companyRevocationHash,new Date().toISOString()),{consumed:true});
+ const assignmentAfterCompanyRevoke=await repository.assignLeadToCompany(leadId,companyId,{actorSubject:"synthetic-admin",assignedAt:new Date().toISOString()});
+ assert.equal(assignmentAfterCompanyRevoke.companyConsentMissing,true);
+
  const viewed=await repository.getConsentByRevocationToken(revocationTokenHash);
  assert.equal(viewed.consentId,consentId);
  assert.equal(viewed.status,"active");
@@ -188,25 +226,6 @@ test("PostgreSQL consent intake creates lead and immutable consent atomically an
  const assignmentAfterRevoke=await repository.assignLeadToCompany(leadId,companyId,{actorSubject:"synthetic-admin",assignedAt:new Date().toISOString()});
  assert.equal(assignmentAfterRevoke.consentInvalid,true);
 
- // The separate company-transfer grant is independently revocable and cannot remain active
- // after the client withdraws permission for that exact recipient.
- const companyEvidence=await pool.query(
-  "select consent_id,status from consent_records where purpose='company_transfer' and company_id=$1 and lead_id=$2",
-  [companyId,leadId]);
- assert.equal(companyEvidence.rowCount,1);
- assert.equal(companyEvidence.rows[0].status,"active");
- const companyRevoked=await repository.revokeConsent(companyRevocationHash,new Date().toISOString());
- assert.deepEqual(companyRevoked,{
-  revoked:true,consentId:companyEvidence.rows[0].consent_id,leadId,purpose:"company_transfer",companyId
- });
- const companyEvidenceAfter=await repository.getConsentByRevocationToken(companyRevocationHash);
- assert.equal(companyEvidenceAfter.status,"revoked");
- assert.equal(companyEvidenceAfter.companyId,companyId);
- const companyEvents=await pool.query(
-  "select event_type from consent_events where consent_id=$1 order by created_at",
-  [companyEvidence.rows[0].consent_id]);
- assert.deepEqual(companyEvents.rows.map(row=>row.event_type),["consent.granted","consent.revoked"]);
- assert.deepEqual(await repository.revokeConsent(companyRevocationHash,new Date().toISOString()),{consumed:true});
 
  const requestAfterProcessingRevocation=await repository.createConsentRequest({
   requestId:crypto.randomUUID(),tokenHash:crypto.createHash("sha256").update("synthetic-after-revocation").digest("hex"),
