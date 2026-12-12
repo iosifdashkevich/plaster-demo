@@ -1990,3 +1990,33 @@ test("administrator publication queues a private copied object when consent is r
   assert.deepEqual(calls.map(x=>x[0]),["copy","delete","queue"]);
   assert.equal(calls[2][1].objectKey,destinationObjectKey);
 });
+
+
+test("automatic upload completion queues copied object cleanup when consent is revoked before publication",async()=>{
+  const documentId="11111111-1111-4111-8111-111111111111";
+  const versionId="22222222-2222-4222-8222-222222222222";
+  const destinationObjectKey=`documents/${documentId}/${versionId}`;
+  const calls=[];
+  const repository={
+    ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    withDocumentPublicationLock:async(_,operation)=>({locked:true,result:await operation()}),
+    getDocumentUploadIntent:async()=>({documentId,versionId,leadId:"lead-1",objectKey:`quarantine/${documentId}/${versionId}`,
+      contentType:"application/pdf",contentLength:1024,uploadStatus:"pending_upload"}),
+    completeDocumentUpload:async()=>({completed:true,scanStatus:"clean"}),
+    getDocumentPublicationIntent:async()=>({sourceObjectKey:`quarantine/${documentId}/${versionId}`,destinationObjectKey,
+      contentLength:1024,sha256Hex:"a".repeat(64),scanStatus:"clean",uploadStatus:"quarantined"}),
+    markDocumentVersionAvailable:async()=>({consentRevoked:true}),
+    enqueueOrphanedPublishedObject:async value=>{calls.push(["queue",value]);return {queued:true};}
+  };
+  const auth={requirePartner:async()=>({partnerId:"partner-1",userId:"user-1",status:"active"})};
+  const storage={enabled:true,inspectQuarantineObject:async()=>({contentLength:1024,contentType:"application/pdf"}),
+    promoteQuarantinedObject:async value=>{calls.push(["copy",value]);},
+    deleteObject:async value=>{calls.push(["delete",value]);throw Object.assign(new Error("temporary"),{code:"STORAGE_TEMPORARY_FAILURE"});}};
+  const scanner={enabled:true,scanQuarantineObject:async()=>({status:"clean",sha256Hex:"a".repeat(64),detectedContentType:"application/pdf"})};
+  const result=await createHandler({repository,auth,storage,scanner,security:testSecurity})(
+    event("POST",`/documents/${documentId}/versions/${versionId}/complete-upload`));
+  assert.equal(result.statusCode,409);
+  assert.equal(JSON.parse(result.body).error,"CLIENT_CONSENT_REVOKED");
+  assert.equal(JSON.parse(result.body).cleanupPending,true);
+  assert.deepEqual(calls.map(x=>x[0]),["copy","delete","queue"]);
+});
