@@ -228,9 +228,12 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         const partner = await client.query("select partner_id,status from partners where partner_id=$1 for share",[record.partnerId]);
         if (!partner.rowCount || partner.rows[0].status !== "active") return { partnerInactive: true };
       } else if (record.purpose === "company_transfer") {
-        const lead = await client.query("select lead_id,status,company_id from leads where lead_id=$1 for share",[record.leadId]);
+        const lead = await client.query("select lead_id,status,company_id,client_email_cipher from leads where lead_id=$1 for share",[record.leadId]);
         if (!lead.rowCount) return { leadNotFound: true };
         if (lead.rows[0].status !== "approved" || lead.rows[0].company_id) return { leadConflict: true };
+        const clientEmail=decryptOrNull(lead.rows[0].client_email_cipher);
+        if(typeof clientEmail!=="string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clientEmail.trim()))
+          return { clientEmailMissing:true };
         const clientConsent = await client.query(
           "select 1 from consent_records where lead_id=$1 and purpose='client_processing' and status='active' limit 1 for share",
           [record.leadId]
