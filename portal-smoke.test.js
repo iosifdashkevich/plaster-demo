@@ -546,3 +546,16 @@ test("admin QR library is pinned with Subresource Integrity and no referrer",()=
  assert.ok(admin.includes('integrity="sha512-CNgIRecGo7nphbeZ04Sc13ka07paqdeTu0WR1IM4kNcpmBAUSHSQX0FslNhTDadL4O5SAGapGt4FodqL8My0mA=="'));
  assert.ok(admin.includes('crossorigin="anonymous" referrerpolicy="no-referrer"'));
 });
+
+
+test("partner application requires a separate standalone applicant consent document",()=>{
+ const partner=fs.readFileSync(new URL("./partner.html",import.meta.url),"utf8");
+ const handler=fs.readFileSync(new URL("./backend/functions/api/handler.js",import.meta.url),"utf8");
+ const template=fs.readFileSync(new URL("./partner-application-consent.html",import.meta.url),"utf8");
+ assert.ok(partner.includes('const APPLICATION_CONSENT_VERSION="partner-application-consent-v2"'));
+ assert.ok(partner.includes("./partner-application-consent.html"));
+ assert.ok(partner.includes("Я отдельно подписал согласие заявителя"));
+ assert.ok(handler.includes('const APPLICATION_CONSENT_VERSION = "partner-application-consent-v2"'));
+ assert.ok(template.includes("Согласие заявителя на обработку персональных данных"));
+ assert.ok(template.includes("отдельно от самой заявки"));
+});
