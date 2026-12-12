@@ -1390,11 +1390,6 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
                 cleanupPending
               },origin);
             }
-            if (marked?.notFound) return response(404, { error: "DOCUMENT_UPLOAD_NOT_FOUND" }, origin);
-            if (marked?.notPublishable || marked?.conflict)
-              return response(409, { error: "DOCUMENT_AUTO_RELEASE_STATE_CONFLICT" }, origin);
-            if (!marked?.published)
-              return response(503, { error: "DOCUMENT_AUTO_RELEASE_FAILED" }, origin);
           }
 
           let cleanupPending = false;
