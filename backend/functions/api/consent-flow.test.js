@@ -46,7 +46,7 @@ test("consent link preview does not consume the one-time token",async()=>{
   getConsentRequest:async hash=>(receivedHash=hash,{purpose:"client_processing",version:"client-processing-v1",templateSha256:"a".repeat(64),textTemplate:"Я, {{SUBJECT_NAME}}, согласен.",expiresAt:"2026-12-13T00:00:00.000Z"}),
   confirmConsentRequest:async()=>{confirmed=true}};
  const handler=createEnabledHandler({repository,security});
- const res=await handler(event("GET","/consent/requests/"+"A".repeat(43)));
+ const res=await handler(event("POST","/consent/preview",{token:"A".repeat(43)}));
  assert.equal(res.statusCode,200);
  assert.equal(receivedHash,"hmac:"+"A".repeat(43));
  assert.equal(confirmed,false);
