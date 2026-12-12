@@ -153,6 +153,10 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
           record.partnerId||null,record.leadId||null,record.companyId||null,
           record.companySnapshot?JSON.stringify(record.companySnapshot):null,record.actorSubject,record.createdAt,record.expiresAt]
       );
+      await client.query(
+        "insert into audit_log(actor_subject,action,entity_type,entity_id,details) values($1,'consent.request_created','consent_request',$2,$3::jsonb)",
+        [record.actorSubject,record.requestId,JSON.stringify({purpose:record.purpose,partnerId:record.partnerId||null,leadId:record.leadId||null,companyId:record.companyId||null,expiresAt:record.expiresAt})]
+      );
       return { requestId:record.requestId,purpose:record.purpose,version:template.rows[0].version,
         templateSha256:template.rows[0].sha256_hex,expiresAt:record.expiresAt,companySnapshot:record.companySnapshot||null };
     });
@@ -262,6 +266,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
          request.text_version,request.template_sha256.trim(),record.textSha256,record.textSnapshot,record.grantedAt]);
       await client.query("insert into consent_events(consent_id,actor_subject,event_type,details,created_at) values($1,'client_consent_link','consent.granted',$2::jsonb,$3)",
         [insertedConsent.rows[0].consent_id,JSON.stringify({purpose:request.purpose,companyId:request.company_id||null,requestId:request.request_id,verificationMethod:"link_possession"}),record.grantedAt]);
+      await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values('client_consent_link','consent.granted','consent',$1,$2::jsonb)",
+        [insertedConsent.rows[0].consent_id,JSON.stringify({leadId,purpose:request.purpose,companyId:request.company_id||null,textVersion:request.text_version,verificationMethod:"link_possession"})]);
       await client.query("update consent_requests set consumed_at=$1 where request_id=$2",[record.grantedAt,request.request_id]);
       return {consentId:insertedConsent.rows[0].consent_id,leadId,purpose:request.purpose,companyId:request.company_id||null,status:"active"};
     });
