@@ -18,19 +18,20 @@ Record evidence for each item before any write test:
 
 1. Correct Selectel account and project are authenticated.
 2. Dedicated bucket name and exact pool are confirmed; endpoint is `https://s3.ru-6.storage.selcloud.ru`, signing region is `ru-6`.
-3. Bucket is private; public access is not enabled.
-4. Dedicated S3 key is scoped to the test bucket and has only the operations required for the test.
-5. CORS allows only the exact deployed OBEKTIKA origins and the required `PUT` method and `Content-Type` / `If-None-Match` headers. No wildcard origin.
-6. Bucket policy includes the reviewed `DenyQuarantinePutWithoutIfNoneMatch` statement for `quarantine/*`; it does not accidentally block the backend's server-side copy into `documents/*`.
-7. Actual versioning and retention/lifecycle behavior are recorded. No assumption is made from environment variables or repository configuration.
-8. At-rest encryption behavior and data-location evidence are recorded and approved before real personal data use.
-9. Backend secrets are configured only in the host secret manager:
+3. Bucket addressing is **Virtual-Hosted (vHosted)**. The adapter intentionally sets `forcePathStyle: false`; Selectel does not support CORS for Path-Style buckets. If the bucket is currently Path-Style, enable vHosted in the Selectel control panel before browser-upload acceptance. Selectel allows Path-Style → vHosted, but not vHosted → Path-Style. Record the observed setting; do not infer it from the adapter.
+4. Bucket is private; public access is not enabled.
+5. Dedicated S3 key is scoped to the test bucket and has only the operations required for the test.
+6. CORS allows only the exact deployed OBEKTIKA origins and the required `PUT` method and `Content-Type` / `If-None-Match` headers. No wildcard origin.
+7. Bucket policy includes the reviewed `DenyQuarantinePutWithoutIfNoneMatch` statement for `quarantine/*`; it does not accidentally block the backend's server-side copy into `documents/*`.
+8. Actual versioning and retention/lifecycle behavior are recorded. No assumption is made from environment variables or repository configuration.
+9. At-rest encryption behavior and data-location evidence are recorded and approved before real personal data use.
+10. Backend secrets are configured only in the host secret manager:
    - `DOCUMENT_STORAGE_PROVIDER=selectel_s3`
    - `DOCUMENT_STORAGE_BUCKET`
    - `DOCUMENT_STORAGE_ACCESS_KEY_ID`
    - `DOCUMENT_STORAGE_SECRET_ACCESS_KEY`
    - optional endpoint/region values, if set, exactly match the pinned values.
-10. Production database and real-user workflows are not used for this test. Use a disposable test environment with the release schema and synthetic accounts.
+11. Production database and real-user workflows are not used for this test. Use a disposable test environment with the release schema and synthetic accounts.
 
 If any precondition is unknown or fails, stop. Do not attempt to compensate by broadening permissions or disabling safeguards.
 
