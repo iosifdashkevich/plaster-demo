@@ -24,6 +24,7 @@ test("electronic consent migration stores hashed one-time requests and exact tex
  assert.match(migration,/before update or delete on consent_records/i);
  assert.match(migration,/before update or delete on consent_requests/i);
  assert.match(migration,/before update or delete on consent_text_versions/i);
+ assert.doesNotMatch(migration,/text_snapshot\\s+text not null/i);
 });
 
 test("consent purposes are distinct and company transfer is recipient-bound",()=>{
