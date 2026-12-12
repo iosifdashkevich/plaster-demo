@@ -287,7 +287,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
 
   async function getConsentByRevocationToken(tokenHash) {
     const result = await pool.query(
-      "select c.consent_id,c.lead_id,c.purpose,c.company_id,c.company_snapshot,c.text_version,c.template_sha256,c.text_sha256,c.text_snapshot_cipher,c.granted_at,c.status,c.revoked_at from consent_revocation_credentials r join consent_records c on c.consent_id=r.consent_id where r.token_hash=$1 limit 1",
+      "select c.consent_id,c.lead_id,c.purpose,c.company_id,c.company_snapshot,c.text_version,c.template_sha256,c.text_sha256,c.text_snapshot_cipher,c.granted_at,c.capture_method,c.verification_method,c.status,c.revoked_at from consent_revocation_credentials r join consent_records c on c.consent_id=r.consent_id where r.token_hash=$1 limit 1",
       [tokenHash]
     );
     if (!result.rowCount) return null;
@@ -295,18 +295,20 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return {consentId:row.consent_id,leadId:row.lead_id,purpose:row.purpose,companyId:row.company_id,
       companySnapshot:row.company_snapshot,textVersion:row.text_version,templateSha256:row.template_sha256.trim(),
       textSha256:row.text_sha256.trim(),textSnapshot:decryptOrNull(row.text_snapshot_cipher),
+      captureMethod:row.capture_method,verificationMethod:row.verification_method,
       grantedAt:iso(row.granted_at),status:row.status,revokedAt:iso(row.revoked_at)};
   }
 
   async function listLeadConsents(leadId) {
     const result=await pool.query(
-      "select consent_id,lead_id,purpose,company_id,company_snapshot,text_version,template_sha256,text_sha256,text_snapshot_cipher,granted_at,status,revoked_at from consent_records where lead_id=$1 order by granted_at asc",
+      "select consent_id,lead_id,purpose,company_id,company_snapshot,text_version,template_sha256,text_sha256,text_snapshot_cipher,granted_at,capture_method,verification_method,status,revoked_at from consent_records where lead_id=$1 order by granted_at asc",
       [leadId]
     );
     return result.rows.map(row=>({consentId:row.consent_id,leadId:row.lead_id,purpose:row.purpose,
       companyId:row.company_id,companySnapshot:row.company_snapshot,textVersion:row.text_version,
       templateSha256:row.template_sha256.trim(),textSha256:row.text_sha256.trim(),
-      textSnapshot:decryptOrNull(row.text_snapshot_cipher),grantedAt:iso(row.granted_at),
+      textSnapshot:decryptOrNull(row.text_snapshot_cipher),captureMethod:row.capture_method,
+      verificationMethod:row.verification_method,grantedAt:iso(row.granted_at),
       status:row.status,revokedAt:iso(row.revoked_at)}));
   }
 
