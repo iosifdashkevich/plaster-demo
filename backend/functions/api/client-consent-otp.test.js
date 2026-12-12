@@ -51,15 +51,23 @@ test("OTP issue is anti-enumerating and never sends for invalid purpose or email
   assert.equal(sends, 0);
 });
 
-test("company transfer challenge requires exact lead and company binding", async () => {
-  let writes = 0;
+test("company transfer challenge requires and preserves exact lead and company binding", async () => {
+  let saved, sends=0;
   const service = createClientConsentOtpService({
-    repository: { createConsentOtpChallenge: async () => { writes++; return { created: true }; } },
+    repository: { createConsentOtpChallenge: async value => (saved=value,{created:true}) },
     security,
-    mailer: { send: async () => {} }
+    mailer: { send: async () => { sends++; } },
+    randomInt: () => 123456
   });
-  await service.issue({ requestId: "request-1", purpose: "company_transfer", email: "a@b.test", leadId: "lead-1" });
-  assert.equal(writes, 0);
+  await service.issue({ requestId:"request-1",purpose:"company_transfer",email:"stored@example.test",leadId:"lead-1" });
+  assert.equal(saved,undefined);
+  assert.equal(sends,0);
+  await service.issue({ requestId:"request-1",purpose:"company_transfer",email:"stored@example.test",leadId:"lead-1",companyId:"company-1" });
+  assert.equal(saved.purpose,"company_transfer");
+  assert.equal(saved.leadId,"lead-1");
+  assert.equal(saved.companyId,"company-1");
+  assert.equal(saved.emailHash,"opaque-email-hash");
+  assert.equal(sends,1);
 });
 
 test("failed or ambiguous NotiSend delivery invalidates the challenge", async () => {
