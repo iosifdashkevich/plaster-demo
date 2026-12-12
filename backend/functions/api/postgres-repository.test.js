@@ -1585,8 +1585,9 @@ test("consent OTP challenge rejects mismatched purpose and request without writi
 
 test("consent OTP issuance enforces a shared hourly limit per keyed email across requests", async () => {
   let inserted=0, emailLimitChecked=false;
+  const calls=[];
   const client={query:async(sql,params=[])=>{
-    const q=String(sql).trim();
+    const q=String(sql).trim();calls.push({q,params});
     if(q==="BEGIN"||q==="COMMIT"||q==="ROLLBACK")return {rowCount:0,rows:[]};
     if(q.startsWith("select request_id,purpose,lead_id,company_id,expires_at,consumed_at"))
       return {rowCount:1,rows:[{request_id:"request-1",purpose:"client_processing",lead_id:null,company_id:null,
@@ -1608,6 +1609,9 @@ test("consent OTP issuance enforces a shared hourly limit per keyed email across
     createdAt:"2026-12-12T10:00:00.000Z",expiresAt:"2026-12-12T10:10:00.000Z"
   });
   assert.equal(emailLimitChecked,true);
+  const emailLockIndex=calls.findIndex(call=>call.q.includes("pg_advisory_xact_lock")&&call.params[0]==="consent-email-otp:"+"a".repeat(64));
+  const emailCountIndex=calls.findIndex(call=>call.q.includes("where email_hash=$1 and created_at"));
+  assert.ok(emailLockIndex>=0&&emailLockIndex<emailCountIndex,"email advisory lock must serialize cross-request rate checks");
   assert.deepEqual(result,{created:false,emailRateLimited:true});
   assert.equal(inserted,0);
 });
