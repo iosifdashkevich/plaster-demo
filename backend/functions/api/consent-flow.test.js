@@ -89,36 +89,63 @@ test("client_processing confirmation passes OTP to repository and never trusts c
  assert.equal(Object.hasOwn(confirmed,"emailOtpVerified"),false);
 });
 
-test("company transfer consent links fail closed until independent client email OTP exists",async()=>{
- let createCalls=0;
+test("admin creates a recipient-bound company transfer consent request",async()=>{
+ let saved;
  const leadId="123e4567-e89b-42d3-a456-426614174000",companyId="223e4567-e89b-42d3-a456-426614174000";
- const repository={...base,createConsentRequest:async()=>{createCalls++;throw new Error("must not issue unusable transfer link")}};
+ const repository={...base,createConsentRequest:async record=>(saved=record,{
+  requestId:record.requestId,purpose:record.purpose,version:"company-transfer-v2",expiresAt:record.expiresAt
+ })};
  const handler=createEnabledHandler({repository,security,auth:{requireAdmin:async()=>({userId:"admin-user"})}});
  const res=await handler(event("POST",`/admin/leads/${leadId}/company-consent-request`,{
   companyId,companyPrivacyPolicyUrl:"https://company.example/privacy"
  }));
- assert.equal(res.statusCode,503);
- assert.equal(JSON.parse(res.body).error,"CLIENT_EMAIL_OTP_NOT_CONFIGURED");
- assert.equal(createCalls,0);
+ assert.equal(res.statusCode,201);
+ assert.equal(saved.purpose,"company_transfer");
+ assert.equal(saved.leadId,leadId);
+ assert.equal(saved.companyId,companyId);
+ assert.equal(saved.companyPrivacyPolicyUrl,"https://company.example/privacy");
+ assert.match(JSON.parse(res.body).consentUrl,/^https:\/\/obektika\.ru\/consent\.html#t=/);
 });
-test("existing company transfer consent links cannot confirm without independent client OTP",async()=>{
- let confirmCalls=0;
+
+test("company transfer OTP is sent only to the lead email stored by OBEKTIKA",async()=>{
+ let issued;
  const repository={...base,
-  getConsentRequest:async()=>({purpose:"company_transfer",version:"company-transfer-v1",templateSha256:"f".repeat(64),
-   textTemplate:"Согласие на передачу {{SUBJECT_NAME}}."}),
-  confirmConsentRequest:async()=>{confirmCalls++;throw new Error("must not persist link-only transfer consent")}
+  getConsentRequest:async()=>({requestId:"request-transfer",purpose:"company_transfer"}),
+  getConsentTransferOtpTarget:async()=>({email:"stored@example.test",leadId:"lead-1",companyId:"company-1"})
+ };
+ const clientConsentOtp={ready:true,issue:async value=>(issued=value,{accepted:true})};
+ const handler=createEnabledHandler({repository,security,clientConsentOtp});
+ const res=await handler(event("POST","/consent/otp/request",{
+  token:"T".repeat(43),email:"attacker@example.test"
+ }));
+ assert.equal(res.statusCode,202);
+ assert.deepEqual(issued,{requestId:"request-transfer",purpose:"company_transfer",
+  email:"stored@example.test",leadId:"lead-1",companyId:"company-1"});
+});
+
+test("company transfer confirmation requires OTP and persists exact recipient-bound evidence",async()=>{
+ let confirmed;
+ const companySnapshot={name:"ООО Тест",inn:"1234567890",address:"Тестовый адрес",privacyPolicyUrl:"https://company.example/privacy"};
+ const repository={...base,
+  getConsentRequest:async()=>({purpose:"company_transfer",leadId:"lead-1",companyId:"company-1",
+   version:"company-transfer-v2",templateSha256:"f".repeat(64),textTemplate:"Согласие {{SUBJECT_NAME}} компании {{COMPANY_NAME}} ИНН {{COMPANY_INN}} {{COMPANY_ADDRESS}} {{COMPANY_PRIVACY_URL}}.",
+   companySnapshot}),
+  confirmConsentRequest:async record=>(confirmed=record,{consentId:"consent-1",leadId:"lead-1",purpose:"company_transfer",status:"active"})
  };
  const handler=createEnabledHandler({repository,security});
  const res=await handler(event("POST","/consent/confirm",{
-  token:"F".repeat(43),consent:true,consentVersion:"company-transfer-v1",templateSha256:"f".repeat(64),
-  clientName:"Synthetic Client",clientPhone:"+79990000001",
-  // Client-supplied flags or method labels must never substitute for server-side OTP verification.
-  email_otp:true,emailOtpVerified:true,verification_method:"email_otp"
+  token:"U".repeat(43),consent:true,consentVersion:"company-transfer-v2",templateSha256:"f".repeat(64),
+  clientName:"Synthetic Client",clientPhone:"+79990000001",otpCode:"123456"
  }));
- assert.equal(res.statusCode,503);
- assert.equal(JSON.parse(res.body).error,"CLIENT_EMAIL_OTP_NOT_CONFIGURED");
- assert.equal(confirmCalls,0);
+ assert.equal(res.statusCode,201);
+ assert.equal(confirmed.otpCode,"123456");
+ assert.equal(confirmed.clientEmailCipher,null);
+ assert.equal(confirmed.clientName,"Synthetic Client");
+ assert.equal(confirmed.clientPhone,"+79990000001");
+ assert.equal(JSON.parse(res.body).purpose,"company_transfer");
+ assert.equal(JSON.parse(res.body).status,"active");
 });
+
 test("client can view consent evidence using its separate revocation credential",async()=>{
  let receivedHash;
  const record={consentId:"consent-1",purpose:"client_processing",status:"active",textSnapshot:"Synthetic evidence"};
