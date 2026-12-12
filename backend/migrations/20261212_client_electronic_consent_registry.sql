@@ -2,6 +2,7 @@
 -- Additive, synthetic-first migration. Do not apply to production until hosting/localization
 -- and legal approval gates are closed. Client data is collected only after client confirmation.
 create extension if not exists pgcrypto;
+
 create table if not exists consent_text_versions (
   purpose text not null check (purpose in ('client_processing','company_transfer')),
   version text not null,
@@ -77,26 +78,36 @@ create table if not exists consent_records (
   purpose text not null check (purpose in ('client_processing','company_transfer')),
   company_id uuid references companies(company_id) on delete restrict,
   company_snapshot jsonb,
-  subject_name_cipher text,
-  subject_phone_cipher text,
+  subject_name_cipher text not null,
+  subject_phone_cipher text not null,
   subject_email_cipher text,
-  subject_phone_hash text,
+  subject_phone_hash text not null,
   text_version text not null,
   template_sha256 char(64) not null check (template_sha256 ~ '^[0-9a-f]{64}$'),
   text_sha256 char(64) not null check (text_sha256 ~ '^[0-9a-f]{64}$'),
   text_snapshot_cipher text not null,
   granted_at timestamptz not null,
   capture_method text not null check (capture_method='client_one_time_link'),
-  verification_method text not null check (verification_method='link_possession'),
+  verification_method text not null check (verification_method in ('link_possession','email_otp')),
   status text not null default 'active' check (status in ('active','revoked')),
   revoked_at timestamptz,
-  check (subject_name_cipher is not null and subject_phone_cipher is not null and subject_phone_hash is not null),
   check ((purpose='client_processing' and company_id is null and company_snapshot is null)
       or (purpose='company_transfer' and company_id is not null and company_snapshot is not null)),
   check ((status='active' and revoked_at is null) or (status='revoked' and revoked_at is not null))
 );
 create index if not exists consent_records_lead_purpose_idx on consent_records(lead_id,purpose,status,granted_at desc);
 create index if not exists consent_records_company_idx on consent_records(company_id,lead_id) where purpose='company_transfer' and status='active';
+
+create table if not exists consent_events (
+  event_id uuid primary key default gen_random_uuid(),
+  consent_id uuid not null references consent_records(consent_id) on delete restrict,
+  actor_subject text not null,
+  event_type text not null check (event_type in ('consent.granted','consent.revoked')),
+  details jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+create index if not exists consent_events_record_date_idx on consent_events(consent_id,created_at desc);
+create unique index if not exists consent_events_record_type_unique_idx on consent_events(consent_id,event_type);
 
 create or replace function protect_consent_record()
 returns trigger language plpgsql as $consent_record$
@@ -130,16 +141,6 @@ drop trigger if exists consent_records_immutable_guard on consent_records;
 create trigger consent_records_immutable_guard before update or delete on consent_records
 for each row execute function protect_consent_record();
 
-create table if not exists consent_events (
-  event_id uuid primary key default gen_random_uuid(),
-  consent_id uuid not null references consent_records(consent_id) on delete restrict,
-  actor_subject text not null,
-  event_type text not null check (event_type in ('consent.granted','consent.revoked')),
-  details jsonb not null default '{}'::jsonb,
-  created_at timestamptz not null default now()
-);
-create index if not exists consent_events_record_date_idx on consent_events(consent_id,created_at desc);
-create unique index if not exists consent_events_record_type_unique_idx on consent_events(consent_id,event_type);
 create or replace function reject_consent_event_mutation()
 returns trigger language plpgsql as $consent_event$
 begin
@@ -165,15 +166,11 @@ drop trigger if exists consent_text_versions_immutable on consent_text_versions;
 create trigger consent_text_versions_immutable before update or delete on consent_text_versions
 for each row execute function protect_consent_text_version();
 
-
--- A separate high-entropy client-held credential allows the subject to retrieve and revoke
--- the evidence later. It is not identity verification; it is only an access/revocation secret.
+-- Separate client-held credential for evidence access and one-time revocation.
+-- This is not identity verification; it only proves possession of this additional secret.
 create table if not exists consent_revocation_credentials (
   consent_id uuid primary key references consent_records(consent_id) on delete restrict,
-  token_hash char(64) not null unique check (token_hash ~ '^[0-9a-f]{64} 'Hashed, one-time, short-lived client consent links; GET preview never consumes.';
-comment on table consent_records is 'Immutable client-origin consent evidence with exact text snapshot and recipient binding.';
-comment on table consent_events is 'Append-only consent grant and revocation history.';
-),
+  token_hash char(64) not null unique check (token_hash ~ '^[0-9a-f]{64}$'),
   created_at timestamptz not null default now(),
   consumed_at timestamptz,
   check (consumed_at is null or consumed_at >= created_at)
@@ -199,6 +196,7 @@ drop trigger if exists consent_revocation_credentials_guard on consent_revocatio
 create trigger consent_revocation_credentials_guard before update or delete on consent_revocation_credentials
 for each row execute function protect_consent_revocation_credential();
 
-comment on table consent_requests is 'Hashed, one-time, short-lived client consent links; GET preview never consumes.';
-comment on table consent_records is 'Immutable client-origin consent evidence with exact text snapshot and recipient binding.';
+comment on table consent_requests is 'Hashed, one-time, short-lived client consent links; preview does not consume.';
+comment on table consent_records is 'Immutable client-origin consent evidence with encrypted exact text snapshot and recipient binding.';
 comment on table consent_events is 'Append-only consent grant and revocation history.';
+comment on table consent_revocation_credentials is 'Hashed separate client-held credential for evidence access and one-time revocation.';
