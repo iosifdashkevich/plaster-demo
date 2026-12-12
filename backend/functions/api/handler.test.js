@@ -1977,7 +1977,9 @@ test("administrator publication queues a private copied object when consent is r
     getDocumentPublicationIntent:async()=>({sourceObjectKey:`quarantine/${documentId}/${versionId}`,
       destinationObjectKey,contentLength:1024,sha256Hex:"a".repeat(64),scanStatus:"clean",uploadStatus:"quarantined"}),
     markDocumentVersionAvailable:async()=>({consentRevoked:true}),
-    enqueueOrphanedPublishedObject:async value=>{calls.push(["queue",value]);return {queued:true};}
+    enqueueOrphanedPublishedObject:async value=>{calls.push(["queue",value]);return {queued:true};},
+    markOrphanedPublishedObjectCleaned:async()=>({cleaned:true}),
+    recordOrphanedPublishedObjectCleanupFailure:async()=>({recorded:true})
   };
   const storage={enabled:true,promoteQuarantinedObject:async value=>{calls.push(["copy",value]);},
     deleteObject:async value=>{calls.push(["delete",value]);throw Object.assign(new Error("temporary"),{code:"STORAGE_TEMPORARY_FAILURE"});}};
@@ -1987,7 +1989,7 @@ test("administrator publication queues a private copied object when consent is r
   assert.equal(result.statusCode,409);
   assert.equal(JSON.parse(result.body).error,"CLIENT_CONSENT_REVOKED");
   assert.equal(JSON.parse(result.body).cleanupPending,true);
-  assert.deepEqual(calls.map(x=>x[0]),["copy","delete","queue"]);
+  assert.deepEqual(calls.map(x=>x[0]),["copy","queue","delete"]);
   assert.equal(calls[2][1].objectKey,destinationObjectKey);
 });
 
@@ -2006,7 +2008,9 @@ test("automatic upload completion queues copied object cleanup when consent is r
     getDocumentPublicationIntent:async()=>({sourceObjectKey:`quarantine/${documentId}/${versionId}`,destinationObjectKey,
       contentLength:1024,sha256Hex:"a".repeat(64),scanStatus:"clean",uploadStatus:"quarantined"}),
     markDocumentVersionAvailable:async()=>({consentRevoked:true}),
-    enqueueOrphanedPublishedObject:async value=>{calls.push(["queue",value]);return {queued:true};}
+    enqueueOrphanedPublishedObject:async value=>{calls.push(["queue",value]);return {queued:true};},
+    markOrphanedPublishedObjectCleaned:async()=>({cleaned:true}),
+    recordOrphanedPublishedObjectCleanupFailure:async()=>({recorded:true})
   };
   const auth={requirePartner:async()=>({partnerId:"partner-1",userId:"user-1",status:"active"})};
   const storage={enabled:true,inspectQuarantineObject:async()=>({contentLength:1024,contentType:"application/pdf"}),
@@ -2018,5 +2022,5 @@ test("automatic upload completion queues copied object cleanup when consent is r
   assert.equal(result.statusCode,409);
   assert.equal(JSON.parse(result.body).error,"CLIENT_CONSENT_REVOKED");
   assert.equal(JSON.parse(result.body).cleanupPending,true);
-  assert.deepEqual(calls.map(x=>x[0]),["copy","delete","queue"]);
+  assert.deepEqual(calls.map(x=>x[0]),["copy","queue","delete"]);
 });
