@@ -309,6 +309,8 @@ $("#applyForm").addEventListener("submit",async e=>{
   $("#applyForm").reset();applicationConsent=null;$("#appConsentOpen").textContent="Прочитать и принять отдельное согласие";
   $("#applyMsg").textContent="Заявка отправлена. Номер: "+data.applicationId+". После проверки администратор свяжется с вами.";
  }catch(error){
+  const receiptInvalid=["PARTNER_APPLICATION_CONSENT_VERSION_MISMATCH","PARTNER_APPLICATION_CONSENT_RECEIPT_INVALID_OR_EXPIRED","PARTNER_APPLICATION_CONSENT_RECEIPT_MISMATCH","PARTNER_APPLICATION_CONSENT_RECEIPT_ALREADY_USED"].includes(error.message);
+  if(receiptInvalid){applicationConsent=null;$("#appConsentCheck").checked=false;$("#appConsentOpen").textContent="Прочитать и принять отдельное согласие";}
   const messages={PERSONAL_DATA_INTAKE_DISABLED:"Приём новых заявок временно закрыт до завершения проверки защиты и правовых условий обработки персональных данных.",PARTNER_APPLICATION_E_CONSENT_NOT_CONFIGURED:"Отдельное согласие заявителя ещё не утверждено и не активировано. Заявка не отправлена и не сохранена.",PARTNER_APPLICATION_CONSENT_VERSION_MISMATCH:"Текст согласия изменился. Откройте и подтвердите его заново.",PARTNER_APPLICATION_CONSENT_RECEIPT_INVALID_OR_EXPIRED:"Срок подтверждения истёк. Прочитайте и подтвердите согласие заново.",PARTNER_APPLICATION_CONSENT_RECEIPT_MISMATCH:"Данные или текст согласия изменились. Подтвердите согласие заново.",PARTNER_APPLICATION_CONSENT_RECEIPT_ALREADY_USED:"Это подтверждение уже использовано. Примите согласие заново.",PARTNER_APPLICATION_ALREADY_EXISTS:"Заявка с этим email уже существует или для него создан аккаунт."};
   $("#applyMsg").textContent=messages[error.message]||"Не удалось отправить заявку. Проверьте данные и попробуйте позже.";
  }
