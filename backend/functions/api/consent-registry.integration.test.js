@@ -25,6 +25,8 @@ test("PostgreSQL electronic consent migration is idempotent and enforces immutab
  await client.query("CREATE TABLE companies(company_id uuid primary key)");
  const migration=await readFile(new URL("../../migrations/20261212_client_electronic_consent_registry.sql",import.meta.url),"utf8");
  await client.query(migration);
+ const timestampGuard=await readFile(new URL("../../migrations/20261212_consent_revocation_timestamp_guard.sql",import.meta.url),"utf8");
+ await client.query(timestampGuard);
  const template=await client.query("select version,sha256_hex,text_content from consent_text_versions where purpose='client_processing' and active=true");
  assert.equal(template.rowCount,1);
  assert.equal(template.rows[0].sha256_hex,crypto.createHash("sha256").update(template.rows[0].text_content,"utf8").digest("hex"));
@@ -66,6 +68,26 @@ test("PostgreSQL electronic consent migration is idempotent and enforces immutab
  await assert.rejects(client.query("delete from consent_events where event_id=$1",[eventId]),/CONSENT_EVENT_APPEND_ONLY/);
  await client.query("update consent_requests set consumed_at=now() where request_id=$1",[requestId]);
  await assert.rejects(client.query("update consent_requests set consumed_at=now()+interval '1 second' where request_id=$1",[requestId]),/CONSENT_REQUEST_CONSUMPTION_IMMUTABLE/);
+ const invalidTimestampRequestId=crypto.randomUUID(),invalidTimestampConsentId=crypto.randomUUID(),invalidTimestampLeadId=crypto.randomUUID();
+ const grantedAt=new Date().toISOString();
+ await client.query("insert into leads(lead_id) values($1)",[invalidTimestampLeadId]);
+ await client.query(
+  `insert into consent_requests(request_id,token_hash,purpose,text_version,template_sha256,partner_id,created_by,created_at,expires_at)
+   values($1,$2,'client_processing',$3,$4,$5,'partner-test',$6,$7)`,
+  [invalidTimestampRequestId,"d".repeat(64),template.rows[0].version,template.rows[0].sha256_hex,partnerId,grantedAt,new Date(Date.parse(grantedAt)+86400000).toISOString()]);
+ await client.query(
+  `insert into consent_records(consent_id,request_id,lead_id,purpose,subject_name_cipher,subject_phone_cipher,subject_phone_hash,
+   text_version,template_sha256,text_sha256,text_snapshot_cipher,granted_at,capture_method,verification_method)
+   values($1,$2,$3,'client_processing','enc:name','enc:phone','phone-hash',$4,$5,$6,$7,$8,'client_one_time_link','link_possession')`,
+  [invalidTimestampConsentId,invalidTimestampRequestId,invalidTimestampLeadId,template.rows[0].version,template.rows[0].sha256_hex,
+   crypto.createHash("sha256").update(snapshot,"utf8").digest("hex"),"enc:"+snapshot,grantedAt]);
+ const invalidRevokedAt=new Date(Date.parse(grantedAt)-1000).toISOString();
+ await client.query("insert into consent_events(consent_id,actor_subject,event_type,created_at) values($1,'client-test','consent.revoked',$2)",
+  [invalidTimestampConsentId,invalidRevokedAt]);
+ await assert.rejects(
+  client.query("update consent_records set status='revoked',revoked_at=$1 where consent_id=$2",[invalidRevokedAt,invalidTimestampConsentId]),
+  /consent_records_revoked_at_not_before_granted_at_check/
+ );
  await client.query(migration);
  const count=await client.query("select count(*)::int count from consent_text_versions");
  assert.equal(count.rows[0].count,2);
