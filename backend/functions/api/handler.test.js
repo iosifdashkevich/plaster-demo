@@ -1616,9 +1616,8 @@ test("scanner outage falls back to integrity-only automatic private release", as
   assert.equal(JSON.parse(result.body).releaseMode,"automatic");
 });
 
-test("document upload cannot be finalized when malware scanning is unavailable or evidence is invalid", async () => {
+test("invalid scanner evidence blocks finalization instead of being treated as an outage", async () => {
   for (const scanner of [
-    { enabled: true, scanQuarantineObject: async () => { throw new Error("daemon unavailable"); } },
     { enabled: true, scanQuarantineObject: async () => ({ status: "clean", sha256Hex: "invalid", detectedContentType: "application/pdf" }) },
     { enabled: true, scanQuarantineObject: async () => ({ status: "clean", sha256Hex: "a".repeat(64), detectedContentType: "image/png" }) }
   ]) {
