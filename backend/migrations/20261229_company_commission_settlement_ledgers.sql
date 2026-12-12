@@ -138,6 +138,19 @@ create trigger partner_commission_distribution_immutable
 before update or delete on partner_commission_distributions
 for each row execute function prevent_company_commission_ledger_mutation();
 
+-- Row-level UPDATE/DELETE guards do not fire for TRUNCATE. Add statement-level
+-- guards as a second boundary so an application role with accidental TRUNCATE
+-- privilege still cannot erase either financial ledger through that command.
+drop trigger if exists company_commission_receipt_no_truncate on company_commission_receipts;
+create trigger company_commission_receipt_no_truncate
+before truncate on company_commission_receipts
+for each statement execute function prevent_company_commission_ledger_mutation();
+
+drop trigger if exists partner_commission_distribution_no_truncate on partner_commission_distributions;
+create trigger partner_commission_distribution_no_truncate
+before truncate on partner_commission_distributions
+for each statement execute function prevent_company_commission_ledger_mutation();
+
 create or replace view company_commission_balance_by_lead as
 select
   t.lead_id,
