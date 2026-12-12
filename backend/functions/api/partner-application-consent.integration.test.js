@@ -27,8 +27,10 @@ test("partner application consent snapshot is inserted atomically and immutable"
   create table partner_applications(
    application_id uuid primary key,name_cipher text not null,contact_cipher text not null,contact_hash text not null,
    email_cipher text,email_hash text,city text not null,role text not null,company_cipher text,comment_cipher text,
-   consent_at timestamptz not null,consent_version text not null,status text not null,created_at timestamptz not null
+   consent_at timestamptz not null,consent_version text not null,status text not null,created_at timestamptz not null,
+   reviewed_by text,reviewed_at timestamptz,review_note_cipher text
   );
+  create table partner_invitations(invitation_id uuid primary key default gen_random_uuid(),application_id uuid,token_hash text,contact_hash text,expires_at timestamptz,created_by text,created_at timestamptz,consumed_at timestamptz);
   create table audit_log(actor_subject text,action text,entity_type text,entity_id uuid,details jsonb);
  `);
  const migration=await readFile(new URL("../../migrations/20261212_partner_application_consent_registry.sql",import.meta.url),"utf8");
@@ -80,6 +82,29 @@ test("partner application consent snapshot is inserted atomically and immutable"
  assert.deepEqual(invalid,{consentEvidenceInvalid:true});
  const invalidCount=await pool.query("select count(*)::int as total from partner_applications");
  assert.equal(invalidCount.rows[0].total,1);
+
+ const approved=await repository.reviewApplication(record.applicationId,{
+  status:"approved",note:"",reviewerSubject:"synthetic-admin",reviewedAt:new Date().toISOString(),
+  allowedPreviousStatuses:["pending_review"]
+ });
+ assert.equal(approved.status,"approved");
+ assert.ok(approved.invitation?.token);
+ const invitationRows=await pool.query("select count(*)::int as total from partner_invitations where application_id=$1",[record.applicationId]);
+ assert.equal(invitationRows.rows[0].total,1);
+
+ const legacyId=crypto.randomUUID();
+ await pool.query(
+  "insert into partner_applications(application_id,name_cipher,contact_cipher,contact_hash,email_cipher,email_hash,city,role,consent_at,consent_version,status,created_at) values($1,'enc:Legacy','enc:+79990000002',$2,'enc:legacy@example.test',$3,'Тестовый город','agent',now(),'legacy-paper-v2','pending_review',now())",
+  [legacyId,security.contactHash("+79990000002"),security.contactHash("legacy@example.test")]
+ );
+ const legacyReview=await repository.reviewApplication(legacyId,{
+  status:"approved",note:"",reviewerSubject:"synthetic-admin",reviewedAt:new Date().toISOString(),
+  allowedPreviousStatuses:["pending_review"]
+ });
+ assert.equal(legacyReview.consentMissing,true);
+ const legacyInvitations=await pool.query("select count(*)::int as total from partner_invitations where application_id=$1",[legacyId]);
+ assert.equal(legacyInvitations.rows[0].total,0);
+
  await assert.rejects(
   pool.query("update partner_application_consent_records set checkbox_checked=false where application_id=$1",[record.applicationId]),
   /PARTNER_APPLICATION_CONSENT_EVIDENCE_IMMUTABLE/
