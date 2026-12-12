@@ -38,7 +38,6 @@ begin
   -- New operating events are the commission pool received from the company and
   -- actual partner distributions made by OBEKTIKA.
   if exists(select 1 from commission_payments where lead_id=old.lead_id)
-     or exists(select 1 from verified_payments where lead_id=old.lead_id)
      or exists(select 1 from company_commission_receipts where lead_id=old.lead_id)
      or exists(select 1 from partner_commission_distributions where lead_id=old.lead_id)
      or exists(select 1 from company_deal_reports
