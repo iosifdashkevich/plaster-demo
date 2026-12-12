@@ -125,6 +125,9 @@ test("PostgreSQL consent intake creates lead and immutable consent atomically an
  });
  assert.equal(companyConsent.purpose,"company_transfer");
  assert.equal(companyConsent.companyId,companyId);
+ const companyEvidenceEmail=await pool.query("select subject_email_cipher from consent_records where consent_id=$1",[companyConsent.consentId]);
+ assert.equal(companyEvidenceEmail.rows[0].subject_email_cipher,"enc:synthetic@example.test",
+  "recipient-specific consent evidence must retain the email captured in the original client intake");
 
  // A second link may have been issued before the first consent was confirmed.
  // Confirmation must still serialize on the lead and reject a second active grant.
