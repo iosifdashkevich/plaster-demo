@@ -120,7 +120,7 @@ Do not put credentials in Git, chat, logs or shell scripts committed to the repo
 6. Partner signs in, sees their referral code and submits referrals with client consent.
 7. Duplicate candidates enter review; admin controls referral status and reward progression.
 8. Admin creates a company account and assigns an approved lead to that company.
-9. Company sees only assigned leads and can accept into work or decline with a reason. It can submit a report about contact, estimate, contract and actual payment claim. Attribution remains with the referring partner and cannot be changed by company users.
+9. Company sees only assigned leads and can accept into work or decline with a reason. It can submit contact and work-progress facts and the single approved estimate/main-contract amount, plus the applicable deal documents. It does not submit customer payment amounts or dates; customer payments are outside OBEKTIKA's commission settlement workflow. Attribution remains with the referring partner and cannot be changed by company users.
 
 Partner invitation and email verification/reset tokens are placed in URL fragments, not query strings, and are removed from the address bar after successful use. Transactional email is implemented through the backend-only NotiSend adapter. New partner, company and administrator email identities must be verified before email login is allowed. Email is the only login identifier for every role. Phone is mandatory encrypted contact data and is never accepted for authentication. The account-identity migration backfills a partner email from its consumed application/invitation only when the match is unambiguous; ambiguous legacy accounts require administrator-assisted correction. Existing already-issued sessions may be used temporarily to complete email verification, but no new phone-based sessions are created. The account-identity migration is additive but must be applied before deploying code that reads `login_hash`/`login_cipher`; do not deploy the changed API against an unmigrated database.
 
@@ -136,7 +136,7 @@ Historical infrastructure checks (performed 2026-12-08; these are not proof of c
 Remaining blockers:
 - Confirm Russian personal-data localization, controller/operator details, consent wording, retention/deletion policy, backups, access controls and incident response before processing real data.
 - Confirm hosting region, provider, pricing and spending limits before any paid infrastructure changes.
-- Complete deployed role-isolation and financial reconciliation tests, including the report-amount ceiling and commission payout triggers.
+- Complete deployed role-isolation and financial reconciliation tests for the current company-to-OBEKTIKA receipt ledger, partner-distribution ledger, partner entitlement ceiling and total 5–8% pool ceiling. Customer-payment and legacy two-tranche payout triggers are historical only and must not be used as release acceptance criteria.
 - Confirm restore procedure against a separate test copy, not the working database.
 
 Do not use the unrelated PO-BARTER Supabase project. Do not enter real partner or client personal data in test fixtures.
