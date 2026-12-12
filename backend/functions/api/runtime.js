@@ -29,7 +29,7 @@ export function createPostgresRateLimiter({ pool, security, clock = () => new Da
       const bucketStart = new Date(Math.floor(now.getTime() / 60_000) * 60_000);
       const cleanupBoundary = Math.floor(now.getTime() / 600_000) * 600_000;
       const key = security.hashOpaque(String(ip) + "|" + String(path));
-      const limit = /login|activation|bootstrap|password|verification|email\\/(change|verify)/i.test(path) ? 10 : 60;
+      const limit = /login|activation|bootstrap|password|verification|email[/](change|verify)/i.test(path) ? 10 : 60;
       if (lastCleanupBoundary !== cleanupBoundary) {
         const previousBoundary = lastCleanupBoundary;
         lastCleanupBoundary = cleanupBoundary;
