@@ -1609,7 +1609,7 @@ test("consent OTP issuance enforces a shared hourly limit per keyed email across
     createdAt:"2026-12-12T10:00:00.000Z",expiresAt:"2026-12-12T10:10:00.000Z"
   });
   assert.equal(emailLimitChecked,true);
-  const emailLockIndex=calls.findIndex(call=>call.q.includes("pg_advisory_xact_lock")&&call.params[0]==="consent-email-otp:"+"a".repeat(64));
+  const emailLockIndex=calls.findIndex(call=>call.q.includes("pg_advisory_xact_lock")&&call.params[0]==="consent-otp-email:"+"a".repeat(64));
   const emailCountIndex=calls.findIndex(call=>call.q.includes("where email_hash=$1 and created_at"));
   assert.ok(emailLockIndex>=0&&emailLockIndex<emailCountIndex,"email advisory lock must serialize cross-request rate checks");
   assert.deepEqual(result,{created:false,emailRateLimited:true});
