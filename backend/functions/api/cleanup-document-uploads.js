@@ -16,7 +16,10 @@ export function parseCleanupInteger(value, fallback, minimum, maximum, errorCode
 
 export function createCleanupStorageAdapter({env=process.env,createSelectel=createSelectelS3DocumentStorageAdapter,createYandex=createYandexS3DocumentStorageAdapter}={}) {
   const provider=String(env.DOCUMENT_STORAGE_PROVIDER||"").trim().toLowerCase();
-  return provider==="selectel_s3" ? createSelectel({env}) : createYandex({env});
+  if(provider==="selectel_s3") return createSelectel({env});
+  if(provider==="yandex_s3") return createYandex({env});
+  if(!provider) return createSelectel({env});
+  throw new Error("DOCUMENT_STORAGE_PROVIDER_UNSUPPORTED");
 }
 
 export function assertCleanupBucketVersioningDisabled(env = process.env) {
