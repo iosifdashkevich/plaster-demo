@@ -1027,7 +1027,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const consentId=crypto.randomUUID();
         const result=await repository.confirmConsentRequest({
           tokenHash:security.hashOpaque(token),consentId,leadId:crypto.randomUUID(),
-          textVersion:request.version,templateSha256:request.templateSha256,textSnapshot,
+          textVersion:request.version,templateSha256:request.templateSha256,textSnapshot,textSnapshotCipher:security.encrypt(textSnapshot),
           textSha256:crypto.createHash("sha256").update(textSnapshot,"utf8").digest("hex"),
           grantedAt,clientName,clientPhone,phoneHash:security.contactHash(clientPhone),
           clientNameCipher:security.encrypt(clientName),
