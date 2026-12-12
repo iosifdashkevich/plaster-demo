@@ -991,7 +991,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const token=cleanString(body.token,80);
         const email=cleanString(body.email,180).toLowerCase();
         const accepted={status:"accepted",message:"Если запрос действителен, код будет отправлен на указанный email."};
-        if(!/^[A-Za-z0-9_-]{43}$/.test(token) || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))
+        if(!/^[A-Za-z0-9_-]{43}$/.test(token) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
           return response(202,accepted,origin);
         const request=await repository.getConsentRequest(security.hashOpaque(token));
         if(request?.purpose==="client_processing" && request.requestId)
@@ -1019,8 +1019,11 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const clientPhone=cleanString(body.clientPhone,40);
         const clientEmail=cleanString(body.clientEmail,180).toLowerCase();
         if(clientName.length<2 || !validPhone(clientPhone))return response(400,{error:"CLIENT_CONTACT_INVALID"},origin);
-        if(request.purpose==="client_processing" && clientEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clientEmail))
-          return response(400,{error:"CLIENT_EMAIL_INVALID"},origin);
+        if(request.purpose==="client_processing" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clientEmail))
+          return response(400,{error:"CLIENT_EMAIL_REQUIRED_OR_INVALID"},origin);
+        const otpCode=cleanString(body.otpCode,6);
+        if(request.purpose==="client_processing" && !/^\d{6}$/.test(otpCode))
+          return response(400,{error:"CLIENT_EMAIL_OTP_REQUIRED"},origin);
         const company=request.companySnapshot||{};
         const replacements={
           "{{SUBJECT_NAME}}":clientName,
