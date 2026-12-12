@@ -34,7 +34,7 @@ test("health reports private uploads independently from optional antivirus scann
   const repository = { ready: true, healthCheck: async () => true, insertApplication: async () => ({}), insertLead: async () => ({}) };
   const security = { encrypt: value => value, contactHash: value => value, hashOpaque: value => value };
   const cases = [
-    { storage: true, scanner: false, expected: { documentStorage: true, malwareScanning: false, documentUploads: true, documentAutomaticRelease: false } },
+    { storage: true, scanner: false, expected: { documentStorage: true, malwareScanning: false, documentUploads: true, documentAutomaticRelease: true } },
     { storage: false, scanner: true, expected: { documentStorage: false, malwareScanning: true, documentUploads: false, documentAutomaticRelease: false } },
     { storage: true, scanner: true, expected: { documentStorage: true, malwareScanning: true, documentUploads: true, documentAutomaticRelease: true } }
   ];
@@ -1548,39 +1548,72 @@ test("document upload intent remains available without antivirus when private st
   assert.equal(JSON.parse(result.body).uploadStatus,"pending_upload");
 });
 
-test("document upload without antivirus stays quarantined for explicit administrator review", async () => {
-  let finalized,hashCalls=0,scanCalls=0,publicationCalls=0,promotionCalls=0;
+test("document upload without antivirus is automatically released to private authorized storage", async () => {
+  let finalized,hashCalls=0,scanCalls=0,publicationCalls=0,promotionCalls=0,marked;
   const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
     withDocumentPublicationLock:async(_,operation)=>({locked:true,result:await operation()}),
     getDocumentUploadIntent:async args=>({documentId:args.documentId,versionId:args.versionId,
       objectKey:`quarantine/${args.documentId}/${args.versionId}`,contentType:"application/pdf",
       contentLength:1024,uploadStatus:"pending_upload",leadId:"lead-1"}),
     completeDocumentUpload:async record=>{finalized=record;return {completed:true,scanStatus:record.scanStatus};},
-    getDocumentPublicationIntent:async()=>{publicationCalls++;throw new Error("unscanned files must not be published automatically");},
-    markDocumentVersionAvailable:async()=>{throw new Error("unscanned files must not be published automatically");}};
+    getDocumentPublicationIntent:async()=>{publicationCalls++;return {
+      sourceObjectKey:"quarantine/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
+      destinationObjectKey:"documents/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
+      contentLength:1024,sha256Hex:"a".repeat(64),scanStatus:"not_scanned",reviewStatus:"approved"
+    };},
+    markDocumentVersionAvailable:async record=>{marked=record;return {published:true};}};
   const auth={requirePartner:async()=>({partnerId:"partner-1",userId:"user-1",status:"active"})};
   const storage={enabled:true,inspectQuarantineObject:async()=>({contentLength:1024,contentType:"application/pdf"}),
     hashQuarantineObject:async args=>{hashCalls++;assert.equal(args.authorized,true);return {
       sha256Hex:"a".repeat(64),contentLength:1024,contentType:"application/pdf"};},
-    promoteQuarantinedObject:async()=>{promotionCalls++;throw new Error("must remain quarantined");}};
+    promoteQuarantinedObject:async args=>{promotionCalls++;assert.equal(args.scanStatus,"not_scanned");
+      assert.equal(args.reviewStatus,"approved");return {sourceRetained:true};}};
   const scanner={enabled:false,scanQuarantineObject:async()=>{scanCalls++;throw new Error("must not scan");}};
   const result=await createHandler({repository,auth,storage,scanner,
     security:{encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x}})(
     event("POST","/documents/11111111-1111-4111-8111-111111111111/versions/22222222-2222-4222-8222-222222222222/complete-upload"));
-  assert.equal(result.statusCode,202);
+  assert.equal(result.statusCode,200);
   assert.equal(hashCalls,1);
   assert.equal(scanCalls,0);
-  assert.equal(publicationCalls,0);
-  assert.equal(promotionCalls,0);
+  assert.equal(publicationCalls,1);
+  assert.equal(promotionCalls,1);
   assert.equal(finalized.scanStatus,"not_scanned");
   assert.equal(finalized.sha256Hex,"a".repeat(64));
   assert.ok(finalized.completedAt);
+  assert.equal(marked.actorSubject,"system:auto_upload");
   assert.deepEqual(JSON.parse(result.body),{
     documentId:"11111111-1111-4111-8111-111111111111",
     versionId:"22222222-2222-4222-8222-222222222222",
-    uploadStatus:"quarantined",scanStatus:"not_scanned",
-    reviewStatus:"pending_review",releaseMode:"manual_review"
+    uploadStatus:"available",scanStatus:"not_scanned",
+    reviewStatus:"approved",releaseMode:"automatic",cleanupPending:true
   });
+});
+
+test("scanner outage falls back to integrity-only automatic private release", async () => {
+  let finalized=false,promoted=false;
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    withDocumentPublicationLock:async(_,operation)=>({locked:true,result:await operation()}),
+    getDocumentUploadIntent:async args=>({documentId:args.documentId,versionId:args.versionId,
+      objectKey:`quarantine/${args.documentId}/${args.versionId}`,contentType:"application/pdf",
+      contentLength:1024,uploadStatus:"pending_upload",leadId:"lead-1"}),
+    completeDocumentUpload:async record=>{finalized=record.scanStatus==="not_scanned";return {completed:true,scanStatus:record.scanStatus};},
+    getDocumentPublicationIntent:async()=>({sourceObjectKey:"quarantine/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
+      destinationObjectKey:"documents/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
+      contentLength:1024,sha256Hex:"a".repeat(64),scanStatus:"not_scanned",reviewStatus:"approved"}),
+    markDocumentVersionAvailable:async()=>({published:true})};
+  const auth={requirePartner:async()=>({partnerId:"partner-1",userId:"user-1",status:"active"})};
+  const storage={enabled:true,inspectQuarantineObject:async()=>({contentLength:1024,contentType:"application/pdf"}),
+    hashQuarantineObject:async()=>({sha256Hex:"a".repeat(64),contentLength:1024,contentType:"application/pdf"}),
+    promoteQuarantinedObject:async()=>{promoted=true;return {sourceRetained:true};}};
+  const scanner={enabled:true,scanQuarantineObject:async()=>{throw new Error("scanner daemon unavailable");}};
+  const result=await createHandler({repository,auth,storage,scanner,
+    security:{encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x}})(
+    event("POST","/documents/11111111-1111-4111-8111-111111111111/versions/22222222-2222-4222-8222-222222222222/complete-upload"));
+  assert.equal(result.statusCode,200);
+  assert.equal(finalized,true);
+  assert.equal(promoted,true);
+  assert.equal(JSON.parse(result.body).scanStatus,"not_scanned");
+  assert.equal(JSON.parse(result.body).releaseMode,"automatic");
 });
 
 test("document upload cannot be finalized when malware scanning is unavailable or evidence is invalid", async () => {
