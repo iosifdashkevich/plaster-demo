@@ -1,0 +1,103 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import crypto from "node:crypto";
+import pg from "pg";
+import { createPostgresRepository } from "./postgres-repository.js";
+
+const connectionString=process.env.TEST_DATABASE_URL;
+
+test("PostgreSQL consent intake fails closed without OTP and persists only hashed challenge data",{
+ skip:!connectionString
+},async t=>{
+ const pool=new pg.Pool({connectionString,max:1,ssl:process.env.TEST_DATABASE_SSL==="true"?{rejectUnauthorized:true}:false});
+ const client=await pool.connect();
+ const schemaName="consent_flow_"+crypto.randomUUID().replaceAll("-","");
+ const quoted='"'+schemaName+'"';
+ t.after(async()=>{
+  const cleanup=await pool.connect();
+  try{await cleanup.query("RESET search_path");await cleanup.query("DROP SCHEMA IF EXISTS "+quoted+" CASCADE")}
+  finally{cleanup.release();await pool.end()}
+ });
+ await client.query("CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA public");
+ await client.query("CREATE SCHEMA "+quoted);
+ await client.query("SET search_path TO "+quoted+", public");
+ await client.query(`
+  create table partners(partner_id uuid primary key,status text not null);
+  create table companies(company_id uuid primary key,name_cipher text,full_name_cipher text,inn text,legal_address_cipher text,status text,representative_verification_status text);
+  create table lead_contract_clearances(lead_id uuid,platform_contract_number text,partner_contract_number text,platform_contract_date date,partner_contract_date date);
+  create table deal_commission_terms(lead_id uuid,company_id uuid);
+  create table leads(
+   lead_id uuid primary key,partner_id uuid,client_name_cipher text,client_phone_cipher text,client_email_cipher text,
+   phone_hash text,city text,object_type text,requested_service text,budget_amount numeric,consent_at timestamptz,
+   consent_version text,referral_token_hash text,status text,duplicate_of uuid,created_at timestamptz,updated_at timestamptz,company_id uuid,company_assigned_at timestamptz
+  );
+  create table lead_status_events(lead_id uuid,old_status text,new_status text,actor_subject text,note_cipher text,created_at timestamptz);
+  create table audit_log(actor_subject text,action text,entity_type text,entity_id uuid,details jsonb);
+  create table users(user_id uuid,role text,active boolean,partner_id uuid,company_id uuid);
+  create table user_notifications(
+   recipient_user_id uuid,recipient_role text,event_type text,title text,body text,entity_type text,entity_id uuid,
+   action_path text,dedupe_key text unique,created_at timestamptz
+  );
+ `);
+ const migration=await readFile(new URL("../../migrations/20261212_client_electronic_consent_registry.sql",import.meta.url),"utf8");
+ await client.query(migration);
+ const timestampGuard=await readFile(new URL("../../migrations/20261212_consent_revocation_timestamp_guard.sql",import.meta.url),"utf8");
+ await client.query(timestampGuard);
+ const legalApprovalGate=await readFile(new URL("../../migrations/20261212_consent_templates_legal_approval_gate.sql",import.meta.url),"utf8");
+ await client.query(legalApprovalGate);
+ const singleActiveCompanyConsentMigration=await readFile(new URL("../../migrations/20261212_single_active_company_transfer_consent.sql",import.meta.url),"utf8");
+ await client.query(singleActiveCompanyConsentMigration);
+ const otpMigration=await readFile(new URL("../../migrations/20261212_client_consent_email_otp_challenges.sql",import.meta.url),"utf8");
+ await client.query(otpMigration);
+ // Draft legal copy is activated only as synthetic test data in this isolated schema.
+ await client.query("update consent_text_versions set active=true where purpose in ('client_processing','company_transfer')");
+ const partnerId=crypto.randomUUID(),requestId=crypto.randomUUID(),leadId=crypto.randomUUID(),consentId=crypto.randomUUID();
+ await client.query("insert into partners(partner_id,status) values($1,'active')",[partnerId]);
+ await client.query("insert into users(user_id,role,active) values($1,'admin',true)",[crypto.randomUUID()]);
+ client.release();
+ const security={encrypt:value=>"enc:"+value,decrypt:value=>String(value).replace(/^enc:/,""),contactHash:value=>crypto.createHash("sha256").update(String(value).trim().toLowerCase()).digest("hex")};
+ const repository=createPostgresRepository({pool,security});
+ const createdAt=new Date().toISOString(),expiresAt=new Date(Date.now()+24*60*60*1000).toISOString();
+ const tokenHash=crypto.createHash("sha256").update("synthetic-one-time-token").digest("hex");
+ const issued=await repository.createConsentRequest({requestId,tokenHash,purpose:"client_processing",partnerId,
+  actorSubject:"synthetic-partner-user",createdAt,expiresAt});
+ assert.equal(issued.requestId,requestId);
+ assert.equal(issued.purpose,"client_processing");
+ const challenge=await repository.createConsentOtpChallenge({
+  challengeId:crypto.randomUUID(),requestId,purpose:"client_processing",
+  emailHash:security.contactHash("synthetic@example.test"),
+  codeHash:crypto.createHash("sha256").update("synthetic-otp-hash-only").digest("hex"),
+  createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+10*60*1000).toISOString()
+ });
+ assert.deepEqual(challenge,{created:true});
+ const storedChallenge=await pool.query("select email_hash,code_hash,attempts,consumed_at,invalidated_at from consent_email_otp_challenges where request_id=$1",[requestId]);
+ assert.equal(storedChallenge.rowCount,1);
+ assert.equal(storedChallenge.rows[0].email_hash,security.contactHash("synthetic@example.test"));
+ assert.equal(storedChallenge.rows[0].code_hash,crypto.createHash("sha256").update("synthetic-otp-hash-only").digest("hex"));
+ assert.equal(storedChallenge.rows[0].attempts,0);
+ assert.equal(storedChallenge.rows[0].consumed_at,null);
+ assert.equal(storedChallenge.rows[0].invalidated_at,null);
+ const preview=await repository.getConsentRequest(tokenHash);
+ assert.equal(preview.version,"client-processing-v1");
+ assert.ok(preview.textTemplate.includes("не разрешает передачу"));
+ const textSnapshot=preview.textTemplate.replace("{{SUBJECT_NAME}}","Synthetic Client");
+ const textSnapshotCipher=security.encrypt(textSnapshot);
+ const grantedAt=new Date().toISOString();
+ const revocationTokenHash=crypto.createHash("sha256").update("synthetic-revocation-token").digest("hex");
+ const record={
+  tokenHash,consentId,leadId,textVersion:preview.version,templateSha256:preview.templateSha256,textSnapshot,
+  textSha256:crypto.createHash("sha256").update(textSnapshot,"utf8").digest("hex"),textSnapshotCipher,grantedAt,revocationTokenHash,
+  clientName:"Synthetic Client",clientNameCipher:"enc:Synthetic Client",clientPhoneCipher:"enc:+79990000001",
+  clientEmailCipher:"enc:synthetic@example.test",phoneHash:"synthetic-phone-hash",
+  city:"Synthetic City",objectType:"Квартира",requestedService:"Отделка",budgetAmount:0
+ };
+ // A one-time link is not proof of mailbox control. Until OTP is atomically
+ // consumed with consent persistence, repository confirmation must fail closed.
+ const confirmed=await repository.confirmConsentRequest(record);
+ assert.deepEqual(confirmed,{identityVerificationRequired:true});
+ const lead=await pool.query("select lead_id from leads where lead_id=$1",[leadId]);
+ assert.equal(lead.rowCount,0);
+ const evidenceBeforeOtp=await pool.query("select consent_id from consent_records where consent_id=$1",[consentId]);
+ assert.equal(evidenceBeforeOtp.rowCount,0);
+});
