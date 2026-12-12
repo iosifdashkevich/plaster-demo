@@ -621,6 +621,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
       if (companyConsentRequest && method === "POST") {
         const principal = await auth?.requireAdmin?.(event);
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        if (!personalDataIntakeEnabled) return response(503, { error: "PERSONAL_DATA_INTAKE_DISABLED" }, origin);
         // Never issue a transfer-consent link that cannot complete the mandatory independent identity check.
         // The current consent registry only records link_possession; company assignment requires email_otp.
         return response(503, {
