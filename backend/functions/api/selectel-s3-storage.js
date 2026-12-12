@@ -101,6 +101,11 @@ export function createSelectelS3DocumentStorageAdapter({ env = process.env, sdk 
       if (String(env.DOCUMENT_STORAGE_VERSIONING_MODE || "").trim().toLowerCase() !== "disabled")
         throw configurationError("DOCUMENT_CLEANUP_BUCKET_VERSIONING_NOT_CONFIRMED_DISABLED");
       return adapter.deleteObject(args);
+    },
+    deleteOrphanedPublishedObject: async args => {
+      if (String(env.DOCUMENT_STORAGE_VERSIONING_MODE || "").trim().toLowerCase() !== "disabled")
+        throw configurationError("DOCUMENT_CLEANUP_BUCKET_VERSIONING_NOT_CONFIRMED_DISABLED");
+      return adapter.deleteOrphanedPublishedObject(args);
     }
   });
 }
