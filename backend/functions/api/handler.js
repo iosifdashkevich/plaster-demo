@@ -1018,7 +1018,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if(!/^[A-Za-z0-9_-]{43}$/.test(token))return response(202,accepted,origin);
         const request=await repository.getConsentRequest(security.hashOpaque(token));
         if(request?.purpose==="client_processing" && request.requestId &&
-           /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+           /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
           await clientConsentOtp.issue({requestId:request.requestId,purpose:request.purpose,email});
         } else if(request?.purpose==="company_transfer" && request.requestId &&
                   typeof repository.getConsentTransferOtpTarget==="function") {
