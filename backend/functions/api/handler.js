@@ -1392,17 +1392,8 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
             }
           }
 
-          let cleanupPending = false;
-          try {
-            await storage.deleteObject({objectKey:upload.objectKey,privileged:true});
-            if(typeof repository.markDocumentQuarantineCleanupComplete!=="function") cleanupPending=true;
-            else {
-              const cleanupMarked=await repository.markDocumentQuarantineCleanupComplete({
-                documentId,versionId,actorSubject:"system:auto_upload",cleanedAt:new Date().toISOString()
-              });
-              if(!cleanupMarked?.cleaned) cleanupPending=true;
-            }
-          } catch { cleanupPending = true; }
+          // Defer S3 deletion until the cleanup job has verified bucket versioning is disabled.
+          const cleanupPending = true;
           return response(200, {
             documentId,versionId,uploadStatus:"available",scanStatus:result.scanStatus,
             reviewStatus:"approved",releaseMode:"automatic",cleanupPending
@@ -1614,9 +1605,8 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
               },origin);
             }
           }
-          let cleanupPending=false;
-          try { await storage.deleteObject({objectKey:sourceObjectKey,privileged:true}); }
-          catch { cleanupPending=true; }
+          // Defer S3 deletion until the cleanup job has verified bucket versioning is disabled.
+          const cleanupPending=true;
           return response(200,{
             documentId,versionId,uploadStatus:"available",
             cleanupPending
