@@ -602,14 +602,25 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       pool.query(`select e.old_status,e.new_status,e.created_at
         from lead_status_events e join leads l on l.lead_id=e.lead_id
         where l.company_id=$1 and e.lead_id=$2
+          and exists(select 1 from consent_records cp where cp.lead_id=l.lead_id and cp.purpose='client_processing' and cp.status='active')
+          and exists(select 1 from consent_records ct where ct.lead_id=l.lead_id and ct.purpose='company_transfer'
+            and ct.company_id=l.company_id and ct.status='active' and ct.verification_method='email_otp')
         order by e.created_at asc limit $3`, [companyId, leadId, limit]),
       pool.query(`select report_id,review_status,reviewed_at,review_note_cipher,
           estimate_amount,contract_amount,payment_amount,payment_date,note_cipher,created_at
-        from company_deal_reports where company_id=$1 and lead_id=$2
-        order by created_at asc limit $3`, [companyId, leadId, limit]),
+        from company_deal_reports r join leads l on l.lead_id=r.lead_id
+        where r.company_id=$1 and r.lead_id=$2
+          and exists(select 1 from consent_records cp where cp.lead_id=l.lead_id and cp.purpose='client_processing' and cp.status='active')
+          and exists(select 1 from consent_records ct where ct.lead_id=l.lead_id and ct.purpose='company_transfer'
+            and ct.company_id=l.company_id and ct.status='active' and ct.verification_method='email_otp')
+        order by r.created_at asc limit $3`, [companyId, leadId, limit]),
       pool.query(`select payment_id,amount,payment_date,created_at
-        from verified_payments where company_id=$1 and lead_id=$2
-        order by created_at asc limit $3`, [companyId, leadId, limit])
+        from verified_payments p join leads l on l.lead_id=p.lead_id
+        where p.company_id=$1 and p.lead_id=$2
+          and exists(select 1 from consent_records cp where cp.lead_id=l.lead_id and cp.purpose='client_processing' and cp.status='active')
+          and exists(select 1 from consent_records ct where ct.lead_id=l.lead_id and ct.purpose='company_transfer'
+            and ct.company_id=l.company_id and ct.status='active' and ct.verification_method='email_otp')
+        order by p.created_at asc limit $3`, [companyId, leadId, limit])
     ]);
     const events = [
       ...statuses.rows.map(row => ({
