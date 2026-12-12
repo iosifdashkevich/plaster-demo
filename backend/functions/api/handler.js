@@ -643,6 +643,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (result.leadNotFound) return response(404,{error:"LEAD_NOT_FOUND"},origin);
         if (result.leadConflict) return response(409,{error:"LEAD_NOT_ELIGIBLE_FOR_TRANSFER_CONSENT"},origin);
         if (result.clientConsentMissing) return response(409,{error:"CLIENT_PROCESSING_CONSENT_REQUIRED"},origin);
+        if (result.companyConsentAlreadyActive) return response(409,{error:"CLIENT_COMPANY_TRANSFER_CONSENT_ALREADY_ACTIVE"},origin);
         if (result.companyInactive) return response(409,{error:"COMPANY_NOT_ACTIVE"},origin);
         if (result.representativeUnverified) return response(409,{error:"COMPANY_REPRESENTATIVE_NOT_VERIFIED"},origin);
         if (result.contractsMissing) return response(409,{error:"LEAD_CONTRACTS_REQUIRED"},origin);
@@ -1062,6 +1063,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if(result.clientConsentMissing)return response(409,{error:"CLIENT_PROCESSING_CONSENT_REQUIRED"},origin);
         if(result.companyInactive)return response(409,{error:"COMPANY_NOT_ACTIVE"},origin);
         if(result.companyProfileChanged)return response(409,{error:"COMPANY_PROFILE_CHANGED"},origin);
+        if(result.companyConsentAlreadyActive)return response(409,{error:"CLIENT_COMPANY_TRANSFER_CONSENT_ALREADY_ACTIVE"},origin);
         if(result.representativeUnverified)return response(409,{error:"COMPANY_REPRESENTATIVE_NOT_VERIFIED"},origin);
         return response(201,{consentId:result.consentId,leadId:result.leadId,purpose:result.purpose,status:result.status,
           revocationToken,
