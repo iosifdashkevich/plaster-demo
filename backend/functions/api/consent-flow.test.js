@@ -107,6 +107,17 @@ test("admin creates a recipient-bound company transfer consent request",async()=
  assert.match(JSON.parse(res.body).consentUrl,/^https:\/\/obektika\.ru\/consent\.html#t=/);
 });
 
+test("company transfer request is rejected when the original lead has no usable email",async()=>{
+ const leadId="123e4567-e89b-42d3-a456-426614174000",companyId="223e4567-e89b-42d3-a456-426614174000";
+ const repository={...base,createConsentRequest:async()=>({clientEmailMissing:true})};
+ const handler=createEnabledHandler({repository,security,auth:{requireAdmin:async()=>({userId:"admin-user"})}});
+ const res=await handler(event("POST",`/admin/leads/${leadId}/company-consent-request`,{
+  companyId,companyPrivacyPolicyUrl:"https://company.example/privacy"
+ }));
+ assert.equal(res.statusCode,409);
+ assert.equal(JSON.parse(res.body).error,"CLIENT_EMAIL_REQUIRED_FOR_TRANSFER");
+});
+
 test("company transfer OTP is sent only to the lead email stored by OBEKTIKA",async()=>{
  let issued;
  const repository={...base,
