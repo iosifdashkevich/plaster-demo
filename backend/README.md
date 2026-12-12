@@ -384,14 +384,15 @@ It requires the same backend-only PostgreSQL, PII encryption/HMAC, and configure
 - The module is isolated and is not connected to DB/API/storage or any scheduler. No legal retention period is assumed and no deletion, migration, cloud setting or production behavior is enabled.
 
 
-### Client email OTP — implementation boundary (12 Dec 2026)
+### Client email OTP — historical pre-implementation note (12 Dec 2026)
 
-- Client email is currently optional in the `client_processing` consent endpoint. A supplied address is encrypted, but it is not verified; it must never be treated as proof of mailbox control.
-- The PostgreSQL integration suite contains synthetic fixtures that insert `consent_records` with `verification_method='email_otp'` directly to exercise downstream authorization rules. These fixtures deliberately bypass OTP issuance and verification and are not evidence that a real OTP flow exists.
-- No client OTP challenge table, request/verify API route, code HMAC, expiry/attempt counter, resend invalidation or atomic one-time consumption is implemented. The only current OTP-looking protection is the generic IP/route rate-limit bucket; it does not provide per-email or per-lead challenge controls.
-- Company-transfer consent confirmation and assignment remain fail-closed. Do not set `verification_method='email_otp'` from request fields or from a test fixture in production code.
-- The implementation sequence is: mandatory client email in an approved consent-text version; purpose/lead/email-bound challenge; random short numeric code stored only as a keyed hash; short TTL and bounded attempts/resends; NotiSend delivery; atomic verify-and-consume; immutable consent evidence; PostgreSQL concurrency and abuse tests. Do not reuse account verification/reset tokens.
-- Keep all consent templates inactive and `PERSONAL_DATA_INTAKE_ENABLED=false` until legal approval, deployment pages, localization, infrastructure and security gates are closed.
+This section records the state before the staged OTP implementation below and is retained for audit history. Its statements that client email was optional and that no OTP route or challenge table existed are superseded by the current implementation.
+
+- The current `client_processing` flow requires a client email and six-digit OTP. The code is requested through `POST /consent/otp/request` and is checked and consumed atomically with the consent evidence by PostgreSQL.
+- Client-supplied flags such as `emailOtpVerified` or `verification_method='email_otp'` are not trusted. Only successful server-side challenge consumption records `email_otp`.
+- Company-transfer consent confirmation and assignment remain fail-closed until a separate OTP path uses the client's already verified stored email.
+- Account email-verification and password-reset tokens remain separate and must not be reused for client consent.
+- Keep consent templates inactive and `PERSONAL_DATA_INTAKE_ENABLED=false` until legal, deployment, localization, infrastructure and security gates are closed.
 
 
 ### Client consent OTP foundation (12 Dec 2026)
@@ -400,14 +401,15 @@ It requires the same backend-only PostgreSQL, PII encryption/HMAC, and configure
 - Added an isolated delivery service in `client-consent-otp.js`: six-digit cryptographically generated codes, ten-minute TTL, domain-separated HMAC, neutral response shape, and invalidation on failed or ambiguous NotiSend delivery.
 - Runtime now wires the dedicated client-consent OTP service to the existing NotiSend adapter. The public consent page has an email/code request-and-confirmation UI; the API exposes a neutral `POST /consent/otp/request` route and requires email plus six-digit OTP on `POST /consent/confirm`.
 - PostgreSQL confirmation checks the keyed email/code hashes, records failed attempts, invalidates after five failures, and consumes the valid challenge in the same transaction that writes the lead and immutable consent evidence. The evidence records `email_otp` only after successful server-side consumption.
-- Challenge issuance is serialized per consent request, limited to four challenges per request/hour, and additionally limited to five challenges per keyed email/hour across different requests. The migration includes an index for this keyed-email rate-limit lookup.
-- Integration coverage exercises wrong-code accounting followed by successful atomic consumption. A repository regression test covers the cross-request email limit.
+- Challenge issuance is serialized per consent request and by a transaction-scoped PostgreSQL advisory lock on the keyed email. It is limited to four challenges per request/hour and five challenges per keyed email/hour across different requests. The migration includes an index for the keyed-email rate-limit lookup.
+- Integration coverage exercises wrong-code accounting, concurrent confirmation attempts (only one can consume the challenge), and successful atomic consent persistence. Repository tests cover the cross-request email limit and advisory-lock ordering.
 - This remains a staged implementation, not permission to process real personal data: `PERSONAL_DATA_INTAKE_ENABLED=false`, no production migration/deploy, no live email delivery test, and no legal consent-template activation. Company-transfer OTP remains fail-closed until it uses the client's already verified stored email and its own atomic consumption path.
-- Do not apply this migration to production or enable intake until the remaining tests, legal review, and infrastructure approval gates are closed.
+- CI verifies the automated implementation with synthetic data only. Before live intake, still require legal review, published/verified consent pages, infrastructure/localization approval, and a controlled NotiSend delivery test. Do not apply this migration to production or enable intake until those gates are closed.
 
-### Consent confirmation safety correction (12 Dec 2026)
+### Consent confirmation safety correction — historical protection, superseded for client_processing (12 Dec 2026)
 
-- Both `client_processing` and `company_transfer` confirmation endpoints now fail closed until an independently verified client email OTP exists.
-- Client-supplied flags such as `emailOtpVerified` or `verification_method='email_otp'` are ignored and cannot create consent evidence.
-- The PostgreSQL repository repeats the same guard, preventing bypass if a future route or handler calls it directly.
-- This intentionally disables consent confirmation even if the personal-data intake feature flag is accidentally enabled. Do not remove the guard until OTP verification and one-time consumption are performed in the same database transaction that writes the consent record.
+- The initial safety correction blocked both consent purposes because link possession alone did not prove mailbox control.
+- The subsequent staged OTP implementation supersedes that blanket block for `client_processing` only: valid email OTP is now verified and consumed in the same transaction that writes the lead and immutable consent evidence.
+- `company_transfer` remains fail-closed; it must use the client's already verified stored email and its own atomic challenge consumption.
+- Client-supplied flags such as `emailOtpVerified` or `verification_method='email_otp'` remain untrusted. The PostgreSQL repository is the authority for successful verification.
+- `PERSONAL_DATA_INTAKE_ENABLED=false` remains mandatory until legal and infrastructure gates are approved.
