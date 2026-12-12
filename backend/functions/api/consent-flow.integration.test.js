@@ -145,4 +145,31 @@ test("PostgreSQL consent intake creates lead and immutable consent atomically an
 
  const assignmentAfterRevoke=await repository.assignLeadToCompany(leadId,companyId,{actorSubject:"synthetic-admin",assignedAt:new Date().toISOString()});
  assert.equal(assignmentAfterRevoke.consentInvalid,true);
+
+ // The separate company-transfer grant is independently revocable and cannot remain active
+ // after the client withdraws permission for that exact recipient.
+ const companyEvidence=await pool.query(
+  "select consent_id,status from consent_records where purpose='company_transfer' and company_id=$1 and lead_id=$2",
+  [companyId,leadId]);
+ assert.equal(companyEvidence.rowCount,1);
+ assert.equal(companyEvidence.rows[0].status,"active");
+ const companyRevoked=await repository.revokeConsent(companyRevocationHash,new Date().toISOString());
+ assert.deepEqual(companyRevoked,{
+  revoked:true,consentId:companyEvidence.rows[0].consent_id,leadId,purpose:"company_transfer",companyId
+ });
+ const companyEvidenceAfter=await repository.getConsentByRevocationToken(companyRevocationHash);
+ assert.equal(companyEvidenceAfter.status,"revoked");
+ assert.equal(companyEvidenceAfter.companyId,companyId);
+ const companyEvents=await pool.query(
+  "select event_type from consent_events where consent_id=$1 order by created_at",
+  [companyEvidence.rows[0].consent_id]);
+ assert.deepEqual(companyEvents.rows.map(row=>row.event_type),["consent.granted","consent.revoked"]);
+ assert.deepEqual(await repository.revokeConsent(companyRevocationHash,new Date().toISOString()),{consumed:true});
+
+ const requestAfterProcessingRevocation=await repository.createConsentRequest({
+  requestId:crypto.randomUUID(),tokenHash:crypto.createHash("sha256").update("synthetic-after-revocation").digest("hex"),
+  purpose:"company_transfer",leadId,companyId,companyPrivacyPolicyUrl:"https://build.example/privacy",
+  actorSubject:"synthetic-admin",createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+86400000).toISOString()
+ });
+ assert.equal(requestAfterProcessingRevocation.clientConsentMissing,true);
 });
