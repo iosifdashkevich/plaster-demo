@@ -74,7 +74,10 @@ async function load(){
  if(!apiBase){$("status").textContent="Сервис пока не подключён."; $("status").classList.add("error");return}
  if(!/^[A-Za-z0-9_-]{43}$/.test(token)){$("status").textContent="Код доступа недействителен."; $("status").classList.add("error");return}
  try{const data=await post("/consent/record",{revocationToken:token});render(data.record)}
- catch{$("status").textContent="Запись не найдена или код доступа недействителен."; $("status").classList.add("error")}
+ catch(error){
+  if(error.message==="CONSENT_EVIDENCE_INTEGRITY_FAILED"&&error.data?.record){render(error.data.record);return;}
+  $("status").textContent="Запись не найдена или код доступа недействителен."; $("status").classList.add("error");
+ }
 }
 $("revoke").addEventListener("click",async()=>{
  if(!current||current.status!=="active")return;
