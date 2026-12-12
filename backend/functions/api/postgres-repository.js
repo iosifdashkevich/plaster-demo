@@ -170,7 +170,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     );
     if (!result.rowCount) return null;
     const row=result.rows[0];
-    if (!row.text_content) return null;
+    if (!row.text_content || crypto.createHash("sha256").update(row.text_content,"utf8").digest("hex")!==row.template_sha256.trim()) return null;
     return {
       requestId:row.request_id,purpose:row.purpose,version:row.text_version,templateSha256:row.template_sha256.trim(),
       partnerId:row.partner_id,leadId:row.lead_id,companyId:row.company_id,
@@ -192,6 +192,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if(request.consumed_at)return {consumed:true};
       if(new Date(request.expires_at).getTime()<=new Date(record.grantedAt).getTime())return {expired:true};
       if(request.template_sha256.trim()!==request.current_template_sha256.trim() ||
+         crypto.createHash("sha256").update(request.text_content,"utf8").digest("hex")!==request.current_template_sha256.trim() ||
          request.template_sha256.trim()!==record.templateSha256 ||
          request.text_version!==record.textVersion)return {templateChanged:true};
       if(!record.textSnapshot || crypto.createHash("sha256").update(record.textSnapshot,"utf8").digest("hex")!==record.textSha256)return {textIntegrityError:true};
@@ -237,9 +238,17 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         if(decryptOrNull(lead.rows[0].client_name_cipher)!==record.clientName || lead.rows[0].phone_hash!==record.phoneHash)return {subjectMismatch:true};
         subjectNameCipher=record.clientNameCipher;subjectPhoneCipher=record.clientPhoneCipher;
         subjectPhoneHash=record.phoneHash;
-        const company=await client.query("select status,representative_verification_status from companies where company_id=$1 for share",[request.company_id]);
+        const company=await client.query(
+          "select name_cipher,full_name_cipher,inn,legal_address_cipher,status,representative_verification_status from companies where company_id=$1 for share",
+          [request.company_id]);
         if(!company.rowCount || company.rows[0].status!=="active")return {companyInactive:true};
         if(company.rows[0].representative_verification_status!=="verified")return {representativeUnverified:true};
+        const currentCompany=company.rows[0];
+        const currentName=decryptOrNull(currentCompany.full_name_cipher)||decryptOrNull(currentCompany.name_cipher);
+        const currentAddress=decryptOrNull(currentCompany.legal_address_cipher)||"";
+        if(!companySnapshot || companySnapshot.companyId!==request.company_id ||
+           companySnapshot.name!==currentName || companySnapshot.inn!==currentCompany.inn ||
+           companySnapshot.address!==currentAddress || !companySnapshot.privacyPolicyUrl) return {companyProfileChanged:true};
       } else return {invalid:true};
 
       const insertedConsent=await client.query(
