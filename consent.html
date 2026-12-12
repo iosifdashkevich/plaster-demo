@@ -97,6 +97,16 @@ $("consentForm").addEventListener("submit",async e=>{
   if(!res.ok)throw new Error(data.error||"CONSENT_CONFIRMATION_FAILED");
   $("consentForm").classList.add("hidden");$("consentText").classList.add("hidden");
   $("result").textContent=data.message||"Согласие сохранено.";
+  if(data.revocationToken){
+   const note=document.createElement("p");
+   note.textContent="Сохраните отдельный секретный код ниже. Он понадобится, чтобы позднее посмотреть запись согласия или отозвать его. Код показывается только один раз; не отправляйте его партнёру или строительной компании.";
+   const code=document.createElement("code");
+   code.textContent=data.revocationToken;
+   code.style.display="block";code.style.padding="12px";code.style.marginTop="10px";
+   code.style.background="#f1f3ed";code.style.borderRadius="10px";code.style.overflowWrap="anywhere";
+   $("result").append(note,code);
+   history.replaceState(null,"",location.pathname+location.search);
+  }
  }catch(error){
   const messages={PERSONAL_DATA_INTAKE_DISABLED:"Приём данных временно закрыт до завершения юридической и инфраструктурной проверки.",CONSENT_REQUEST_ALREADY_USED_OR_INVALID:"Эта ссылка уже использована или недействительна.",CONSENT_REQUEST_EXPIRED:"Срок действия ссылки истёк. Запросите новую.",CLIENT_IDENTITY_MISMATCH:"Указанные данные не совпадают с заявкой. Проверьте ФИО и телефон.",CLIENT_PROCESSING_CONSENT_REQUIRED:"Сначала необходимо действующее согласие на обработку данных OBEKTIKA.",COMPANY_PROFILE_CHANGED:"Реквизиты строительной компании изменились. Запросите новую ссылку с актуальными данными."};
   $("result").textContent=messages[error.message]||"Не удалось сохранить согласие. Проверьте данные или запросите новую ссылку.";
