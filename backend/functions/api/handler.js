@@ -694,6 +694,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if(result.companyConsentMissing)return response(409,{error:"CLIENT_COMPANY_TRANSFER_CONSENT_REQUIRED"},origin);
         if(result.companyConsentIdentityUnverified)return response(409,{error:"CLIENT_IDENTITY_VERIFICATION_REQUIRED"},origin);
         if(result.companyConsentMismatch)return response(409,{error:"CLIENT_COMPANY_CONSENT_RECIPIENT_MISMATCH"},origin);
+        if(result.leadDetailsChanged)return response(409,{error:"LEAD_DETAILS_CHANGED"},origin);
         if(result.contractsMissing)return response(409,{error:"LEAD_CONTRACTS_REQUIRED"},origin);
         if(result.commissionTermsMissing)return response(409,{error:"COMMISSION_TERMS_REQUIRED"},origin);
         if(result.conflict)return response(409,{error:"LEAD_STATUS_CONFLICT",currentStatus:result.currentStatus||null},origin);
