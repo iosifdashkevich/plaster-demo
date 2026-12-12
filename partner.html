@@ -56,8 +56,17 @@
  </form>
 </div>
 <div id="partnerDocuments"><p class="form-note">Загрузка реестра…</p></div></section><h2 class="section-title">Мой реферальный код</h2><div class="refbox" id="referralCode">Загружаем…</div><button class="btn secondary" id="copyReferral" style="margin-top:10px">Скопировать код</button>
-<h2 class="section-title">Добавить рекомендацию</h2><p class="form-note" role="status">Приём клиентских рекомендаций временно отключён. Мы внедряем электронное подтверждение согласия непосредственно клиентом. Не вводите и не передавайте ФИО, телефон или email клиента через этот кабинет до появления защищённой одноразовой ссылки.</p>
-<form class="form two" id="leadForm"><div class="field"><label for="clientName">Имя клиента</label><input id="clientName" required minlength="2" maxlength="120" disabled></div><div class="field"><label for="clientPhone">Телефон клиента</label><input id="clientPhone" type="tel" required maxlength="40" placeholder="+7…" disabled></div><div class="field"><label for="clientEmail">Email клиента (если есть)</label><input id="clientEmail" type="email" maxlength="180" autocomplete="email" placeholder="client@example.ru" disabled></div><div class="field"><label for="leadCity">Город</label><input id="leadCity" maxlength="100" disabled></div><div class="field"><label for="objectType">Тип объекта</label><select id="objectType" disabled><option value="">Не указан</option><option>Квартира</option><option>Дом</option><option>Коммерческое помещение</option><option>Другое</option></select></div><div class="field full"><label for="service">Интересующая услуга</label><input id="service" maxlength="160" placeholder="Например, ремонт под ключ" disabled></div><label class="check full"><input id="clientConsent" type="checkbox" required disabled><span>Я подтверждаю, что клиент отдельно подписал согласие на обработку его данных Оператором OBEKTIKA, я располагаю оригиналом или электронным подтверждением и предоставлю его Оператору по запросу. До передачи данных конкретной строительной компании будет получено отдельное согласие с указанием её наименования. <a href="./client-consent-obektika.html" target="_blank" rel="noopener">Шаблон согласия на обработку OBEKTIKA</a> · <a href="./client-consent-company.html" target="_blank" rel="noopener">Шаблон отдельного согласия для конкретной строительной компании</a> · <a href="./privacy.html" target="_blank" rel="noopener">Политика обработки персональных данных OBEKTIKA</a>.</span></label><div class="field full"><button class="btn" type="submit" disabled>Рекомендации временно недоступны</button></div></form><div id="leadFormMsg" class="message" role="status"></div>
+<h2 class="section-title">Рекомендовать клиента</h2>
+<p class="form-note">Сначала создайте персональную одноразовую ссылку и отправьте её клиенту любым удобным способом. Партнёр не вводит и не передаёт персональные данные клиента. Клиент сам заполняет форму и подтверждает согласие OBEKTIKA.</p>
+<div class="card" style="padding:16px;border:1px solid var(--line);border-radius:16px">
+ <button class="btn" id="createClientConsentLink" type="button">Создать ссылку для клиента</button>
+ <div id="clientConsentLinkWrap" class="hidden" style="margin-top:12px">
+  <label class="form-note" for="clientConsentLink">Одноразовая ссылка · действует 24 часа</label>
+  <input id="clientConsentLink" readonly inputmode="url" aria-label="Одноразовая ссылка согласия клиента">
+  <button class="btn secondary" id="copyClientConsentLink" type="button" style="margin-top:8px">Скопировать ссылку</button>
+ </div>
+ <p id="clientConsentLinkMessage" class="message" role="status" aria-live="polite"></p>
+</div>
 <h2 class="section-title">Мои рекомендации</h2><div class="form two" style="margin:10px 0"><div class="field"><label for="leadSearch">Поиск по городу, объекту или услуге</label><input id="leadSearch" type="search" placeholder="Например, Москва или приёмка"></div><div class="field"><label for="leadStatusFilter">Статус</label><select id="leadStatusFilter"><option value="">Все статусы</option><option value="submitted">Получена</option><option value="duplicate_check">Проверка совпадений</option><option value="approved">Одобрена</option><option value="transferred">Передана</option><option value="in_progress">В работе</option><option value="contract">Договор</option><option value="paid">Оплачена</option><option value="needs_info">Нужна информация</option><option value="closed">Закрыта</option><option value="rejected">Отклонена</option><option value="duplicate">Дубликат</option></select></div></div><p class="form-note" id="leadListNote">Загрузка списка…</p><div id="leadList"><p class="form-note">Загружаем рекомендации…</p></div><button class="btn secondary" id="loadMoreLeads" type="button" hidden>Загрузить ещё</button><button class="btn secondary" id="refreshLeads">Обновить список</button><div id="dashboardMsg" class="message" role="status"></div>
 </section>
 <div class="foot">OBEKTIKA · Кабинет партнёра<br><a class="link" href="./privacy.html" target="_blank" rel="noopener">Политика конфиденциальности</a> · <a class="link" href="./admin.html">Админ-панель</a></div>
@@ -248,7 +257,22 @@ $("#loadMoreLeads").addEventListener("click",async()=>{try{await loadLeads(false
 
 $("#leadSearch").addEventListener("input",renderLeadList);
 $("#leadStatusFilter").addEventListener("change",renderLeadList);
-$("#leadForm").addEventListener("submit",async e=>{e.preventDefault();$("#leadFormMsg").textContent="Отправляем рекомендацию…";if(!API_BASE){$("#leadFormMsg").textContent="API ещё не подключён. Данные не отправлены и не сохранены.";return}const payload={clientName:$("#clientName").value.trim(),clientPhone:$("#clientPhone").value.trim(),clientEmail:$("#clientEmail").value.trim(),city:$("#leadCity").value.trim(),objectType:$("#objectType").value,requestedService:$("#service").value.trim(),consent:$("#clientConsent").checked,consentVersion:CONSENT_VERSION};try{const data=await api("/partner-leads",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});$("#leadForm").reset();$("#leadFormMsg").textContent=data.duplicateCandidate?"Рекомендация принята и отправлена на проверку совпадения.":"Рекомендация успешно отправлена. Статус: "+(statusNames[data.status]||data.status);await loadLeads()}catch(error){$("#leadFormMsg").textContent=error.message==="CLIENT_CONSENT_FLOW_NOT_CONFIGURED"?"Приём рекомендаций временно отключён. Не передавайте данные клиента, пока он не сможет подтвердить согласие по защищённой одноразовой ссылке.":error.message==="PERSONAL_DATA_INTAKE_DISABLED"?"Приём новых рекомендаций временно закрыт до завершения проверки защиты и правовых условий обработки персональных данных.":error.message==="PARTNER_AUTH_REQUIRED"?"Сессия недействительна. Войдите снова.":"Не удалось отправить рекомендацию. Проверьте соединение и повторите попытку."}});
+$("#createClientConsentLink").addEventListener("click",async()=>{
+ const button=$("#createClientConsentLink"),message=$("#clientConsentLinkMessage");
+ button.disabled=true;button.textContent="Создаём защищённую ссылку…";message.textContent="";
+ try{
+  const data=await api("/partner/consent-requests",{method:"POST",headers:{"content-type":"application/json"},body:"{}"});
+  $("#clientConsentLink").value=data.consentUrl;$("#clientConsentLinkWrap").classList.remove("hidden");
+  message.textContent="Ссылка создана. Передайте её клиенту лично; она действует 24 часа и может быть использована один раз.";
+ }catch(error){
+  message.textContent=error.message==="PERSONAL_DATA_INTAKE_DISABLED"?"Создание ссылок временно отключено до завершения юридической и инфраструктурной проверки.":error.message==="PARTNER_AUTH_REQUIRED"?"Сессия истекла. Войдите в кабинет снова.":"Не удалось создать ссылку. Повторите попытку позже.";
+ }finally{button.disabled=false;button.textContent="Создать новую ссылку для клиента"}
+});
+$("#copyClientConsentLink").addEventListener("click",async()=>{
+ const value=$("#clientConsentLink").value;if(!value)return;
+ try{await navigator.clipboard.writeText(value);$("#clientConsentLinkMessage").textContent="Ссылка скопирована."}
+ catch{$("#clientConsentLink").focus();$("#clientConsentLink").select();$("#clientConsentLinkMessage").textContent="Выделите ссылку и скопируйте её вручную."}
+});
 
 const obNotifyRoot=document.getElementById("obNotifyRoot"),obNotifyToggle=document.getElementById("obNotifyToggle"),obNotifyPanel=document.getElementById("obNotifyPanel"),obNotifyCount=document.getElementById("obNotifyCount"),obNotifyList=document.getElementById("obNotifyList");
 obNotifyRoot.hidden=true;
