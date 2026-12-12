@@ -204,7 +204,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
          crypto.createHash("sha256").update(request.text_content,"utf8").digest("hex")!==request.current_template_sha256.trim() ||
          request.template_sha256.trim()!==record.templateSha256 ||
          request.text_version!==record.textVersion)return {templateChanged:true};
-      if(!record.textSnapshot || crypto.createHash("sha256").update(record.textSnapshot,"utf8").digest("hex")!==record.textSha256)return {textIntegrityError:true};
+      if(!record.textSnapshot || crypto.createHash("sha256").update(record.textSnapshot,"utf8").digest("hex")!==record.textSha256 || !/^[0-9a-f]{64}$/.test(record.revocationTokenHash||""))return {textIntegrityError:true};
 
       let leadId=request.lead_id;
       let subjectNameCipher=null,subjectPhoneCipher=null,subjectEmailCipher=null,subjectPhoneHash=null;
@@ -273,12 +273,65 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         [record.consentId,request.request_id,leadId,request.purpose,request.company_id||null,
          companySnapshot?JSON.stringify(companySnapshot):null,subjectNameCipher,subjectPhoneCipher,subjectEmailCipher,subjectPhoneHash,
          request.text_version,request.template_sha256.trim(),record.textSha256,record.textSnapshotCipher,record.grantedAt]);
+      await client.query("insert into consent_revocation_credentials(consent_id,token_hash,created_at) values($1,$2,$3)",
+        [insertedConsent.rows[0].consent_id,record.revocationTokenHash,record.grantedAt]);
       await client.query("insert into consent_events(consent_id,actor_subject,event_type,details,created_at) values($1,'client_consent_link','consent.granted',$2::jsonb,$3)",
         [insertedConsent.rows[0].consent_id,JSON.stringify({purpose:request.purpose,companyId:request.company_id||null,requestId:request.request_id,verificationMethod:"link_possession"}),record.grantedAt]);
       await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values('client_consent_link','consent.granted','consent',$1,$2::jsonb)",
         [insertedConsent.rows[0].consent_id,JSON.stringify({leadId,purpose:request.purpose,companyId:request.company_id||null,textVersion:request.text_version,verificationMethod:"link_possession"})]);
       await client.query("update consent_requests set consumed_at=$1 where request_id=$2",[record.grantedAt,request.request_id]);
       return {consentId:insertedConsent.rows[0].consent_id,leadId,purpose:request.purpose,companyId:request.company_id||null,status:"active"};
+    });
+  }
+
+
+  async function getConsentByRevocationToken(tokenHash) {
+    const result = await pool.query(
+      "select c.consent_id,c.lead_id,c.purpose,c.company_id,c.company_snapshot,c.text_version,c.template_sha256,c.text_sha256,c.text_snapshot_cipher,c.granted_at,c.status,c.revoked_at from consent_revocation_credentials r join consent_records c on c.consent_id=r.consent_id where r.token_hash=$1 limit 1",
+      [tokenHash]
+    );
+    if (!result.rowCount) return null;
+    const row=result.rows[0];
+    return {consentId:row.consent_id,leadId:row.lead_id,purpose:row.purpose,companyId:row.company_id,
+      companySnapshot:row.company_snapshot,textVersion:row.text_version,templateSha256:row.template_sha256.trim(),
+      textSha256:row.text_sha256.trim(),textSnapshot:decryptOrNull(row.text_snapshot_cipher),
+      grantedAt:iso(row.granted_at),status:row.status,revokedAt:iso(row.revoked_at)};
+  }
+
+  async function listLeadConsents(leadId) {
+    const result=await pool.query(
+      "select consent_id,lead_id,purpose,company_id,company_snapshot,text_version,template_sha256,text_sha256,text_snapshot_cipher,granted_at,status,revoked_at from consent_records where lead_id=$1 order by granted_at asc",
+      [leadId]
+    );
+    return result.rows.map(row=>({consentId:row.consent_id,leadId:row.lead_id,purpose:row.purpose,
+      companyId:row.company_id,companySnapshot:row.company_snapshot,textVersion:row.text_version,
+      templateSha256:row.template_sha256.trim(),textSha256:row.text_sha256.trim(),
+      textSnapshot:decryptOrNull(row.text_snapshot_cipher),grantedAt:iso(row.granted_at),
+      status:row.status,revokedAt:iso(row.revoked_at)}));
+  }
+
+  async function revokeConsent(tokenHash, revokedAt) {
+    return withTransaction(async client=>{
+      const selected=await client.query(
+        "select r.consent_id,r.consumed_at,c.lead_id,c.purpose,c.company_id,c.status from consent_revocation_credentials r join consent_records c on c.consent_id=r.consent_id where r.token_hash=$1 for update of r,c",
+        [tokenHash]
+      );
+      if(!selected.rowCount)return {invalid:true};
+      const row=selected.rows[0];
+      if(row.consumed_at)return {consumed:true};
+      if(row.status==="revoked"){
+        await client.query("update consent_revocation_credentials set consumed_at=$1 where consent_id=$2",[revokedAt,row.consent_id]);
+        return {alreadyRevoked:true,consentId:row.consent_id};
+      }
+      await client.query("update consent_records set status='revoked',revoked_at=$1 where consent_id=$2 and status='active'",[revokedAt,row.consent_id]);
+      await client.query(
+        "insert into consent_events(consent_id,actor_subject,event_type,details,created_at) values($1,'client_revocation_credential','consent.revoked',$2::jsonb,$3)",
+        [row.consent_id,JSON.stringify({purpose:row.purpose,companyId:row.company_id,method:"separate_revocation_credential"}),revokedAt]);
+      await client.query(
+        "insert into audit_log(actor_subject,action,entity_type,entity_id,details) values('client_revocation_credential','consent.revoked','consent',$1,$2::jsonb)",
+        [row.consent_id,JSON.stringify({leadId:row.lead_id,purpose:row.purpose,companyId:row.company_id,revokedAt})]);
+      await client.query("update consent_revocation_credentials set consumed_at=$1 where consent_id=$2",[revokedAt,row.consent_id]);
+      return {revoked:true,consentId:row.consent_id,leadId:row.lead_id,purpose:row.purpose,companyId:row.company_id};
     });
   }
 
@@ -938,13 +991,32 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
 
   async function assignLeadToCompany(leadId, companyId, { actorSubject, assignedAt, consentEvidenceConfirmed = false, consentEvidenceReference = "" }) {
     return withTransaction(async client => {
-      const company = await client.query("select company_id,inn,representative_verification_status from companies where company_id=$1 and status='active' for share",[companyId]);
+      const company = await client.query("select company_id,name_cipher,full_name_cipher,inn,legal_address_cipher,representative_verification_status from companies where company_id=$1 and status='active' for share",[companyId]);
       if (!company.rowCount) return { invalidCompany: true };
       if (company.rows[0].representative_verification_status !== "verified") return { representativeUnverified: true };
-      const lead = await client.query("select status,company_id,partner_id,consent_version,consent_at from leads where lead_id=$1 for update",[leadId]);
+      const lead = await client.query("select status,company_id,partner_id from leads where lead_id=$1 for update",[leadId]);
       if (!lead.rowCount) return null;
       const row = lead.rows[0];
-      if (!["partner-referral-consent-v2", "partner-referral-consent-v3"].includes(row.consent_version) || !row.consent_at) return { consentInvalid: true, currentStatus: row.status };
+      const processingConsent = await client.query(
+        "select consent_id from consent_records where lead_id=$1 and purpose='client_processing' and status='active' limit 1",
+        [leadId]
+      );
+      if (!processingConsent.rowCount) return { consentInvalid: true, currentStatus: row.status };
+      const transferConsent = await client.query(
+        "select consent_id,text_version,granted_at,company_snapshot from consent_records where lead_id=$1 and purpose='company_transfer' and company_id=$2 and status='active' order by granted_at desc limit 1",
+        [leadId,companyId]
+      );
+      if (!transferConsent.rowCount) return { companyConsentMissing: true, currentStatus: row.status };
+      const companyEvidence = transferConsent.rows[0];
+      const companySnapshot = companyEvidence.company_snapshot;
+      const currentCompany = company.rows[0];
+      const currentCompanyName = decryptOrNull(currentCompany.full_name_cipher) || decryptOrNull(currentCompany.name_cipher);
+      const currentCompanyAddress = decryptOrNull(currentCompany.legal_address_cipher) || "";
+      if (!companySnapshot || companySnapshot.companyId !== companyId ||
+          companySnapshot.name !== currentCompanyName || companySnapshot.inn !== currentCompany.inn ||
+          companySnapshot.address !== currentCompanyAddress) {
+        return { companyConsentMismatch: true, currentStatus: row.status };
+      }
       if (row.status !== "approved" || row.company_id) return { conflict: true, currentStatus: row.status };
       const contracts = await client.query("select 1 from lead_contract_clearances where lead_id=$1 and platform_contract_number<>'' and partner_contract_number<>'' and platform_contract_date is not null and partner_contract_date is not null",[leadId]);
       if (!contracts.rowCount) return { contractsMissing: true, currentStatus: row.status };
@@ -982,9 +1054,10 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values ($1,'lead.company_assigned','lead',$2,$3::jsonb)",
         [actorSubject,leadId,JSON.stringify({
           companyId, partnerId: row.partner_id, assignedAt,
-          ...(consentEvidenceConfirmed === true && typeof consentEvidenceReference === "string" && consentEvidenceReference.trim().length >= 5
-            ? { clientConsentEvidenceConfirmed: true, consentEvidenceReference: consentEvidenceReference.trim() }
-            : {})
+          clientProcessingConsentId: processingConsent.rows[0].consent_id,
+          companyTransferConsentId: companyEvidence.consent_id,
+          companyTransferConsentVersion: companyEvidence.text_version,
+          companyTransferConsentGrantedAt: iso(companyEvidence.granted_at)
         })]);
       await client.query(`insert into user_notifications
         (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
@@ -2382,5 +2455,5 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return {deleted:Number(result.rowCount||0)};
   }
 
-  return { createConsentRequest, getConsentRequest, confirmConsentRequest, listPendingPublishedQuarantineCleanup, getPendingPublishedQuarantineCleanup, markDocumentQuarantineCleanupComplete, listExpiredDocumentUploadIntents, getExpiredDocumentUploadCleanupIntent, markDocumentUploadExpired, getAccountByEmailHash, setPendingAccountEmail, createAuthEmailToken, markAuthEmailOutboxSent, markAuthEmailOutboxFailed, consumeAuthEmailToken, createDocumentUploadIntent, getDocumentUploadIntent, completeDocumentUpload, withDocumentPublicationLock, getDocumentPublicationIntent, markDocumentVersionAvailable, reviewDocumentVersion, getDocumentDownloadIntent, setDocumentAccessBlocked, recordDocumentAccessGrant, listPartnerDocuments, listCompanyDocuments, listAdminDocuments, createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, deleteAllNotifications, reconcilePartnerCommissionNotifications, recordCommissionMilestones, ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, listCompanyLeadEvents, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCompanyCommissionReceipt, recordPartnerCommissionDistribution, listAdminCommissionSettlements, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listPartnerLeadEvents, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
+  return { createConsentRequest, getConsentRequest, confirmConsentRequest, getConsentByRevocationToken, listLeadConsents, revokeConsent, listPendingPublishedQuarantineCleanup, getPendingPublishedQuarantineCleanup, markDocumentQuarantineCleanupComplete, listExpiredDocumentUploadIntents, getExpiredDocumentUploadCleanupIntent, markDocumentUploadExpired, getAccountByEmailHash, setPendingAccountEmail, createAuthEmailToken, markAuthEmailOutboxSent, markAuthEmailOutboxFailed, consumeAuthEmailToken, createDocumentUploadIntent, getDocumentUploadIntent, completeDocumentUpload, withDocumentPublicationLock, getDocumentPublicationIntent, markDocumentVersionAvailable, reviewDocumentVersion, getDocumentDownloadIntent, setDocumentAccessBlocked, recordDocumentAccessGrant, listPartnerDocuments, listCompanyDocuments, listAdminDocuments, createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, deleteAllNotifications, reconcilePartnerCommissionNotifications, recordCommissionMilestones, ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, listCompanyLeadEvents, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCompanyCommissionReceipt, recordPartnerCommissionDistribution, listAdminCommissionSettlements, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listPartnerLeadEvents, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }
