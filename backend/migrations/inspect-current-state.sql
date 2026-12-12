@@ -89,8 +89,29 @@ with checks(migration, marker, present) as (
   select '20261221_document_automatic_release_and_access_block', 'documents.access_blocked_at',
          exists(select 1 from information_schema.columns where table_schema='public' and table_name='documents' and column_name='access_blocked_at')
   union all
+  select '20261221_document_automatic_release_and_access_block', 'documents.access_blocked_by',
+         exists(select 1 from information_schema.columns where table_schema='public' and table_name='documents' and column_name='access_blocked_by')
+  union all
+  select '20261221_document_automatic_release_and_access_block', 'documents.access_block_note_cipher',
+         exists(select 1 from information_schema.columns where table_schema='public' and table_name='documents' and column_name='access_block_note_cipher')
+  union all
+  select '20261221_document_automatic_release_and_access_block', 'audit action constraint includes automatic release and access block events',
+         exists(select 1 from pg_constraint where conrelid=to_regclass('public.document_audit_events') and conname='document_audit_events_action_check'
+           and pg_get_constraintdef(oid) ilike '%document.auto_released%'
+           and pg_get_constraintdef(oid) ilike '%document.access_blocked%')
+  union all
   select '20261222_document_quarantine_cleanup_retry', 'document_versions.quarantine_deleted_at',
          exists(select 1 from information_schema.columns where table_schema='public' and table_name='document_versions' and column_name='quarantine_deleted_at')
+  union all
+  select '20261225_partner_source_document_assignment', 'document identity guard permits only verified lead-company assignment',
+         exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+           where n.nspname='public' and p.proname='protect_document_identity'
+             and pg_get_functiondef(p.oid) ilike '%DOCUMENT_COMPANY_ASSIGNMENT_MISMATCH%'
+             and pg_get_functiondef(p.oid) ilike '%partner_source_material%')
+  union all
+  select '20261225_partner_source_document_assignment', 'audit action constraint includes assigned-company linkage',
+         exists(select 1 from pg_constraint where conrelid=to_regclass('public.document_audit_events') and conname='document_audit_events_action_check'
+           and pg_get_constraintdef(oid) ilike '%document.assigned_company_linked%')
   union all
   select '20261223_commission_payout_actual_date_guard', 'commission_payout_integrity_guard function references actual payout-date logic',
          exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='enforce_commission_payout_integrity' and pg_get_functiondef(p.oid) ilike '%COMMISSION_PAYMENT_DATE_IN_FUTURE%' and pg_get_functiondef(p.oid) ilike '%Europe/Moscow%')
