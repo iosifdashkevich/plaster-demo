@@ -6,7 +6,7 @@
 <title>Подтверждение согласия — OBEKTIKA</title>
 <style>
 :root{--bg:#f4f3ed;--surface:#fffefa;--ink:#1c2922;--muted:#758078;--line:#e1e5dd;--green:#315c40;--mint:#e7eee6;--amber:#fff1d7;--red:#f6e5e0}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}.app{max-width:680px;margin:auto;padding:calc(22px + env(safe-area-inset-top)) 16px calc(36px + env(safe-area-inset-bottom))}.brand{font-weight:900;letter-spacing:.14em;color:var(--green);font-size:13px;margin:6px 0 28px}.card{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:20px;margin:14px 0;box-shadow:0 12px 30px #1a2a2010}h1{font-size:clamp(27px,7vw,36px);line-height:1.08;letter-spacing:-.05em;margin:0 0 10px}h2{font-size:18px;margin:0 0 12px}.muted{color:var(--muted);font-size:13px}.notice{padding:13px 15px;border-radius:13px;background:var(--amber);font-size:13px;margin:14px 0}.notice.error{background:var(--red);color:#8b4e43}.field{display:grid;gap:6px;margin:12px 0}.field label{font-size:12px;font-weight:800;color:var(--muted)}input,select{width:100%;border:1px solid var(--line);border-radius:12px;background:white;padding:13px;color:var(--ink);font:inherit;min-height:47px}input[type=checkbox]{width:20px;height:20px;min-height:20px;accent-color:var(--green);margin:2px 0;flex:0 0 auto}.check{display:flex;align-items:flex-start;gap:11px;font-size:13px;margin:18px 0}.btn{border:0;border-radius:13px;background:var(--green);color:white;font-weight:850;padding:14px 17px;min-height:49px;width:100%;font:inherit;cursor:pointer}.btn:disabled{opacity:.5;cursor:not-allowed}.text{white-space:pre-wrap;background:#f8f8f3;border:1px solid var(--line);border-radius:13px;padding:15px;font-size:13px;line-height:1.7;max-height:340px;overflow:auto}.hidden{display:none!important}.status{font-size:13px;margin-top:12px}.foot{color:var(--muted);font-size:11px;text-align:center;margin-top:28px}a{color:var(--green)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}.app{max-width:680px;margin:auto;padding:calc(22px + env(safe-area-inset-top)) 16px calc(36px + env(safe-area-inset-bottom))}.brand{font-weight:900;letter-spacing:.14em;color:var(--green);font-size:13px;margin:6px 0 28px}.card{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:20px;margin:14px 0;box-shadow:0 12px 30px #1a2a2010}h1{font-size:clamp(27px,7vw,36px);line-height:1.08;letter-spacing:-.05em;margin:0 0 10px}h2{font-size:18px;margin:0 0 12px}.muted{color:var(--muted);font-size:13px}.notice{padding:13px 15px;border-radius:13px;background:var(--amber);font-size:13px;margin:14px 0}.notice.error{background:var(--red);color:#8b4e43}.field{display:grid;gap:6px;margin:12px 0}.field label{font-size:12px;font-weight:800;color:var(--muted)}input,select{width:100%;border:1px solid var(--line);border-radius:12px;background:white;padding:13px;color:var(--ink);font:inherit;min-height:47px}input[type=checkbox]{width:20px;height:20px;min-height:20px;accent-color:var(--green);margin:2px 0;flex:0 0 auto}.check{display:flex;align-items:flex-start;gap:11px;font-size:13px;margin:18px 0}.btn{border:0;border-radius:13px;background:var(--green);color:white;font-weight:850;padding:14px 17px;min-height:49px;width:100%;font:inherit;cursor:pointer}.btn:disabled{opacity:.5;cursor:not-allowed}.btn.secondary{background:var(--mint);color:var(--green);margin:8px 0}.text{white-space:pre-wrap;background:#f8f8f3;border:1px solid var(--line);border-radius:13px;padding:15px;font-size:13px;line-height:1.7;max-height:340px;overflow:auto}.hidden{display:none!important}.status{font-size:13px;margin-top:12px}.foot{color:var(--muted);font-size:11px;text-align:center;margin-top:28px}a{color:var(--green)}
 </style>
 <script src="./api-config.js"></script>
 </head>
@@ -20,18 +20,20 @@
 <div id="companyInfo" class="notice hidden"></div>
 <h2 id="purposeTitle">Текст согласия</h2>
 <div id="consentText" class="text"></div>
-<p class="muted">Данные, которые вы вводите ниже, остаются в этом браузере и не отправляются на сервер, пока вы самостоятельно не отметите согласие и не нажмёте «Подтвердить согласие».</p>
+<p class="muted">Имя, телефон и сведения о заявке останутся в браузере до подтверждения. Email будет передан OBEKTIKA только для отправки кода проверки после вашего действия ниже.</p>
 <form id="consentForm">
 <div class="field"><label for="clientName">Ваши фамилия, имя и отчество</label><input id="clientName" name="clientName" autocomplete="name" maxlength="120" required></div>
 <div class="field"><label for="clientPhone">Ваш номер телефона</label><input id="clientPhone" name="clientPhone" type="tel" autocomplete="tel" maxlength="40" placeholder="+7…" required></div>
 <div id="processingFields">
-<div class="field"><label for="clientEmail">Email (необязательно)</label><input id="clientEmail" type="email" autocomplete="email" maxlength="180"></div>
+<div class="field"><label for="clientEmail">Ваш email для подтверждения</label><input id="clientEmail" type="email" autocomplete="email" maxlength="180" required></div>
 <div class="field"><label for="city">Город</label><input id="city" maxlength="100" required></div>
 <div class="field"><label for="objectType">Тип объекта</label><select id="objectType" required><option value="">Выберите</option><option>Квартира</option><option>Дом</option><option>Коммерческое помещение</option><option>Другое</option></select></div>
 <div class="field"><label for="service">Какая услуга вас интересует?</label><input id="service" maxlength="160" required></div>
 </div>
-<label class="check"><input id="consent" type="checkbox" required><span>Я прочитал(а) текст выше, понимаю цель обработки и подтверждаю согласие самостоятельно. Я понимаю, что согласие на обработку OBEKTIKA само по себе не разрешает передачу данных строительной компании.</span></label>
-<button class="btn" id="submit" type="submit">Подтвердить согласие</button>
+<label class="check"><input id="consent" type="checkbox" required><span>Я прочитал(а) текст выше, понимаю цель обработки и хочу самостоятельно подтвердить согласие. Я понимаю, что согласие на обработку OBEKTIKA само по себе не разрешает передачу данных строительной компании.</span></label>
+<button class="btn secondary" id="requestOtp" type="button" disabled>Отправить код на email</button>
+<div class="field"><label for="otpCode">Шестизначный код из письма</label><input id="otpCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="000000" required disabled></div>
+<button class="btn" id="submit" type="submit" disabled>Подтвердить согласие</button>
 </form>
 <div id="result" class="status" role="status" aria-live="polite"></div>
 </div>
@@ -81,18 +83,44 @@ async function load(){
    $("content").insertBefore(blocked,$("consentText"));
   }
   $("clientName").addEventListener("input",renderText);
-  renderText();$("content").classList.remove("hidden");$("loadStatus").classList.add("hidden");
+  renderText();updateOtpControls();$("content").classList.remove("hidden");$("loadStatus").classList.add("hidden");
  }catch(error){status(error.message==="CONSENT_REQUEST_INVALID_OR_EXPIRED"?"Ссылка недействительна, уже использована или срок её действия истёк.":"Не удалось проверить ссылку. Обновите страницу или запросите новую.",true)}
 }
+function updateOtpControls(){
+ const email=$("clientEmail").value.trim();
+ const validEmail=/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email);
+ $("requestOtp").disabled=!(request&&request.purpose==="client_processing"&&$("consent").checked&&validEmail);
+}
+$("clientEmail").addEventListener("input",()=>{
+ $("otpCode").value="";$("otpCode").disabled=true;$("submit").disabled=true;updateOtpControls();
+});
+$("consent").addEventListener("change",updateOtpControls);
+$("requestOtp").addEventListener("click",async()=>{
+ if(!request||!$("consent").checked)return;
+ $("requestOtp").disabled=true;$("requestOtp").textContent="Отправляем…";
+ try{
+  const res=await fetch(apiBase+"/consent/otp/request",{method:"POST",headers:{"content-type":"application/json","accept":"application/json"},
+   body:JSON.stringify({token,email:$("clientEmail").value.trim()}),cache:"no-store",credentials:"omit",redirect:"error"});
+  const data=await res.json().catch(()=>({}));
+  if(!res.ok)throw new Error(data.error||"OTP_REQUEST_FAILED");
+  $("otpCode").disabled=false;$("submit").disabled=false;
+  $("result").textContent=data.message||"Если запрос действителен, код будет отправлен на указанный email.";
+  $("requestOtp").textContent="Отправить код повторно";updateOtpControls();
+ }catch(error){
+  $("result").textContent="Не удалось запросить код. Попробуйте позже.";
+  $("requestOtp").textContent="Отправить код на email";updateOtpControls();
+ }
+});
 $("consentForm").addEventListener("submit",async e=>{
  e.preventDefault();$("result").textContent="";
- if(!request||!$("consent").checked)return;
+ if(!request||!$("consent").checked||$("otpCode").disabled)return;
  $("submit").disabled=true;$("submit").textContent="Сохраняем подтверждение…";
  try{
   const body={token,consent:true,consentVersion:request.version,templateSha256:request.templateSha256,
-   clientName:$("clientName").value.trim(),clientPhone:$("clientPhone").value.trim()};
+   clientName:$("clientName").value.trim(),clientPhone:$("clientPhone").value.trim(),
+   clientEmail:$("clientEmail").value.trim(),otpCode:$("otpCode").value.trim()};
   if(request.purpose==="client_processing")Object.assign(body,{
-   clientEmail:$("clientEmail").value.trim(),city:$("city").value.trim(),
+   city:$("city").value.trim(),
    objectType:$("objectType").value,requestedService:$("service").value.trim()
   });
   const res=await fetch(apiBase+"/consent/confirm",{method:"POST",headers:{"content-type":"application/json","accept":"application/json"},
@@ -116,7 +144,7 @@ $("consentForm").addEventListener("submit",async e=>{
    history.replaceState(null,"",location.pathname+location.search);
   }
  }catch(error){
-  const messages={PERSONAL_DATA_INTAKE_DISABLED:"Приём данных временно закрыт до завершения юридической и инфраструктурной проверки.",CONSENT_REQUEST_ALREADY_USED_OR_INVALID:"Эта ссылка уже использована или недействительна.",CONSENT_REQUEST_EXPIRED:"Срок действия ссылки истёк. Запросите новую.",CLIENT_IDENTITY_MISMATCH:"Указанные данные не совпадают с заявкой. Проверьте ФИО и телефон.",CLIENT_PROCESSING_CONSENT_REQUIRED:"Сначала необходимо действующее согласие на обработку данных OBEKTIKA.",COMPANY_PROFILE_CHANGED:"Реквизиты строительной компании изменились. Запросите новую ссылку с актуальными данными."};
+  const messages={PERSONAL_DATA_INTAKE_DISABLED:"Приём данных временно закрыт до завершения юридической и инфраструктурной проверки.",CONSENT_REQUEST_ALREADY_USED_OR_INVALID:"Эта ссылка уже использована или недействительна.",CONSENT_REQUEST_EXPIRED:"Срок действия ссылки истёк. Запросите новую.",CLIENT_EMAIL_OTP_INVALID_OR_EXPIRED:"Код неверный или истёк. Запросите новый код.",CLIENT_EMAIL_OTP_REQUIRED:"Сначала запросите код подтверждения.",CLIENT_EMAIL_REQUIRED_OR_INVALID:"Укажите корректный email.",CLIENT_IDENTITY_MISMATCH:"Указанные данные не совпадают с заявкой. Проверьте ФИО и телефон.",CLIENT_PROCESSING_CONSENT_REQUIRED:"Сначала необходимо действующее согласие на обработку данных OBEKTIKA.",COMPANY_PROFILE_CHANGED:"Реквизиты строительной компании изменились. Запросите новую ссылку с актуальными данными."};
   $("result").textContent=messages[error.message]||"Не удалось сохранить согласие. Проверьте данные или запросите новую ссылку.";
   $("submit").disabled=false;$("submit").textContent="Подтвердить согласие";
  }
