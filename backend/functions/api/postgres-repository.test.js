@@ -314,6 +314,10 @@ test("approved estimate becomes contract amount and commission base", async () =
   });
   const repository = createPostgresRepository({ pool, security });
   await repository.saveCommissionTerms("lead-1", { estimateAmount: 568933, totalPoolPercent: 8, partnerPercent: 1, companyId: "company-1", customerAdvanceRequired: 0, contractSignedAt: null, objectAcceptedAt: null, actorSubject: "admin-1", confirmedAt: "2026-12-08T00:00:00.000Z" });
+  const termsLock = pool.calls.find(call => call.sql.startsWith("select 1 from commission_payments"));
+  assert.ok(termsLock, "legacy commission records and platform settlement events still lock terms");
+  assert.doesNotMatch(termsLock.sql,/verified_payments/,
+    "customer payments between customer and construction company must not lock OBEKTIKA commission terms");
   const termsInsert = pool.calls.find(call => call.sql.startsWith("insert into deal_commission_terms"));
   assert.equal(termsInsert.params[5], 1, "partner percentage is persisted independently");
   assert.equal(termsInsert.params[6], 39825.31, "platform receives the pool remainder after the partner share");
