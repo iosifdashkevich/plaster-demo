@@ -15,8 +15,9 @@ test("PostgreSQL consent intake creates lead and immutable consent atomically an
  const schemaName="consent_flow_"+crypto.randomUUID().replaceAll("-","");
  const quoted='"'+schemaName+'"';
  t.after(async()=>{
-  try{await client.query("RESET search_path");await client.query("DROP SCHEMA IF EXISTS "+quoted+" CASCADE")}
-  finally{client.release();await pool.end()}
+  const cleanup=await pool.connect();
+  try{await cleanup.query("RESET search_path");await cleanup.query("DROP SCHEMA IF EXISTS "+quoted+" CASCADE")}
+  finally{cleanup.release();await pool.end()}
  });
  await client.query("CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA public");
  await client.query("CREATE SCHEMA "+quoted);
@@ -42,6 +43,7 @@ test("PostgreSQL consent intake creates lead and immutable consent atomically an
  const partnerId=crypto.randomUUID(),requestId=crypto.randomUUID(),leadId=crypto.randomUUID(),consentId=crypto.randomUUID();
  await client.query("insert into partners(partner_id,status) values($1,'active')",[partnerId]);
  await client.query("insert into users(user_id,role,active) values($1,'admin',true)",[crypto.randomUUID()]);
+ client.release();
  const security={encrypt:value=>"enc:"+value,decrypt:value=>String(value).replace(/^enc:/,"")};
  const repository=createPostgresRepository({pool,security});
  const createdAt=new Date().toISOString(),expiresAt=new Date(Date.now()+24*60*60*1000).toISOString();
