@@ -311,7 +311,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         if (!request.partner_id || !submittedEmail || !record.clientNameCipher || !record.clientPhoneCipher ||
             !record.phoneHash || !record.city || !record.objectType || !record.requestedService)
           return { intakeInvalid: true };
-        if (typeof record.otpCode !== "string" || !/^\\d{6}$/.test(record.otpCode))
+        if (typeof record.otpCode !== "string" || !/^\d{6}$/.test(record.otpCode))
           return { identityVerificationRequired: true };
 
         const emailHash = security.contactHash(submittedEmail);
