@@ -15,6 +15,8 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
 
   const schema = await readFile(new URL("../../schema.sql", import.meta.url), "utf8");
   await pool.query(schema);
+  const clientConsentMigration = await readFile(new URL("../../migrations/20261212_client_electronic_consent_registry.sql", import.meta.url), "utf8");
+  await pool.query(clientConsentMigration);
   const documentRegistryMigration = await readFile(new URL("../../migrations/20261211_document_registry_foundation.sql", import.meta.url), "utf8");
   await pool.query(documentRegistryMigration);
   const documentPublicationMigration = await readFile(new URL("../../migrations/20261218_document_publication_state.sql", import.meta.url), "utf8");
@@ -334,6 +336,71 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     actorUserId:"synthetic-pre-assignment-uploader",createdAt:new Date(Date.parse(now)+1900).toISOString()
   });
   assert.equal(preAssignmentPartnerDocument.created,true);
+  // Synthetic independent email-OTP evidence exercises the positive repository path.
+  // The production client flow currently records link possession only and therefore stays blocked.
+  const consentGrantedAt=new Date(Date.parse(now)+1990).toISOString();
+  const consentCreatedAt=new Date(Date.parse(now)+1985).toISOString();
+  const consentExpiresAt=new Date(Date.parse(now)+86400000).toISOString();
+  const leadEvidence=(await pool.query(
+    "select client_name_cipher,client_phone_cipher,client_email_cipher,phone_hash from leads where lead_id=$1",[leadId]
+  )).rows[0];
+  const companyEvidence=(await pool.query(
+    "select company_id,full_name_cipher,name_cipher,inn,legal_address_cipher from companies where company_id=$1",[companyId]
+  )).rows[0];
+  const clientName=security.decrypt(leadEvidence.client_name_cipher);
+  const companySnapshot={
+    companyId:companyEvidence.company_id,
+    name:security.decrypt(companyEvidence.full_name_cipher)||security.decrypt(companyEvidence.name_cipher),
+    inn:companyEvidence.inn,
+    address:security.decrypt(companyEvidence.legal_address_cipher),
+    privacyPolicyUrl:"https://synthetic.example/privacy"
+  };
+  const processingTemplate=(await pool.query(
+    "select version,sha256_hex,text_content from consent_text_versions where purpose='client_processing' and active=true"
+  )).rows[0];
+  const transferTemplate=(await pool.query(
+    "select version,sha256_hex,text_content from consent_text_versions where purpose='company_transfer' and active=true"
+  )).rows[0];
+  const processingText=processingTemplate.text_content.replace("{{SUBJECT_NAME}}",clientName);
+  const transferText=transferTemplate.text_content
+    .replace("{{SUBJECT_NAME}}",clientName)
+    .replace("{{COMPANY_NAME}}",companySnapshot.name)
+    .replace("{{COMPANY_INN}}",companySnapshot.inn)
+    .replace("{{COMPANY_ADDRESS}}",companySnapshot.address)
+    .replace("{{COMPANY_PRIVACY_URL}}",companySnapshot.privacyPolicyUrl);
+  const processingRequestId=crypto.randomUUID(),transferRequestId=crypto.randomUUID();
+  const processingConsentId=crypto.randomUUID(),transferConsentId=crypto.randomUUID();
+  const processingTokenHash=crypto.createHash("sha256").update("synthetic-processing-request").digest("hex");
+  const transferTokenHash=crypto.createHash("sha256").update("synthetic-transfer-request").digest("hex");
+  await pool.query(
+    "insert into consent_requests(request_id,token_hash,purpose,text_version,template_sha256,partner_id,created_by,created_at,expires_at,consumed_at) values($1,$2,'client_processing',$3,$4,$5,'synthetic-client',$6,$7,$8)",
+    [processingRequestId,processingTokenHash,processingTemplate.version,processingTemplate.sha256_hex,activated.partnerId,consentCreatedAt,consentExpiresAt,consentGrantedAt]
+  );
+  await pool.query(
+    "insert into consent_requests(request_id,token_hash,purpose,text_version,template_sha256,lead_id,company_id,company_snapshot,created_by,created_at,expires_at,consumed_at) values($1,$2,'company_transfer',$3,$4,$5,$6,$7::jsonb,'synthetic-client',$8,$9,$10)",
+    [transferRequestId,transferTokenHash,transferTemplate.version,transferTemplate.sha256_hex,leadId,companyId,JSON.stringify(companySnapshot),consentCreatedAt,consentExpiresAt,consentGrantedAt]
+  );
+  await pool.query(
+    "insert into consent_records(consent_id,request_id,lead_id,purpose,subject_name_cipher,subject_phone_cipher,subject_email_cipher,subject_phone_hash,text_version,template_sha256,text_sha256,text_snapshot_cipher,granted_at,capture_method,verification_method,status) values($1,$2,$3,'client_processing',$4,$5,$6,$7,$8,$9,$10,$11,$12,'client_one_time_link','email_otp','active')",
+    [processingConsentId,processingRequestId,leadId,leadEvidence.client_name_cipher,leadEvidence.client_phone_cipher,leadEvidence.client_email_cipher,leadEvidence.phone_hash,
+     processingTemplate.version,processingTemplate.sha256_hex,crypto.createHash("sha256").update(processingText,"utf8").digest("hex"),security.encrypt(processingText),consentGrantedAt]
+  );
+  await pool.query(
+    "insert into consent_records(consent_id,request_id,lead_id,purpose,company_id,company_snapshot,subject_name_cipher,subject_phone_cipher,subject_email_cipher,subject_phone_hash,text_version,template_sha256,text_sha256,text_snapshot_cipher,granted_at,capture_method,verification_method,status) values($1,$2,$3,'company_transfer',$4,$5::jsonb,$6,$7,$8,$9,$10,$11,$12,$13,$14,'client_one_time_link','email_otp','active')",
+    [transferConsentId,transferRequestId,leadId,companyId,JSON.stringify(companySnapshot),leadEvidence.client_name_cipher,leadEvidence.client_phone_cipher,leadEvidence.client_email_cipher,leadEvidence.phone_hash,
+     transferTemplate.version,transferTemplate.sha256_hex,crypto.createHash("sha256").update(transferText,"utf8").digest("hex"),security.encrypt(transferText),consentGrantedAt]
+  );
+  await pool.query(
+    "insert into consent_events(consent_id,actor_subject,event_type,details,created_at) values($1,'synthetic-client','consent.granted',$2::jsonb,$3),($4,'synthetic-client','consent.granted',$5::jsonb,$3)",
+    [processingConsentId,JSON.stringify({purpose:"client_processing",verificationMethod:"email_otp",testOnly:true}),consentGrantedAt,
+     transferConsentId,JSON.stringify({purpose:"company_transfer",companyId,verificationMethod:"email_otp",testOnly:true})]
+  );
+  await pool.query(
+    "insert into consent_revocation_credentials(consent_id,token_hash,created_at) values($1,$2,$3),($4,$5,$3)",
+    [processingConsentId,crypto.createHash("sha256").update("synthetic-processing-revocation").digest("hex"),consentGrantedAt,
+     transferConsentId,crypto.createHash("sha256").update("synthetic-transfer-revocation").digest("hex")]
+  );
+
   const assigned = await repository.assignLeadToCompany(leadId, companyId, {
     actorSubject: "integration-admin", assignedAt: new Date(Date.parse(now) + 2000).toISOString()
   });
