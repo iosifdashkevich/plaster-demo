@@ -1427,6 +1427,7 @@ test("upload completion inspects private object and scans bytes before finalizin
   assert.equal(JSON.parse(res.body).uploadStatus,"available");
   assert.equal(JSON.parse(res.body).releaseMode,"automatic");
   assert.equal(JSON.parse(res.body).scanStatus,"clean");
+  assert.equal(JSON.parse(res.body).cleanupPending,true);
   assert.equal(inspected.expectedContentLength,1024);
   assert.equal(scanned.expectedContentType,"application/pdf");
   assert.equal(finalized.sha256Hex,"a".repeat(64));
@@ -1483,6 +1484,7 @@ test("document upload without antivirus is hashed server-side and explicitly mar
   assert.equal(JSON.parse(result.body).scanStatus,"not_scanned");
   assert.equal(JSON.parse(result.body).uploadStatus,"available");
   assert.equal(JSON.parse(result.body).releaseMode,"automatic");
+  assert.equal(JSON.parse(result.body).cleanupPending,true);
 });
 
 test("document upload cannot be finalized when malware scanning is unavailable or evidence is invalid", async () => {
