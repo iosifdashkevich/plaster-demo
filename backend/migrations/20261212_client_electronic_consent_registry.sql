@@ -189,6 +189,11 @@ begin
   if old.consumed_at is null and new.consumed_at is not null and new.consumed_at < old.created_at then
     raise exception 'CONSENT_REVOCATION_CREDENTIAL_TIME_INVALID';
   end if;
+  if old.consumed_at is null and new.consumed_at is not null and not exists(
+    select 1 from consent_records c where c.consent_id=old.consent_id and c.status='revoked'
+  ) then
+    raise exception 'CONSENT_REVOCATION_REQUIRES_REVOKED_RECORD';
+  end if;
   return new;
 end;
 $consent_revocation$;
