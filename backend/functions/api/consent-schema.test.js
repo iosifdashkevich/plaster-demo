@@ -17,10 +17,12 @@ test("electronic consent migration stores hashed one-time requests and exact tex
   "CONSENT_REQUEST_IDENTITY_IMMUTABLE",
   "CONSENT_RECORD_IMMUTABLE",
   "CONSENT_EVENT_APPEND_ONLY",
+  "CONSENT_REVOCATION_EVENT_REQUIRED",
   "client_one_time_link",
   "link_possession"
  ])assert.ok(migration.includes(token), "migration missing "+token);
  assert.match(migration,/before update or delete on consent_events/i);
+ assert.match(migration,/consent_events_record_type_unique_idx/i);
  assert.match(migration,/before update or delete on consent_records/i);
  assert.match(migration,/before update or delete on consent_requests/i);
  assert.match(migration,/before update or delete on consent_text_versions/i);
