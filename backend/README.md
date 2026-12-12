@@ -394,6 +394,15 @@ It requires the same backend-only PostgreSQL, PII encryption/HMAC, and configure
 - Keep all consent templates inactive and `PERSONAL_DATA_INTAKE_ENABLED=false` until legal approval, deployment pages, localization, infrastructure and security gates are closed.
 
 
+### Client consent OTP foundation (12 Dec 2026)
+
+- Added an additive challenge registry migration at `20261212_client_consent_email_otp_challenges.sql`. It stores only keyed email/code hashes, request/purpose and optional lead/company bindings, expiry, attempt/resend counters, and consumption/invalidation timestamps.
+- Added an isolated delivery service boundary in `client-consent-otp.js`: six-digit cryptographically generated codes, ten-minute TTL, domain-separated HMAC, neutral response shape, and challenge invalidation if NotiSend delivery fails or is ambiguous.
+- Added unit coverage for hash-only persistence payloads, normalization, purpose binding, anti-enumeration response shape, and failed delivery invalidation.
+- This is foundation code, NOT a completed or enabled OTP flow: PostgreSQL challenge repository methods, API issue/confirm routes, per-email/lead/IP rate limits, atomic challenge consumption inside consent persistence, resend serialization, concurrency/rollback integration tests and live delivery verification remain outstanding.
+- The new service is not wired into runtime or the consent handler. The existing handler and repository guards remain in force. Do not remove them.
+- Do not apply this migration to production, enable intake, activate legal consent templates, or send real email until the remaining implementation and approval gates are closed.
+
 ### Consent confirmation safety correction (12 Dec 2026)
 
 - Both `client_processing` and `company_transfer` confirmation endpoints now fail closed until an independently verified client email OTP exists.
