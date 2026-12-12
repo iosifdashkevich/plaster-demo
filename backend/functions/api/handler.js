@@ -287,7 +287,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           throw error;
         }
       }
-      const companyPrivacyPolicy = /^\\/admin\\/companies\\/([0-9a-f-]{36})\\/privacy-policy$/.exec(path);
+      const companyPrivacyPolicy = /^\/admin\/companies\/([0-9a-f-]{36})\/privacy-policy$/.exec(path);
       if(companyPrivacyPolicy && method==="PATCH"){
         const principal=await auth?.requireAdmin?.(event);
         if(!principal)return response(401,{error:"ADMIN_AUTH_REQUIRED"},origin);
