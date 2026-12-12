@@ -1029,6 +1029,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           requestedService:cleanString(body.requestedService,160),
           budgetAmount:Number.isSafeInteger(body.budgetAmount)&&body.budgetAmount>=0?body.budgetAmount:0
         });
+        if(result.identityVerificationRequired)return response(503,{error:"CLIENT_EMAIL_OTP_NOT_CONFIGURED",message:"Независимая проверка email клиента не настроена."},origin);
         if(result.invalid||result.consumed)return response(409,{error:"CONSENT_REQUEST_ALREADY_USED_OR_INVALID"},origin);
         if(result.expired)return response(410,{error:"CONSENT_REQUEST_EXPIRED"},origin);
         if(result.templateChanged)return response(409,{error:"CONSENT_TEXT_VERSION_MISMATCH"},origin);
