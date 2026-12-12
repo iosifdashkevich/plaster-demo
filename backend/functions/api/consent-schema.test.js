@@ -11,7 +11,7 @@ test("electronic consent migration stores hashed one-time requests and exact tex
   "token_hash char(64) not null unique",
   "template_sha256 char(64) not null",
   "create table if not exists consent_records",
-  "text_snapshot text not null",
+  "text_snapshot_cipher text not null",
   "text_sha256 char(64) not null",
   "create table if not exists consent_events",
   "CONSENT_REQUEST_IDENTITY_IMMUTABLE",
