@@ -1188,7 +1188,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         let consentEvidence;
         try{
           consentEvidence=await client.query(
-            "select 1 from partner_application_consent_records where application_id=$1 and text_version=$2 and subject_email_hash=$3 and checkbox_checked=true limit 1",
+            "select 1 from partner_application_consent_records where application_id=$1 and text_version=$2 and subject_email_hash=$3 and checkbox_checked=true and capture_method='server_signed_receipt' and receipt_nonce is not null limit 1",
             [applicationId,row.consent_version,row.email_hash]
           );
         }catch(error){if(error?.code==="42P01")return {consentMissing:true,currentStatus:row.status};throw error;}
@@ -1232,7 +1232,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       let consentEvidence;
       try{
         consentEvidence=await client.query(
-          "select 1 from partner_application_consent_records where application_id=$1 and text_version=$2 and subject_email_hash=$3 and checkbox_checked=true limit 1",
+          "select 1 from partner_application_consent_records where application_id=$1 and text_version=$2 and subject_email_hash=$3 and checkbox_checked=true and capture_method='server_signed_receipt' and receipt_nonce is not null limit 1",
           [applicationId,application.consent_version,application.email_hash]
         );
       }catch(error){if(error?.code==="42P01")return {consentMissing:true,currentStatus:application.status};throw error;}
