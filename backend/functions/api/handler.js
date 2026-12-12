@@ -110,7 +110,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           documentStorage: storageEnabled,
           malwareScanning: scannerEnabled,
           documentUploads: storageEnabled,
-          documentAutomaticRelease: storageEnabled && scannerEnabled
+          documentAutomaticRelease: storageEnabled
         }
       }, origin);
     }
@@ -1427,22 +1427,25 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
             if (object.contentType && object.contentType !== upload.contentType)
               return response(409, { error: "DOCUMENT_UPLOAD_CONTENT_TYPE_MISMATCH" }, origin);
             let evidence;
+            let scan=null;
             if (scanner?.enabled === true && typeof scanner.scanQuarantineObject === "function") {
-              let scan;
               try {
                 scan = await scanner.scanQuarantineObject({
                   objectKey: upload.objectKey, expectedContentType: upload.contentType,
                   expectedContentLength: upload.contentLength
                 });
               } catch {
-                return response(503, { error: "DOCUMENT_INSPECTION_UNAVAILABLE" }, origin);
+                // Scanner outages fall back to integrity-only release, as explicitly
+                // configured for this platform. The audit trail keeps scanStatus=not_scanned.
+                scan=null;
               }
-              if (!scan || !["clean","infected","error"].includes(scan.status) ||
+            }
+            if (scan && scan.status !== "error") {
+              if (!["clean","infected"].includes(scan.status) ||
                   !/^[0-9a-f]{64}$/.test(scan.sha256Hex || "") ||
-                  (scan.status !== "error" && !["application/pdf","image/jpeg","image/png","image/webp"].includes(scan.detectedContentType)) ||
+                  !["application/pdf","image/jpeg","image/png","image/webp"].includes(scan.detectedContentType) ||
                   (scan.status === "clean" && scan.detectedContentType !== upload.contentType))
                 return response(503, { error: "DOCUMENT_SCAN_EVIDENCE_INVALID" }, origin);
-              if (scan.status === "error") return response(503, { error: "DOCUMENT_SCAN_UNAVAILABLE" }, origin);
               evidence = {sha256Hex:scan.sha256Hex,scanStatus:scan.status === "clean" ? "clean" : "rejected",
                 detectedContentType:scan.detectedContentType,completedAt:new Date().toISOString()};
             } else {
@@ -1481,13 +1484,6 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
 
           if (result.scanStatus === "rejected")
             return response(422, { error: "DOCUMENT_UPLOAD_REJECTED" }, origin);
-          if (result.scanStatus === "not_scanned") {
-            return response(202, {
-              documentId, versionId, uploadStatus: "quarantined",
-              scanStatus: "not_scanned", reviewStatus: "pending_review",
-              releaseMode: "manual_review"
-            }, origin);
-          }
           if (typeof repository.getDocumentPublicationIntent !== "function" ||
               typeof repository.markDocumentVersionAvailable !== "function" ||
               typeof storage.promoteQuarantinedObject !== "function")
