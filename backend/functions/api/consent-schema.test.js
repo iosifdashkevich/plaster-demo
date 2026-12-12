@@ -63,15 +63,15 @@ test("unapproved consent drafts are inactive and the follow-up gate deactivates 
 test("new release consent templates match supported fields and remain inactive drafts",()=>{
  assert.match(draftTemplates,/client-processing-draft-2026-12-12/);
  assert.match(draftTemplates,/company-transfer-draft-2026-12-12/);
- assert.equal((draftTemplates.match(/\\$client\\$/g)||[]).length,4);
- assert.equal((draftTemplates.match(/\\$company\\$/g)||[]).length,4);
+ assert.equal((draftTemplates.match(/\$client\$/g)||[]).length,4);
+ assert.equal((draftTemplates.match(/\$company\$/g)||[]).length,4);
  assert.match(draftTemplates,/{{COMPANY_NAME}}/);
  assert.match(draftTemplates,/{{COMPANY_INN}}/);
  assert.match(draftTemplates,/{{COMPANY_ADDRESS}}/);
  assert.match(draftTemplates,/{{COMPANY_PRIVACY_URL}}/);
  assert.doesNotMatch(draftTemplates,/{{COMPANY_OGRN}}|{{COMPANY_PRIVACY_CONTACT}}/);
  assert.match(draftTemplates,/email, ранее сохранённый в исходной заявке/);
- assert.match(draftTemplates,/false\\s*\\)/);
+ assert.match(draftTemplates,/false\s*\)/);
 });
 
 test("consent preview, issuance and confirmation serialize against template deactivation",()=>{
