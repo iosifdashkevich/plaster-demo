@@ -1627,7 +1627,7 @@ test("admin document review cannot override a version that has not passed scanni
   assert.equal(result.statusCode,409);
   assert.equal(JSON.parse(result.body).error,"DOCUMENT_VERSION_NOT_READY_FOR_REVIEW");
 });
-test("admin document publication copies privately, commits availability, then cleans quarantine", async () => {
+test("admin document publication commits availability and defers quarantine cleanup until storage safety is confirmed", async () => {
   const calls=[];
   const repository={
     ready:true,insertApplication:async x=>x,insertLead:async x=>x,
@@ -1651,11 +1651,10 @@ test("admin document publication copies privately, commits availability, then cl
   const result=await createHandler({repository,storage,security:testSecurity,auth:{requireAdmin:async()=>({userId:"admin-1"})}})(event("POST",url));
   assert.equal(result.statusCode,200);
   assert.equal(JSON.parse(result.body).uploadStatus,"available");
-  assert.equal(JSON.parse(result.body).cleanupPending,false);
-  assert.deepEqual(calls.map(x=>x.type),["copy","database","cleanup"]);
+  assert.equal(JSON.parse(result.body).cleanupPending,true);
+  assert.deepEqual(calls.map(x=>x.type),["copy","database"]);
   assert.equal(calls[0].args.expectedSha256Hex,"b02735c91d83924b5a2508fb13f20c7dc8f47f95ae964da45dc25ceffd90f0f9");
   assert.equal(calls[1].args.publishedStorageKey,"documents/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222");
-  assert.equal(calls[2].args.objectKey,"quarantine/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222");
 });
 
 test("document publication returns conflict without touching storage when another publisher owns the lock", async () => {
@@ -1680,7 +1679,7 @@ test("document publication returns conflict without touching storage when anothe
   assert.equal(storageCalls,0);
 });
 
-test("repeated publication is idempotent after the database already marks the version available", async () => {
+test("repeated publication is idempotent and defers quarantine cleanup to the guarded worker", async () => {
   const calls = [];
   const repository = {
     ready: true, insertApplication: async x => x, insertLead: async x => x,
@@ -1703,7 +1702,8 @@ test("repeated publication is idempotent after the database already marks the ve
     auth: { requireAdmin: async () => ({ userId: "admin-1" }) } })(event("POST", url));
   assert.equal(result.statusCode, 200);
   assert.equal(JSON.parse(result.body).uploadStatus, "available");
-  assert.deepEqual(calls, [["cleanup", "quarantine/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222"]]);
+  assert.equal(JSON.parse(result.body).cleanupPending,true);
+  assert.deepEqual(calls, []);
 });
 
 test("document publication keeps retryable quarantine copy when database commit fails", async () => {
