@@ -1367,7 +1367,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
                     actorSubject:"system:auto_upload",createdAt:new Date().toISOString()
                   });
                   cleanupPending=queued?.queued===true;
-                  if(!cleanupPending)
+                  if(!cleanupPending&&!queued?.alreadyCleaned)
                     return response(503,{error:"DOCUMENT_ORPHAN_CLEANUP_QUEUE_FAILED",cleanupPending:true},origin);
                 } catch {
                   return response(503,{error:"DOCUMENT_ORPHAN_CLEANUP_QUEUE_FAILED",cleanupPending:true},origin);
@@ -1388,7 +1388,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
                     actorSubject:"system:auto_upload",createdAt:new Date().toISOString()
                   });
                   cleanupPending=queued?.queued===true;
-                  if(!cleanupPending)
+                  if(!cleanupPending&&!queued?.alreadyCleaned)
                     return response(503,{error:"DOCUMENT_ORPHAN_CLEANUP_QUEUE_FAILED",cleanupPending:true},origin);
                 } catch {
                   return response(503,{error:"DOCUMENT_ORPHAN_CLEANUP_QUEUE_FAILED",cleanupPending:true},origin);
