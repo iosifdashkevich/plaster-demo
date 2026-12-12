@@ -40,6 +40,26 @@ test("runtime wires a persistent repository and reports health only when configu
   });
 });
 
+test("runtime rejects unknown storage providers instead of falling back to a legacy adapter", () => {
+  const pool = { query: async () => ({ rowCount: 0, rows: [] }), connect: async () => ({ query: async () => ({ rows: [] }), release() {} }) };
+  const env = {
+    PII_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString("base64"),
+    PII_LOOKUP_HMAC_KEY: Buffer.alloc(32, 2).toString("base64"),
+    DOCUMENT_STORAGE_PROVIDER: "unknown_s3"
+  };
+  assert.throws(() => createRuntime({ pool, env }), /DOCUMENT_STORAGE_PROVIDER_UNSUPPORTED/);
+});
+
+test("runtime selects Selectel explicitly and fails closed when its credentials are incomplete", () => {
+  const pool = { query: async () => ({ rowCount: 0, rows: [] }), connect: async () => ({ query: async () => ({ rows: [] }), release() {} }) };
+  const env = {
+    PII_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString("base64"),
+    PII_LOOKUP_HMAC_KEY: Buffer.alloc(32, 2).toString("base64"),
+    DOCUMENT_STORAGE_PROVIDER: "selectel_s3"
+  };
+  assert.throws(() => createRuntime({ pool, env }), /DOCUMENT_STORAGE_CONFIGURATION_INCOMPLETE/);
+});
+
 test("runtime refuses to enable ClamAV unless a configured S3 quarantine stream is available", () => {
   const pool = { query: async () => ({ rowCount: 0, rows: [] }), connect: async () => ({ query: async () => ({ rows: [] }), release() {} }) };
   const env = {
