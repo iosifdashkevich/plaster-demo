@@ -91,4 +91,4 @@ It removes the old 8% customer-advance minimum constraint, sets the compatibilit
 
 ## Migration 20261231 — enforce the approved pool range
 
-Run `20261231_commission_pool_5_8.sql` after the commission formula and settlement migrations. It replaces the legacy 5–10% check with the approved 5–8% constraint. The current production inventory found no terms outside that range. The migration validates the new constraint and does not rewrite financial records.
+Run `20261231_commission_pool_5_8.sql` after the commission formula and settlement migrations. It replaces the legacy 5–10% check with the approved 5–8% constraint. The migration validates every existing term against that range and aborts if any row is outside it; it does not rewrite financial records. Production data has not yet been reconciled against this constraint.
