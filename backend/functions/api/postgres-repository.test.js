@@ -1545,7 +1545,7 @@ test("consent OTP challenge creation serializes on the consent request and store
     return {rowCount:1,rows:[]};
   }};
   const pool={connect:async()=>client,query:client.query};
-  const repository=createPostgresRepository({pool,security});
+  const repository=createPostgresRepository({pool,security:{...security,contactHash:value=>"email-hash:"+value}});
   const result=await repository.createConsentOtpChallenge({
     challengeId:"423e4567-e89b-42d3-a456-426614174000",requestId:"123e4567-e89b-42d3-a456-426614174000",
     purpose:"client_processing",emailHash:"a".repeat(64),codeHash:"b".repeat(64),
