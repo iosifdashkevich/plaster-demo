@@ -620,9 +620,13 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
         const body = readBody(event);
         const companyId = cleanString(body.companyId, 36);
+        const consentEvidenceReference = cleanString(body.consentEvidenceReference, 180);
         if (!/^[0-9a-f-]{36}$/i.test(companyId)) return response(400, { error: "INVALID_COMPANY_ID" }, origin);
+        if (body.consentEvidenceConfirmed !== true || consentEvidenceReference.length < 5) {
+          return response(400, { error: "CLIENT_CONSENT_EVIDENCE_REQUIRED", message: "Передача заблокирована: администратор должен подтвердить проверку отдельного согласия клиента и указать реквизиты доказательства." }, origin);
+        }
         const result = await repository.assignLeadToCompany(companyAssignment[1], companyId,
-          { actorSubject: principal.userId, assignedAt: new Date().toISOString() });
+          { actorSubject: principal.userId, assignedAt: new Date().toISOString(), consentEvidenceConfirmed: true, consentEvidenceReference });
         if (!result) return response(404, { error: "LEAD_NOT_FOUND" }, origin);
         if (result.invalidCompany) return response(404, { error: "ACTIVE_COMPANY_NOT_FOUND" }, origin);
         if (result.representativeUnverified) return response(409, { error: "COMPANY_REPRESENTATIVE_NOT_VERIFIED", message: "Подтвердите представителя компании перед передачей клиентских данных." }, origin);
