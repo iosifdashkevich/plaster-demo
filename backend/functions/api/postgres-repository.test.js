@@ -1448,3 +1448,38 @@ test("publication intent query excludes lead documents without active consent", 
   assert.ok(pool.calls[0].sql.includes("cp.purpose='client_processing' and cp.status='active'"));
   assert.ok(pool.calls[0].sql.includes("ct.purpose='company_transfer'"));
 });
+
+
+test("orphaned publication cleanup queue accepts only canonical private object keys",async()=>{
+  const pool=fakePool(sql=>({rowCount:1,rows:[{object_key:"documents/doc-1/version-1",status:"pending"}]}));
+  const repository=createPostgresRepository({pool,security});
+  await assert.rejects(()=>repository.enqueueOrphanedPublishedObject({
+    documentId:"../bad",versionId:"version-1",objectKey:"documents/../bad/version-1",actorSubject:"system"
+  }),/DOCUMENT_ORPHAN_CLEANUP_INPUT_INVALID/);
+  const queued=await repository.enqueueOrphanedPublishedObject({
+    documentId:"11111111-1111-4111-8111-111111111111",
+    versionId:"22222222-2222-4222-8222-222222222222",
+    objectKey:"documents/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
+    actorSubject:"system:auto_upload"
+  });
+  assert.equal(queued.queued,true);
+  const insert=pool.calls.find(call=>call.sql.startsWith("insert into document_storage_cleanup_queue"));
+  assert.ok(insert.sql.includes("publication_denied_after_copy"));
+  assert.ok(insert.sql.includes("on conflict(object_key)"));
+});
+
+test("orphaned publication cleanup completion records actor and terminal timestamp",async()=>{
+  const pool=fakePool(sql=>{
+    if(sql.startsWith("update document_storage_cleanup_queue"))
+      return {rowCount:1,rows:[{document_id:"doc-1",document_version_id:"version-1"}]};
+    return {rowCount:1,rows:[]};
+  });
+  const repository=createPostgresRepository({pool,security});
+  const result=await repository.markOrphanedPublishedObjectCleaned({
+    objectKey:"documents/doc-1/version-1",actorSubject:"system:cleanup",cleanedAt:"2026-12-12T10:00:00.000Z"
+  });
+  assert.deepEqual(result,{cleaned:true,alreadyCleaned:false});
+  const update=pool.calls.find(call=>call.sql.startsWith("update document_storage_cleanup_queue"));
+  assert.ok(update.sql.includes("deleted_by=$2"));
+  assert.deepEqual(update.params,["documents/doc-1/version-1","system:cleanup","2026-12-12T10:00:00.000Z"]);
+});
