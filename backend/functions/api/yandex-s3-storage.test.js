@@ -158,3 +158,17 @@ test("Yandex S3 adapter signs downloads only for released private documents", as
   assert.equal(signed.length, 1);
   assert.equal(signed[0].options.expiresIn, 60);
 });
+
+test("Yandex adapter guards orphaned published-object deletion until bucket versioning is explicitly disabled", async () => {
+  const { sdk, clients } = fakeSdk();
+  const key = "documents/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222";
+  const storage = createYandexS3DocumentStorageAdapter({ env: validEnv, sdk });
+  await assert.rejects(storage.deleteOrphanedPublishedObject({ objectKey: key, privileged: true }),
+    /DOCUMENT_CLEANUP_BUCKET_VERSIONING_NOT_CONFIRMED_DISABLED/);
+  assert.equal(clients[0].commands.some(command => command instanceof sdk.DeleteObjectCommand), false);
+  const confirmed = createYandexS3DocumentStorageAdapter({
+    env: { ...validEnv, DOCUMENT_STORAGE_VERSIONING_MODE: "disabled" }, sdk
+  });
+  await confirmed.deleteOrphanedPublishedObject({ objectKey: key, privileged: true });
+  assert.equal(clients[1].commands.filter(command => command instanceof sdk.DeleteObjectCommand).length, 1);
+});
