@@ -88,7 +88,7 @@ async function load(){
 }
 function updateOtpControls(){
  const email=$("clientEmail").value.trim();
- const validEmail=/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email);
+ const validEmail=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
  $("requestOtp").disabled=!(request&&request.purpose==="client_processing"&&$("consent").checked&&validEmail);
 }
 $("clientEmail").addEventListener("input",()=>{
