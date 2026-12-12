@@ -1,0 +1,38 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const migration=await readFile(new URL("../../migrations/20261212_client_electronic_consent_registry.sql",import.meta.url),"utf8");
+
+test("electronic consent migration stores hashed one-time requests and exact text evidence",()=>{
+ for(const token of [
+  "create table if not exists consent_text_versions",
+  "create table if not exists consent_requests",
+  "token_hash char(64) not null unique",
+  "template_sha256 char(64) not null",
+  "create table if not exists consent_records",
+  "text_snapshot text not null",
+  "text_sha256 char(64) not null",
+  "create table if not exists consent_events",
+  "CONSENT_REQUEST_IDENTITY_IMMUTABLE",
+  "CONSENT_RECORD_IMMUTABLE",
+  "CONSENT_EVENT_APPEND_ONLY",
+  "client_one_time_link",
+  "link_possession"
+ ])assert.ok(migration.includes(token), "migration missing "+token);
+ assert.match(migration,/before update or delete on consent_events/i);
+ assert.match(migration,/before update or delete on consent_records/i);
+ assert.match(migration,/before update or delete on consent_requests/i);
+ assert.match(migration,/before update or delete on consent_text_versions/i);
+});
+
+test("consent purposes are distinct and company transfer is recipient-bound",()=>{
+ assert.match(migration,/purpose in \('client_processing','company_transfer'\)/);
+ assert.match(migration,/company_id uuid references companies/);
+ assert.match(migration,/company_snapshot jsonb/);
+ assert.match(migration,/purpose='client_processing' and partner_id is not null/);
+ assert.match(migration,/purpose='company_transfer' and partner_id is null and lead_id is not null and company_id is not null/);
+ assert.match(migration,/text_version text not null/);
+ assert.match(migration,/sha256_hex char\(64\)/);
+ assert.match(migration,/digest\(convert_to\(/);
+});
