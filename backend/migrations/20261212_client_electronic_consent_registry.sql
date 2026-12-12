@@ -51,6 +51,7 @@ create index if not exists consent_requests_lead_idx on consent_requests(lead_id
 create or replace function protect_consent_request()
 returns trigger language plpgsql as $consent_request$
 begin
+  if tg_op='DELETE' then raise exception 'CONSENT_REQUEST_DELETE_FORBIDDEN'; end if;
   if row(new.token_hash,new.purpose,new.text_version,new.template_sha256,new.partner_id,new.lead_id,new.company_id,new.company_snapshot,new.created_by,new.created_at,new.expires_at)
      is distinct from
      row(old.token_hash,old.purpose,old.text_version,old.template_sha256,old.partner_id,old.lead_id,old.company_id,old.company_snapshot,old.created_by,old.created_at,old.expires_at) then
@@ -66,7 +67,7 @@ begin
 end;
 $consent_request$;
 drop trigger if exists consent_requests_immutable_guard on consent_requests;
-create trigger consent_requests_immutable_guard before update on consent_requests
+create trigger consent_requests_immutable_guard before update or delete on consent_requests
 for each row execute function protect_consent_request();
 
 create table if not exists consent_records (
@@ -100,6 +101,7 @@ create index if not exists consent_records_company_idx on consent_records(compan
 create or replace function protect_consent_record()
 returns trigger language plpgsql as $consent_record$
 begin
+  if tg_op='DELETE' then raise exception 'CONSENT_RECORD_DELETE_FORBIDDEN'; end if;
   if row(new.request_id,new.lead_id,new.purpose,new.company_id,new.company_snapshot,
          new.subject_name_cipher,new.subject_phone_cipher,new.subject_email_cipher,new.subject_phone_hash,
          new.text_version,new.template_sha256,new.text_sha256,new.text_snapshot,new.granted_at,new.capture_method,new.verification_method)
@@ -119,7 +121,7 @@ begin
 end;
 $consent_record$;
 drop trigger if exists consent_records_immutable_guard on consent_records;
-create trigger consent_records_immutable_guard before update on consent_records
+create trigger consent_records_immutable_guard before update or delete on consent_records
 for each row execute function protect_consent_record();
 
 create table if not exists consent_events (
