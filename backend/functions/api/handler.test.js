@@ -64,23 +64,20 @@ test("does not accept real data while storage is disconnected", async () => {
   assert.equal(JSON.parse(res.body).error, "SERVICE_NOT_CONFIGURED");
 });
 
-test("valid application is stored only through injected repository", async () => {
-  let saved;
-  const repository = { ready: true, insertApplication: async value => (saved = value), insertLead: async value => value };
+test("partner applications fail closed until immutable electronic consent is implemented", async () => {
+  let inserted = false;
+  const repository = { ready: true, insertApplication: async value => { inserted = true; return value; } };
   const security = { encrypt: value => "enc:" + value, contactHash: value => "hmac:" + value, hashOpaque: value => "token-hash:" + value };
   const res = await createHandler({ repository, security })(
-    event("POST", "/partner-applications", { name: "Test User", contact: "+79991234567", email: "partner@example.com", city: "Moscow", role: "agent", consent: true, consentVersion: "partner-application-consent-v2" })
+    event("POST", "/partner-applications", {
+      name: "Test User", contact: "+79991234567", email: "partner@example.com", city: "Moscow", role: "agent",
+      consent: true, consentVersion: "partner-application-consent-v2"
+    })
   );
-  assert.equal(res.statusCode, 201);
-  assert.equal(saved.status, "pending_review");
-  assert.equal(saved.consentVersion, "partner-application-consent-v2");
-  assert.equal(saved.nameCipher, "enc:Test User");
-  assert.equal(saved.contactCipher, "enc:+79991234567");
-  assert.equal(saved.emailCipher, "enc:partner@example.com");
-  assert.equal(saved.emailHash, "hmac:partner@example.com");
-  assert.equal(saved.name, undefined);
+  assert.equal(res.statusCode, 503);
+  assert.equal(JSON.parse(res.body).error, "PARTNER_APPLICATION_E_CONSENT_NOT_CONFIGURED");
+  assert.equal(inserted, false);
 });
-
 test("partner application requires a valid phone as a contact field", async () => {
   let inserted = false;
   const repository = { ready: true, insertApplication: async value => { inserted = true; return value; }, insertLead: async value => value };
