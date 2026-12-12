@@ -63,5 +63,5 @@ export function createClientConsentOtpService({ repository, security, mailer, cl
     return { accepted: true };
   }
 
-  return Object.freeze({ issue, ttlSeconds: OTP_TTL_MS / 1000, maxAttempts: MAX_ATTEMPTS, maxResends: MAX_RESENDS });
+  return Object.freeze({ ready: Boolean(mailer && typeof mailer.send === "function"), issue, ttlSeconds: OTP_TTL_MS / 1000, maxAttempts: MAX_ATTEMPTS, maxResends: MAX_RESENDS });
 }
