@@ -98,13 +98,13 @@ jobs:
           const generated = [];
           for (const file of files) {
             const html = fs.readFileSync(file, "utf8");
-            const re = /<script\\b([^>]*)>([\\s\\S]*?)<\\/script\\s*>/gi;
+            const re = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
             let match;
             let index = 0;
             while ((match = re.exec(html)) !== null) {
               const attrs = match[1];
-              if (/\\bsrc\\s*=/i.test(attrs)) continue;
-              const type = attrs.match(/\\btype\\s*=\\s*["']?([^\\s"'>]+)/i)?.[1]?.toLowerCase();
+              if (/\bsrc\s*=/i.test(attrs)) continue;
+              const type = attrs.match(/\btype\s*=\s*["']?([^\s"'>]+)/i)?.[1]?.toLowerCase();
               if (type && !["module", "text/javascript", "application/javascript"].includes(type)) continue;
               const extension = type === "module" ? "mjs" : "js";
               const target = `/tmp/obektika-${file.replace(/[^a-z0-9]/gi, "-")}-${index++}.${extension}`;
@@ -113,7 +113,7 @@ jobs:
             }
           }
           if (generated.length === 0) throw new Error("No inline JavaScript blocks were found");
-          fs.writeFileSync("/tmp/obektika-inline-js-files.txt", generated.join("\\n") + "\\n");
+          fs.writeFileSync("/tmp/obektika-inline-js-files.txt", generated.join("\n") + "\n");
           console.log(`Extracted ${generated.length} inline JavaScript blocks`);
           NODE
           while IFS= read -r file; do
