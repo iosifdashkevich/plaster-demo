@@ -17,7 +17,7 @@ function makeRepository(queryHandler) {
 test("partner commission projection reads platform distributions and exposes only partner entitlement",async()=>{
  const {repo,calls}=makeRepository((sql,params)=>{
   if(sql.includes("to_regclass('public.company_commission_receipts')"))
-   return {rows:[{receipts:"company_commission_receipts",distributions:"partner_commission_distributions",balance:"company_commission_balance_by_lead",advance_gate_removed:true}]};
+   return {rows:[{receipts:"company_commission_receipts",distributions:"partner_commission_distributions",balance:"company_commission_balance_by_lead",advance_gate_removed:true,approved_pool_policy_ready:true}]};
   if(sql.includes("from deal_commission_terms t join leads l"))
    return {rows:[{lead_id:"lead-1",estimate_amount:"100000",partner_amount:"2000",city:"Москва",object_type:"Квартира",legacy_history:false,platform_received:true}]};
   if(sql.includes("from commission_payments"))
@@ -60,7 +60,7 @@ test("partner projection falls back to historical payout rows without activating
 test("admin settlement projection reads due, received and distributed commission balances",async()=>{
  const {repo}=makeRepository(sql=>{
   if(sql.includes("to_regclass('public.company_commission_receipts')"))
-   return {rows:[{receipts:"company_commission_receipts",distributions:"partner_commission_distributions",balance:"company_commission_balance_by_lead",advance_gate_removed:true}]};
+   return {rows:[{receipts:"company_commission_receipts",distributions:"partner_commission_distributions",balance:"company_commission_balance_by_lead",advance_gate_removed:true,approved_pool_policy_ready:true}]};
   if(sql.includes("from company_commission_balance_by_lead"))
    return {rows:[{lead_id:"lead-1",company_id:"company-1",partner_id:"partner-1",estimate_amount:"100000",
     total_pool_percent:"6",partner_amount:"2000",pool_due:"6000",pool_received:"6000",pool_outstanding:"0",
