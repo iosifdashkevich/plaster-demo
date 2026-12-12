@@ -17,7 +17,29 @@ alter table document_versions drop constraint if exists document_versions_review
 alter table document_versions add constraint document_versions_review_status_check
   check (review_status in ('pending_review','approved','rejected'));
 
-alter table document_versions drop constraint if exists document_versions_check4;
+-- The original "available" gate was created as an unnamed CHECK constraint.
+-- Never rely on PostgreSQL's generated check4/check7 numbering: locate the exact
+-- semantic predicate and replace only that gate, preserving the independent
+-- scan_completed_at and uploaded_at integrity checks.
+do $replace_available_gate$
+declare
+  available_gate_name text;
+begin
+  select conname into available_gate_name
+  from pg_constraint
+  where conrelid = 'public.document_versions'::regclass
+    and contype = 'c'
+    and pg_get_constraintdef(oid) ~* 'upload_status.*available.*scan_status.*clean.*review_status.*approved';
+
+  if available_gate_name is null then
+    raise exception 'DOCUMENT_AVAILABLE_GATE_NOT_FOUND';
+  end if;
+
+  execute format('alter table public.document_versions drop constraint %I', available_gate_name);
+end;
+$replace_available_gate$;
+
+alter table document_versions drop constraint if exists document_versions_available_review_check;
 alter table document_versions add constraint document_versions_available_review_check
   check (upload_status <> 'available' or (scan_status in ('clean','not_scanned') and review_status='approved'));
 
