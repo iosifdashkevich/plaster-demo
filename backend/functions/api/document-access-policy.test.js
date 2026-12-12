@@ -159,13 +159,15 @@ test("admin-only, deleted and unknown-audience documents are never disclosed to 
     "lead-scoped partner documents must always reference a lead");
 });
 
-test("only administrator can review a document and approval is bound to a clean pending version", () => {
+test("only administrator can review a clean or unscanned pending version", () => {
   const document = { documentId: "doc-1" };
   const version = { scanStatus: "clean", reviewStatus: "pending_review" };
+  const unscannedVersion = { scanStatus: "not_scanned", reviewStatus: "pending_review" };
   assert.equal(canReviewDocument(admin, document), true);
   assert.equal(canReviewDocument(partner, document), false);
   assert.equal(canSetVersionReviewStatus(admin, version, "approved"), true);
+  assert.equal(canSetVersionReviewStatus(admin, unscannedVersion, "approved"), true);
   assert.equal(canSetVersionReviewStatus(admin, { ...version, scanStatus: "pending" }, "approved"), false);
   assert.equal(canSetVersionReviewStatus(admin, { ...version, reviewStatus: "approved" }, "rejected"), false);
-  assert.equal(canSetVersionReviewStatus(partner, version, "approved"), false);
+  assert.equal(canSetVersionReviewStatus(partner, unscannedVersion, "approved"), false);
 });
