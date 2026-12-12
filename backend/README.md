@@ -380,3 +380,13 @@ It requires the same backend-only PostgreSQL, PII encryption/HMAC, and configure
 - Supported dispositions are retain, legal_review, and approve_erasure_review. The last one is explicitly only a review outcome and still returns deletionAuthorized=false; a distinct future erasure authorization and version-aware storage workflow would be required.
 - Added regression coverage for independence, policy version, legal hold, timestamps, audit reference, reason/disposition consistency, and the non-deletion boundary.
 - The module is isolated and is not connected to DB/API/storage or any scheduler. No legal retention period is assumed and no deletion, migration, cloud setting or production behavior is enabled.
+
+
+### Client email OTP — implementation boundary (12 Dec 2026)
+
+- Client email is currently optional in the `client_processing` consent endpoint. A supplied address is encrypted, but it is not verified; it must never be treated as proof of mailbox control.
+- The PostgreSQL integration suite contains synthetic fixtures that insert `consent_records` with `verification_method='email_otp'` directly to exercise downstream authorization rules. These fixtures deliberately bypass OTP issuance and verification and are not evidence that a real OTP flow exists.
+- No client OTP challenge table, request/verify API route, code HMAC, expiry/attempt counter, resend invalidation or atomic one-time consumption is implemented. The only current OTP-looking protection is the generic IP/route rate-limit bucket; it does not provide per-email or per-lead challenge controls.
+- Company-transfer consent confirmation and assignment remain fail-closed. Do not set `verification_method='email_otp'` from request fields or from a test fixture in production code.
+- The implementation sequence is: mandatory client email in an approved consent-text version; purpose/lead/email-bound challenge; random short numeric code stored only as a keyed hash; short TTL and bounded attempts/resends; NotiSend delivery; atomic verify-and-consume; immutable consent evidence; PostgreSQL concurrency and abuse tests. Do not reuse account verification/reset tokens.
+- Keep all consent templates inactive and `PERSONAL_DATA_INTAKE_ENABLED=false` until legal approval, deployment pages, localization, infrastructure and security gates are closed.
