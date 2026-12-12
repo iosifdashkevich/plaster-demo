@@ -38,4 +38,5 @@ $("resetForm").addEventListener("submit",async event=>{event.preventDefault();co
 $("forgotForm").addEventListener("submit",async event=>{event.preventDefault();const button=event.submitter;button.disabled=true;try{await api("/auth/password/forgot",{email:$("forgotEmail").value});status("Если адрес зарегистрирован и подтверждён, инструкция будет отправлена на почту.");}catch(error){status(error.message,true);}finally{button.disabled=false;}});
 $("resendForm").addEventListener("submit",async event=>{event.preventDefault();const button=event.submitter;button.disabled=true;try{await api("/auth/email/verification/resend",{email:$("resendEmail").value});status("Если аккаунт ожидает подтверждения, письмо будет отправлено на указанный адрес.");}catch(error){status(error.message,true);}finally{button.disabled=false;}});
 })();
-</script></body></html>
+</script><footer style="max-width:900px;margin:24px auto;padding:12px 16px;text-align:center;color:#69766c;font:12px/1.5 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif"><a href="./privacy.html" style="color:#426c50;font-weight:700">Политика обработки персональных данных OBEKTIKA</a></footer>
+</body></html>
