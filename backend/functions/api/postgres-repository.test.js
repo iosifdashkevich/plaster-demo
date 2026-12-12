@@ -1543,7 +1543,7 @@ test("consent OTP challenge creation serializes on the consent request and store
         expires_at:"2026-12-12T12:00:00.000Z",consumed_at:null}]};
     if(q.startsWith("select count(*)::int as total"))return {rowCount:1,rows:[{total:1}]};
     return {rowCount:1,rows:[]};
-  }};
+  },release:()=>{}};
   const pool={connect:async()=>client,query:client.query};
   const repository=createPostgresRepository({pool,security:{...security,contactHash:value=>"email-hash:"+value}});
   const result=await repository.createConsentOtpChallenge({
