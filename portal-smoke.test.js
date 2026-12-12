@@ -537,7 +537,7 @@ test("electronic consent templates and server routes are separate by purpose",()
 
 test("client consent inline script parses and the checkbox is not preselected",()=>{
  const page=fs.readFileSync(new URL("./consent.html",import.meta.url),"utf8");
- const script=page.match(/<script>([\\s\\S]*?)<\\/script>/);
+ const script=page.match(/<script>([\s\S]*?)<\/script>/);
  assert.ok(script,"consent page inline script exists");
  assert.doesNotThrow(()=>new vm.Script(script[1]));
  assert.match(page,/<input id="consent" type="checkbox" required>/);
