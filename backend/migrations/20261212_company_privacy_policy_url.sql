@@ -7,7 +7,7 @@ do $$
 begin
   if not exists (
     select 1 from pg_constraint
-    where conrelid='public.companies'::regclass
+    where conrelid=to_regclass('companies')
       and conname='companies_privacy_policy_url_https_check'
   ) then
     alter table companies
