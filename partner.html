@@ -224,9 +224,9 @@ async function uploadPartnerDocument(event){
   message.textContent="Файл загружен в закрытое хранилище. Сервер проверяет целостность и выполняет доступную проверку безопасности.";
   const completion=await api("/documents/"+encodeURIComponent(intent.documentId)+"/versions/"+encodeURIComponent(intent.versionId)+"/complete-upload",{method:"POST",body:"{}"});
   form.reset();
-  message.textContent=completion.releaseMode==="manual_review"
-    ?"Файл сохранён в закрытом карантине. Он станет доступен участникам сделки после проверки администратором OBEKTIKA. Антивирусная проверка не выполнялась."
-    :"Файл проверен и размещён в закрытом хранилище. Доступ получают только участники сделки с соответствующими правами.";
+  message.textContent=completion.scanStatus==="not_scanned"
+    ?"Файл опубликован в закрытом хранилище после проверки целостности. Антивирусная проверка не выполнялась; доступ есть только у участников сделки с соответствующими правами."
+    :"Файл проверен антивирусом и размещён в закрытом хранилище. Доступ есть только у участников сделки с соответствующими правами.";
   await loadPartnerDocuments();
  }catch(error){
   const messages={DOCUMENT_STORAGE_NOT_CONFIGURED:"Закрытое хранилище документов ещё не подключено на сервере.",DOCUMENT_HASHING_NOT_CONFIGURED:"Серверная проверка целостности не настроена.",DOCUMENT_HASHING_UNAVAILABLE:"Не удалось проверить целостность файла.",DOCUMENT_UPLOAD_REJECTED:"Файл не прошёл проверку содержимого и не был открыт участникам сделки.",DOCUMENT_AUTO_RELEASE_COPY_FAILED:"Файл проверен, но не удалось завершить безопасное размещение. Повторите завершение загрузки позже.",DOCUMENT_AUTO_RELEASE_FAILED:"Не удалось завершить автоматическую публикацию файла. Повторите попытку позже.",DOCUMENT_AUTO_RELEASE_NOT_CONFIGURED:"Автоматическая загрузка пока не настроена на сервере.",DOCUMENT_REGISTRY_MIGRATION_REQUIRED:"Сначала требуется установить миграцию реестра документов.",DOCUMENT_BINARY_UPLOAD_FAILED:"Не удалось передать файл в хранилище. Повторите попытку."};
