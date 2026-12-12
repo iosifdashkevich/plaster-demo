@@ -1008,7 +1008,10 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           return response(409,{error:"CONSENT_TEXT_VERSION_MISMATCH"},origin);
         const clientName=cleanString(body.clientName,120);
         const clientPhone=cleanString(body.clientPhone,40);
+        const clientEmail=cleanString(body.clientEmail,180).toLowerCase();
         if(clientName.length<2 || !validPhone(clientPhone))return response(400,{error:"CLIENT_CONTACT_INVALID"},origin);
+        if(request.purpose==="client_processing" && clientEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clientEmail))
+          return response(400,{error:"CLIENT_EMAIL_INVALID"},origin);
         const company=request.companySnapshot||{};
         const replacements={
           "{{SUBJECT_NAME}}":clientName,
@@ -1029,7 +1032,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           grantedAt,clientName,clientPhone,phoneHash:security.contactHash(clientPhone),
           clientNameCipher:security.encrypt(clientName),
           clientPhoneCipher:security.encrypt(clientPhone),
-          clientEmailCipher:request.purpose==="client_processing"&&cleanString(body.clientEmail,180)?security.encrypt(cleanString(body.clientEmail,180).toLowerCase()):null,
+          clientEmailCipher:request.purpose==="client_processing"&&clientEmail?security.encrypt(clientEmail):null,
           city:cleanString(body.city,100),objectType:cleanString(body.objectType,80),
           requestedService:cleanString(body.requestedService,160),
           budgetAmount:Number.isSafeInteger(body.budgetAmount)&&body.budgetAmount>=0?body.budgetAmount:0
