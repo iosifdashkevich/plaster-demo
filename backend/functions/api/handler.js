@@ -1076,7 +1076,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           otpCode,
           city:cleanString(body.city,100),objectType:cleanString(body.objectType,80),
           requestedService:cleanString(body.requestedService,160),
-          budgetAmount:Number.isSafeInteger(body.budgetAmount)&&body.budgetAmount>=0?body.budgetAmount:0
+          budgetAmount:0
         });
         if(result.otpInvalid)return response(400,{error:"CLIENT_EMAIL_OTP_INVALID_OR_EXPIRED",message:"Код неверный, истёк или больше не действует. Запросите новый код."},origin);
         if(result.identityVerificationRequired)return response(503,{error:"CLIENT_EMAIL_OTP_NOT_CONFIGURED",message:"Независимая проверка email клиента не настроена."},origin);
