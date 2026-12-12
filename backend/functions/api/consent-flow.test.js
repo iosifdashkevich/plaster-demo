@@ -79,7 +79,7 @@ test("client_processing confirmation passes OTP to repository and never trusts c
  const res=await handler(event("POST","/consent/confirm",{
   token:"B".repeat(43),consent:true,consentVersion:"client-processing-v1",templateSha256:"b".repeat(64),
   clientName:"Synthetic Client",clientPhone:"+79990000001",clientEmail:"synthetic@example.test",otpCode:"123456",
-  city:"Тестовый город",objectType:"Квартира",requestedService:"Отделка",
+  city:"Тестовый город",objectType:"Квартира",requestedService:"Отделка",budgetAmount:100000,
   emailOtpVerified:true,verification_method:"email_otp"
  }));
  assert.equal(res.statusCode,503);
@@ -87,6 +87,7 @@ test("client_processing confirmation passes OTP to repository and never trusts c
  assert.equal(confirmed.otpCode,"123456");
  assert.equal(confirmed.clientEmailCipher,"enc:synthetic@example.test");
  assert.equal(Object.hasOwn(confirmed,"emailOtpVerified"),false);
+ assert.equal(confirmed.budgetAmount,0);
 });
 
 test("admin creates a recipient-bound company transfer consent request",async()=>{
