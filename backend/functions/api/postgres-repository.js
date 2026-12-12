@@ -772,7 +772,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const lead = await client.query("select status,company_id,partner_id,consent_version,consent_at from leads where lead_id=$1 for update",[leadId]);
       if (!lead.rowCount) return null;
       const row = lead.rows[0];
-      if (row.consent_version !== "partner-referral-consent-v2" || !row.consent_at) return { consentInvalid: true, currentStatus: row.status };
+      if (!["partner-referral-consent-v2", "partner-referral-consent-v3"].includes(row.consent_version) || !row.consent_at) return { consentInvalid: true, currentStatus: row.status };
       if (row.status !== "approved" || row.company_id) return { conflict: true, currentStatus: row.status };
       const contracts = await client.query("select 1 from lead_contract_clearances where lead_id=$1 and platform_contract_number<>'' and partner_contract_number<>'' and platform_contract_date is not null and partner_contract_date is not null",[leadId]);
       if (!contracts.rowCount) return { contractsMissing: true, currentStatus: row.status };
