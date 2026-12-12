@@ -1889,24 +1889,33 @@ test("commission receipt and partner distribution writes reject non-admin caller
 });
 
 
-test("admin lead transfer requires a separate client-consent evidence confirmation and reference",async()=>{
+test("admin cannot substitute a free-text attestation for client consent to a named company",async()=>{
  const leadId="123e4567-e89b-42d3-a456-426614174000";
  const companyId="223e4567-e89b-42d3-a456-426614174000";
  let assignment;
  const repository={ready:true,insertApplication:async()=>({}),insertLead:async()=>({}),
-  assignLeadToCompany:async(id,company,details)=>(assignment={id,company,details},{leadId:id,companyId:company,status:"transferred"})};
+  assignLeadToCompany:async(...args)=>(assignment=args,{leadId,companyId,status:"transferred"})};
  const auth={requireAdmin:async()=>({userId:"admin-user"})};
  const handler=createHandler({repository,auth,security:testSecurity});
- const missing=await handler(event("PATCH",`/admin/leads/${leadId}/company`,{companyId}));
- assert.equal(missing.statusCode,400);
- assert.equal(JSON.parse(missing.body).error,"CLIENT_CONSENT_EVIDENCE_REQUIRED");
- assert.equal(assignment,undefined);
- const accepted=await handler(event("PATCH",`/admin/leads/${leadId}/company`,{
-  companyId,consentEvidenceConfirmed:true,consentEvidenceReference:"Signed paper consent, 12.12.2026, original retained by partner"
+ const res=await handler(event("PATCH",`/admin/leads/${leadId}/company`,{
+  companyId,consentEvidenceConfirmed:true,consentEvidenceReference:"Signed paper consent, original retained by partner"
  }));
- assert.equal(accepted.statusCode,200);
- assert.equal(assignment.details.consentEvidenceConfirmed,true);
- assert.match(assignment.details.consentEvidenceReference,/Signed paper consent/);
+ assert.equal(res.statusCode,503);
+ assert.equal(JSON.parse(res.body).error,"CLIENT_CONSENT_REGISTRY_NOT_CONFIGURED");
+ assert.equal(assignment,undefined);
+});
+
+test("partner cannot submit client personal data before client-origin electronic consent flow exists",async()=>{
+ let inserted=false;
+ const repository={ready:true,insertApplication:async()=>({}),insertLead:async()=>{inserted=true;}};
+ const auth={requirePartner:async()=>({partnerId:"partner-1",status:"active"})};
+ const handler=createHandler({repository,auth,security:testSecurity});
+ const res=await handler(event("POST","/partner-leads",{
+  clientName:"Synthetic Client",clientPhone:"+79990000002",consent:true,consentVersion:"partner-referral-consent-v3"
+ }));
+ assert.equal(res.statusCode,503);
+ assert.equal(JSON.parse(res.body).error,"CLIENT_CONSENT_FLOW_NOT_CONFIGURED");
+ assert.equal(inserted,false);
 });
 
 
