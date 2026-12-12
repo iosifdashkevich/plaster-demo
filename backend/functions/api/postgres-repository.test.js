@@ -1300,6 +1300,8 @@ test("company and partner tenant queries stop exposing lead data and files after
   const repository=createPostgresRepository({pool,security});
   await repository.listCompanyLeads("company-1",{limit:25,offset:0});
   await repository.listCompanyDocuments("company-1",{includeLeadDocuments:true,limit:25,offset:0});
+  await repository.listCompanyDealReports("company-1",{limit:25,offset:0});
+  await repository.listCompanyLeadEvents("company-1","lead-1",{limit:25});
   await repository.listPartnerDocuments("partner-1",{limit:25,offset:0});
   await repository.getDocumentUploadIntent({documentId:"doc-1",versionId:"version-1",actorRole:"company",tenantId:"company-1",userId:"company-user"});
   await repository.getDocumentUploadIntent({documentId:"doc-2",versionId:"version-2",actorRole:"partner",tenantId:"partner-1",userId:"partner-user"});
@@ -1312,6 +1314,12 @@ test("company and partner tenant queries stop exposing lead data and files after
   const companyDocs=pool.calls.find(call=>call.sql.includes("from documents d")&&call.sql.includes("d.company_id=$1"));
   assert.ok(companyDocs.sql.includes("cp.purpose='client_processing' and cp.status='active'"));
   assert.ok(companyDocs.sql.includes("ct.purpose='company_transfer'"));
+  const companyReports=pool.calls.find(call=>call.sql.includes("from company_deal_reports r join leads l"));
+  assert.ok(companyReports.sql.includes("cp.purpose='client_processing' and cp.status='active'"));
+  assert.ok(companyReports.sql.includes("ct.purpose='company_transfer'"));
+  const companyHistory=pool.calls.filter(call=>call.sql.includes("from lead_status_events e")||call.sql.includes("from company_deal_reports r join leads l")||call.sql.includes("from verified_payments p join leads l"));
+  assert.equal(companyHistory.length,3);
+  assert.ok(companyHistory.every(call=>call.sql.includes("ct.verification_method='email_otp'")));
   const partnerDocs=pool.calls.find(call=>call.sql.includes("from documents d")&&call.sql.includes("d.partner_id=$1"));
   assert.ok(partnerDocs.sql.includes("cp.purpose='client_processing' and cp.status='active'"));
   const uploadCompany=pool.calls.find(call=>call.sql.includes("d.company_id=$3"));
