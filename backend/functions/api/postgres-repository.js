@@ -221,9 +221,10 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
          request.template_sha256.trim()!==record.templateSha256 ||
          request.text_version!==record.textVersion)return {templateChanged:true};
       if(!record.textSnapshot || crypto.createHash("sha256").update(record.textSnapshot,"utf8").digest("hex")!==record.textSha256 || !/^[0-9a-f]{64}$/.test(record.revocationTokenHash||""))return {textIntegrityError:true};
-      // Defense in depth: no caller may create recipient-transfer evidence from link possession alone.
-      // The HTTP handler is also fail-closed; this repository guard remains until atomic OTP consumption exists.
-      if(request.purpose==="company_transfer")return {identityVerificationRequired:true};
+      // Defense in depth: link possession is not independent mailbox verification.
+      // Both consent purposes remain blocked until OTP verification is atomically consumed here.
+      if(request.purpose==="client_processing" || request.purpose==="company_transfer")
+        return {identityVerificationRequired:true};
 
       let leadId=request.lead_id;
       let subjectNameCipher=null,subjectPhoneCipher=null,subjectEmailCipher=null,subjectPhoneHash=null;
