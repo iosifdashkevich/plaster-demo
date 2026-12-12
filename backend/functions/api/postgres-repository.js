@@ -289,6 +289,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
        join leads l on l.lead_id=r.lead_id
        join companies c on c.company_id=r.company_id and c.status='active'
          and c.representative_verification_status='verified'
+         and c.privacy_policy_url=r.company_snapshot->>'privacyPolicyUrl'
        where r.request_id=$1 and r.purpose='company_transfer'
          and r.consumed_at is null and r.expires_at>now()
          and l.status='approved' and l.company_id is null
