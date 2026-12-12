@@ -489,6 +489,28 @@ test("commission contract and acceptance dates reject backdating but allow today
   assert.equal(saved,1);
 });
 
+test("commission milestones require admin and accept only today or future dates", async () => {
+  const today=currentDateInTimeZone();
+  const isoDate=today+"T12:00:00.000Z";
+  let saved=0;
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    recordCommissionMilestones:async (id,input)=>(saved++,{leadId:id,...input})};
+  const security={encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x};
+  const leadId="123e4567-e89b-12d3-a456-426614174000";
+  const path="/admin/leads/"+leadId+"/commission-milestones";
+  const denied=await createHandler({repository,auth:{requireAdmin:async()=>null},security})(event("PATCH",path,{contractSignedAt:isoDate}));
+  assert.equal(denied.statusCode,401);
+  const handler=createHandler({repository,auth:{requireAdmin:async()=>({userId:"admin-milestone-test"})},security});
+  const empty=await handler(event("PATCH",path,{}));
+  assert.equal(empty.statusCode,400);
+  const past=await handler(event("PATCH",path,{contractSignedAt:"2000-01-01T12:00:00.000Z"}));
+  assert.equal(past.statusCode,400);
+  assert.equal(saved,0);
+  const ok=await handler(event("PATCH",path,{contractSignedAt:isoDate}));
+  assert.equal(ok.statusCode,200);
+  assert.equal(saved,1);
+});
+
 test("commission payment dates reject backdating and allow today or later", async () => {
   const today=currentDateInTimeZone();
   const shift=(value,days)=>{const d=new Date(value+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10)};
@@ -587,4 +609,43 @@ test("admin can attach an INN registry profile to an existing company without re
   assert.equal(updated.companyProfile.legalAddressCipher,"encrypted:Москва");
   assert.equal(updated.companyProfile.representativeNameCipher,"encrypted:Иван Иванов");
   assert.equal(created,false);
+});
+
+test("notifications are scoped to authenticated user and return unread count", async () => {
+  let requestedUser, requestedPage;
+  const repository = { ready:true, insertApplication:async x=>x, insertLead:async x=>x,
+    listNotifications:async (userId,options)=>{requestedUser=userId;requestedPage=options;return {
+      items:[{notificationId:"00000000-0000-4000-8000-000000000001",title:"Новая заявка",body:"Поступила новая заявка",actionPath:"/admin/leads",readAt:null}],
+      total:4,unreadCount:2
+    };}};
+  const auth={requireRole:async (_event,roles)=>{assert.deepEqual(roles,["admin","partner","company"]);return {userId:"user-1",role:"partner"};}};
+  const res=await createHandler({repository,auth,security:{encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x}})({
+    ...event("GET","/notifications"),queryStringParameters:{userId:"user-2",limit:"500",offset:"999999999"}
+  });
+  assert.equal(res.statusCode,200);
+  assert.equal(requestedUser,"user-1");
+  assert.deepEqual(requestedPage,{limit:100,offset:1_000_000});
+  assert.equal(JSON.parse(res.body).unreadCount,2);
+});
+
+test("notifications reject unauthenticated requests", async () => {
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,listNotifications:async()=>{throw new Error("must not run");}};
+  const res=await createHandler({repository,auth:{requireRole:async()=>null},security:{encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x}})(event("GET","/notifications"));
+  assert.equal(res.statusCode,401);
+});
+
+test("notification read operations always use the authenticated user scope", async () => {
+  let readArgs,allArgs;
+  const repository={ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    markNotificationRead:async(...args)=>(readArgs=args,{notificationId:args[1],readAt:args[2]}),
+    markAllNotificationsRead:async(...args)=>(allArgs=args,{updated:3})};
+  const auth={requireRole:async()=>({userId:"user-A",role:"company"})};
+  const handler=createHandler({repository,auth,security:{encrypt:x=>x,contactHash:x=>x,hashOpaque:x=>x}});
+  const read=await handler(event("PATCH","/notifications/00000000-0000-4000-8000-000000000001/read"));
+  assert.equal(read.statusCode,200);
+  assert.equal(readArgs[0],"user-A");
+  assert.equal(readArgs[1],"00000000-0000-4000-8000-000000000001");
+  const all=await handler(event("POST","/notifications/read-all"));
+  assert.equal(all.statusCode,200);
+  assert.equal(allArgs[0],"user-A");
 });

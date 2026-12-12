@@ -5,6 +5,8 @@ import crypto from "node:crypto";
 import pg from "pg";
 import { createPostgresRepository } from "./postgres-repository.js";
 import { createPostgresAuthStores } from "./postgres-auth-store.js";
+import { createAuthService } from "./auth.js";
+import { createOpaqueSessionToken, hashSessionToken } from "./security.js";
 
 const connectionString = process.env.TEST_DATABASE_URL;
 const integration = test("PostgreSQL integration: onboarding, lead dedupe, transitions and partner isolation", { skip: !connectionString }, async t => {
@@ -129,18 +131,121 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(companyUser.role, "company");
   assert.equal(companyUser.companyId, companyId);
   assert.equal(companyUser.status, "active");
+
+  // Real PostgreSQL notification isolation: one account cannot list or mark another
+  // account's notification, even when it knows the notification UUID.
+  const partnerUserRow = await pool.query("select user_id from users where partner_id=$1 and role='partner' and active=true", [activated.partnerId]);
+  assert.equal(partnerUserRow.rowCount, 1);
+  const partnerUserId = partnerUserRow.rows[0].user_id;
+  // A partner may have multiple active staff accounts; archived/inactive accounts must never receive new notices.
+  const secondaryPartnerUserId = crypto.randomUUID();
+  const inactivePartnerUserId = crypto.randomUUID();
+  await pool.query(
+    `insert into users(user_id,email_hash,email_cipher,password_hash,role,partner_id,active)
+     values ($1,$2,$3,$4,'partner',$6,true),($5,$7,$8,$9,'partner',$6,false)`,
+    [secondaryPartnerUserId,"synthetic-secondary-partner-user","secondary@example.test","synthetic-password-hash",
+     inactivePartnerUserId,activated.partnerId,"synthetic-inactive-partner-user","inactive@example.test","synthetic-password-hash"]
+  );
+  const notificationId = await repository.createNotification({
+    recipientUserId: partnerUserId, recipientRole: "partner", eventType: "integration.test",
+    title: "Synthetic notification", body: "PostgreSQL recipient isolation test",
+    entityType: "lead", entityId: leadId, actionPath: "/partner/leads",
+    dedupeKey: "integration.notification:" + partnerUserId, createdAt: now
+  });
+  assert.ok(notificationId);
+  const duplicateNotificationId=await repository.createNotification({
+    recipientUserId:partnerUserId,recipientRole:"partner",eventType:"integration.test",
+    title:"Duplicate must be ignored",body:"This duplicate must not create another row",
+    entityType:"lead",entityId:leadId,actionPath:"/partner/leads",
+    dedupeKey:"integration.notification:"+partnerUserId,createdAt:now
+  });
+  assert.equal(duplicateNotificationId,null);
+  const partnerNotifications = await repository.listNotifications(partnerUserId, { limit: 10, offset: 0 });
+  assert.ok(partnerNotifications.total >= 1);
+  assert.equal(partnerNotifications.items.some(item => item.notificationId === notificationId), true);
+  assert.equal(partnerNotifications.items.filter(item=>item.eventType==="integration.test").length,1);
+  const companyNotifications = await repository.listNotifications(companyUser.userId, { limit: 10, offset: 0 });
+  assert.equal(companyNotifications.total, 0);
+  assert.equal(await repository.markNotificationRead(companyUser.userId, notificationId, now), null);
+  const unreadBeforeForeignBulkRead = (await repository.listNotifications(partnerUserId, { limit: 10, offset: 0 })).unreadCount;
+  assert.ok(unreadBeforeForeignBulkRead >= 1);
+  assert.deepEqual(await repository.markAllNotificationsRead(companyUser.userId, now), { updated: 0 });
+  assert.equal((await repository.listNotifications(partnerUserId, { limit: 10, offset: 0 })).unreadCount, unreadBeforeForeignBulkRead);
+  assert.equal((await repository.listNotifications(inactivePartnerUserId,{limit:10,offset:0})).total,0);
+  const ownRead=await repository.markNotificationRead(partnerUserId,notificationId,now);
+  assert.ok(ownRead?.readAt);
+  assert.equal((await repository.markNotificationRead(partnerUserId,notificationId,new Date(Date.parse(now)+5000).toISOString())).readAt,ownRead.readAt);
   const clearance = await repository.saveLeadContractClearance(leadId, {
     platformContractNumber: "PL-TEST-001", platformContractDate: now.slice(0,10),
     partnerContractNumber: "PT-TEST-001", partnerContractDate: now.slice(0,10),
     actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 1500).toISOString()
   });
   assert.equal(clearance.contractsRecorded, true);
+  const signedAt = new Date(Date.parse(now) + 13000).toISOString();
+  const acceptedAt = new Date(Date.parse(now) + 14000).toISOString();
   const commissionTerms = await repository.saveCommissionTerms(leadId, {
     estimateAmount: 100000, totalPoolPercent: 6, adminPercent: 4, partnerPercent: 2,
-    companyId, customerAdvanceRequired: 0, contractSignedAt: null, objectAcceptedAt: null,
+    companyId, customerAdvanceRequired: 0, contractSignedAt: signedAt, objectAcceptedAt: acceptedAt,
     actorSubject: "integration-admin", confirmedAt: new Date(Date.parse(now) + 1600).toISOString()
   });
   assert.equal(commissionTerms.partnerAmount, 2000);
+  const recordedMilestones=await repository.recordCommissionMilestones(leadId,{
+    contractSignedAt:signedAt,objectAcceptedAt:acceptedAt,actorSubject:"integration-admin",
+    recordedAt:new Date(Date.parse(now)+1700).toISOString()
+  });
+  assert.equal(recordedMilestones.contractSignedAt,signedAt);
+  assert.equal(recordedMilestones.objectAcceptedAt,acceptedAt);
+  const changedMilestone=await repository.recordCommissionMilestones(leadId,{
+    contractSignedAt:new Date(Date.parse(signedAt)+86400000).toISOString(),objectAcceptedAt:null,
+    actorSubject:"integration-admin",recordedAt:new Date(Date.parse(now)+1750).toISOString()
+  });
+  assert.equal(changedMilestone.reason,"COMMISSION_MILESTONE_ALREADY_RECORDED");
+
+  // A fresh lead proves the repository rejects object acceptance dated before
+  // contract signature, independently of the immutable-milestone check above.
+  const chronologyLeadId=crypto.randomUUID();
+  await repository.insertLead({
+    leadId:chronologyLeadId,partnerId:activated.partnerId,clientNameCipher:security.encrypt("Chronology Test Client"),
+    clientPhoneCipher:security.encrypt("+70000000002"),phoneHash:"synthetic-chronology-phone-hash",
+    city:"Москва",objectType:"apartment",requestedService:"renovation",budgetAmount:0,
+    consentAt:now,consentVersion:"partner-referral-consent-v2",referralTokenHash:null,status:"submitted",
+    createdAt:new Date(Date.parse(now)+3000).toISOString()
+  });
+  const chronologyApproved=await repository.reviewLead(chronologyLeadId,{
+    status:"approved",note:"Chronology integration test",reviewerSubject:"integration-admin",
+    reviewedAt:new Date(Date.parse(now)+3100).toISOString(),allowedPreviousStatuses:["submitted"]
+  });
+  assert.equal(chronologyApproved.status,"approved");
+  await repository.saveCommissionTerms(chronologyLeadId,{
+    estimateAmount:50000,totalPoolPercent:6,adminPercent:4,partnerPercent:2,
+    companyId,customerAdvanceRequired:0,contractSignedAt:null,objectAcceptedAt:null,
+    actorSubject:"integration-admin",confirmedAt:new Date(Date.parse(now)+3200).toISOString()
+  });
+  const laterSignature=new Date(Date.parse(now)+3*86400000).toISOString();
+  const earlierAcceptance=new Date(Date.parse(now)+2*86400000).toISOString();
+  const invalidChronology=await repository.recordCommissionMilestones(chronologyLeadId,{
+    contractSignedAt:laterSignature,objectAcceptedAt:earlierAcceptance,
+    actorSubject:"integration-admin",recordedAt:new Date(Date.parse(now)+3300).toISOString()
+  });
+  assert.equal(invalidChronology.conflict,true);
+  assert.equal(invalidChronology.reason,"OBJECT_ACCEPTANCE_CANNOT_PRECEDE_CONTRACT");
+  const chronologyTerms=await pool.query(
+    "select contract_signed_at,object_accepted_at from deal_commission_terms where lead_id=$1",[chronologyLeadId]
+  );
+  assert.equal(chronologyTerms.rows[0].contract_signed_at,null);
+  assert.equal(chronologyTerms.rows[0].object_accepted_at,null);
+
+
+  // Partner commission projection must expose only that partner's approved amount and milestones.
+  const partnerCommission = await repository.getPartnerCommission(activated.partnerId);
+  const partnerCommissionForLead = partnerCommission.find(item => item.leadId === leadId);
+  assert.ok(partnerCommissionForLead);
+  assert.equal(partnerCommissionForLead.partnerPercent, 2);
+  assert.equal(partnerCommissionForLead.partnerCommission, 2000);
+  for (const secretField of ["totalPoolPercent", "adminPercent", "adminAmount", "adminCommission", "adminResidual"]) {
+    assert.equal(Object.hasOwn(partnerCommissionForLead, secretField), false, "partner commission must not expose " + secretField);
+  }
+  assert.deepEqual(await repository.getPartnerCommission(crypto.randomUUID()), []);
   const assigned = await repository.assignLeadToCompany(leadId, companyId, {
     actorSubject: "integration-admin", assignedAt: new Date(Date.parse(now) + 2000).toISOString()
   });
@@ -149,6 +254,9 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(companyLeads.total, 1);
   assert.equal(companyLeads.items[0].clientPhone, "+70000000001");
   assert.equal(companyLeads.items[0].consentVersion, "partner-referral-consent-v2");
+  for (const commissionField of ["totalPoolPercent", "adminPercent", "adminAmount", "partnerPercent", "partnerAmount"]) {
+    assert.equal(Object.hasOwn(companyLeads.items[0], commissionField), false, "company lead projection must not expose " + commissionField);
+  }
   const isolatedCompanyLeads = await repository.listCompanyLeads(crypto.randomUUID(), { limit: 20, offset: 0 });
   assert.equal(isolatedCompanyLeads.total, 0);
   const accepted = await repository.updateCompanyLead(leadId, companyId, {
@@ -218,6 +326,34 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     referenceCipher:security.encrypt("synthetic-bank-reference-001"),referenceHash:security.hashOpaque("synthetic-bank-reference-001"),
     actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+9000).toISOString()});
   assert.equal(verified.amount,50000);assert.equal(verified.totalPaid,50000);
+  const firstPayableNotices=(await repository.listNotifications(partnerUserId,{limit:100,offset:0})).items
+    .filter(item=>item.eventType==="commission.partner_first_payable"&&item.entityId===leadId);
+  assert.equal(firstPayableNotices.length,1);
+  assert.match(firstPayableNotices[0].body,/первой выплат/i);
+  const secondaryFirstPayable=(await repository.listNotifications(secondaryPartnerUserId,{limit:100,offset:0})).items
+    .filter(item=>item.eventType==="commission.partner_first_payable"&&item.entityId===leadId);
+  assert.equal(secondaryFirstPayable.length,1);
+  assert.equal((await repository.listNotifications(inactivePartnerUserId,{limit:100,offset:0})).items
+    .some(item=>item.eventType==="commission.partner_first_payable"&&item.entityId===leadId),false);
+  // Further verified customer payments after the threshold must not create another eligibility notice.
+  const followupReport=await repository.insertCompanyDealReport(leadId,companyId,{
+    contactedAt:new Date(Date.parse(now)+9200).toISOString(),estimateAmount:100000,
+    contractAmount:100000,paymentAmount:1000,paymentDate:"2026-12-08",
+    noteCipher:security.encrypt("Synthetic follow-up installment")
+  },{actorSubject:"synthetic-company-user",createdAt:new Date(Date.parse(now)+9300).toISOString()});
+  const followupReview=await repository.reviewCompanyDealReport(followupReport.reportId,{
+    status:"confirmed",note:"Synthetic follow-up approved",reviewerSubject:"integration-admin",
+    reviewedAt:new Date(Date.parse(now)+9400).toISOString()
+  });
+  assert.equal(followupReview.status,"confirmed");
+  const followupPayment=await repository.registerVerifiedPayment({reportId:followupReport.reportId,amount:1000,paymentDate:"2026-12-08",
+    referenceCipher:security.encrypt("synthetic-followup-bank-reference"),referenceHash:security.hashOpaque("synthetic-followup-bank-reference"),
+    actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+9450).toISOString()});
+  assert.equal(followupPayment.totalPaid,51000);
+  assert.equal((await repository.listNotifications(partnerUserId,{limit:100,offset:0})).items
+    .filter(item=>item.eventType==="commission.partner_first_payable"&&item.entityId===leadId).length,1);
+  assert.equal((await repository.listNotifications(secondaryPartnerUserId,{limit:100,offset:0})).items
+    .filter(item=>item.eventType==="commission.partner_first_payable"&&item.entityId===leadId).length,1);
   const overCumulativePayment=await repository.registerVerifiedPayment({reportId:dealReport.reportId,amount:1,paymentDate:"2026-12-08",
     referenceCipher:security.encrypt("synthetic-extra-reference"),referenceHash:security.hashOpaque("synthetic-extra-reference"),
     actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+10000).toISOString()});
@@ -233,7 +369,30 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const paymentList=await repository.listAdminVerifiedPayments({limit:20,offset:0});
   assert.ok(paymentList.items.some(x=>x.paymentId===verified.paymentId&&x.reference==="synthetic-bank-reference-001"));
   const canonicalPaid=await pool.query("select paid_amount,status from leads where lead_id=$1",[leadId]);
-  assert.equal(Number(canonicalPaid.rows[0].paid_amount),50000);
+  assert.equal(Number(canonicalPaid.rows[0].paid_amount),51000);
+  // Concurrent administrator reconciliation must serialize on the report row and never over-verify its cap.
+  const concurrentReport=await repository.insertCompanyDealReport(leadId,companyId,{
+    contactedAt:new Date(Date.parse(now)+12000).toISOString(),estimateAmount:100000,
+    contractAmount:100000,paymentAmount:1000,paymentDate:"2026-12-08",
+    noteCipher:security.encrypt("Synthetic concurrent payment reconciliation")
+  },{actorSubject:"synthetic-company-user",createdAt:new Date(Date.parse(now)+12500).toISOString()});
+  const concurrentReview=await repository.reviewCompanyDealReport(concurrentReport.reportId,{
+    status:"confirmed",note:"Synthetic concurrent report approval",reviewerSubject:"integration-admin",
+    reviewedAt:new Date(Date.parse(now)+13000).toISOString()
+  });
+  assert.equal(concurrentReview.status,"confirmed");
+  const concurrentPayments=await Promise.all([1,2].map(index=>repository.registerVerifiedPayment({
+    reportId:concurrentReport.reportId,amount:700,paymentDate:"2026-12-08",
+    referenceCipher:security.encrypt("synthetic-concurrent-bank-reference-"+index),
+    referenceHash:security.hashOpaque("synthetic-concurrent-bank-reference-"+index),
+    actorSubject:"integration-admin",createdAt:new Date(Date.parse(now)+14000+index*1000).toISOString()
+  })));
+  assert.equal(concurrentPayments.filter(result=>result.paymentId).length,1);
+  assert.equal(concurrentPayments.filter(result=>result.reason==="VERIFIED_AMOUNT_EXCEEDS_REPORTED_PAYMENT").length,1);
+  const concurrentLedger=await pool.query("select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where report_id=$1",[concurrentReport.reportId]);
+  assert.equal(Number(concurrentLedger.rows[0].total),700);
+  const paidAfterConcurrent=await pool.query("select paid_amount from leads where lead_id=$1",[leadId]);
+  assert.equal(Number(paidAfterConcurrent.rows[0].paid_amount),51700);
   // A verified payment updates the financial ledger only; the company must separately confirm work completion.
   assert.equal(canonicalPaid.rows[0].status,"contract");
   const prematureCloseout=await repository.updateCompanyLead(leadId,companyId,{
@@ -243,13 +402,133 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(prematureCloseout.closeoutNotVerified,true);
   await assert.rejects(pool.query("update verified_payments set amount=1 where payment_id=$1",[verified.paymentId]),/VERIFIED_PAYMENT_IMMUTABLE/);
 
+  // Commission payout gates, exact tranche amounts, idempotency and post-payout locking.
+  assert.equal(commissionTerms.adminAmount, 4000);
+  assert.equal(commissionTerms.partnerAmount, 2000);
+  const prematureSecond = await repository.recordCommissionPayment({
+    leadId, kind: "partner_second", amount: 1000, paymentDate: "2026-12-10",
+    referenceCipher: security.encrypt("synthetic-second-premature"),
+    referenceHash: security.hashOpaque("synthetic-second-premature"),
+    actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 16000).toISOString()
+  });
+  assert.equal(prematureSecond.reason, "COMMISSION_PAYMENT_TRIGGER_NOT_MET");
+  const wrongAmount = await repository.recordCommissionPayment({
+    leadId, kind: "admin_single", amount: 3999, paymentDate: "2026-12-10",
+    referenceCipher: security.encrypt("synthetic-admin-wrong-amount"),
+    referenceHash: security.hashOpaque("synthetic-admin-wrong-amount"),
+    actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 17000).toISOString()
+  });
+  assert.equal(wrongAmount.reason, "COMMISSION_PAYMENT_AMOUNT_MISMATCH");
+  const concurrentCommissionReference = "synthetic-concurrent-commission-bank-reference";
+  const concurrentAdminPayouts = await Promise.all([1,2].map(index => repository.recordCommissionPayment({
+    leadId, kind: "admin_single", amount: 4000, paymentDate: "2026-12-10",
+    referenceCipher: security.encrypt(concurrentCommissionReference),
+    referenceHash: security.hashOpaque(concurrentCommissionReference),
+    actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 18000 + index * 1000).toISOString()
+  })));
+  assert.equal(concurrentAdminPayouts.filter(result => result?.amount === 4000).length, 1);
+  assert.equal(concurrentAdminPayouts.filter(result => result?.reason === "COMMISSION_PAYMENT_ALREADY_RECORDED").length, 1);
+  const adminPayout = concurrentAdminPayouts.find(result => result?.amount === 4000);
+  assert.ok(adminPayout?.paymentId);
+  const reusedCommissionReference = await repository.recordCommissionPayment({
+    leadId, kind: "partner_first", amount: 1000, paymentDate: "2026-12-10",
+    referenceCipher: security.encrypt(concurrentCommissionReference),
+    referenceHash: security.hashOpaque(concurrentCommissionReference),
+    actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 19500).toISOString()
+  });
+  assert.equal(reusedCommissionReference.reason, "PAYMENT_REFERENCE_ALREADY_REGISTERED");
+  const partnerFirstPayout = await repository.recordCommissionPayment({
+    leadId, kind: "partner_first", amount: 1000, paymentDate: "2026-12-10",
+    referenceCipher: security.encrypt("synthetic-partner-first-payout"),
+    referenceHash: security.hashOpaque("synthetic-partner-first-payout"),
+    actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 20000).toISOString()
+  });
+  assert.equal(partnerFirstPayout.amount, 1000);
+  const firstPayoutNotifications = await repository.listNotifications(partnerUserId, { limit: 100, offset: 0 });
+  const firstPayoutNotices = firstPayoutNotifications.items.filter(item => item.eventType === "commission.payment_recorded" && item.entityId === leadId);
+  assert.equal(firstPayoutNotices.length, 1);
+  assert.match(firstPayoutNotices[0].body, /первая выплата/i);
+  assert.equal((await repository.listNotifications(secondaryPartnerUserId,{limit:100,offset:0})).items
+    .filter(item=>item.eventType==="commission.payment_recorded"&&item.entityId===leadId).length,1);
+  assert.equal((await repository.listNotifications(inactivePartnerUserId,{limit:100,offset:0})).items
+    .some(item=>item.eventType==="commission.payment_recorded"&&item.entityId===leadId),false);
+  assert.doesNotMatch(firstPayoutNotices[0].body, /администратор|общий пул|доля/i);
+
+  // Complete the customer-payment ledger, close the object, and then release the partner's second tranche.
+  const finalReport = await repository.insertCompanyDealReport(leadId, companyId, {
+    contactedAt: new Date(Date.parse(now) + 22000).toISOString(),
+    estimateAmount: 100000, contractAmount: 100000, paymentAmount: 48300,
+    paymentDate: "2026-12-10", noteCipher: security.encrypt("Synthetic final customer installment")
+  }, { actorSubject: "synthetic-company-user", createdAt: new Date(Date.parse(now) + 22500).toISOString() });
+  assert.ok(finalReport.reportId);
+  const finalReview = await repository.reviewCompanyDealReport(finalReport.reportId, {
+    status: "confirmed", note: "Synthetic final payment approved", reviewerSubject: "integration-admin",
+    reviewedAt: new Date(Date.parse(now) + 23000).toISOString()
+  });
+  assert.equal(finalReview.status, "confirmed");
+  const finalCustomerPayment = await repository.registerVerifiedPayment({
+    reportId: finalReport.reportId, amount: 48300, paymentDate: "2026-12-10",
+    referenceCipher: security.encrypt("synthetic-final-customer-payment"),
+    referenceHash: security.hashOpaque("synthetic-final-customer-payment"),
+    actorSubject: "integration-admin", createdAt: new Date(Date.parse(now) + 23500).toISOString()
+  });
+  assert.equal(finalCustomerPayment.totalPaid, 100000);
+  assert.equal(finalCustomerPayment.fullPaymentVerified, true);
+  const successfulCloseout = await repository.updateCompanyLead(leadId, companyId, {
+    status: "paid", note: "Synthetic verified closeout", workCompleted: true, finalPaymentReceived: true,
+    actorSubject: "synthetic-company-user", updatedAt: new Date(Date.parse(now) + 24000).toISOString()
+  });
+  assert.equal(successfulCloseout.status, "paid");
+  const secondPayableNotices=(await repository.listNotifications(partnerUserId,{limit:100,offset:0})).items
+    .filter(item=>item.eventType==="commission.partner_second_payable"&&item.entityId===leadId);
+  assert.equal(secondPayableNotices.length,1);
+  assert.match(secondPayableNotices[0].body,/полная оплата/i);
+  assert.equal((await repository.listNotifications(secondaryPartnerUserId,{limit:100,offset:0})).items
+    .filter(item=>item.eventType==="commission.partner_second_payable"&&item.entityId===leadId).length,1);
+  assert.equal((await repository.listNotifications(inactivePartnerUserId,{limit:100,offset:0})).items
+    .some(item=>item.eventType==="commission.partner_second_payable"&&item.entityId===leadId),false);
+  const partnerSecondPayout = await repository.recordCommissionPayment({
+    leadId, kind: "partner_second", amount: 1000, paymentDate: "2026-12-10",
+    referenceCipher: security.encrypt("synthetic-partner-second-payout"),
+    referenceHash: security.hashOpaque("synthetic-partner-second-payout"),
+    actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 24500).toISOString()
+  });
+  assert.equal(partnerSecondPayout.amount, 1000);
+  const allPayoutNotifications = await repository.listNotifications(partnerUserId, { limit: 100, offset: 0 });
+  const payoutNotices = allPayoutNotifications.items.filter(item => item.eventType === "commission.payment_recorded" && item.entityId === leadId);
+  assert.equal(payoutNotices.length, 2);
+  assert.ok(payoutNotices.some(item => /окончательная выплата/i.test(item.body)));
+  assert.equal((await repository.listNotifications(secondaryPartnerUserId,{limit:100,offset:0})).items
+    .filter(item=>item.eventType==="commission.payment_recorded"&&item.entityId===leadId).length,2);
+  assert.equal((await repository.listNotifications(inactivePartnerUserId,{limit:100,offset:0})).items
+    .some(item=>item.eventType==="commission.payment_recorded"&&item.entityId===leadId),false);
+  const reconciledPartnerCommission = await repository.getPartnerCommission(activated.partnerId);
+  const reconciledLeadCommission = reconciledPartnerCommission.find(item => item.leadId === leadId);
+  assert.equal(reconciledLeadCommission.paidAmount, 2000);
+  assert.equal(reconciledLeadCommission.remainingAmount, 0);
+  assert.deepEqual(reconciledLeadCommission.installments.map(item => item.status), ["paid", "paid"]);
+
+  const changedTermsAfterPayout = await repository.saveCommissionTerms(leadId, {
+    estimateAmount: 110000, totalPoolPercent: 6, adminPercent: 4, partnerPercent: 2,
+    companyId, customerAdvanceRequired: 0, contractSignedAt: signedAt, objectAcceptedAt: acceptedAt,
+    actorSubject: "integration-admin", confirmedAt: new Date(Date.parse(now) + 21000).toISOString()
+  });
+  assert.equal(changedTermsAfterPayout.reason, "COMMISSION_TERMS_LOCKED_AFTER_PAYMENT");
+  const persistedTerms = await pool.query("select estimate_amount,admin_amount,partner_amount from deal_commission_terms where lead_id=$1", [leadId]);
+  assert.equal(Number(persistedTerms.rows[0].estimate_amount), 100000);
+  assert.equal(Number(persistedTerms.rows[0].admin_amount), 4000);
+  assert.equal(Number(persistedTerms.rows[0].partner_amount), 2000);
+
+
   const duplicate = await repository.insertLead({ ...leadRecord, leadId: crypto.randomUUID(), createdAt: new Date(Date.now()+1).toISOString() });
   assert.equal(duplicate.status, "duplicate_check");
   assert.equal(duplicate.duplicateCandidate, true);
 
   const ownLeads = await repository.listPartnerLeads(activated.partnerId, { limit: 20, offset: 0 });
-  assert.equal(ownLeads.total, 2);
-  assert.equal(ownLeads.items.some(item => item.leadId === leadId && item.status === "contract"), true);
+  // The duplicate candidate is still this partner's referral and remains visible in their own history.
+  assert.equal(ownLeads.total, 3);
+  assert.equal(ownLeads.items.some(item => item.leadId === leadId && item.status === "paid"), true);
+  assert.equal(ownLeads.items.some(item => item.leadId === duplicate.leadId && item.status === "duplicate_check"), true);
   const otherPartnerLeads = await repository.listPartnerLeads(crypto.randomUUID(), { limit: 20, offset: 0 });
   assert.equal(otherPartnerLeads.total, 0);
 
@@ -269,11 +548,64 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(concurrentResults.filter(result => result.duplicateCandidate).length, 1);
 
   const events = await pool.query("select old_status,new_status from lead_status_events where lead_id=$1 order by created_at,event_id", [leadId]);
-  assert.deepEqual(events.rows.map(row => row.new_status), ["submitted", "approved", "transferred", "in_progress", "contract"]);
+  assert.deepEqual(events.rows.map(row => row.new_status), ["submitted", "approved", "transferred", "in_progress", "contract", "paid"]);
   const audit = await pool.query("select count(*)::int as count from audit_log where entity_id=$1", [leadId]);
-  // Includes the audit event for recording the required contract clearance before handoff.
-  assert.equal(audit.rows[0].count, 7);
+  // Includes contract clearance and immutable commission milestone audit events.
+  assert.equal(audit.rows[0].count, 9);
 
   const reusedInvite = await repository.activateInvitation(security.hashOpaque(reviewed.invitation.token), "another-password-hash", now);
   assert.deepEqual(reusedInvite, { invalid: true });
+
+  // Archiving a partner or pausing a company must invalidate every already-issued session.
+  const authService = createAuthService({ users: authStores.users, sessions: authStores.sessions, security });
+  const partnerToken = createOpaqueSessionToken();
+  const partnerSession = await authStores.users.getById(partnerUserId);
+  await authStores.sessions.create({
+    sessionHash: hashSessionToken(partnerToken), userId: partnerUserId,
+    createdAt: now, expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    revoked: false, tokenVersion: partnerSession.tokenVersion
+  });
+  assert.equal((await authService.authenticate({ headers: { authorization: "Bearer " + partnerToken } })).partnerId, activated.partnerId);
+
+  const companyToken = createOpaqueSessionToken();
+  await authStores.sessions.create({
+    sessionHash: hashSessionToken(companyToken), userId: companyUser.userId,
+    createdAt: now, expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    revoked: false, tokenVersion: companyUser.tokenVersion
+  });
+  assert.equal((await authService.authenticate({ headers: { authorization: "Bearer " + companyToken } })).companyId, companyId);
+
+  const partnerArchived = await repository.setPartnerStatus({
+    partnerId: activated.partnerId, status: "archived",
+    actorSubject: "integration-admin", updatedAt: new Date().toISOString()
+  });
+  assert.equal(partnerArchived.status, "archived");
+  assert.equal(await authService.authenticate({ headers: { authorization: "Bearer " + partnerToken } }), null);
+  const archivedUserStates=await pool.query("select user_id,active from users where user_id=any($1::uuid[])",[[partnerUserId,secondaryPartnerUserId,inactivePartnerUserId]]);
+  assert.equal(archivedUserStates.rows.filter(row=>row.active).length,2);
+  assert.equal(archivedUserStates.rows.find(row=>row.user_id===inactivePartnerUserId).active,false);
+  assert.equal(await authService.login("synthetic@example.test","any-password"),null);
+  const partnerRestored = await repository.setPartnerStatus({
+    partnerId: activated.partnerId, status: "active",
+    actorSubject: "integration-admin", updatedAt: new Date().toISOString()
+  });
+  assert.equal(partnerRestored.status, "active");
+  assert.equal(await authService.authenticate({ headers: { authorization: "Bearer " + partnerToken } }), null);
+  const restoredUserStates=await pool.query("select user_id,active from users where user_id=any($1::uuid[])",[[partnerUserId,secondaryPartnerUserId,inactivePartnerUserId]]);
+  assert.equal(restoredUserStates.rows.filter(row=>row.active).length,2);
+  assert.equal(restoredUserStates.rows.find(row=>row.user_id===inactivePartnerUserId).active,false);
+  assert.equal(await authService.authenticate({headers:{authorization:"Bearer "+partnerToken}}),null);
+
+  const companyPaused = await repository.setCompanyStatus({
+    companyId, status: "paused",
+    actorSubject: "integration-admin", updatedAt: new Date().toISOString()
+  });
+  assert.equal(companyPaused.status, "paused");
+  assert.equal(await authService.authenticate({ headers: { authorization: "Bearer " + companyToken } }), null);
+  const companyRestored = await repository.setCompanyStatus({
+    companyId, status: "active",
+    actorSubject: "integration-admin", updatedAt: new Date().toISOString()
+  });
+  assert.equal(companyRestored.status, "active");
+  assert.equal(await authService.authenticate({ headers: { authorization: "Bearer " + companyToken } }), null);
 });

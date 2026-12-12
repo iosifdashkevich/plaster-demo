@@ -19,6 +19,14 @@ export function createPostgresRateLimiter({ pool, security, clock = () => new Da
       const bucketStart = new Date(Math.floor(now.getTime() / 60_000) * 60_000);
       const key = security.hashOpaque(String(ip) + "|" + String(path));
       const limit = /login|activation|bootstrap/i.test(path) ? 10 : 60;
+      // Run bounded retention cleanup once per ten-minute boundary; keep one day
+      // of buckets for diagnostics while preventing unbounded table growth.
+      if (bucketStart.getUTCMinutes() % 10 === 0) {
+        await pool.query(
+          "delete from api_rate_limits where bucket_start < $1::timestamptz - interval '24 hours'",
+          [bucketStart.toISOString()]
+        );
+      }
       const result = await pool.query(
         `insert into api_rate_limits(bucket_key,bucket_start,hits)
          values ($1,$2,1)
@@ -46,19 +54,26 @@ export function createRuntime({ pool, env = process.env } = {}) {
   return createHandler({ repository, auth, limiter, security, bootstrapSecret: env.ADMIN_BOOTSTRAP_TOKEN || "" });
 }
 
+export function createPostgresPoolOptions(env = process.env) {
+  return {
+    connectionString: env.DATABASE_URL,
+    // EthioDeploy's injected internal DATABASE_URL uses its private network and
+    // needs no SSL override. External URLs can carry sslmode=require; when a
+    // trusted CA is supplied, verify the server certificate explicitly.
+    ...(env.PGSSL_CA ? { ssl: { ca: env.PGSSL_CA, rejectUnauthorized: true } } : {}),
+    max: 5,
+    connectionTimeoutMillis: 5000,
+    idleTimeoutMillis: 30000
+  };
+}
+
 function createConfiguredHandler() {
   const env = process.env;
   const required = ["DATABASE_URL", "PII_ENCRYPTION_KEY", "PII_LOOKUP_HMAC_KEY"];
   if (required.some(key => !env[key])) {
     return createHandler(); // fail-closed /health and API response; no storage fallback
   }
-  const pool = new Pool({
-    connectionString: env.DATABASE_URL,
-    // EthioDeploy internal Postgres connections use its private network and do not require TLS.\n    // If a CA is explicitly supplied for another host, verify the certificate.\n    ...(env.PGSSL_CA ? { ssl: { ca: env.PGSSL_CA, rejectUnauthorized: true } } : { ssl: false }),
-    max: 5,
-    connectionTimeoutMillis: 5000,
-    idleTimeoutMillis: 30000
-  });
+  const pool = new Pool(createPostgresPoolOptions(env));
   return createRuntime({ pool, env });
 }
 

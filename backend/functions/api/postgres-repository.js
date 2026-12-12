@@ -15,9 +15,10 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         to_regclass('public.partner_applications') as applications,
         to_regclass('public.leads') as leads,
         to_regclass('public.users') as users,
-        to_regclass('public.auth_sessions') as sessions`);
+        to_regclass('public.auth_sessions') as sessions,
+        to_regclass('public.user_notifications') as notifications`);
       const row = result.rows[0];
-      return Boolean(row?.applications && row?.leads && row?.users && row?.sessions);
+      return Boolean(row?.applications && row?.leads && row?.users && row?.sessions && row?.notifications);
     } catch {
       return false;
     }
@@ -88,6 +89,14 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
          values ($1,$2,$3,$4,$5::jsonb)`,
         [record.partnerId,"lead.submitted","lead",record.leadId,JSON.stringify({ duplicateCandidate: Boolean(duplicateOf), initialStatus, source: "partner_portal" })]
       );
+      if (!duplicateOf) {
+        await client.query(`insert into user_notifications
+          (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
+          select user_id,'admin','lead.submitted','Новая заявка','Поступила новая партнёрская заявка. Откройте очередь заявок для проверки.',
+            'lead',$1::uuid,'/admin/leads','lead.submitted:'||$1::text||':'||user_id::text,$2
+          from users where role='admin' and active=true
+          on conflict (dedupe_key) do nothing`,[record.leadId,record.createdAt]);
+      }
       return { leadId: inserted.rows[0].lead_id, status: inserted.rows[0].status, duplicateCandidate: Boolean(duplicateOf) };
     });
   }
@@ -107,13 +116,15 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   }
 
   async function listPartnerLeads(partnerId, { limit, offset }) {
+    // Partner list intentionally excludes client PII. The authenticated partner
+    // receives lead status and project details only; contact data stays in admin/company workflows.
     const [items, count] = await Promise.all([
-      pool.query(`select lead_id,client_name_cipher,client_phone_cipher,client_email_cipher,city,object_type,requested_service,budget_amount,status,created_at,updated_at
+      pool.query(`select lead_id,city,object_type,requested_service,budget_amount,status,created_at,updated_at
         from leads where partner_id=$1 order by created_at desc limit $2 offset $3`, [partnerId,limit,offset]),
       pool.query("select count(*)::int as total from leads where partner_id=$1", [partnerId])
     ]);
     return { items: items.rows.map(row => ({
-      leadId: row.lead_id, clientName: decryptOrNull(row.client_name_cipher), clientPhone: decryptOrNull(row.client_phone_cipher), clientEmail: decryptOrNull(row.client_email_cipher), city: row.city, objectType: row.object_type, requestedService: row.requested_service,
+      leadId: row.lead_id, city: row.city, objectType: row.object_type, requestedService: row.requested_service,
       budgetAmount: Number(row.budget_amount), status: row.status, createdAt: iso(row.created_at), updatedAt: iso(row.updated_at)
     })), total: count.rows[0].total };
   }
@@ -182,8 +193,9 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const previousStatus = current.rows[0].status;
       if (previousStatus === status) return { partnerId, status, unchanged: true };
       await client.query("update partners set status=$1,updated_at=$2 where partner_id=$3",[status,updatedAt,partnerId]);
-      // Disable the partner account and revoke existing sessions while archived; restore it on reactivation.
-      await client.query("update users set active=$1,token_version=token_version+1 where partner_id=$2 and role='partner'",[status==="active",partnerId]);
+      // Preserve each staff account's own active flag. Partner status gates login/access,
+      // while token_version invalidates every session issued before archive or restoration.
+      await client.query("update users set token_version=token_version+1 where partner_id=$1 and role='partner'",[partnerId]);
       await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values ($1,$2,'partner',$3,$4::jsonb)",
         [actorSubject,status==="archived"?"partner.archived":"partner.restored",partnerId,JSON.stringify({previousStatus,status,updatedAt})]);
       return { partnerId, status, previousStatus };
@@ -297,6 +309,18 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
          values ($1,$2,$3,$4,$5::jsonb)`,
         [reviewerSubject,"lead.status_changed","lead",leadId,JSON.stringify({ from: previousStatus, to: status })]
       );
+      await client.query(`insert into user_notifications
+        (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
+        select u.user_id,'partner','lead.reviewed',
+          case when $2='approved' then 'Заявка одобрена' when $2='rejected' then 'Заявка отклонена' else 'Обновлён статус заявки' end,
+          case when $2='approved' then 'Администратор одобрил вашу заявку. Следующий этап — подготовка к передаче компании.'
+               when $2='rejected' then 'Администратор изменил решение по заявке. Подробности доступны в защищённом кабинете.'
+               else 'Администратор обновил статус вашей заявки. Откройте кабинет для подробностей.' end,
+          'lead',$1::uuid,'/partner/leads','lead.reviewed:'||$1::text||':'||$2||':'||u.user_id::text,$3
+        from leads l join partners p on p.partner_id=l.partner_id and p.status='active'
+        join users u on u.partner_id=p.partner_id
+        where l.lead_id=$1 and u.role='partner' and u.active=true
+        on conflict (dedupe_key) do nothing`,[leadId,status,reviewedAt]);
       return { leadId: updated.rows[0].lead_id, previousStatus, status: updated.rows[0].status };
     });
   }
@@ -564,6 +588,17 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         [leadId,actorSubject,assignedAt]);
       await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values ($1,'lead.company_assigned','lead',$2,$3::jsonb)",
         [actorSubject,leadId,JSON.stringify({ companyId, partnerId: row.partner_id, assignedAt })]);
+      await client.query(`insert into user_notifications
+        (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
+        select u.user_id,u.role,'lead.company_assigned',
+          case when u.role='partner' then 'Заявка передана компании' else 'Новая заявка назначена компании' end,
+          case when u.role='partner' then 'Ваша заявка передана строительной компании. Следите за ходом работы в кабинете.'
+               else 'Вам назначена новая заявка. Откройте список объектов в кабинете компании.' end,
+          'lead',$1::uuid,case when u.role='partner' then '/partner/leads' else '/company/leads' end,
+          'lead.company_assigned:'||$1::text||':'||u.user_id::text,$3
+        from users u left join partners p on p.partner_id=u.partner_id
+        where u.active=true and ((u.role='partner' and u.partner_id=$2 and p.status='active') or (u.role='company' and u.company_id=$4))
+        on conflict (dedupe_key) do nothing`,[leadId,row.partner_id,assignedAt,companyId]);
       return { leadId, companyId, status: "transferred" };
     });
   }
@@ -603,6 +638,27 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         [leadId,previousStatus,status,actorSubject,noteCipher,updatedAt]);
       await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values ($1,'company.lead_status_changed','lead',$2,$3::jsonb)",
         [actorSubject,leadId,JSON.stringify({ companyId, from: previousStatus, to: status })]);
+      await client.query(`insert into user_notifications
+        (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
+        select u.user_id,u.role,'lead.status_changed','Изменился статус объекта',
+          case when $2='paid' then 'Строительная компания отметила объект завершённым.' else 'Строительная компания обновила статус вашей заявки.' end,
+          'lead',$1::uuid,case when u.role='partner' then '/partner/leads' else '/admin/leads' end,
+          'lead.status_changed:'||$1::text||':'||$2||':'||u.user_id::text,$3
+        from users u join leads l on l.lead_id=$1
+        left join partners p on p.partner_id=l.partner_id and p.status='active'
+        where u.active=true and ((u.role='partner' and u.partner_id=l.partner_id and p.partner_id is not null) or u.role='admin')
+        on conflict (dedupe_key) do nothing`,[leadId,status,updatedAt]);
+      if(status==="paid"){
+        const terms=await client.query("select partner_id,object_accepted_at from deal_commission_terms where lead_id=$1",[leadId]);
+        if(terms.rowCount&&terms.rows[0].object_accepted_at) await client.query(`insert into user_notifications
+          (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
+          select u.user_id,'partner','commission.partner_second_payable','Доступна окончательная выплата комиссии',
+            'Объект закрыт и полная оплата по основному договору подтверждена. Проверьте раздел комиссий в кабинете.',
+            'commission',$1::uuid,'/partner/leads','commission.partner_second_payable:'||$1::text||':'||u.user_id::text,$2
+          from users u join partners p on p.partner_id=u.partner_id and p.status='active'
+          where u.partner_id=$3 and u.role='partner' and u.active=true
+          on conflict (dedupe_key) do nothing`,[leadId,updatedAt,terms.rows[0].partner_id]);
+      }
       return { leadId, previousStatus, status };
     });
   }
@@ -629,6 +685,13 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         "insert into audit_log(actor_subject,action,entity_type,entity_id,details) values ($1,'company.deal_report_submitted','company_deal_report',$2,$3::jsonb)",
         [actorSubject,row.report_id,JSON.stringify({leadId,companyId,partnerId:locked.rows[0].partner_id,reviewStatus:"pending_review"})]
       );
+      await client.query(`insert into user_notifications
+        (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
+        select user_id,'admin','company.report_submitted','Новый отчёт строительной компании',
+          'Строительная компания отправила отчёт по объекту. Требуется проверка.',
+          'report',$1::uuid,'/admin/company-reports','company.report_submitted:'||$1::text||':'||user_id::text,$2
+        from users where role='admin' and active=true
+        on conflict (dedupe_key) do nothing`,[row.report_id,createdAt]);
       return { reportId: row.report_id, reviewStatus: row.review_status, createdAt: iso(row.created_at) };
     });
   }
@@ -655,6 +718,14 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         [reviewerSubject,status==="confirmed"?"company.deal_report_confirmed":"company.deal_report_disputed",reportId,
           JSON.stringify({from:previousStatus,to:status,noteCipher,reviewedAt,contractAmountApplied:0,approvedContractAmountUnchanged:true})]
       );
+      await client.query(`insert into user_notifications
+        (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
+        select u.user_id,'company','company.report_reviewed','Отчёт рассмотрен',
+          case when $2='confirmed' then 'Администратор подтвердил отчёт по объекту.' else 'Администратор запросил уточнение по отчёту. Проверьте кабинет.' end,
+          'report',$1::uuid,'/company/reports','company.report_reviewed:'||$1::text||':'||u.user_id::text,$3
+        from company_deal_reports r join users u on u.company_id=r.company_id
+        where r.report_id=$1 and u.role='company' and u.active=true
+        on conflict (dedupe_key) do nothing`,[reportId,status,reviewedAt]);
       return { reportId: updated.rows[0].report_id, previousStatus, status: updated.rows[0].review_status, reviewedAt };
     });
   }
@@ -695,12 +766,26 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
          on conflict(company_id,reference_hash) do nothing returning payment_id`,
         [r.report_id,r.lead_id,r.company_id,r.partner_id,amount,paymentDate,referenceCipher,referenceHash,actorSubject,createdAt]);
       if(!inserted.rowCount)return {conflict:true,reason:"PAYMENT_REFERENCE_ALREADY_REGISTERED"};
-      const total=Number(lead.rows[0].paid_amount||0)+Number(amount);
+      const total=leadPaid+Number(amount);
       const contract=Number(lead.rows[0].contract_amount||0);
       await client.query("update leads set paid_amount=$1,updated_at=$2 where lead_id=$3",
         [total,createdAt,r.lead_id]);
       await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values($1,'payment.verified_registered','verified_payment',$2,$3::jsonb)",
         [actorSubject,inserted.rows[0].payment_id,JSON.stringify({reportId:r.report_id,leadId:r.lead_id,companyId:r.company_id,partnerId:r.partner_id,amount:Number(amount),paymentDate,totalPaid:total,fullPaymentVerified:contract>0&&total>=contract})]);
+      const commissionTerms=await client.query("select partner_id,contract_signed_at,customer_advance_required from deal_commission_terms where lead_id=$1",[r.lead_id]);
+      if(commissionTerms.rowCount){
+        const terms=commissionTerms.rows[0], required=Number(terms.customer_advance_required||0);
+        const wasReady=Boolean(terms.contract_signed_at)&&leadPaid>0&&leadPaid>=required;
+        const isReady=Boolean(terms.contract_signed_at)&&total>0&&total>=required;
+        if(!wasReady&&isReady) await client.query(`insert into user_notifications
+          (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
+          select u.user_id,'partner','commission.partner_first_payable','Доступна первая выплата комиссии',
+            'Выполнены условия для первой выплаты по вашей рекомендации. Проверьте раздел комиссий в кабинете.',
+            'commission',$1::uuid,'/partner/leads','commission.partner_first_payable:'||$1::text||':'||u.user_id::text,$2
+          from users u join partners p on p.partner_id=u.partner_id and p.status='active'
+          where u.partner_id=$3 and u.role='partner' and u.active=true
+          on conflict (dedupe_key) do nothing`,[r.lead_id,createdAt,terms.partner_id]);
+      }
       return {paymentId:inserted.rows[0].payment_id,leadId:r.lead_id,amount:Number(amount),paymentDate,totalPaid:total,leadStatus:lead.rows[0].status,fullPaymentVerified:contract>0&&total>=contract};
     });
   }
@@ -769,6 +854,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return withTransaction(async client => {
       const lead = await client.query("select partner_id,company_id,status from leads where lead_id=$1 for update",[leadId]);
       if (!lead.rowCount) return null;
+      const locked=await client.query("select 1 from commission_payments where lead_id=$1 limit 1",[leadId]);
+      if(locked.rowCount)return {conflict:true,reason:"COMMISSION_TERMS_LOCKED_AFTER_PAYMENT"};
       if (lead.rows[0].status !== "approved") return {conflict:true,reason:"COMMISSION_TERMS_MUST_BE_LOCKED_BEFORE_TRANSFER"};
       const partnerId=lead.rows[0].partner_id, companyId=terms.companyId;
       if (!companyId) return {conflict:true,reason:"COMMISSION_COMPANY_REQUIRED"};
@@ -777,8 +864,6 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if (lead.rows[0].company_id && lead.rows[0].company_id !== companyId) return {conflict:true,reason:"COMMISSION_COMPANY_MISMATCH"};
       const adminAmount=Math.round(terms.estimateAmount*(terms.totalPoolPercent-terms.partnerPercent))/100;
       const partnerAmount=Math.round(terms.estimateAmount*terms.partnerPercent)/100;
-      const locked=await client.query("select 1 from commission_payments where lead_id=$1 limit 1",[leadId]);
-      if(locked.rowCount)return {conflict:true,reason:"COMMISSION_TERMS_LOCKED_AFTER_PAYMENT"};
       const saved=await client.query(
         `insert into deal_commission_terms
          (lead_id,partner_id,company_id,estimate_amount,total_pool_percent,admin_percent,partner_percent,admin_amount,partner_amount,customer_advance_required,contract_signed_at,object_accepted_at,confirmed_by,confirmed_at,updated_at)
@@ -805,8 +890,65 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     });
   }
 
+  async function recordCommissionMilestones(leadId, { contractSignedAt, objectAcceptedAt, actorSubject, recordedAt }) {
+    return withTransaction(async client => {
+      const lead = await client.query("select status,contract_amount from leads where lead_id=$1 for update",[leadId]);
+      if (!lead.rowCount) return null;
+      const termsResult = await client.query("select partner_id,contract_signed_at,object_accepted_at,customer_advance_required from deal_commission_terms where lead_id=$1 for update",[leadId]);
+      if (!termsResult.rowCount) return { conflict:true, reason:"COMMISSION_TERMS_NOT_FOUND" };
+      const terms=termsResult.rows[0];
+      if (!["approved","transferred","in_progress","contract","closed","paid","reward_due"].includes(lead.rows[0].status))
+        return { conflict:true, reason:"COMMISSION_MILESTONE_STATUS_INVALID" };
+      const nextSigned=contractSignedAt || terms.contract_signed_at, nextAccepted=objectAcceptedAt || terms.object_accepted_at;
+      if ((terms.contract_signed_at && nextSigned && iso(terms.contract_signed_at)!==iso(nextSigned)) ||
+          (terms.object_accepted_at && nextAccepted && iso(terms.object_accepted_at)!==iso(nextAccepted)))
+        return { conflict:true, reason:"COMMISSION_MILESTONE_ALREADY_RECORDED" };
+      if (nextAccepted && !terms.contract_signed_at && !nextSigned)
+        return { conflict:true, reason:"CONTRACT_SIGNATURE_REQUIRED_BEFORE_ACCEPTANCE" };
+      if (nextAccepted && nextSigned && new Date(nextAccepted).getTime() < new Date(nextSigned).getTime())
+        return { conflict:true, reason:"OBJECT_ACCEPTANCE_CANNOT_PRECEDE_CONTRACT" };
+      if (nextSigned && !terms.contract_signed_at) {
+        await client.query("update deal_commission_terms set contract_signed_at=$1,updated_at=$2 where lead_id=$3",[nextSigned,recordedAt,leadId]);
+      }
+      if (nextAccepted && !terms.object_accepted_at) {
+        await client.query("update deal_commission_terms set object_accepted_at=$1,updated_at=$2 where lead_id=$3",[nextAccepted,recordedAt,leadId]);
+      }
+      const signed=Boolean(terms.contract_signed_at || nextSigned);
+      const accepted=Boolean(terms.object_accepted_at || nextAccepted);
+      const paidResult=await client.query("select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where lead_id=$1",[leadId]);
+      const customerPaid=Number(paidResult.rows[0].total||0), required=Number(terms.customer_advance_required||0);
+      if (signed && customerPaid>0 && customerPaid>=required) {
+        await client.query(`insert into user_notifications
+          (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
+          select u.user_id,'partner','commission.partner_first_payable','Доступна первая выплата комиссии',
+            'Выполнены условия для первой выплаты по вашей рекомендации. Проверьте раздел комиссий в кабинете.',
+            'commission',$1::uuid,'/partner/leads','commission.partner_first_payable:'||$1::text||':'||u.user_id::text,$2
+          from users u join partners p on p.partner_id=u.partner_id and p.status='active'
+          where u.partner_id=$3 and u.role='partner' and u.active=true
+          on conflict (dedupe_key) do nothing`,[leadId,recordedAt,terms.partner_id]);
+      }
+      const contractAmount=Number(lead.rows[0].contract_amount||0);
+      if (accepted && lead.rows[0].status==="paid" && contractAmount>0 && customerPaid>=contractAmount) {
+        await client.query(`insert into user_notifications
+          (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
+          select u.user_id,'partner','commission.partner_second_payable','Доступна окончательная выплата комиссии',
+            'Объект закрыт и полная оплата по основному договору подтверждена. Проверьте раздел комиссий в кабинете.',
+            'commission',$1::uuid,'/partner/leads','commission.partner_second_payable:'||$1::text||':'||u.user_id::text,$2
+          from users u join partners p on p.partner_id=u.partner_id and p.status='active'
+          where u.partner_id=$3 and u.role='partner' and u.active=true
+          on conflict (dedupe_key) do nothing`,[leadId,recordedAt,terms.partner_id]);
+      }
+      await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values($1,'commission.milestones_recorded','lead',$2,$3::jsonb)",
+        [actorSubject,leadId,JSON.stringify({contractSignedAt:nextSigned,objectAcceptedAt:nextAccepted})]);
+      return {leadId,contractSignedAt:iso(terms.contract_signed_at || nextSigned),objectAcceptedAt:iso(terms.object_accepted_at || nextAccepted)};
+    });
+  }
+
   async function recordCommissionPayment({leadId,kind,amount,paymentDate,referenceCipher,referenceHash,actorSubject,recordedAt}) {
     return withTransaction(async client=>{
+      // Serialize term edits and payouts on the same lead row, always locking lead before terms.
+      const leadLock=await client.query("select lead_id from leads where lead_id=$1 for update",[leadId]);
+      if(!leadLock.rowCount)return null;
       const t=await client.query("select * from deal_commission_terms where lead_id=$1 for update",[leadId]);
       if(!t.rowCount)return null;
       const terms=t.rows[0];
@@ -825,11 +967,27 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if(Math.round(amount*100)!==Math.round(expected*100))return {conflict:true,reason:"COMMISSION_PAYMENT_AMOUNT_MISMATCH"};
       const inserted=await client.query(
         `insert into commission_payments(lead_id,partner_id,payment_kind,amount,payment_date,reference_cipher,reference_hash,recorded_by,recorded_at)
-         values($1,$2,$3,$4,$5,$6,$7,$8,$9) on conflict(lead_id,payment_kind) do nothing returning commission_payment_id`,
+         values($1,$2,$3,$4,$5,$6,$7,$8,$9) on conflict do nothing returning commission_payment_id`,
         [leadId,terms.partner_id,kind,amount,paymentDate,referenceCipher,referenceHash,actorSubject,recordedAt]);
-      if(!inserted.rowCount)return {conflict:true,reason:"COMMISSION_PAYMENT_ALREADY_RECORDED"};
+      if(!inserted.rowCount){
+        const sameInstallment=await client.query(
+          "select 1 from commission_payments where lead_id=$1 and payment_kind=$2 limit 1",[leadId,kind]);
+        return {conflict:true,reason:sameInstallment.rowCount?"COMMISSION_PAYMENT_ALREADY_RECORDED":"PAYMENT_REFERENCE_ALREADY_REGISTERED"};
+      }
       await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values($1,'commission.payment_recorded','commission_payment',$2,$3::jsonb)",
         [actorSubject,inserted.rows[0].commission_payment_id,JSON.stringify({leadId,kind,amount,paymentDate})]);
+      if (kind === "partner_first" || kind === "partner_second") {
+        await client.query(`insert into user_notifications
+          (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
+          select u.user_id,'partner','commission.payment_recorded','Выплата комиссии зафиксирована',
+            case when $2='partner_first' then 'В кабинете отражена первая выплата по вашей рекомендации.'
+                 else 'В кабинете отражена окончательная выплата по вашей рекомендации.' end,
+            'commission',$1::uuid,'/partner/leads',
+            'commission.payment_recorded:'||$1::text||':'||$2||':'||u.user_id::text,$3
+          from users u join partners p on p.partner_id=u.partner_id and p.status='active'
+          where u.partner_id=$4 and u.role='partner' and u.active=true
+          on conflict (dedupe_key) do nothing`,[leadId,kind,recordedAt,terms.partner_id]);
+      }
       return {paymentId:inserted.rows[0].commission_payment_id,leadId,paymentKind:kind,amount,paymentDate,recordedAt};
     });
   }
@@ -884,5 +1042,44 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     });
   }
 
-  return { ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
+
+  async function createNotification(record) {
+    const result = await pool.query(
+      `insert into user_notifications
+       (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
+       values ($1,$2,$3,$4,$5,$6,$7::uuid,$8,$9,$10)
+       on conflict (dedupe_key) do nothing returning notification_id`,
+      [record.recipientUserId,record.recipientRole,record.eventType,record.title,record.body,
+       record.entityType,record.entityId || null,record.actionPath,record.dedupeKey || null,record.createdAt || clock()]
+    );
+    return result.rows[0]?.notification_id || null;
+  }
+
+  async function listNotifications(userId, {limit=25,offset=0}={}) {
+    const [items,count] = await Promise.all([
+      pool.query(`select notification_id,event_type,title,body,entity_type,entity_id,action_path,created_at,read_at
+        from user_notifications where recipient_user_id=$1
+        order by created_at desc,notification_id desc limit $2 offset $3`,[userId,limit,offset]),
+      pool.query(`select count(*)::int total,count(*) filter(where read_at is null)::int unread
+        from user_notifications where recipient_user_id=$1`,[userId])
+    ]);
+    return {items:items.rows.map(row=>({notificationId:row.notification_id,eventType:row.event_type,title:row.title,
+      body:row.body,entityType:row.entity_type,entityId:row.entity_id,actionPath:row.action_path,
+      createdAt:iso(row.created_at),readAt:iso(row.read_at)})),
+      total:count.rows[0].total,unreadCount:count.rows[0].unread};
+  }
+
+  async function markNotificationRead(userId, notificationId, readAt=clock()) {
+    const result=await pool.query(`update user_notifications set read_at=coalesce(read_at,$3)
+      where recipient_user_id=$1 and notification_id=$2 returning notification_id,read_at`,[userId,notificationId,readAt]);
+    return result.rowCount ? {notificationId:result.rows[0].notification_id,readAt:iso(result.rows[0].read_at)} : null;
+  }
+
+  async function markAllNotificationsRead(userId, readAt=clock()) {
+    const result=await pool.query(`update user_notifications set read_at=$2
+      where recipient_user_id=$1 and read_at is null returning notification_id`,[userId,readAt]);
+    return {updated:result.rowCount};
+  }
+
+  return { createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, recordCommissionMilestones, ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }

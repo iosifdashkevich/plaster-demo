@@ -1,8 +1,9 @@
 /**
- * PLASTER PARTNERS — shared API endpoint.
+ * OBEKTIKA — shared API endpoint.
  *
- * The backend is deployed and its health endpoint has been verified.
- * Keep this as the HTTPS origin only; never include credentials or secrets.
+ * This is a configured endpoint only; deployment and health must be verified
+ * independently before production use. Keep this as the HTTPS origin only;
+ * never include credentials or secrets.
  */
 window.PLASTER_API_BASE = "https://plaster-demo.ethiodeploy.app";
 

@@ -11,6 +11,7 @@ test("HTTP adapter forwards method, path, query, headers and body to API handler
       path: event.path,
       query: event.queryStringParameters,
       header: event.headers["x-test-header"],
+      sourceIp: event.requestContext.identity.sourceIp,
       body: event.body
     })
   }));
@@ -20,7 +21,7 @@ test("HTTP adapter forwards method, path, query, headers and body to API handler
     const address = server.address();
     const response = await fetch(`http://127.0.0.1:${address.port}/api/test?status=approved`, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-test-header": "forwarded" },
+      headers: { "content-type": "application/json", "x-test-header": "forwarded", "x-forwarded-for": "203.0.113.99" },
       body: JSON.stringify({ sample: true })
     });
 
@@ -30,6 +31,7 @@ test("HTTP adapter forwards method, path, query, headers and body to API handler
       path: "/api/test",
       query: { status: "approved" },
       header: "forwarded",
+      sourceIp: "127.0.0.1",
       body: JSON.stringify({ sample: true })
     });
   } finally {

@@ -16,6 +16,7 @@ This repository contains the API core and static partner/admin interfaces for PL
 - `functions/api/bootstrap-admin.js` — one-time CLI bootstrap for the first admin; credentials are supplied through environment variables and are never committed.
 - `schema.sql` — PostgreSQL reference schema. It is not deployed.
 - `migrations/20261208_partner_archive_status.sql` — required for an existing database before using partner archive/restore; adds the distinct `archived` status without changing existing partner rows.
+- `migrations/20261210_user_notifications.sql` — required for an existing database before deploying in-app notifications; creates per-user notification storage and unread indexes. Apply it once to the production PostgreSQL database before releasing the API version that uses these routes.
 - `schema.yql` — earlier YDB schema for the paused Yandex Cloud approach.
 
 The API encrypts direct identifiers before persistence and uses keyed HMAC values for duplicate lookup. Session tokens are opaque and only their hashes are stored. Partner access is scoped to the authenticated partner ID. Admin review and lead status changes use transactional repository operations and audit/status events. The `/health` endpoint now checks database connectivity and the presence of required core tables instead of reporting ready merely because environment variables exist.
@@ -42,9 +43,13 @@ The platform uses `Europe/Moscow` as its shared business calendar for all no-bac
 Required environment variables:
 
 - `DATABASE_URL`
-- `PGSSL_CA` — trusted CA certificate; TLS certificate verification remains enabled
 - `PII_ENCRYPTION_KEY` — 32 bytes encoded as base64
 - `PII_LOOKUP_HMAC_KEY` — 32 bytes encoded as base64
+
+Optional PostgreSQL TLS configuration:
+
+- `PGSSL_CA` — trusted CA certificate. When supplied, the runtime verifies the PostgreSQL server certificate.
+- EthioDeploy's injected internal `DATABASE_URL` uses the private network and does not require an SSL override. For an external database URL, use the provider's TLS-required connection string (for EthioDeploy, it includes `sslmode=require`).
 
 The runtime uses a PostgreSQL pool with bounded connections and a shared database rate limiter. Missing configuration fails closed. The schema includes `api_rate_limits`; apply schema only after the hosting region, database role, backups and billing are approved.
 
@@ -55,7 +60,8 @@ Run only after the database schema is applied and runtime secrets are configured
 ```sh
 cd backend/functions/api
 export DATABASE_URL='...'
-export PGSSL_CA='...'
+# Optional: set only when using a custom trusted CA for PostgreSQL TLS
+# export PGSSL_CA='...'
 export PII_ENCRYPTION_KEY='...'
 export PII_LOOKUP_HMAC_KEY='...'
 export BOOTSTRAP_ADMIN_EMAIL='admin@example.com'
@@ -82,8 +88,8 @@ The invitation token is placed in the URL fragment, not the query string. Email/
 
 ## Release blockers — real personal data remains disabled
 
-Current infrastructure status (verified 2026-12-08):
-- Backend is deployed at `https://plaster-demo.ethiodeploy.app`; read-only `GET /health` returned `{"status":"ready"}`.
+Historical infrastructure checks (performed 2026-12-08; these are not proof of current deployment state):
+- At that time, `https://plaster-demo.ethiodeploy.app` returned `{"status":"ready"}` from read-only `GET /health`. Re-check the live service before relying on it.
 - PostgreSQL is connected to the backend; the deployed health endpoint checks database connectivity and required core tables.
 - `api-config.js` currently points the public partner, admin and company cabinets to the deployed HTTPS API origin. The latest GitHub Pages deployment succeeded.
 - Read-only smoke checks confirmed role-protected partner/company routes reject requests without a session (HTTP 401). The admin overview route is `/admin/overview`; do not use `/admin/summary`.
@@ -108,7 +114,7 @@ Code changes can be made through the connected GitHub integration. Cloud account
 - Admin panel: https://iosifdashkevich.github.io/plaster-demo/admin.html
 - Company cabinet: https://iosifdashkevich.github.io/plaster-demo/company.html
 
-The partner and admin pages remain disconnected until the API is deployed and configured.
+The partner, admin and company pages are configured to use the API origin recorded in `api-config.js`. This repository documentation does not independently verify the live deployment; re-check the deployed health endpoint and role-protected routes before each release.
 
 ## References
 
@@ -128,6 +134,6 @@ The API now has a standard Node.js HTTP entrypoint at `functions/api/server.js`.
 - Dockerfile: `backend/Dockerfile`
 - Container listens on `PORT` (defaults to `10000`)
 
-Required runtime secrets remain unchanged: `DATABASE_URL`, `PGSSL_CA`, `PII_ENCRYPTION_KEY`, and `PII_LOOKUP_HMAC_KEY`. Never commit these values or place them in client-side HTML.
+Required runtime secrets: `DATABASE_URL`, `PII_ENCRYPTION_KEY`, and `PII_LOOKUP_HMAC_KEY`. `PGSSL_CA` is optional and enables explicit server-certificate verification when a trusted CA is available. Never commit these values or place them in client-side HTML.
 
-**Deployment is not production-ready until database schema and secrets are configured.** A host that stores personal data outside the Russian Federation must not be used for real Russian citizens' personal data without a verified legal basis and compliance review. Use synthetic records only for infrastructure smoke tests until the data-localization, operator, consent, retention, backup and incident-response requirements are confirmed. No cloud service or database is provisioned by this repository change.
+**Deployment is not production-ready until database schema and secrets are configured.** A host that stores personal data outside the Russian Federation must not be used for real Russian citizens' personal data without a verified legal basis and compliance review. Use synthetic records only for infrastructure smoke tests until the data-localization, operator, consent, retention, backup and incident-response requirements are confirmed. This pull request does not provision, migrate or modify any cloud service or production database. Infrastructure state must be verified separately; do not infer backup, restore readiness or data residency from a successful code test.

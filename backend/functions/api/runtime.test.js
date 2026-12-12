@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPostgresRateLimiter, createRuntime } from "./runtime.js";
+import { createPostgresPoolOptions, createPostgresRateLimiter, createRuntime } from "./runtime.js";
 
 const security = { hashOpaque: value => "hash:" + value };
 test("PostgreSQL rate limiter uses shared buckets and applies a bounded window", async () => {
@@ -31,4 +31,41 @@ test("runtime wires a persistent repository and reports health only when configu
   const result = await handler({ httpMethod: "GET", path: "/health" });
   assert.equal(result.statusCode, 503);
   assert.equal(JSON.parse(result.body).status, "not_ready");
+});
+
+test("PostgreSQL rate limiter prunes buckets older than 24 hours on a ten-minute boundary", async () => {
+  const calls = [];
+  const pool = { query: async (sql, params) => {
+    calls.push({sql,params});
+    return sql.startsWith("delete from api_rate_limits") ? {rowCount:3,rows:[]} : {rowCount:1,rows:[{hits:1}]};
+  }};
+  const limiter = createPostgresRateLimiter({pool,security,clock:()=>new Date("2026-12-08T10:20:33.000Z")});
+  assert.equal(await limiter.allow("127.0.0.1","/auth/login"),true);
+  assert.match(calls[0].sql,/delete from api_rate_limits where bucket_start < \$1::timestamptz - interval '24 hours'/i);
+  assert.equal(calls[0].params[0],"2026-12-08T10:20:00.000Z");
+  assert.match(calls[1].sql,/insert into api_rate_limits/i);
+});
+
+test("PostgreSQL rate limiter skips retention scan between ten-minute boundaries", async () => {
+  const calls = [];
+  const pool = {query:async(sql,params)=>{calls.push({sql,params});return {rowCount:1,rows:[{hits:1}]};}};
+  const limiter=createPostgresRateLimiter({pool,security,clock:()=>new Date("2026-12-08T10:21:33.000Z")});
+  assert.equal(await limiter.allow("127.0.0.1","/auth/login"),true);
+  assert.equal(calls.length,1);
+  assert.match(calls[0].sql,/insert into api_rate_limits/i);
+});
+
+test("PostgreSQL pool preserves EthioDeploy private DATABASE_URL without forcing SSL", () => {
+  const options = createPostgresPoolOptions({ DATABASE_URL: "postgres://internal.example/private" });
+  assert.equal(options.connectionString, "postgres://internal.example/private");
+  assert.equal(Object.hasOwn(options, "ssl"), false);
+  assert.equal(options.max, 5);
+});
+
+test("PostgreSQL pool verifies the server certificate when a trusted CA is configured", () => {
+  const options = createPostgresPoolOptions({
+    DATABASE_URL: "postgres://external.example/private?sslmode=require",
+    PGSSL_CA: "test trusted CA"
+  });
+  assert.deepEqual(options.ssl, { ca: "test trusted CA", rejectUnauthorized: true });
 });

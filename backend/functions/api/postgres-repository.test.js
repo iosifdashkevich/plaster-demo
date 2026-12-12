@@ -1,3 +1,100 @@
+test("verified payment synchronizes lead paid total from immutable ledger, not cached counter", async () => {
+  const pool = fakePool(sql => {
+    if (["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return { rowCount:0,rows:[] };
+    if (sql.startsWith("select report_id,lead_id,company_id,partner_id,payment_amount,contract_amount,review_status"))
+      return { rowCount:1,rows:[{report_id:"report-1",lead_id:"lead-1",company_id:"company-1",partner_id:"partner-1",
+        payment_amount:"1000",contract_amount:"10000",review_status:"confirmed"}] };
+    if (sql.startsWith("select 1 from verified_payments where company_id")) return {rowCount:0,rows:[]};
+    if (sql.startsWith("select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where report_id"))
+      return {rowCount:1,rows:[{total:"0"}]};
+    if (sql.startsWith("select status,contract_amount,paid_amount from leads"))
+      return {rowCount:1,rows:[{status:"contract",contract_amount:"10000",paid_amount:"123"}]};
+    if (sql.startsWith("select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where lead_id"))
+      return {rowCount:1,rows:[{total:"9500"}]};
+    if (sql.startsWith("insert into verified_payments"))
+      return {rowCount:1,rows:[{payment_id:"payment-1"}]};
+    if (sql.startsWith("select partner_id,contract_signed_at,customer_advance_required from deal_commission_terms"))
+      return {rowCount:0,rows:[]};
+    return {rowCount:1,rows:[]};
+  });
+  const repo=createPostgresRepository({pool,security});
+  const result=await repo.registerVerifiedPayment({reportId:"report-1",amount:500,paymentDate:"2026-12-10",
+    referenceCipher:"enc:ref",referenceHash:"ref-hash",actorSubject:"admin-1",createdAt:"2026-12-10T10:00:00.000Z"});
+  assert.equal(result.totalPaid,10000);
+  const update=pool.calls.find(call=>call.sql.startsWith("update leads set paid_amount"));
+  assert.equal(Number(update.params[0]),10000);
+});
+
+test("verified payment cannot exceed the immutable approved estimate even when company reports a larger amount", async () => {
+  const pool = fakePool(sql => {
+    if (["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return { rowCount: 0, rows: [] };
+    if (sql.startsWith("select report_id,lead_id,company_id,partner_id,payment_amount,contract_amount,review_status"))
+      return { rowCount: 1, rows: [{ report_id:"report-1",lead_id:"lead-1",company_id:"company-1",partner_id:"partner-1",
+        payment_amount:"2000",contract_amount:"10000",review_status:"confirmed" }] };
+    if (sql.startsWith("select 1 from verified_payments where company_id"))
+      return { rowCount: 0, rows: [] };
+    if (sql.startsWith("select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where report_id"))
+      return { rowCount: 1, rows: [{ total:"0" }] };
+    if (sql.startsWith("select status,contract_amount,paid_amount from leads"))
+      return { rowCount: 1, rows: [{ status:"contract",contract_amount:"10000",paid_amount:"9500" }] };
+    if (sql.startsWith("select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where lead_id"))
+      return { rowCount: 1, rows: [{ total:"9500" }] };
+    return { rowCount: 0, rows: [] };
+  });
+  const repo = createPostgresRepository({ pool, security });
+  const result = await repo.registerVerifiedPayment({ reportId:"report-1",amount:600,paymentDate:"2026-12-10",
+    referenceCipher:"enc:ref",referenceHash:"ref-hash",actorSubject:"admin-1",createdAt:"2026-12-10T10:00:00.000Z" });
+  assert.deepEqual(result,{conflict:true,reason:"VERIFIED_AMOUNT_EXCEEDS_APPROVED_CONTRACT"});
+  assert.equal(pool.calls.some(call=>call.sql.startsWith("insert into verified_payments")),false);
+});
+
+test("verified payment rejects a company report whose contract amount differs from the approved estimate", async () => {
+  const pool = fakePool(sql => {
+    if (["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return { rowCount: 0, rows: [] };
+    if (sql.startsWith("select report_id,lead_id,company_id,partner_id,payment_amount,contract_amount,review_status"))
+      return { rowCount: 1, rows: [{ report_id:"report-1",lead_id:"lead-1",company_id:"company-1",partner_id:"partner-1",
+        payment_amount:"1000",contract_amount:"12000",review_status:"confirmed" }] };
+    if (sql.startsWith("select 1 from verified_payments where company_id"))
+      return { rowCount: 0, rows: [] };
+    if (sql.startsWith("select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments where report_id"))
+      return { rowCount: 1, rows: [{ total:"0" }] };
+    if (sql.startsWith("select status,contract_amount,paid_amount from leads"))
+      return { rowCount: 1, rows: [{ status:"contract",contract_amount:"10000",paid_amount:"0" }] };
+    return { rowCount: 0, rows: [] };
+  });
+  const repo = createPostgresRepository({ pool, security });
+  const result = await repo.registerVerifiedPayment({ reportId:"report-1",amount:500,paymentDate:"2026-12-10",
+    referenceCipher:"enc:ref",referenceHash:"ref-hash",actorSubject:"admin-1",createdAt:"2026-12-10T10:00:00.000Z" });
+  assert.deepEqual(result,{conflict:true,reason:"REPORT_CONTRACT_AMOUNT_MISMATCH"});
+  assert.equal(pool.calls.some(call=>call.sql.startsWith("insert into verified_payments")),false);
+});
+
+test("listPartnerLeads never selects or decrypts client personal data", async () => {
+  const pool = fakePool(sql => {
+    if (sql.startsWith("select lead_id,city,object_type")) return { rowCount: 1, rows: [{
+      lead_id: "lead-1", city: "Москва", object_type: "Квартира", requested_service: "Ремонт",
+      budget_amount: "1500000", status: "submitted", created_at: "2026-12-10T00:00:00.000Z",
+      updated_at: "2026-12-10T00:00:00.000Z"
+    }] };
+    if (sql.startsWith("select count(*)")) return { rowCount: 1, rows: [{ total: 1 }] };
+    return { rowCount: 0, rows: [] };
+  });
+  const decryptCalls = [];
+  const repository = createPostgresRepository({ pool, security: {
+    ...security, decrypt: value => { decryptCalls.push(value); return "plain:" + value; }
+  }});
+  const result = await repository.listPartnerLeads("partner-1", { limit: 25, offset: 0 });
+  assert.equal(result.items[0].leadId, "lead-1");
+  assert.equal(result.items[0].budgetAmount, 1500000);
+  assert.equal("clientName" in result.items[0], false);
+  assert.equal("clientPhone" in result.items[0], false);
+  assert.equal("clientEmail" in result.items[0], false);
+  assert.deepEqual(decryptCalls, []);
+  const select = pool.calls.find(call => call.sql.startsWith("select lead_id,city,object_type"));
+  assert.equal(/client_(name|phone|email)_cipher/.test(select.sql), false);
+  assert.deepEqual(select.params, ["partner-1", 25, 0]);
+});
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createPostgresRepository } from "./postgres-repository.js";
@@ -202,4 +299,222 @@ test("profiled company cannot receive a lead before representative verification"
   assert.deepEqual(result,{representativeUnverified:true});
   assert.equal(pool.calls.filter(call=>call.sql.startsWith("select company_id,inn,representative_verification_status from companies")).length,1);
   assert.equal(pool.calls.some(call=>call.sql.startsWith("select status,company_id,partner_id,consent_version,consent_at from leads")),false);
+});
+
+function commissionPaymentPool({ customerPaid=0, contractSignedAt=null, objectAcceptedAt=null, leadStatus="contract", contractAmount=10000, partnerAmount=1000, existing=false, duplicateReference=false }={}) {
+  const insertedKinds=new Set();
+  const pool=fakePool((sql,params)=>{
+    if(["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return {rowCount:0,rows:[]};
+    if(sql.startsWith("select * from deal_commission_terms")) return {rowCount:1,rows:[{
+      partner_id:"partner-1",admin_amount:"700",partner_amount:String(partnerAmount),
+      contract_signed_at:contractSignedAt,object_accepted_at:objectAcceptedAt,
+      customer_advance_required:"2000"
+    }]};
+    if(sql.startsWith("select coalesce(sum(amount),0)::numeric(14,2) total from verified_payments"))
+      return {rowCount:1,rows:[{total:String(customerPaid)}]};
+    if(sql.startsWith("select status,contract_amount from leads"))
+      return {rowCount:1,rows:[{status:leadStatus,contract_amount:String(contractAmount)}]};
+    if(sql.startsWith("select 1 from commission_payments where lead_id="))
+      return {rowCount:existing||insertedKinds.has(params[1])?1:0,rows:[]};
+    if(sql.startsWith("insert into commission_payments")){
+      const kind=params[2];
+      if(existing||duplicateReference||insertedKinds.has(kind))return {rowCount:0,rows:[]};
+      insertedKinds.add(kind);return {rowCount:1,rows:[{commission_payment_id:"payment-"+kind}]};
+    }
+    return {rowCount:1,rows:[]};
+  });
+  return pool;
+}
+
+const paymentInput=(kind,amount=500)=>({leadId:"lead-1",kind,amount,paymentDate:"2026-12-10",
+  referenceCipher:"enc:transfer",referenceHash:"reference-hash",actorSubject:"admin-1",recordedAt:"2026-12-10T10:00:00.000Z"});
+
+test("partner first commission installment is blocked until signed contract and required customer advance",async()=>{
+  const pool=commissionPaymentPool({customerPaid:1999,contractSignedAt:"2026-12-10T12:00:00.000Z"});
+  const repo=createPostgresRepository({pool,security});
+  const result=await repo.recordCommissionPayment(paymentInput("partner_first"));
+  assert.deepEqual(result,{conflict:true,reason:"COMMISSION_PAYMENT_TRIGGER_NOT_MET"});
+  assert.equal(pool.calls.some(call=>call.sql.startsWith("insert into commission_payments")),false);
+});
+
+test("partner first commission installment rejects an amount different from exactly 50 percent",async()=>{
+  const pool=commissionPaymentPool({customerPaid:2000,contractSignedAt:"2026-12-10T12:00:00.000Z"});
+  const repo=createPostgresRepository({pool,security});
+  const result=await repo.recordCommissionPayment(paymentInput("partner_first",499));
+  assert.deepEqual(result,{conflict:true,reason:"COMMISSION_PAYMENT_AMOUNT_MISMATCH"});
+  assert.equal(pool.calls.some(call=>call.sql.startsWith("insert into commission_payments")),false);
+});
+
+test("partner first installment records only after advance threshold and exact amount",async()=>{
+  const pool=commissionPaymentPool({customerPaid:2000,contractSignedAt:"2026-12-10T12:00:00.000Z"});
+  const repo=createPostgresRepository({pool,security});
+  const result=await repo.recordCommissionPayment(paymentInput("partner_first",500));
+  assert.equal(result.paymentKind,"partner_first");
+  assert.equal(result.amount,500);
+  assert.ok(pool.calls.some(call=>call.sql.startsWith("insert into commission_payments")));
+});
+
+test("partner second installment requires accepted object, paid status and full approved contract payment",async()=>{
+  const blocked=commissionPaymentPool({customerPaid:9999,contractSignedAt:"2026-12-10T12:00:00.000Z",objectAcceptedAt:"2026-12-10T12:00:00.000Z",leadStatus:"paid",contractAmount:10000});
+  const repoBlocked=createPostgresRepository({pool:blocked,security});
+  assert.deepEqual(await repoBlocked.recordCommissionPayment(paymentInput("partner_second",500)),
+    {conflict:true,reason:"COMMISSION_PAYMENT_TRIGGER_NOT_MET"});
+  const ready=commissionPaymentPool({customerPaid:10000,contractSignedAt:"2026-12-10T12:00:00.000Z",objectAcceptedAt:"2026-12-10T12:00:00.000Z",leadStatus:"paid",contractAmount:10000});
+  const repoReady=createPostgresRepository({pool:ready,security});
+  const result=await repoReady.recordCommissionPayment(paymentInput("partner_second",500));
+  assert.equal(result.paymentKind,"partner_second");
+  assert.equal(result.amount,500);
+});
+
+test("odd-kopeck partner commission splits into two exact complementary installments",async()=>{
+  const pool=commissionPaymentPool({customerPaid:10000,contractSignedAt:"2026-12-10T12:00:00.000Z",objectAcceptedAt:"2026-12-10T12:00:00.000Z",leadStatus:"paid",contractAmount:10000,partnerAmount:1001.01});
+  const repo=createPostgresRepository({pool,security});
+  const first=await repo.recordCommissionPayment(paymentInput("partner_first",500.51));
+  assert.equal(first.paymentKind,"partner_first");
+  assert.equal(first.amount,500.51);
+  const second=await repo.recordCommissionPayment(paymentInput("partner_second",500.50));
+  assert.equal(second.paymentKind,"partner_second");
+  assert.equal(second.amount,500.50);
+  assert.equal(Math.round((first.amount+second.amount)*100),100101);
+});
+
+test("commission payment rejects a bank reference already used by another installment",async()=>{
+  const pool=commissionPaymentPool({customerPaid:10000,contractSignedAt:"2026-12-10T12:00:00.000Z",
+    objectAcceptedAt:"2026-12-10T12:00:00.000Z",leadStatus:"paid",contractAmount:10000,duplicateReference:true});
+  const repo=createPostgresRepository({pool,security});
+  const result=await repo.recordCommissionPayment(paymentInput("partner_second",500));
+  assert.deepEqual(result,{conflict:true,reason:"PAYMENT_REFERENCE_ALREADY_REGISTERED"});
+  assert.equal(pool.calls.some(call=>call.sql.startsWith("insert into audit_log")),false);
+});
+
+test("commission payment ledger prevents duplicate installment records",async()=>{
+  const pool=commissionPaymentPool({customerPaid:2000,contractSignedAt:"2026-12-10T12:00:00.000Z",existing:true});
+  const repo=createPostgresRepository({pool,security});
+  assert.deepEqual(await repo.recordCommissionPayment(paymentInput("partner_first",500)),
+    {conflict:true,reason:"COMMISSION_PAYMENT_ALREADY_RECORDED"});
+});
+
+test("administrator commission payment requires signed contract and advance, then exact admin amount",async()=>{
+  const blocked=commissionPaymentPool({customerPaid:1999,contractSignedAt:"2026-12-10T12:00:00.000Z"});
+  const repoBlocked=createPostgresRepository({pool:blocked,security});
+  assert.deepEqual(await repoBlocked.recordCommissionPayment(paymentInput("admin_single",700)),
+    {conflict:true,reason:"COMMISSION_PAYMENT_TRIGGER_NOT_MET"});
+  const ready=commissionPaymentPool({customerPaid:2000,contractSignedAt:"2026-12-10T12:00:00.000Z"});
+  const repoReady=createPostgresRepository({pool:ready,security});
+  const result=await repoReady.recordCommissionPayment(paymentInput("admin_single",700));
+  assert.equal(result.paymentKind,"admin_single");
+  assert.equal(result.amount,700);
+});
+
+test("notification repository reads and updates are always scoped to recipient user",async()=>{
+  const pool=fakePool((sql,params)=>{
+    if(sql.startsWith("select notification_id,event_type")) {
+      assert.match(sql,/where recipient_user_id=\$1/);
+      assert.deepEqual(params,["user-A",25,0]);
+      return {rowCount:1,rows:[{notification_id:"notice-A",event_type:"lead",title:"A",body:"B",created_at:new Date("2026-12-10T00:00:00Z"),read_at:null}]};
+    }
+    if(sql.startsWith("select count(*)::int total")) {
+      assert.match(sql,/where recipient_user_id=\$1/);
+      assert.deepEqual(params,["user-A"]);
+      return {rowCount:1,rows:[{total:1,unread:1}]};
+    }
+    if(sql.startsWith("update user_notifications set read_at=coalesce")) {
+      assert.match(sql,/where recipient_user_id=\$1 and notification_id=\$2/);
+      assert.deepEqual(params.slice(0,2),["user-A","notice-B"]);
+      return {rowCount:0,rows:[]};
+    }
+    if(sql.startsWith("update user_notifications set read_at=")) {
+      assert.match(sql,/where recipient_user_id=\$1 and read_at is null/);
+      assert.equal(params[0],"user-A");
+      return {rowCount:1,rows:[{notification_id:"notice-A"}]};
+    }
+    return {rowCount:0,rows:[]};
+  });
+  const repo=createPostgresRepository({pool,security});
+  const page=await repo.listNotifications("user-A",{limit:25,offset:0});
+  assert.equal(page.unreadCount,1);
+  assert.equal(page.items[0].notificationId,"notice-A");
+  assert.equal(await repo.markNotificationRead("user-A","notice-B"),null,
+    "a notification owned by another user must not be updated");
+  assert.deepEqual(await repo.markAllNotificationsRead("user-A"),{updated:1});
+});
+
+test("commission allocation uses the confidential pool remainder across supported rate combinations", async () => {
+  const cases = [
+    { pool: 5, adminBase: 3, partner: 1, adminShare: 4 },
+    { pool: 6, adminBase: 4, partner: 2, adminShare: 4 },
+    { pool: 7, adminBase: 3, partner: 2, adminShare: 5 },
+    { pool: 8, adminBase: 5, partner: 3, adminShare: 5 }
+  ];
+  for (const scenario of cases) {
+    const pool = fakePool(sql => {
+      if (["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return { rowCount: 0, rows: [] };
+      if (sql.startsWith("select partner_id,company_id,status from leads"))
+        return { rowCount: 1, rows: [{ partner_id: "partner-1", company_id: "company-1", status: "approved" }] };
+      if (sql.startsWith("select company_id from companies"))
+        return { rowCount: 1, rows: [{ company_id: "company-1" }] };
+      if (sql.startsWith("select 1 from commission_payments"))
+        return { rowCount: 0, rows: [] };
+      if (sql.startsWith("insert into deal_commission_terms"))
+        return { rowCount: 1, rows: [{ estimate_amount: "100000", total_pool_percent: String(scenario.pool),
+          admin_percent: String(scenario.adminBase), partner_percent: String(scenario.partner),
+          admin_amount: String(scenario.adminShare * 1000), partner_amount: String(scenario.partner * 1000),
+          customer_advance_required: "0", contract_signed_at: null, object_accepted_at: null }] };
+      return { rowCount: 1, rows: [] };
+    });
+    const repository = createPostgresRepository({ pool, security });
+    await repository.saveCommissionTerms("lead-1", {
+      estimateAmount: 100000, totalPoolPercent: scenario.pool, adminPercent: scenario.adminBase,
+      partnerPercent: scenario.partner, companyId: "company-1", customerAdvanceRequired: 0,
+      contractSignedAt: null, objectAcceptedAt: null, actorSubject: "admin-1",
+      confirmedAt: "2026-12-10T00:00:00.000Z"
+    });
+    const insert = pool.calls.find(call => call.sql.startsWith("insert into deal_commission_terms"));
+    assert.equal(insert.params[5], scenario.adminBase, "persist the administrator's confidential base rate");
+    assert.equal(insert.params[6], scenario.partner, "persist the partner rate");
+    assert.equal(insert.params[7], scenario.adminShare * 1000, "administrator receives pool remainder after partner share");
+    assert.equal(insert.params[8], scenario.partner * 1000, "partner receives only the partner rate");
+  }
+});
+
+test("commission terms and approved contract amount cannot be changed after any commission payout", async () => {
+  const pool = fakePool(sql => {
+    if (["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return { rowCount: 0, rows: [] };
+    if (sql.startsWith("select partner_id,company_id,status from leads"))
+      return { rowCount: 1, rows: [{ partner_id: "partner-1", company_id: "company-1", status: "approved" }] };
+    if (sql.startsWith("select company_id from companies"))
+      return { rowCount: 1, rows: [{ company_id: "company-1" }] };
+    if (sql.startsWith("select 1 from commission_payments"))
+      return { rowCount: 1, rows: [{ "?column?": 1 }] };
+    return { rowCount: 0, rows: [] };
+  });
+  const repository = createPostgresRepository({ pool, security });
+  const result = await repository.saveCommissionTerms("lead-1", {
+    estimateAmount: 120000, totalPoolPercent: 8, adminPercent: 5, partnerPercent: 3,
+    companyId: "company-1", customerAdvanceRequired: 0, contractSignedAt: null,
+    objectAcceptedAt: null, actorSubject: "admin-1", confirmedAt: "2026-12-10T00:00:00.000Z"
+  });
+  assert.deepEqual(result, { conflict: true, reason: "COMMISSION_TERMS_LOCKED_AFTER_PAYMENT" });
+  assert.equal(pool.calls.some(call => call.sql.startsWith("insert into deal_commission_terms")), false);
+  assert.equal(pool.calls.some(call => call.sql.startsWith("update leads set contract_amount")), false);
+});
+
+
+
+test("health check stays not-ready until the notifications migration is installed", async () => {
+  let notificationsInstalled = false;
+  const pool = fakePool(sql => {
+    if (sql.includes("to_regclass('public.user_notifications')")) {
+      return { rowCount: 1, rows: [{
+        applications: "partner_applications", leads: "leads", users: "users",
+        sessions: "auth_sessions", notifications: notificationsInstalled ? "user_notifications" : null
+      }] };
+    }
+    return { rowCount: 0, rows: [] };
+  });
+  const repository = createPostgresRepository({ pool, security });
+  assert.equal(await repository.healthCheck(), false);
+  notificationsInstalled = true;
+  assert.equal(await repository.healthCheck(), true);
+  assert.equal(pool.calls.length, 2);
 });
