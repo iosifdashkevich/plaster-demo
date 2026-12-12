@@ -2219,7 +2219,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return withTransaction(async client=>{
       const result=await client.query(
         `update document_storage_cleanup_queue
-         set status='deleted',deleted_at=$3,updated_at=$3
+         set status='deleted',deleted_by=$2,deleted_at=$3,updated_at=$3
          where object_key=$1 and status='pending'
          returning document_id,document_version_id`,
         [objectKey,actorSubject,cleanedAt]
