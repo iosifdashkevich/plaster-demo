@@ -90,6 +90,22 @@ test("company transfer consent links fail closed until independent client email 
  assert.equal(JSON.parse(res.body).error,"CLIENT_EMAIL_OTP_NOT_CONFIGURED");
  assert.equal(createCalls,0);
 });
+test("existing company transfer consent links cannot confirm without independent client OTP",async()=>{
+ let confirmCalls=0;
+ const repository={...base,
+  getConsentRequest:async()=>({purpose:"company_transfer",version:"company-transfer-v1",templateSha256:"f".repeat(64),
+   textTemplate:"Согласие на передачу {{SUBJECT_NAME}}."}),
+  confirmConsentRequest:async()=>{confirmCalls++;throw new Error("must not persist link-only transfer consent")}
+ };
+ const handler=createEnabledHandler({repository,security});
+ const res=await handler(event("POST","/consent/confirm",{
+  token:"F".repeat(43),consent:true,consentVersion:"company-transfer-v1",templateSha256:"f".repeat(64),
+  clientName:"Synthetic Client",clientPhone:"+79990000001"
+ }));
+ assert.equal(res.statusCode,503);
+ assert.equal(JSON.parse(res.body).error,"CLIENT_EMAIL_OTP_NOT_CONFIGURED");
+ assert.equal(confirmCalls,0);
+});
 test("client can view consent evidence using its separate revocation credential",async()=>{
  let receivedHash;
  const record={consentId:"consent-1",purpose:"client_processing",status:"active",textSnapshot:"Synthetic evidence"};
