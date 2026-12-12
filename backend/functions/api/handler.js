@@ -838,6 +838,8 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (name.length < 2 || !validPhone(contact) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
             city.length < 2 || role.length < 2 || body.consent !== true)
           return response(400, { error: "VALIDATION_FAILED", fields: ["name", "contact", "email", "city", "role", "consent"] }, origin);
+        if(!personalDataIntakeEnabled)
+          return response(503,{error:"PERSONAL_DATA_INTAKE_DISABLED",message:"Приём заявок партнёров отключён до завершения правовых и инфраструктурных проверок."},origin);
         if(typeof repository.getPartnerApplicationConsentTemplate!=="function" ||
            typeof repository.insertApplication!=="function")
           return response(503,{error:"PARTNER_APPLICATION_E_CONSENT_NOT_CONFIGURED"},origin);
