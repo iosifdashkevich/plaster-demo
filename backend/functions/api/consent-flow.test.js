@@ -145,6 +145,12 @@ test("company transfer confirmation requires OTP and persists exact recipient-bo
   confirmConsentRequest:async record=>(confirmed=record,{consentId:"consent-1",leadId:"lead-1",purpose:"company_transfer",status:"active"})
  };
  const handler=createEnabledHandler({repository,security});
+ const withoutOtp=await handler(event("POST","/consent/confirm",{
+  token:"U".repeat(43),consent:true,consentVersion:"company-transfer-v2",templateSha256:"f".repeat(64),
+  clientName:"Synthetic Client",clientPhone:"+79990000001"
+ }));
+ assert.equal(withoutOtp.statusCode,400);
+ assert.equal(confirmed,undefined);
  const res=await handler(event("POST","/consent/confirm",{
   token:"U".repeat(43),consent:true,consentVersion:"company-transfer-v2",templateSha256:"f".repeat(64),
   clientName:"Synthetic Client",clientPhone:"+79990000001",otpCode:"123456"
