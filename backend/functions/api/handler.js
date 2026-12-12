@@ -788,15 +788,6 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           error: "PARTNER_APPLICATION_E_CONSENT_NOT_CONFIGURED",
           message: "Электронная подача заявок партнёров временно недоступна до внедрения и утверждения электронного согласия."
         }, origin);
-        const result = await repository.insertApplication({
-          applicationId: crypto.randomUUID(), nameCipher: security.encrypt(name), contactCipher: security.encrypt(contact), contactHash: security.contactHash(contact),
-          emailCipher: security.encrypt(email), emailHash: security.contactHash(email), city, role,
-          companyCipher: body.company ? security.encrypt(cleanString(body.company, 120)) : null, commentCipher: body.comment ? security.encrypt(cleanString(body.comment, 500)) : null,
-          consentAt: new Date().toISOString(), consentVersion: cleanString(body.consentVersion, 40),
-          status: "pending_review", createdAt: new Date().toISOString()
-        });
-        if (result.conflict) return response(409, { error: "APPLICATION_EMAIL_ALREADY_REGISTERED" }, origin);
-        return response(201, { applicationId: result.applicationId, status: "pending_review" }, origin);
       }
 
       if (path === "/admin/commission" && method === "GET") {
