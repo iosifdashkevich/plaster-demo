@@ -124,7 +124,7 @@ test("partner application remains blocked by the global personal data intake fla
   getPartnerApplicationConsentTemplate:async()=>({version:"partner-v1",templateSha256:"a".repeat(64),textTemplate:"{{SUBJECT_NAME}} {{SUBJECT_EMAIL}}"}),
   insertApplication:async()=>{inserted=true;return {applicationId:"unexpected"}}
  };
- const handler=createHandler({repository,security:{encrypt:x=>x,contactHash:()=> "b".repeat(64)},personalDataIntakeEnabled:false});
+ const handler=createHandler({repository,security:{encrypt:x=>x,contactHash:()=> "b".repeat(64),hashOpaque:x=>x},personalDataIntakeEnabled:false});
  const res=await handler(event("POST","/partner-applications",{
   name:"Test User",contact:"+79991234567",email:"partner@example.com",city:"Москва",role:"designer",
   consent:true,consentVersion:"partner-v1",consentTemplateSha256:"a".repeat(64)
