@@ -110,6 +110,152 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     });
   }
 
+  async function createConsentRequest(record) {
+    return withTransaction(async client => {
+      const template = await client.query(
+        "select version,sha256_hex from consent_text_versions where purpose=$1 and active=true limit 1",
+        [record.purpose]
+      );
+      if (!template.rowCount) return { templateMissing: true };
+      if (record.purpose === "client_processing") {
+        const partner = await client.query("select partner_id,status from partners where partner_id=$1 for share",[record.partnerId]);
+        if (!partner.rowCount || partner.rows[0].status !== "active") return { partnerInactive: true };
+      } else if (record.purpose === "company_transfer") {
+        const lead = await client.query("select lead_id,status,company_id from leads where lead_id=$1 for share",[record.leadId]);
+        if (!lead.rowCount) return { leadNotFound: true };
+        if (lead.rows[0].status !== "approved" || lead.rows[0].company_id) return { leadConflict: true };
+        const company = await client.query(
+          "select company_id,name_cipher,full_name_cipher,inn,legal_address_cipher,status,representative_verification_status from companies where company_id=$1 for share",
+          [record.companyId]
+        );
+        if (!company.rowCount || company.rows[0].status !== "active") return { companyInactive: true };
+        if (company.rows[0].representative_verification_status !== "verified") return { representativeUnverified: true };
+        const contracts = await client.query("select 1 from lead_contract_clearances where lead_id=$1 and platform_contract_number<>'' and partner_contract_number<>'' and platform_contract_date is not null and partner_contract_date is not null",[record.leadId]);
+        if (!contracts.rowCount) return { contractsMissing: true };
+        const terms = await client.query("select 1 from deal_commission_terms where lead_id=$1 and company_id=$2",[record.leadId,record.companyId]);
+        if (!terms.rowCount) return { commissionTermsMissing: true };
+        const c = company.rows[0];
+        const snapshot = {
+          companyId:c.company_id,
+          name:decryptOrNull(c.full_name_cipher)||decryptOrNull(c.name_cipher),
+          inn:c.inn||"",
+          address:decryptOrNull(c.legal_address_cipher)||"",
+          privacyPolicyUrl:record.companyPrivacyPolicyUrl
+        };
+        if (!snapshot.name || !snapshot.inn || !snapshot.address || !snapshot.privacyPolicyUrl) return { companyProfileIncomplete: true };
+        record.companySnapshot = snapshot;
+      } else return { invalidPurpose: true };
+
+      await client.query(
+        `insert into consent_requests(request_id,token_hash,purpose,text_version,template_sha256,partner_id,lead_id,company_id,company_snapshot,created_by,created_at,expires_at)
+         values($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12)`,
+        [record.requestId,record.tokenHash,record.purpose,template.rows[0].version,template.rows[0].sha256_hex,
+          record.partnerId||null,record.leadId||null,record.companyId||null,
+          record.companySnapshot?JSON.stringify(record.companySnapshot):null,record.actorSubject,record.createdAt,record.expiresAt]
+      );
+      return { requestId:record.requestId,purpose:record.purpose,version:template.rows[0].version,
+        templateSha256:template.rows[0].sha256_hex,expiresAt:record.expiresAt,companySnapshot:record.companySnapshot||null };
+    });
+  }
+
+  async function getConsentRequest(tokenHash) {
+    const result = await pool.query(
+      `select r.request_id,r.purpose,r.text_version,r.template_sha256,r.partner_id,r.lead_id,r.company_id,
+              r.company_snapshot,r.expires_at,r.consumed_at,t.text_content
+       from consent_requests r
+       join consent_text_versions t on t.purpose=r.purpose and t.version=r.text_version
+       where r.token_hash=$1 and r.consumed_at is null and r.expires_at>now()
+       limit 1`,
+      [tokenHash]
+    );
+    if (!result.rowCount) return null;
+    const row=result.rows[0];
+    if (row.template_sha256 !== row.template_sha256.trim() || !row.text_content) return null;
+    return {
+      requestId:row.request_id,purpose:row.purpose,version:row.text_version,templateSha256:row.template_sha256.trim(),
+      partnerId:row.partner_id,leadId:row.lead_id,companyId:row.company_id,
+      companySnapshot:row.company_snapshot,expiresAt:iso(row.expires_at),textTemplate:row.text_content
+    };
+  }
+
+  async function confirmConsentRequest(record) {
+    return withTransaction(async client => {
+      const selected=await client.query(
+        `select r.*,t.text_content,t.sha256_hex as current_template_sha256
+         from consent_requests r
+         join consent_text_versions t on t.purpose=r.purpose and t.version=r.text_version
+         where r.token_hash=$1 for update of r`,
+        [record.tokenHash]
+      );
+      if(!selected.rowCount)return {invalid:true};
+      const request=selected.rows[0];
+      if(request.consumed_at)return {consumed:true};
+      if(new Date(request.expires_at).getTime()<=new Date(record.grantedAt).getTime())return {expired:true};
+      if(request.template_sha256.trim()!==request.current_template_sha256.trim() ||
+         request.template_sha256.trim()!==record.templateSha256 ||
+         request.text_version!==record.textVersion)return {templateChanged:true};
+      if(!record.textSnapshot || record.textSha256!==record.computedTextSha256)return {textIntegrityError:true};
+
+      let leadId=request.lead_id;
+      let subjectNameCipher=null,subjectPhoneCipher=null,subjectEmailCipher=null,subjectPhoneHash=null;
+      let companySnapshot=request.company_snapshot;
+      if(request.purpose==="client_processing"){
+        if(!request.partner_id || !record.clientNameCipher || !record.clientPhoneCipher || !record.phoneHash ||
+           !record.city || !record.objectType || !record.requestedService)return {intakeInvalid:true};
+        await client.query("select pg_advisory_xact_lock(hashtextextended($1,0))",[record.phoneHash]);
+        const prior=await client.query(
+          "select lead_id from leads where phone_hash=$1 and status not in ('rejected','duplicate','closed') order by created_at asc limit 1",
+          [record.phoneHash]);
+        const duplicateOf=prior.rows[0]?.lead_id||null;
+        leadId=record.leadId;
+        const initialStatus=duplicateOf?"duplicate_check":"submitted";
+        const inserted=await client.query(
+          `insert into leads(lead_id,partner_id,client_name_cipher,client_phone_cipher,client_email_cipher,phone_hash,city,object_type,requested_service,budget_amount,
+             consent_at,consent_version,referral_token_hash,status,duplicate_of,created_at,updated_at)
+           values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,null,$13,$14,$15,$15)
+           returning lead_id,status`,
+          [leadId,request.partner_id,record.clientNameCipher,record.clientPhoneCipher,record.clientEmailCipher||null,record.phoneHash,
+           record.city,record.objectType,record.requestedService,record.budgetAmount||0,record.grantedAt,request.text_version,
+           initialStatus,duplicateOf,record.grantedAt]);
+        await client.query("insert into lead_status_events(lead_id,old_status,new_status,actor_subject,note_cipher,created_at) values($1,null,$2,'client_consent_link',null,$3)",
+          [leadId,initialStatus,record.grantedAt]);
+        await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values('client_consent_link','lead.submitted','lead',$1,$2::jsonb)",
+          [leadId,JSON.stringify({initialStatus,source:"client_consent_link",consentVersion:request.text_version})]);
+        if(!duplicateOf){
+          await client.query(`insert into user_notifications(recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
+            select user_id,'admin','lead.submitted','Новая заявка','Клиент самостоятельно отправил заявку после подтверждения согласия.',
+              'lead',$1::uuid,'/admin/leads','lead.submitted:'||$1::text||':'||user_id::text,$2
+            from users where role='admin' and active=true on conflict(dedupe_key) do nothing`,[leadId,record.grantedAt]);
+        }
+        subjectNameCipher=record.clientNameCipher;subjectPhoneCipher=record.clientPhoneCipher;
+        subjectEmailCipher=record.clientEmailCipher||null;subjectPhoneHash=record.phoneHash;
+      } else if(request.purpose==="company_transfer"){
+        if(!request.lead_id || !request.company_id || !record.clientName || !record.clientPhone)return {intakeInvalid:true};
+        const lead=await client.query("select lead_id,client_name_cipher,phone_hash,status,company_id from leads where lead_id=$1 for update",[request.lead_id]);
+        if(!lead.rowCount)return {leadNotFound:true};
+        if(lead.rows[0].status!=="approved" || lead.rows[0].company_id)return {leadConflict:true};
+        if(decryptOrNull(lead.rows[0].client_name_cipher)!==record.clientName || lead.rows[0].phone_hash!==record.phoneHash)return {subjectMismatch:true};
+        const company=await client.query("select status,representative_verification_status from companies where company_id=$1 for share",[request.company_id]);
+        if(!company.rowCount || company.rows[0].status!=="active")return {companyInactive:true};
+        if(company.rows[0].representative_verification_status!=="verified")return {representativeUnverified:true};
+      } else return {invalid:true};
+
+      const insertedConsent=await client.query(
+        `insert into consent_records(consent_id,request_id,lead_id,purpose,company_id,company_snapshot,
+           subject_name_cipher,subject_phone_cipher,subject_email_cipher,subject_phone_hash,text_version,template_sha256,text_sha256,text_snapshot,
+           granted_at,capture_method,verification_method,status)
+         values($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11,$12,$13,$14,$15,'client_one_time_link','link_possession','active')
+         returning consent_id`,
+        [record.consentId,request.request_id,leadId,request.purpose,request.company_id||null,
+         companySnapshot?JSON.stringify(companySnapshot):null,subjectNameCipher,subjectPhoneCipher,subjectEmailCipher,subjectPhoneHash,
+         request.text_version,request.template_sha256.trim(),record.textSha256,record.textSnapshot,record.grantedAt]);
+      await client.query("insert into consent_events(consent_id,actor_subject,event_type,details,created_at) values($1,'client_consent_link','consent.granted',$2::jsonb,$3)",
+        [insertedConsent.rows[0].consent_id,JSON.stringify({purpose:request.purpose,companyId:request.company_id||null,requestId:request.request_id,verificationMethod:"link_possession"}),record.grantedAt]);
+      await client.query("update consent_requests set consumed_at=$1 where request_id=$2",[record.grantedAt,request.request_id]);
+      return {consentId:insertedConsent.rows[0].consent_id,leadId,purpose:request.purpose,companyId:request.company_id||null,status:"active"};
+    });
+  }
+
   async function insertLead(record) {
     return withTransaction(async client => {
       // Serialize referrals with the same keyed phone hash to avoid concurrent duplicate misses.
@@ -2210,5 +2356,5 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return {deleted:Number(result.rowCount||0)};
   }
 
-  return { listPendingPublishedQuarantineCleanup, getPendingPublishedQuarantineCleanup, markDocumentQuarantineCleanupComplete, listExpiredDocumentUploadIntents, getExpiredDocumentUploadCleanupIntent, markDocumentUploadExpired, getAccountByEmailHash, setPendingAccountEmail, createAuthEmailToken, markAuthEmailOutboxSent, markAuthEmailOutboxFailed, consumeAuthEmailToken, createDocumentUploadIntent, getDocumentUploadIntent, completeDocumentUpload, withDocumentPublicationLock, getDocumentPublicationIntent, markDocumentVersionAvailable, reviewDocumentVersion, getDocumentDownloadIntent, setDocumentAccessBlocked, recordDocumentAccessGrant, listPartnerDocuments, listCompanyDocuments, listAdminDocuments, createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, deleteAllNotifications, reconcilePartnerCommissionNotifications, recordCommissionMilestones, ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, listCompanyLeadEvents, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCompanyCommissionReceipt, recordPartnerCommissionDistribution, listAdminCommissionSettlements, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listPartnerLeadEvents, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
+  return { createConsentRequest, getConsentRequest, confirmConsentRequest, listPendingPublishedQuarantineCleanup, getPendingPublishedQuarantineCleanup, markDocumentQuarantineCleanupComplete, listExpiredDocumentUploadIntents, getExpiredDocumentUploadCleanupIntent, markDocumentUploadExpired, getAccountByEmailHash, setPendingAccountEmail, createAuthEmailToken, markAuthEmailOutboxSent, markAuthEmailOutboxFailed, consumeAuthEmailToken, createDocumentUploadIntent, getDocumentUploadIntent, completeDocumentUpload, withDocumentPublicationLock, getDocumentPublicationIntent, markDocumentVersionAvailable, reviewDocumentVersion, getDocumentDownloadIntent, setDocumentAccessBlocked, recordDocumentAccessGrant, listPartnerDocuments, listCompanyDocuments, listAdminDocuments, createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, deleteAllNotifications, reconcilePartnerCommissionNotifications, recordCommissionMilestones, ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, listCompanyLeadEvents, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCompanyCommissionReceipt, recordPartnerCommissionDistribution, listAdminCommissionSettlements, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listPartnerLeadEvents, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }
