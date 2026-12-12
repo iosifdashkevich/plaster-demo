@@ -284,7 +284,12 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
           "select 1 from consent_records where lead_id=$1 and purpose='company_transfer' and company_id=$2 and status='active' limit 1 for share",
           [request.lead_id,request.company_id]
         );
-        if(existingCompanyConsent.rowCount)return {companyConsentAlreadyActive:true};
+        if(existingCompanyConsent.rowCount){
+          // Consume this now-redundant link so it cannot become a surprise re-consent
+          // after the existing grant is later revoked.
+          await client.query("update consent_requests set consumed_at=$1 where request_id=$2",[record.grantedAt,request.request_id]);
+          return {companyConsentAlreadyActive:true};
+        }
       } else return {invalid:true};
 
       const insertedConsent=await client.query(
