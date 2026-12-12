@@ -162,5 +162,8 @@ test("client evidence endpoint refuses a consent snapshot with failed integrity 
  const handler=createEnabledHandler({repository,security});
  const res=await handler(event("POST","/consent/record",{revocationToken:"F".repeat(43)}));
  assert.equal(res.statusCode,409);
- assert.equal(JSON.parse(res.body).error,"CONSENT_EVIDENCE_INTEGRITY_FAILED");
+ const body=JSON.parse(res.body);
+ assert.equal(body.error,"CONSENT_EVIDENCE_INTEGRITY_FAILED");
+ assert.equal(body.record.integrityError,true);
+ assert.equal(body.record.textSnapshot,null);
 });
