@@ -820,7 +820,9 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
       if(method==="POST" && path==="/partner-application-consent/preview"){
         if(typeof repository.getPartnerApplicationConsentTemplate!=="function")
           return response(503,{error:"PARTNER_APPLICATION_E_CONSENT_NOT_CONFIGURED"},origin);
-        const template=await repository.getPartnerApplicationConsentTemplate();
+        let template;
+        try{template=await repository.getPartnerApplicationConsentTemplate();}
+        catch(error){if(error?.code==="42P01"||error?.code==="42703")return response(503,{error:"PARTNER_APPLICATION_E_CONSENT_NOT_CONFIGURED"},origin);throw error;}
         if(!template)return response(503,{error:"PARTNER_APPLICATION_E_CONSENT_NOT_CONFIGURED",
           message:"Отдельное согласие партнёра пока не утверждено и не активировано."},origin);
         return response(200,{version:template.version,templateSha256:template.templateSha256,textTemplate:template.textTemplate},origin);
@@ -843,7 +845,9 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if(typeof repository.getPartnerApplicationConsentTemplate!=="function" ||
            typeof repository.insertApplication!=="function")
           return response(503,{error:"PARTNER_APPLICATION_E_CONSENT_NOT_CONFIGURED"},origin);
-        const template=await repository.getPartnerApplicationConsentTemplate();
+        let template;
+        try{template=await repository.getPartnerApplicationConsentTemplate();}
+        catch(error){if(error?.code==="42P01"||error?.code==="42703")return response(503,{error:"PARTNER_APPLICATION_E_CONSENT_NOT_CONFIGURED"},origin);throw error;}
         if(!template)return response(503,{error:"PARTNER_APPLICATION_E_CONSENT_NOT_CONFIGURED",
           message:"Отдельное согласие партнёра пока не утверждено и не активировано."},origin);
         if(cleanString(body.consentVersion,80)!==template.version ||
