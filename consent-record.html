@@ -47,7 +47,7 @@ async function post(path,body){
  const res=await fetch(apiBase+path,{method:"POST",headers:{"content-type":"application/json","accept":"application/json"},
   body:JSON.stringify(body),cache:"no-store",credentials:"omit",redirect:"error"});
  const data=await res.json().catch(()=>({}));
- if(!res.ok)throw new Error(data.error||"REQUEST_FAILED");
+ if(!res.ok){const error=new Error(data.error||"REQUEST_FAILED");error.data=data;throw error;}
  return data;
 }
 function render(record){
