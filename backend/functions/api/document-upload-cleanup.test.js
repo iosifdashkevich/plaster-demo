@@ -139,7 +139,7 @@ test("orphaned published object cleanup deletes only the exact queued private ob
     markOrphanedPublishedObjectCleaned:async value=>{calls.marked.push(value);return {cleaned:true};},
     withDocumentPublicationLock:async(_,operation)=>({locked:true,result:await operation()})
   };
-  const storage={enabled:true,deleteObject:async value=>calls.deleted.push(value)};
+  const storage={enabled:true,deleteOrphanedPublishedObject:async value=>calls.deleted.push(value)};
   const result=await cleanupOrphanedPublishedObjects({repository,storage,now:()=>new Date("2026-12-12T10:00:00.000Z")});
   assert.equal(result.deleted,1);
   assert.deepEqual(calls.deleted,[{objectKey:candidate.objectKey,privileged:true}]);
@@ -157,7 +157,7 @@ test("orphaned published object cleanup records failed deletion for retry",async
     markOrphanedPublishedObjectCleaned:async()=>{marked++;return {cleaned:true};},
     withDocumentPublicationLock:async(_,operation)=>({locked:true,result:await operation()})
   };
-  const storage={enabled:true,deleteObject:async()=>{throw Object.assign(new Error("temporary"),{code:"STORAGE_TEMPORARY_FAILURE"});}};
+  const storage={enabled:true,deleteOrphanedPublishedObject:async()=>{throw Object.assign(new Error("temporary"),{code:"STORAGE_TEMPORARY_FAILURE"});}};
   const result=await cleanupOrphanedPublishedObjects({repository,storage});
   assert.equal(result.failed,1);
   assert.equal(failures,1);
@@ -174,7 +174,7 @@ test("orphaned published object cleanup rejects a mismatched storage key",async(
     markOrphanedPublishedObjectCleaned:async()=>({cleaned:true}),
     withDocumentPublicationLock:async(_,operation)=>({locked:true,result:await operation()})
   };
-  const storage={enabled:true,deleteObject:async()=>{deleted++;}};
+  const storage={enabled:true,deleteOrphanedPublishedObject:async()=>{deleted++;}};
   const result=await cleanupOrphanedPublishedObjects({repository,storage});
   assert.equal(result.failed,1);
   assert.equal(deleted,0);
