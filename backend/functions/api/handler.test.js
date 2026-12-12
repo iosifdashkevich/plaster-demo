@@ -57,7 +57,7 @@ test("rejects foreign browser origins", async () => {
 });
 
 test("does not accept real data while storage is disconnected", async () => {
-  const res = await createHandler()({
+  const res = await createHandler({personalDataIntakeEnabled:true})({
     ...event("POST", "/partner-applications", { name: "Test", contact: "+79991234567", email: "partner@example.com", city: "Moscow", role: "agent", consent: true, consentVersion: "partner-application-consent-v2" })
   });
   assert.equal(res.statusCode, 503);
@@ -68,7 +68,7 @@ test("partner applications fail closed when no active electronic consent templat
   let inserted = false;
   const repository = { ready: true, insertApplication: async value => { inserted = true; return value; }, insertLead: async value => value };
   const security = { encrypt: value => "enc:" + value, contactHash: value => "hmac:" + value, hashOpaque: value => "token-hash:" + value };
-  const res = await createHandler({ repository, security })(
+  const res = await createHandler({ repository, security, personalDataIntakeEnabled:true })(
     event("POST", "/partner-applications", {
       name: "Test User", contact: "+79991234567", email: "partner@example.com", city: "Moscow", role: "agent",
       consent: true, consentVersion: "partner-application-consent-v2"
