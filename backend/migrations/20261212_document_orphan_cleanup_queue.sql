@@ -11,12 +11,13 @@ create table if not exists document_storage_cleanup_queue (
   attempts integer not null default 0 check (attempts >= 0),
   last_error_code text,
   created_by text not null,
+  deleted_by text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   deleted_at timestamptz,
   unique(document_id,document_version_id,object_key),
   check (object_key = 'documents/' || document_id::text || '/' || document_version_id::text),
-  check ((status='pending' and deleted_at is null) or (status='deleted' and deleted_at is not null))
+  check ((status='pending' and deleted_at is null and deleted_by is null) or (status='deleted' and deleted_at is not null and deleted_by is not null))
 );
 create index if not exists document_storage_cleanup_pending_idx
   on document_storage_cleanup_queue(created_at)
