@@ -58,7 +58,7 @@ function render(record){
   $("recipient").textContent="Получатель: "+[c.name,c.inn?"ИНН "+c.inn:"",c.address].filter(Boolean).join(" · ");
   $("recipient").classList.remove("hidden");
  }
- if(record.status==="active")$("revoke").classList.remove("hidden");
+ $("revoke").classList.toggle("hidden",record.status!=="active");$("revoke").disabled=false;
  $("record").classList.remove("hidden");
  $("status").classList.add("hidden");
 }
