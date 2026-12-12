@@ -464,3 +464,15 @@ test("OBEKTIKA privacy policy is first-party and linked from public and partner 
   assert.ok(admin.includes("./privacy.html"));
   assert.ok(account.includes("./privacy.html"));
 });
+
+
+test("admin and company portals label the referral consent timestamp as partner attestation, not client consent time",()=>{
+  const admin=fs.readFileSync(new URL("./admin.html",import.meta.url),"utf8");
+  const company=fs.readFileSync(new URL("./company.html",import.meta.url),"utf8");
+  assert.ok(admin.includes("Время фиксации подтверждения партнёра"));
+  assert.ok(admin.includes("Версия подтверждения партнёра о согласии клиента"));
+  assert.ok(company.includes("Подтверждение партнёра зафиксировано"));
+  assert.ok(company.includes("Версия подтверждения партнёра"));
+  assert.ok(!admin.includes('field("Согласие получено",l.consentAt)'));
+  assert.ok(!company.includes('["Согласие получено",lead.consentAt'));
+});
