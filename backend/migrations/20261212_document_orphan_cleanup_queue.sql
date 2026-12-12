@@ -46,15 +46,4 @@ create trigger document_storage_cleanup_queue_guard
 before update or delete on document_storage_cleanup_queue
 for each row execute function protect_document_storage_cleanup_queue();
 
-alter table document_audit_events drop constraint if exists document_audit_events_action_check;
-alter table document_audit_events add constraint document_audit_events_action_check
-check (action in (
-  'document.created','upload.intent_created','upload.completed','upload.failed',
-  'scan.completed','scan.skipped','review.approved','review.rejected',
-  'document.published','document.soft_deleted','access.granted',
-  'document.auto_released','document.auto_rejected','document.access_blocked',
-  'document.access_unblocked','document.quarantine_cleaned',
-  'document.orphan_cleanup_queued','document.orphan_cleanup_completed'
-));
-
 commit;
