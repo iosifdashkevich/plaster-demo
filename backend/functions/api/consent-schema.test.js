@@ -69,6 +69,9 @@ test("new release consent templates match supported fields and remain inactive d
  assert.match(draftTemplates,/{{COMPANY_INN}}/);
  assert.match(draftTemplates,/{{COMPANY_ADDRESS}}/);
  assert.match(draftTemplates,/{{COMPANY_PRIVACY_URL}}/);
+ assert.match(draftTemplates,/{{LEAD_CITY}}/);
+ assert.match(draftTemplates,/{{LEAD_OBJECT_TYPE}}/);
+ assert.match(draftTemplates,/{{LEAD_SERVICE}}/);
  assert.doesNotMatch(draftTemplates,/{{COMPANY_OGRN}}|{{COMPANY_PRIVACY_CONTACT}}/);
  assert.match(draftTemplates,/email, ранее сохранённый в исходной заявке/);
  assert.match(draftTemplates,/false\s*\)/);
