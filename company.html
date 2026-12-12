@@ -249,7 +249,7 @@ async function uploadCompanyDocument(event){
   const intent=await request("/documents/upload-intents",{method:"POST",body:JSON.stringify({category,leadId,filename:file.name,contentType:file.type,contentLength:file.size,title:$("companyUploadTitle").value.trim()||null})});
   const put=await fetch(intent.uploadUrl,{method:"PUT",headers:intent.requiredHeaders||{"content-type":file.type},body:file,credentials:"omit",redirect:"error"});
   if(!put.ok)throw new Error("DOCUMENT_BINARY_UPLOAD_FAILED");
-  message.textContent="Файл передан в закрытый карантин. Сервер проверяет целостность; антивирусная проверка пока не выполняется.";
+  message.textContent="Файл загружен в закрытое хранилище. Сервер проверяет целостность и выполняет доступную проверку безопасности.";
   const completion=await request("/documents/"+encodeURIComponent(intent.documentId)+"/versions/"+encodeURIComponent(intent.versionId)+"/complete-upload",{method:"POST",body:"{}"});
   form.reset();renderCompanyUploadLeadOptions();
   message.textContent=completion.releaseMode==="manual_review"
