@@ -208,7 +208,7 @@ async function assignLead(leadId,companyId){
   try{await navigator.clipboard.writeText(result.consentUrl);toast("Одноразовая ссылка согласия скопирована. Передайте её клиенту; передача компании пока не выполнена.")}
   catch{prompt("Передайте клиенту эту одноразовую ссылку. Передача компании пока не выполнена:",result.consentUrl)}
  }catch(error){
-  const messages={PERSONAL_DATA_INTAKE_DISABLED:"Создание запросов согласия отключено до закрытия юридических и инфраструктурных условий.",COMPANY_PRIVACY_POLICY_URL_REQUIRED:"Нужна действующая HTTPS-ссылка на политику выбранной компании.",COMPANY_REPRESENTATIVE_NOT_VERIFIED:"Представитель выбранной компании ещё не проверен.",LEAD_CONTRACTS_REQUIRED:"Сначала зафиксируйте оба подписанных договора.",COMMISSION_TERMS_REQUIRED:"Сначала зафиксируйте комиссионные условия."};
+  const messages={PERSONAL_DATA_INTAKE_DISABLED:"Создание запросов согласия отключено до закрытия юридических и инфраструктурных условий.",COMPANY_PRIVACY_POLICY_URL_REQUIRED:"Нужна действующая HTTPS-ссылка на политику выбранной компании.",CLIENT_PROCESSING_CONSENT_REQUIRED:"Сначала клиент должен самостоятельно подтвердить согласие на обработку данных OBEKTIKA; активное согласие для этой заявки не найдено.",COMPANY_REPRESENTATIVE_NOT_VERIFIED:"Представитель выбранной компании ещё не проверен.",LEAD_CONTRACTS_REQUIRED:"Сначала зафиксируйте оба подписанных договора.",COMMISSION_TERMS_REQUIRED:"Сначала зафиксируйте комиссионные условия."};
   notice(messages[error.message]||("Не удалось создать запрос согласия: "+error.message),true);
  }
 }
