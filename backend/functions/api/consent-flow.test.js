@@ -181,3 +181,19 @@ test("client evidence endpoint refuses a consent snapshot with failed integrity 
  assert.equal(body.record.integrityError,true);
  assert.equal(body.record.textSnapshot,null);
 });
+
+
+test("repository identity-verification guard is surfaced as fail-closed HTTP response",async()=>{
+ const repository={...base,
+  getConsentRequest:async()=>({purpose:"client_processing",version:"client-processing-v1",templateSha256:"a".repeat(64),
+   textTemplate:"Я, {{SUBJECT_NAME}}, согласен."}),
+  confirmConsentRequest:async()=>({identityVerificationRequired:true})
+ };
+ const handler=createEnabledHandler({repository,security});
+ const res=await handler(event("POST","/consent/confirm",{
+  token:"G".repeat(43),consent:true,consentVersion:"client-processing-v1",templateSha256:"a".repeat(64),
+  clientName:"Synthetic Client",clientPhone:"+79990000001",city:"Тестовый город",objectType:"Квартира",requestedService:"Отделка"
+ }));
+ assert.equal(res.statusCode,503);
+ assert.equal(JSON.parse(res.body).error,"CLIENT_EMAIL_OTP_NOT_CONFIGURED");
+});
