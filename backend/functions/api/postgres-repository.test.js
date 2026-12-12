@@ -1273,3 +1273,20 @@ test("admin overview excludes legacy customer-payment totals from current operat
   assert.equal(pool.calls.some(call=>/verified_payments|customer_paid/i.test(call.sql)),false,
     "current admin overview must not query legacy customer payment ledger");
 });
+
+test("health check requires the persistent API rate-limit table", async () => {
+  let sqlSeen = "";
+  const pool = {
+    connect: async () => ({ query: async () => ({ rows: [] }), release() {} }),
+    query: async sql => {
+      sqlSeen = sql;
+      return { rows: [{
+        applications: "partner_applications", leads: "leads", users: "users",
+        sessions: "auth_sessions", notifications: "user_notifications", rate_limits: null
+      }] };
+    }
+  };
+  const repository = createPostgresRepository({ pool, security });
+  assert.equal(await repository.healthCheck(), false);
+  assert.match(sqlSeen, /to_regclass\('public\.api_rate_limits'\) as rate_limits/);
+});
