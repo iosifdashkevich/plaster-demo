@@ -2200,18 +2200,23 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   async function listPendingOrphanedPublishedObjects({limit=100}={}) {
     const safeLimit=Math.min(Math.max(Number.parseInt(limit,10)||100,1),500);
     const result=await pool.query(
-      `select object_key,document_id,document_version_id
-       from document_storage_cleanup_queue where status='pending'
-       order by created_at asc limit $1`,[safeLimit]
+      `select q.object_key,q.document_id,q.document_version_id
+       from document_storage_cleanup_queue q
+       join document_versions v on v.document_id=q.document_id and v.document_version_id=q.document_version_id
+       where q.status='pending'
+         and not (v.upload_status='available' and v.published_storage_key=q.object_key)
+       order by q.created_at asc limit $1`,[safeLimit]
     );
     return result.rows.map(row=>({objectKey:row.object_key,documentId:row.document_id,versionId:row.document_version_id}));
   }
 
   async function getPendingOrphanedPublishedObject({documentId,versionId,objectKey}={}) {
     const result=await pool.query(
-      `select object_key,document_id,document_version_id
-       from document_storage_cleanup_queue
-       where document_id=$1 and document_version_id=$2 and object_key=$3 and status='pending'
+      `select q.object_key,q.document_id,q.document_version_id
+       from document_storage_cleanup_queue q
+       join document_versions v on v.document_id=q.document_id and v.document_version_id=q.document_version_id
+       where q.document_id=$1 and q.document_version_id=$2 and q.object_key=$3 and q.status='pending'
+         and not (v.upload_status='available' and v.published_storage_key=q.object_key)
        limit 1`,[documentId,versionId,objectKey]
     );
     const row=result.rows[0];
