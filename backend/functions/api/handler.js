@@ -441,7 +441,8 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           status: item.status,
           createdAt: item.createdAt,
           consentAt: item.consentAt,
-          consentVersion: item.consentVersion
+          consentVersion: item.consentVersion,
+          hasConsentEvidence: item.hasConsentEvidence===true
         }));
         return response(200, { applications, total: result.total ?? null, limit, offset }, origin);
       }
