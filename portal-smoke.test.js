@@ -541,10 +541,15 @@ test("partner referral form links both separate client-consent templates and des
 });
 
 
-test("admin QR library is pinned with Subresource Integrity and no referrer",()=>{
+test("admin QR library is self-hosted and its MIT license is preserved",()=>{
  const admin=fs.readFileSync(new URL("./admin.html",import.meta.url),"utf8");
- assert.ok(admin.includes('integrity="sha512-CNgIRecGo7nphbeZ04Sc13ka07paqdeTu0WR1IM4kNcpmBAUSHSQX0FslNhTDadL4O5SAGapGt4FodqL8My0mA=="'));
- assert.ok(admin.includes('crossorigin="anonymous" referrerpolicy="no-referrer"'));
+ const library=fs.readFileSync(new URL("./assets/qrcodejs-1.0.0.min.js",import.meta.url),"utf8");
+ const license=fs.readFileSync(new URL("./assets/qrcodejs.LICENSE.txt",import.meta.url),"utf8");
+ assert.ok(admin.includes('./assets/qrcodejs-1.0.0.min.js'));
+ assert.ok(!admin.includes("cdnjs.cloudflare.com/ajax/libs/qrcodejs"));
+ assert.ok(library.includes("QRCode"));
+ assert.ok(license.includes("Copyright (c) 2012 davidshimjs"));
+ assert.ok(license.includes("MIT License"));
 });
 
 
