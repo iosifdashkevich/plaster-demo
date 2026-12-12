@@ -1134,6 +1134,12 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
           and ct.company_id=l.company_id and ct.status='active' and ct.verification_method='email_otp')
         for update of l`,[leadId,companyId]);
       if (!lead.rowCount) return null; // deliberately indistinguishable from an unassigned lead
+      const activeConsents = await client.query(
+        "select purpose from consent_records where lead_id=$1 and status='active' and ((purpose='client_processing' and company_id is null) or (purpose='company_transfer' and company_id=$2 and verification_method='email_otp')) for share",
+        [leadId,companyId]
+      );
+      const consentPurposes = new Set(activeConsents.rows.map(row=>row.purpose));
+      if (!consentPurposes.has("client_processing") || !consentPurposes.has("company_transfer")) return null;
       const previousStatus = lead.rows[0].status;
       const allowed = { in_progress: ["transferred"], rejected: ["transferred"], contract: ["in_progress"], closed: ["in_progress", "contract"], paid: ["contract"] };
       if (!(allowed[status] || []).includes(previousStatus)) return { conflict: true, currentStatus: previousStatus };
@@ -1172,6 +1178,12 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         [leadId,companyId]
       );
       if (!locked.rowCount) return null;
+      const activeConsents = await client.query(
+        "select purpose from consent_records where lead_id=$1 and status='active' and ((purpose='client_processing' and company_id is null) or (purpose='company_transfer' and company_id=$2 and verification_method='email_otp')) for share",
+        [leadId,companyId]
+      );
+      const consentPurposes = new Set(activeConsents.rows.map(row=>row.purpose));
+      if (!consentPurposes.has("client_processing") || !consentPurposes.has("company_transfer")) return null;
       if (!["in_progress","contract","paid","reward_due"].includes(locked.rows[0].status))
         return { conflict: true, currentStatus: locked.rows[0].status };
       const approvedContract=Number(locked.rows[0].contract_amount||0);
@@ -2243,7 +2255,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     const noteCipher=noteText ? security.encrypt(noteText) : null;
     return withTransaction(async client => {
       const current=await client.query(
-        `select d.document_id,v.document_version_id,v.upload_status,v.scan_status,v.review_status
+        `select d.document_id,d.lead_id,v.document_version_id,v.upload_status,v.scan_status,v.review_status
          from documents d join document_versions v on v.document_id=d.document_id
          where d.document_id=$1 and v.document_version_id=$2 and d.deleted_at is null
          for update of d,v`,
@@ -2481,6 +2493,16 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         [documentId,versionId,actorRole,partnerId||null,companyId||null]
       );
       if(!current.rowCount)return {notFound:true};
+      if(current.rows[0].lead_id && actorRole!=="admin"){
+        const consentSql = actorRole==="partner"
+          ? "select purpose from consent_records where lead_id=$1 and purpose='client_processing' and status='active' for share"
+          : "select purpose from consent_records where lead_id=$1 and status='active' and ((purpose='client_processing' and company_id is null) or (purpose='company_transfer' and company_id=$2 and verification_method='email_otp')) for share";
+        const consentParams = actorRole==="partner" ? [current.rows[0].lead_id] : [current.rows[0].lead_id,companyId];
+        const lockedConsents=await client.query(consentSql,consentParams);
+        const purposes=new Set(lockedConsents.rows.map(row=>row.purpose));
+        if(!purposes.has("client_processing") || (actorRole==="company" && !purposes.has("company_transfer")))
+          return {notFound:true};
+      }
       await client.query(
         `insert into document_audit_events(document_id,document_version_id,actor_subject,action,details,created_at)
          values($1,$2,$3,'access.granted',$4::jsonb,$5)`,
