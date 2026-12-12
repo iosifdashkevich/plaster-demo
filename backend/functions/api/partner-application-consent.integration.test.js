@@ -35,6 +35,8 @@ test("partner application consent snapshot is inserted atomically and immutable"
  `);
  const migration=await readFile(new URL("../../migrations/20261212_partner_application_consent_registry.sql",import.meta.url),"utf8");
  await client.query(migration);
+ const receiptMigration=await readFile(new URL("../../migrations/20261212_partner_application_consent_receipt_nonce.sql",import.meta.url),"utf8");
+ await client.query(receiptMigration);
  await client.query("update partner_application_consent_text_versions set active=true where version='partner-application-draft-2026-12-12'");
  client.release();
 
@@ -60,23 +62,30 @@ test("partner application consent snapshot is inserted atomically and immutable"
   companyCipher:null,commentCipher:null,consentAt:grantedAt,consentVersion:template.version,
   consentTemplateSha256:template.templateSha256,consentTextSnapshot:snapshot,
   consentTextSha256:crypto.createHash("sha256").update(snapshot,"utf8").digest("hex"),
-  consentTextSnapshotCipher:security.encrypt(snapshot),consentCaptureMethod:"separate_checkbox",
+  consentTextSnapshotCipher:security.encrypt(snapshot),consentCaptureMethod:"server_signed_receipt",
+  consentReceiptNonce:crypto.randomBytes(32).toString("hex"),
   status:"pending_review",createdAt:grantedAt
  };
  const inserted=await repository.insertApplication(record);
  assert.equal(inserted.applicationId,record.applicationId);
- const evidence=await pool.query("select text_version,template_sha256,text_sha256,text_snapshot_cipher,subject_email_hash,capture_method,checkbox_checked from partner_application_consent_records where application_id=$1",[record.applicationId]);
+ const evidence=await pool.query("select text_version,template_sha256,text_sha256,text_snapshot_cipher,subject_email_hash,capture_method,checkbox_checked,receipt_nonce from partner_application_consent_records where application_id=$1",[record.applicationId]);
  assert.equal(evidence.rowCount,1);
  assert.equal(evidence.rows[0].text_version,template.version);
  assert.equal(evidence.rows[0].template_sha256,template.templateSha256);
  assert.equal(evidence.rows[0].text_sha256,record.consentTextSha256);
  assert.equal(evidence.rows[0].text_snapshot_cipher,security.encrypt(snapshot));
  assert.equal(evidence.rows[0].subject_email_hash,record.emailHash);
- assert.equal(evidence.rows[0].capture_method,"separate_checkbox");
+ assert.equal(evidence.rows[0].capture_method,"server_signed_receipt");
+ assert.equal(evidence.rows[0].receipt_nonce,record.consentReceiptNonce);
  assert.equal(evidence.rows[0].checkbox_checked,true);
  const application=await pool.query("select consent_at,consent_version from partner_applications where application_id=$1",[record.applicationId]);
  assert.equal(application.rows[0].consent_version,template.version);
  assert.ok(application.rows[0].consent_at);
+
+ const replay=await repository.insertApplication({...record,applicationId:crypto.randomUUID()});
+ assert.deepEqual(replay,{consentReceiptConsumed:true});
+ const replayCount=await pool.query("select count(*)::int as total from partner_applications");
+ assert.equal(replayCount.rows[0].total,1);
 
  const invalid=await repository.insertApplication({...record,applicationId:crypto.randomUUID(),consentTextSnapshot:"tampered",consentTextSha256:"0".repeat(64)});
  assert.deepEqual(invalid,{consentEvidenceInvalid:true});
