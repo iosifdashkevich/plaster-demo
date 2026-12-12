@@ -1615,3 +1615,47 @@ test("consent OTP issuance enforces a shared hourly limit per keyed email across
   assert.deepEqual(result,{created:false,emailRateLimited:true});
   assert.equal(inserted,0);
 });
+
+
+test("partner application consent receipt nonce is consumed once under a transaction lock",async()=>{
+ const templateText="Согласие Test User · partner@example.com.";
+ const templateSha=crypto.createHash("sha256").update(templateText,"utf8").digest("hex");
+ const receiptNonce="c".repeat(64);
+ let used=false,applicationWrites=0,consentWrites=0;
+ const pool=fakePool(async(sql,params)=>{
+  if(sql.startsWith("select version,sha256_hex,text_content from partner_application_consent_text_versions"))
+   return {rowCount:1,rows:[{version:"partner-v1",sha256_hex:templateSha,text_content:"Согласие {{SUBJECT_NAME}} · {{SUBJECT_EMAIL}}."}]};
+  if(sql.startsWith("select 1 from partner_application_consent_records where receipt_nonce"))
+   return {rowCount:used?1:0,rows:used?[{exists:1}]:[]};
+  if(sql.startsWith("select user_id from users where login_hash"))return {rowCount:0,rows:[]};
+  if(sql.startsWith("select application_id from partner_applications where email_hash"))return {rowCount:0,rows:[]};
+  if(sql.startsWith("insert into partner_applications")){applicationWrites++;return {rowCount:1,rows:[{application_id:"11111111-1111-4111-8111-111111111111"}]};}
+  if(sql.startsWith("insert into partner_application_consent_records")){consentWrites++;used=true;return {rowCount:1,rows:[]};}
+  return {rowCount:0,rows:[]};
+ });
+ const repo=createPostgresRepository({pool,security});
+ const record={
+  applicationId:"11111111-1111-4111-8111-111111111111",
+  name:"Test User",nameCipher:"enc:name",contactCipher:"enc:phone",contactHash:"d".repeat(64),
+  email:"partner@example.com",emailCipher:"enc:email",emailHash:"e".repeat(64),
+  city:"Москва",role:"designer",companyCipher:null,commentCipher:null,
+  consentAt:"2026-12-12T10:00:00.000Z",consentVersion:"partner-v1",
+  consentTemplateSha256:templateSha,consentTextSnapshot:templateText,
+  consentTextSha256:crypto.createHash("sha256").update(templateText,"utf8").digest("hex"),
+  consentTextSnapshotCipher:"enc:snapshot",consentCaptureMethod:"server_signed_receipt",
+  consentReceiptNonce:receiptNonce,status:"pending_review",createdAt:"2026-12-12T10:00:00.000Z"
+ };
+ const first=await repo.insertApplication(record);
+ assert.deepEqual(first,{applicationId:"11111111-1111-4111-8111-111111111111"});
+ assert.equal(applicationWrites,1);
+ assert.equal(consentWrites,1);
+ const receiptLock=pool.calls.findIndex(call=>call.sql.includes("pg_advisory_xact_lock")&&call.params[0]==="partner-application-consent-receipt:"+receiptNonce);
+ const receiptRead=pool.calls.findIndex(call=>call.sql.startsWith("select 1 from partner_application_consent_records where receipt_nonce"));
+ assert.ok(receiptLock>=0&&receiptLock<receiptRead);
+ const insert=pool.calls.find(call=>call.sql.startsWith("insert into partner_application_consent_records"));
+ assert.match(insert.sql,/receipt_nonce/);
+ assert.equal(insert.params[7],receiptNonce);
+ const replay=await repo.insertApplication({...record,applicationId:"22222222-2222-4222-8222-222222222222"});
+ assert.deepEqual(replay,{consentReceiptConsumed:true});
+ assert.equal(applicationWrites,1,"a consumed receipt must not create another application");
+});
