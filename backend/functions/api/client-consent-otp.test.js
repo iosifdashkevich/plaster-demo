@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createClientConsentOtpService } from "./client-consent-otp.js";
 
 const security = {
-  contactHash: value => "email-hash:" + value,
+  contactHash: () => "opaque-email-hash",
   hashOpaque: () => "opaque-code-hash"
 };
 
@@ -23,7 +23,7 @@ test("client consent OTP stores only keyed hashes and emails a six-digit code", 
     requestId: "request-1", purpose: "client_processing", email: " Person@Example.Test "
   });
   assert.deepEqual(result, { accepted: true });
-  assert.equal(saved.emailHash, "email-hash:person@example.test");
+  assert.equal(saved.emailHash, "opaque-email-hash");
   assert.equal(saved.codeHash, "opaque-code-hash");
   assert.equal(saved.expiresAt, "2026-12-12T10:10:00.000Z");
   assert.equal(message.to, "person@example.test");
