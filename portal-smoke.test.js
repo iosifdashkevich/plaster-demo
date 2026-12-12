@@ -439,3 +439,21 @@ test("partner and company document cabinets explicitly disclose the not-scanned 
   assert.ok(admin.includes("это не является подтверждением отсутствия вредоносного содержимого"),
     "administrator must see the explicit limitation of format/integrity checks");
 });
+
+
+test("OBEKTIKA privacy policy is first-party and linked from public and partner pages",()=>{
+  const policy=fs.readFileSync(new URL("./privacy.html",import.meta.url),"utf8");
+  const landing=fs.readFileSync(new URL("./index.html",import.meta.url),"utf8");
+  const partner=fs.readFileSync(new URL("./partner.html",import.meta.url),"utf8");
+  assert.ok(policy.includes('rel="canonical" href="https://obektika.ru/privacy.html"'));
+  assert.ok(policy.includes("Дашкевич Иосиф Иосифович"));
+  assert.ok(policy.includes("668203328452"));
+  assert.ok(policy.includes("Российская Федерация, Свердловская область"));
+  assert.ok(policy.includes("iosifdashkevich@gmail.com"));
+  assert.ok(landing.includes("./privacy.html"));
+  assert.ok(partner.includes("./privacy.html"));
+  assert.ok(!landing.includes("plaster.su/privacy"));
+  assert.ok(!partner.includes("plaster.su/privacy"));
+  assert.ok(partner.includes('consentVersion:CONSENT_VERSION'));
+  assert.ok(partner.includes('body.consentVersion !== LEAD_CONSENT_VERSION'));
+});
