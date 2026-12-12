@@ -523,6 +523,7 @@ test("partner referral form uses the new OBEKTIKA-only consent version and links
  assert.ok(admin.includes("./client-consent-company.html"));
  assert.ok(first.includes("Оно не разрешает передачу моих контактных данных строительной компании."));
  assert.ok(second.includes("Наименование строительной компании"));
+ assert.ok(second.includes("Ссылка на Политику обработки персональных данных компании"));
 });
 
 
