@@ -44,6 +44,12 @@ test("PostgreSQL electronic consent migration is idempotent and enforces immutab
    text_version,template_sha256,text_sha256,text_snapshot_cipher,granted_at,capture_method,verification_method)
    values($1,$2,$3,'client_processing','enc:name','enc:phone','phone-hash',$4,$5,$6,$7,now(),'client_one_time_link','link_possession')`,
   [consentId,requestId,leadId,template.rows[0].version,template.rows[0].sha256_hex,crypto.createHash("sha256").update(snapshot,"utf8").digest("hex"),"enc:"+snapshot]);
+ const revocationHash="b".repeat(64);
+ await client.query("insert into consent_revocation_credentials(consent_id,token_hash) values($1,$2)",[consentId,revocationHash]);
+ await assert.rejects(client.query("update consent_revocation_credentials set token_hash='c' where consent_id=$1",[consentId]),/CONSENT_REVOCATION_CREDENTIAL_IMMUTABLE/);
+ await assert.rejects(client.query("delete from consent_revocation_credentials where consent_id=$1",[consentId]),/CONSENT_REVOCATION_CREDENTIAL_DELETE_FORBIDDEN/);
+ await client.query("update consent_revocation_credentials set consumed_at=now() where consent_id=$1",[consentId]);
+ await assert.rejects(client.query("update consent_revocation_credentials set consumed_at=now()+interval '1 second' where consent_id=$1",[consentId]),/CONSENT_REVOCATION_CREDENTIAL_CONSUMPTION_IMMUTABLE/);
  await assert.rejects(client.query("update consent_records set text_snapshot_cipher='tampered' where consent_id=$1",[consentId]),/CONSENT_RECORD_IMMUTABLE/);
  await assert.rejects(client.query("delete from consent_records where consent_id=$1",[consentId]),/CONSENT_RECORD_DELETE_FORBIDDEN/);
  await assert.rejects(
