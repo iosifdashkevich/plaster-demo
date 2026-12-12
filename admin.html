@@ -225,11 +225,11 @@ const consentTemplate=el("a","muted","Открыть шаблон отдельн
 async function recordLeadContracts(leadId){const today=businessDateISO();const platformContractNumber=prompt("Номер договора OBEKTIKA с этой строительной компанией:","");if(platformContractNumber===null)return;const platformContractDate=prompt("Фактическая дата подписания договора OBEKTIKA–строительная компания (ГГГГ-ММ-ДД), сегодня или ранее:",today);if(platformContractDate===null)return;const partnerContractNumber=prompt("Номер договора партнёра с этой строительной компанией:","");if(partnerContractNumber===null)return;const partnerContractDate=prompt("Фактическая дата подписания договора партнёр–строительная компания (ГГГГ-ММ-ДД), сегодня или ранее:",today);if(partnerContractDate===null)return;try{await api("/admin/leads/"+leadId+"/contracts",{method:"PUT",body:JSON.stringify({platformContractNumber:platformContractNumber.trim(),platformContractDate,partnerContractNumber:partnerContractNumber.trim(),partnerContractDate})});toast("Оба договора зафиксированы. Передача возможна только после отдельного электронного согласия клиента для выбранной компании и независимой проверки личности.");await loadLeads()}catch(e){notice("Не удалось зафиксировать договоры: "+e.message,true)}}
 async function assignLead(leadId,companyId){
  if(!companyId)return;
- const companyPrivacyPolicyUrl=prompt("Укажите HTTPS-ссылку на Политику обработки персональных данных выбранной строительной компании. Эта ссылка будет показана клиенту в тексте отдельного согласия:","");
- if(companyPrivacyPolicyUrl===null)return;
+ const company=companies.find(item=>item.companyId===companyId);
+ if(!company?.privacyPolicyUrl){notice("Сначала сохраните официальную политику обработки ПДн в карточке выбранной компании.",true);return}
  try{
   const result=await api("/admin/leads/"+encodeURIComponent(leadId)+"/company-consent-request",{
-   method:"POST",body:JSON.stringify({companyId,companyPrivacyPolicyUrl:companyPrivacyPolicyUrl.trim()})
+   method:"POST",body:JSON.stringify({companyId})
   });
   try{await navigator.clipboard.writeText(result.consentUrl);toast("Одноразовая ссылка согласия скопирована. Передайте её клиенту; передача компании пока не выполнена.")}
   catch{prompt("Передайте клиенту эту одноразовую ссылку. Передача компании пока не выполнена:",result.consentUrl)}
@@ -428,11 +428,12 @@ async function loadCompanies(){try{
   if(!archived&&co.inn&&isRepresentativeVerified){const mark=el("span","company-verified-mark","✓");mark.setAttribute("role","img");mark.setAttribute("aria-label","Представитель подтверждён");mark.title="Представитель компании подтверждён";companyTitle.append(mark)}
   summaryMain.append(companyTitle,el("span","company-summary-status",archived?"Архив":"Активна · нажмите для подробностей"));
   summary.append(summaryMain);details.append(summary,detailsBody);
-  detailsBody.append(field("ID",co.companyId),field("Статус",archived?"Архивирована · доступ отключён": "Активна"),field("Телефон компании",co.phone),field("Email для входа",co.contact),field("Создана",co.createdAt));
+  detailsBody.append(field("ID",co.companyId),field("Статус",archived?"Архивирована · доступ отключён": "Активна"),field("Телефон компании",co.phone),field("Email для входа",co.contact),field("Политика обработки ПДн",co.privacyPolicyUrl||"Не указана"),field("Создана",co.createdAt));
   if(co.inn){detailsBody.append(field("ИНН",co.inn),field("ОГРН",co.ogrn),field("Юридическое название",co.legalName),field("Представитель",co.representativeName));if(!isRepresentativeVerified||archived)detailsBody.append(field("Проверка представителя",co.representativeVerificationStatus==="verified"?"Подтверждён":co.representativeVerificationStatus==="rejected"?"Отклонён":co.representativeVerificationStatus==="pending"?"Ожидает проверки":"Не проверен"))}
   const actions=el("div","actions");
   if(!archived){
    actions.append(actionButton(co.inn?"Обновить профиль":"Добавить ИНН и профиль","secondary",()=>{ $("companyTarget").value=co.companyId;companyRegistry=null;$("companyInn").value="";$("companyRegistryCard").classList.add("hidden");syncCompanyTarget();$("companyInn").focus();$("companyForm").scrollIntoView({behavior:"smooth",block:"start"})}));
+   actions.append(actionButton(co.privacyPolicyUrl?"Изменить политику ПДн":"Указать политику ПДн","secondary",()=>setCompanyPrivacyPolicy(co.companyId,co.privacyPolicyUrl||"")));
    if(co.inn&&co.representativeVerificationStatus!=="verified"){actions.append(actionButton(co.representativeVerificationStatus==="rejected"?"Повторно проверить представителя":"Подтвердить представителя","",()=>verifyCompanyRepresentative(co.companyId,"verified")));if(co.representativeVerificationStatus!=="rejected")actions.append(actionButton("Отклонить","secondary",()=>verifyCompanyRepresentative(co.companyId,"rejected")))}
    actions.append(actionButton("В архив","danger",()=>archiveCompany(co.companyId,co.name)));
   }else{
@@ -443,6 +444,19 @@ async function loadCompanies(){try{
  $("companyArchivePager").textContent=(companyArchiveMode?"В архиве компаний: ":"Действующих компаний: ")+visibleCompanies.length;
  if(!visibleCompanies.length)$("companies").append(el("p","muted",companyArchiveMode?"Архив строительных компаний пуст.":"Активных строительных компаний пока нет."));
 }catch(e){$("companies").replaceChildren(el("p","muted","Не удалось загрузить компании: "+e.message));}}
+async function setCompanyPrivacyPolicy(companyId,currentUrl){
+ const value=prompt("Укажите официальную HTTPS-ссылку на опубликованную Политику обработки персональных данных этой строительной компании:",currentUrl||"");
+ if(value===null)return;
+ const url=value.trim();
+ if(!/^https:\/\//i.test(url)){notice("Нужна полная HTTPS-ссылка на политику компании.",true);return}
+ try{
+  await api("/admin/companies/"+encodeURIComponent(companyId)+"/privacy-policy",{method:"PATCH",body:JSON.stringify({privacyPolicyUrl:url})});
+  toast("Политика компании сохранена");await loadCompanies();
+ }catch(error){
+  const messages={COMPANY_PROFILE_MIGRATION_REQUIRED:"Сначала необходимо применить миграцию поля политики компании в тестовой/целевой базе.",COMPANY_PRIVACY_POLICY_URL_REQUIRED:"Укажите корректную HTTPS-ссылку без логина, пароля и фрагмента."};
+  notice(messages[error.message]||("Не удалось сохранить политику компании: "+error.message),true);
+ }
+}
 async function archiveCompany(companyId,name){
  const confirmed=await plasterConfirm("Компания «"+name+"» потеряет доступ к кабинету. Её заявки, договоры, сметы и финансовая история останутся в системе. Компания будет перемещена в архив.",{title:"Удалить компанию?",confirmText:"Удалить",destructive:true});
  if(!confirmed)return;
