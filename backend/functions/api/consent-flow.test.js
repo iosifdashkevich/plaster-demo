@@ -41,7 +41,7 @@ test("client confirmation stores the exact rendered text and encrypted contact d
   getConsentRequest:async()=>({purpose:"client_processing",version:"client-processing-v1",templateSha256:"b".repeat(64),
    textTemplate:"Я, {{SUBJECT_NAME}}, согласен на обработку. Не передавать компании."}),
   confirmConsentRequest:async record=>(saved=record,{consentId:record.consentId,leadId:record.leadId,purpose:"client_processing",status:"active"})};
- const handler=createHandler({repository,security});
+ const handler=createEnabledHandler({repository,security});
  const res=await handler(event("POST","/consent/confirm",{
   token:"B".repeat(43),consent:true,consentVersion:"client-processing-v1",templateSha256:"b".repeat(64),
   clientName:"Synthetic Client",clientPhone:"+79990000001",clientEmail:"synthetic@example.test",
@@ -60,7 +60,7 @@ test("company consent request is bound to the exact selected lead and company",a
  let saved;
  const leadId="123e4567-e89b-42d3-a456-426614174000",companyId="223e4567-e89b-42d3-a456-426614174000";
  const repository={...base,createConsentRequest:async record=>(saved=record,{requestId:record.requestId,purpose:record.purpose,expiresAt:record.expiresAt})};
- const handler=createHandler({repository,security,auth:{requireAdmin:async()=>({userId:"admin-user"})}});
+ const handler=createEnabledHandler({repository,security,auth:{requireAdmin:async()=>({userId:"admin-user"})}});
  const res=await handler(event("POST",`/admin/leads/${leadId}/company-consent-request`,{
   companyId,companyPrivacyPolicyUrl:"https://company.example/privacy"
  }));
