@@ -325,7 +325,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   async function revokeConsent(tokenHash, revokedAt) {
     return withTransaction(async client=>{
       const selected=await client.query(
-        "select r.consent_id,r.consumed_at,c.lead_id,c.purpose,c.company_id,c.status from consent_revocation_credentials r join consent_records c on c.consent_id=r.consent_id where r.token_hash=$1 for update of r,c",
+        "select r.consent_id,r.consumed_at,c.lead_id,c.purpose,c.company_id,c.status,l.company_id as assigned_company_id from consent_revocation_credentials r join consent_records c on c.consent_id=r.consent_id join leads l on l.lead_id=c.lead_id where r.token_hash=$1 for update of r,c,l",
         [tokenHash]
       );
       if(!selected.rowCount)return {invalid:true};
@@ -343,7 +343,19 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         "insert into audit_log(actor_subject,action,entity_type,entity_id,details) values('client_revocation_credential','consent.revoked','consent',$1,$2::jsonb)",
         [row.consent_id,JSON.stringify({leadId:row.lead_id,purpose:row.purpose,companyId:row.company_id,revokedAt})]);
       await client.query("update consent_revocation_credentials set consumed_at=$1 where consent_id=$2",[revokedAt,row.consent_id]);
-      return {revoked:true,consentId:row.consent_id,leadId:row.lead_id,purpose:row.purpose,companyId:row.company_id};
+      const affectedCompanyId = row.purpose === "company_transfer"
+        ? (row.assigned_company_id === row.company_id ? row.company_id : null)
+        : row.assigned_company_id;
+      if (affectedCompanyId) {
+        await client.query(`insert into user_notifications
+          (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
+          select u.user_id,'company','privacy.consent_revoked','Согласие клиента отозвано',
+            'Клиент отозвал согласие. Доступ к данным объекта через OBEKTIKA закрыт; прекратите дальнейшую обработку и выполните применимые обязанности по удалению или блокированию данных.',
+            'lead',$1::uuid,'/company/leads','privacy.consent_revoked:'||$1::text||':'||u.user_id::text,$3
+          from users u where u.role='company' and u.company_id=$2 and u.active=true
+          on conflict (dedupe_key) do nothing`,[row.lead_id,affectedCompanyId,revokedAt]);
+      }
+      return {revoked:true,consentId:row.consent_id,leadId:row.lead_id,purpose:row.purpose,companyId:row.company_id,notifiedCompany:Boolean(affectedCompanyId)};
     });
   }
 
@@ -1921,8 +1933,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     if (!["partner","company"].includes(actorRole)) return null;
     const tenantColumn = actorRole === "partner" ? "d.partner_id" : "d.company_id";
     const categoryClause = actorRole === "partner"
-      ? "d.category='partner_source_material' and d.lead_id is not null"
-      : "d.category in ('company_estimate','customer_company_contract','partner_company_contract','acceptance_act','company_registration','representative_authority','platform_company_contract')";
+      ? "d.category='partner_source_material' and d.lead_id is not null and exists(select 1 from leads l where l.lead_id=d.lead_id and l.partner_id=$3 and exists(select 1 from consent_records cp where cp.lead_id=l.lead_id and cp.purpose='client_processing' and cp.status='active'))"
+      : "d.category in ('company_estimate','customer_company_contract','partner_company_contract','acceptance_act','company_registration','representative_authority','platform_company_contract') and (d.lead_id is null or exists(select 1 from leads l where l.lead_id=d.lead_id and l.company_id=$3 and exists(select 1 from consent_records cp where cp.lead_id=l.lead_id and cp.purpose='client_processing' and cp.status='active') and exists(select 1 from consent_records ct where ct.lead_id=l.lead_id and ct.purpose='company_transfer' and ct.company_id=l.company_id and ct.status='active' and ct.verification_method='email_otp')))";
     const result = await pool.query(
       `select d.document_id,d.lead_id,d.partner_id,d.company_id,d.category,
               v.document_version_id,v.storage_key,v.original_filename,v.detected_mime_type,v.byte_size,
@@ -2266,10 +2278,14 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       pool.query(`${documentSelect}
         where d.partner_id=$1 and d.lead_id is not null and d.deleted_at is null
           and d.audience in ('partner_and_admin','assigned_parties_and_admin')
+          and exists(select 1 from leads l where l.lead_id=d.lead_id and l.partner_id=$1
+            and exists(select 1 from consent_records cp where cp.lead_id=l.lead_id and cp.purpose='client_processing' and cp.status='active'))
         order by d.created_at desc,d.document_id desc limit $2 offset $3`,[partnerId,limit,offset]),
-      pool.query(`select count(*)::int total from documents
-        where partner_id=$1 and lead_id is not null and deleted_at is null
-          and audience in ('partner_and_admin','assigned_parties_and_admin')`,[partnerId])
+      pool.query(`select count(*)::int total from documents d
+        where d.partner_id=$1 and d.lead_id is not null and d.deleted_at is null
+          and d.audience in ('partner_and_admin','assigned_parties_and_admin')
+          and exists(select 1 from leads l where l.lead_id=d.lead_id and l.partner_id=$1
+            and exists(select 1 from consent_records cp where cp.lead_id=l.lead_id and cp.purpose='client_processing' and cp.status='active'))`,[partnerId])
     ]);
     return {items:rows.rows.map(documentDto),total:count.rows[0].total};
   }
@@ -2337,7 +2353,9 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
          and (
            $3='admin'
            or ($3='partner' and d.partner_id=$4 and d.lead_id is not null
-             and d.audience in ('partner_and_admin','assigned_parties_and_admin'))
+             and d.audience in ('partner_and_admin','assigned_parties_and_admin')
+             and exists(select 1 from leads l where l.lead_id=d.lead_id and l.partner_id=$4
+               and exists(select 1 from consent_records cp where cp.lead_id=l.lead_id and cp.purpose='client_processing' and cp.status='active')))
            or ($3='company' and d.company_id=$5 and exists(
              select 1 from companies c where c.company_id=$5 and c.status='active' and (
                (d.category in ('company_registration','representative_authority')
@@ -2414,7 +2432,9 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
            and (
              $3='admin'
              or ($3='partner' and d.partner_id=$4 and d.lead_id is not null
-               and d.audience in ('partner_and_admin','assigned_parties_and_admin'))
+               and d.audience in ('partner_and_admin','assigned_parties_and_admin')
+               and exists(select 1 from leads l where l.lead_id=d.lead_id and l.partner_id=$4
+                 and exists(select 1 from consent_records cp where cp.lead_id=l.lead_id and cp.purpose='client_processing' and cp.status='active')))
              or ($3='company' and d.company_id=$5 and exists(
                select 1 from companies c where c.company_id=$5 and c.status='active' and (
                  (d.category in ('company_registration','representative_authority')
