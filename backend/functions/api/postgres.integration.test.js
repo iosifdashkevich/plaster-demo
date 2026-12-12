@@ -44,6 +44,7 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const commissionTermsCompanyReportLockMigration = await readFile(new URL("../../migrations/20261226_commission_terms_lock_after_company_report.sql", import.meta.url), "utf8");
   const companyCommissionSettlementMigration = await readFile(new URL("../../migrations/20261229_company_commission_settlement_ledgers.sql", import.meta.url), "utf8");
   const removeCustomerAdvanceGateMigration = await readFile(new URL("../../migrations/20261230_remove_customer_advance_commission_gate.sql", import.meta.url), "utf8");
+  const commissionPoolPolicyMigration = await readFile(new URL("../../migrations/20261231_commission_pool_5_8.sql", import.meta.url), "utf8");
   await pool.query("TRUNCATE document_audit_events, document_versions, documents, api_rate_limits, auth_sessions, partner_invitations, lead_status_events, rewards, audit_log, leads, partners, users, partner_applications RESTART IDENTITY CASCADE");
 
   const security = {
@@ -275,6 +276,16 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   await pool.query(commissionTermsCompanyReportLockMigration);
   await pool.query(companyCommissionSettlementMigration);
   await pool.query(removeCustomerAdvanceGateMigration);
+  const prePolicySettlement = await repository.recordCompanyCommissionReceipt({
+    leadId:crypto.randomUUID(),amount:1,paymentDate:now.slice(0,10),
+    referenceCipher:security.encrypt("pre-policy-migration"),
+    referenceHash:security.hashOpaque("pre-policy-migration"),
+    actorSubject:"integration-admin",recordedAt:now
+  });
+  assert.equal(prePolicySettlement.conflict,true);
+  assert.equal(prePolicySettlement.reason,"COMMISSION_SETTLEMENT_NOT_MIGRATED",
+    "new settlement operations must remain closed until the 5-8% policy constraint is validated");
+  await pool.query(commissionPoolPolicyMigration);
   const migratedUnpaidTerms = await pool.query("select platform_percent,admin_amount,partner_amount from deal_commission_terms where lead_id=$1",[leadId]);
   assert.equal(Number(migratedUnpaidTerms.rows[0].platform_percent),4);
   assert.equal(Number(migratedUnpaidTerms.rows[0].admin_amount),4000);
