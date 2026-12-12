@@ -16,7 +16,7 @@ do $migration$
 begin
   if not exists (
     select 1 from pg_constraint
-    where conrelid='public.partner_application_consent_records'::regclass
+    where conrelid=to_regclass('partner_application_consent_records')
       and conname='partner_application_consent_receipt_nonce_format'
   ) then
     alter table partner_application_consent_records
