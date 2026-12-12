@@ -176,6 +176,67 @@ with checks(migration, marker, present) as (
   union all
   select '20261231_commission_pool_5_8', 'approved total pool 5–8 percent constraint',
          exists(select 1 from pg_constraint where conrelid=to_regclass('public.deal_commission_terms') and conname='deal_commission_pool_percent_5_8_check' and pg_get_constraintdef(oid) ilike '%5%' and pg_get_constraintdef(oid) ilike '%8%')
+  union all
+  select '2026-12-08-approved-estimate-contract-base', 'approved estimate and canonical contract amount columns exist (data equality requires separate review)',
+         exists(select 1 from information_schema.columns where table_schema='public' and table_name='leads' and column_name='contract_amount')
+         and exists(select 1 from information_schema.columns where table_schema='public' and table_name='deal_commission_terms' and column_name='estimate_amount')
+  union all
+  select '20261210_customer_advance_minimum_8_percent', 'retired 8-percent customer-advance constraint is absent after final transition',
+         not exists(select 1 from pg_constraint where conrelid=to_regclass('public.deal_commission_terms') and conname='deal_commission_terms_min_advance_8pct')
+  union all
+  select '20261212_commission_terms_lock_after_customer_payment', 'commission terms lock trigger exists (final function body is checked by later transition markers)',
+         exists(select 1 from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace
+           where n.nspname='public' and c.relname='deal_commission_terms' and t.tgname='commission_terms_after_payment_guard' and not t.tgisinternal)
+  union all
+  select '20261212_client_electronic_consent_registry', 'consent registry tables exist',
+         to_regclass('public.consent_text_versions') is not null
+         and to_regclass('public.consent_requests') is not null
+         and to_regclass('public.consent_records') is not null
+         and to_regclass('public.consent_events') is not null
+         and to_regclass('public.consent_revocation_credentials') is not null
+  union all
+  select '20261212_company_privacy_policy_url', 'companies.privacy_policy_url',
+         exists(select 1 from information_schema.columns where table_schema='public' and table_name='companies' and column_name='privacy_policy_url')
+  union all
+  select '20261212_company_privacy_policy_url', 'HTTPS policy URL check constraint',
+         exists(select 1 from pg_constraint where conrelid=to_regclass('public.companies') and conname='companies_privacy_policy_url_https_check')
+  union all
+  select '20261212_consent_revocation_timestamp_guard', 'consent revocation timestamp guard constraint',
+         exists(select 1 from pg_constraint where conrelid=to_regclass('public.consent_records') and conname='consent_records_revoked_at_not_before_granted_at_check')
+  union all
+  select '20261212_consent_templates_draft_v2', 'consent template version schema supports text, hash and active state (draft rows require data-level review)',
+         exists(select 1 from information_schema.columns where table_schema='public' and table_name='consent_text_versions' and column_name='text_content')
+         and exists(select 1 from information_schema.columns where table_schema='public' and table_name='consent_text_versions' and column_name='sha256_hex')
+         and exists(select 1 from information_schema.columns where table_schema='public' and table_name='consent_text_versions' and column_name='active')
+  union all
+  select '20261212_consent_templates_legal_approval_gate', 'consent template active-state schema exists; inactive status of legacy rows requires data-level review',
+         exists(select 1 from information_schema.columns where table_schema='public' and table_name='consent_text_versions' and column_name='active')
+  union all
+  select '20261212_document_orphan_cleanup_queue', 'document_storage_cleanup_queue table',
+         to_regclass('public.document_storage_cleanup_queue') is not null
+  union all
+  select '20261212_otp_client_consent_email_challenges', 'consent_email_otp_challenges table',
+         to_regclass('public.consent_email_otp_challenges') is not null
+  union all
+  select '20261212_otp_client_consent_email_challenges', 'one active OTP challenge per request and purpose index',
+         exists(select 1 from pg_indexes where schemaname='public' and indexname='consent_email_otp_one_active_challenge_idx')
+  union all
+  select '20261212_partner_application_consent_registry', 'partner application consent registry tables',
+         to_regclass('public.partner_application_consent_text_versions') is not null
+         and to_regclass('public.partner_application_consent_records') is not null
+  union all
+  select '20261212_partner_application_consent_registry', 'partner application consent immutable trigger',
+         exists(select 1 from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace
+           where n.nspname='public' and c.relname='partner_application_consent_records' and t.tgname='partner_application_consent_immutable_guard' and not t.tgisinternal)
+  union all
+  select '20261212_partner_application_consent_receipt_nonce', 'partner_application_consent_records.receipt_nonce',
+         exists(select 1 from information_schema.columns where table_schema='public' and table_name='partner_application_consent_records' and column_name='receipt_nonce')
+  union all
+  select '20261212_partner_application_consent_receipt_nonce', 'single-use receipt nonce unique index',
+         exists(select 1 from pg_indexes where schemaname='public' and indexname='partner_application_consent_receipt_nonce_uidx')
+  union all
+  select '20261212_single_active_company_transfer_consent', 'one active transfer consent per lead and recipient index',
+         exists(select 1 from pg_indexes where schemaname='public' and indexname='consent_records_one_active_company_transfer_idx')
 )
 select migration, marker, present
 from checks
