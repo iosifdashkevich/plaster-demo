@@ -965,6 +965,28 @@ test("upload completion atomically records digest, quarantine status, scan resul
   assert.ok(pool.calls.some(call=>call.sql==="COMMIT"));
 });
 
+test("upload without an available scanner is automatically approved for immediate private publication", async () => {
+  const pool=fakePool(sql=>{
+    if(["BEGIN","COMMIT","ROLLBACK"].includes(sql))return {rowCount:0,rows:[]};
+    if(sql.startsWith("select d.document_id,d.lead_id,d.company_id,d.category,v.document_version_id"))return {rowCount:1,rows:[{
+      document_id:"doc-1",document_version_id:"version-1",upload_status:"pending_upload"
+    }]};
+    if(sql.startsWith("update document_versions"))return {rowCount:1,rows:[{document_version_id:"version-1"}]};
+    return {rowCount:1,rows:[]};
+  });
+  const repository=createPostgresRepository({pool,security});
+  const result=await repository.completeDocumentUpload({
+    documentId:"doc-1",versionId:"version-1",actorSubject:"user-1",sha256Hex:"b".repeat(64),
+    scanStatus:"not_scanned",detectedContentType:"application/pdf",completedAt:"2026-12-11T12:00:00.000Z"
+  });
+  assert.deepEqual(result,{completed:true,scanStatus:"not_scanned"});
+  const update=pool.calls.find(call=>call.sql.startsWith("update document_versions"));
+  assert.match(update.sql,/review_status=case when \$4 in \('clean','not_scanned'\) then 'approved'/);
+  assert.match(update.sql,/reviewed_by=case when \$4 in \('clean','not_scanned'\) then 'system:auto_upload'/);
+  const audit=pool.calls.find(call=>call.sql.startsWith("insert into document_audit_events"));
+  assert.deepEqual(audit.params.slice(5),["upload.completed","scan.skipped"]);
+});
+
 test("upload completion is idempotent after quarantine and returns the existing scan state", async () => {
   const pool=fakePool(sql=>{
     if(["BEGIN","COMMIT","ROLLBACK"].includes(sql))return {rowCount:0,rows:[]};
@@ -1079,11 +1101,11 @@ test("document publication commits exact private destination and append-only aud
   assert.ok(pool.calls.some(call=>call.sql==="COMMIT"));
 });
 
-test("manual publication of an unscanned file records publication without claiming an automatic release", async () => {
+test("automatic publication of an unscanned file records both publication and automatic release", async () => {
   const pool=fakePool(sql=>{
     if(["BEGIN","COMMIT","ROLLBACK"].includes(sql))return {rowCount:0,rows:[]};
     if(sql.startsWith("select d.lead_id,d.company_id,d.category,v.upload_status,v.scan_status,v.review_status,v.published_storage_key"))
-      return {rowCount:1,rows:[{upload_status:"quarantined",scan_status:"not_scanned",review_status:"approved",published_storage_key:null}]};
+      return {rowCount:1,rows:[{upload_status:"quarantined",scan_status:"not_scanned",review_status:"approved",reviewed_by:"system:auto_upload",published_storage_key:null}]};
     if(sql.startsWith("update document_versions set upload_status='available'"))
       return {rowCount:1,rows:[{document_version_id:"version-1"}]};
     return {rowCount:1,rows:[]};
@@ -1097,8 +1119,10 @@ test("manual publication of an unscanned file records publication without claimi
   });
   assert.equal(result.published,true);
   const auditCalls=pool.calls.filter(call=>call.sql.startsWith("insert into document_audit_events"));
-  assert.equal(auditCalls.length,1);
+  assert.equal(auditCalls.length,2);
   assert.match(auditCalls[0].sql,/document\.published/);
+  assert.match(auditCalls[1].sql,/document\.auto_released/);
+  assert.deepEqual(JSON.parse(auditCalls[1].params[3]),{reason:"scanner_unavailable",releaseMode:"automatic"});
   assert.ok(pool.calls.some(call=>call.sql==="COMMIT"));
 });
 
