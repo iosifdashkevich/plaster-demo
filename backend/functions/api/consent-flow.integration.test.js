@@ -138,6 +138,16 @@ test("PostgreSQL consent intake creates lead and immutable consent atomically an
   clientNameCipher:"enc:Synthetic Client",clientPhoneCipher:"enc:+79990000001",phoneHash:"synthetic-phone-hash"
  });
  assert.deepEqual(duplicateCompanyConsent,{companyConsentAlreadyActive:true});
+ const consumedDuplicateRequest=await pool.query("select consumed_at from consent_requests where token_hash=$1",[duplicateCompanyTokenHash]);
+ assert.ok(consumedDuplicateRequest.rows[0].consumed_at,"redundant link must be consumed to prevent later surprise consent");
+ assert.deepEqual(await repository.confirmConsentRequest({
+  tokenHash:duplicateCompanyTokenHash,revocationTokenHash:crypto.createHash("sha256").update("synthetic-company-revocation-token-duplicate").digest("hex"),
+  consentId:crypto.randomUUID(),leadId:crypto.randomUUID(),textVersion:companyPreview.version,
+  templateSha256:companyPreview.templateSha256,textSnapshot:companyText,
+  textSnapshotCipher:security.encrypt(companyText),textSha256:crypto.createHash("sha256").update(companyText,"utf8").digest("hex"),
+  grantedAt:new Date().toISOString(),clientName:"Synthetic Client",clientPhone:"+79990000001",
+  clientNameCipher:"enc:Synthetic Client",clientPhoneCipher:"enc:+79990000001",phoneHash:"synthetic-phone-hash"
+ }),{consumed:true});
  const duplicateActiveCount=await pool.query(
   "select count(*)::int as count from consent_records where lead_id=$1 and purpose='company_transfer' and company_id=$2 and status='active'",
   [leadId,companyId]
