@@ -1907,6 +1907,18 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         if (!lead) return { notFound: true };
         if (record.actorRole === "partner" && lead.partner_id !== record.partnerId) return { forbidden: true };
         if (record.actorRole === "company" && lead.company_id !== record.companyId) return { forbidden: true };
+        const processingConsent = await client.query(
+          "select consent_id from consent_records where lead_id=$1 and purpose='client_processing' and status='active' limit 1 for share",
+          [record.leadId]
+        );
+        if (!processingConsent.rowCount) return { consentRevoked: true };
+        if (record.actorRole === "company") {
+          const transferConsent = await client.query(
+            "select consent_id from consent_records where lead_id=$1 and purpose='company_transfer' and company_id=$2 and status='active' and verification_method='email_otp' limit 1 for share",
+            [record.leadId,record.companyId]
+          );
+          if (!transferConsent.rowCount) return { consentRevoked: true };
+        }
         partnerId = lead.partner_id;
         // Partner source material is shared with the company assigned to this lead.
         // Persist the assignment from the locked lead row; never trust a client-supplied company ID.
