@@ -29,7 +29,7 @@
 - Legal draft раздела 1 синхронизирован посимвольно с точным текстом неактивного партнёрского шаблона из migration; ранее тексты существенно расходились по перечню данных, целям, срокам и обработчикам. Обе версии остаются draft/inactive.
 - Добавлены handler tests на отдельный accept, отсутствие receipt, подделку, истечение срока и несовпадение имени; repository test на атомарное одноразовое потребление nonce. Исправлен тестовый fixture: template SHA считается по исходному шаблону с placeholders, text SHA — по персонализированному тексту.
 - Изменены `backend/functions/api/handler.js`, `postgres-repository.js`, их тесты, `partner.html`, consent migrations, `backend/README.md`, API contract, privacy notice и canonical schema reference. Актуальный SHA всегда брать из метаданных PR #17; статический commit в журнале намеренно не фиксируется.
-- CI пока не подтверждён: Backend tests run #2199 (`48976525478`) привязан к PR HEAD `6ceef3494af38d2435607f4d3635604ed4346df3` и остаётся `queued`; job `test` также `queued` по последней проверке 12.12.2026. Не считать тесты пройденными до завершения и проверки PostgreSQL integration.
+- CI пока не подтверждён: Backend tests run #2199 (`48976525478`) привязан к последнему code HEAD `6ceef3494af38d2435607f4d3635604ed4346df3` и остаётся `queued`; job `test` также `queued` по последней проверке 12.12.2026. Текущий PR HEAD `931158d5ef7f1c33900f7da7f85e3238e40d4fc1` содержит только документационные изменения, которые не входят в path filters workflow. Не считать тесты пройденными до завершения run и проверки PostgreSQL integration.
 - `PERSONAL_DATA_INTAKE_ENABLED=false` сохраняется; шаблон партнёрского согласия остаётся draft/inactive. Production, production DB, миграции, реальные заявки и email-доставка не затрагивались.
 - Отдельно выявлено, что legacy `backend/schema.sql` содержит повторяющиеся и неполные SQL-фрагменты. В README добавлено предупреждение: не использовать файл для bootstrap. Нужна отдельная чистая canonical bootstrap schema; до этого использовать только проверенную последовательность миграций на тестовой БД.
 
@@ -129,7 +129,7 @@
 
 ## Миграции и безопасные ограничения
 
-- В release находятся 32 SQL-файла миграций; отдельный `inspect-current-state.sql` — read-only inventory, не миграция и не журнал применений. Список сверяется с каталогом `backend/migrations/`.
+- В release находятся 42 SQL-файла миграций и отдельный `inspect-current-state.sql` (read-only inventory, не миграция и не журнал применений); количество сверено с GitHub-каталогом `backend/migrations/` 12.12.2026.
 - `inspect-current-state.sql` — только read-only inventory, не журнал применённых миграций.
 - Достоверный журнал реально применённых миграций пока не подтверждён. Перед production rollout необходимо сопоставить фактическую схему/данные с каждой миграцией и применить только отсутствующие.
 - Production migrations, production deployment, изменения Selectel, реальные email sends и операции с реальными документами не выполнять без отдельного согласования.
