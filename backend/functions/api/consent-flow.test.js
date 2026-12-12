@@ -94,7 +94,7 @@ test("admin creates a recipient-bound company transfer consent request",async()=
  let saved;
  const leadId="123e4567-e89b-42d3-a456-426614174000",companyId="223e4567-e89b-42d3-a456-426614174000";
  const repository={...base,createConsentRequest:async record=>(saved=record,{
-  requestId:record.requestId,purpose:record.purpose,version:"company-transfer-v2",expiresAt:record.expiresAt
+  requestId:record.requestId,purpose:record.purpose,version:"company-transfer-draft-2026-12-12",expiresAt:record.expiresAt
  })};
  const handler=createEnabledHandler({repository,security,auth:{requireAdmin:async()=>({userId:"admin-user"})}});
  const res=await handler(event("POST",`/admin/leads/${leadId}/company-consent-request`,{
@@ -153,19 +153,19 @@ test("company transfer confirmation requires OTP and persists exact recipient-bo
  const companySnapshot={name:"ООО Тест",inn:"1234567890",address:"Тестовый адрес",privacyPolicyUrl:"https://company.example/privacy",lead:{city:"Тестовый город",objectType:"Квартира",requestedService:"Отделка"}};
  const repository={...base,
   getConsentRequest:async()=>({purpose:"company_transfer",leadId:"lead-1",companyId:"company-1",
-   version:"company-transfer-v2",templateSha256:"f".repeat(64),textTemplate:"Согласие {{SUBJECT_NAME}} компании {{COMPANY_NAME}} ИНН {{COMPANY_INN}} {{COMPANY_ADDRESS}} {{COMPANY_PRIVACY_URL}}. Заявка {{LEAD_CITY}} {{LEAD_OBJECT_TYPE}} {{LEAD_SERVICE}}.",
+   version:"company-transfer-draft-2026-12-12",templateSha256:"f".repeat(64),textTemplate:"Согласие {{SUBJECT_NAME}} компании {{COMPANY_NAME}} ИНН {{COMPANY_INN}} {{COMPANY_ADDRESS}} {{COMPANY_PRIVACY_URL}}. Заявка {{LEAD_CITY}} {{LEAD_OBJECT_TYPE}} {{LEAD_SERVICE}}.",
    companySnapshot}),
   confirmConsentRequest:async record=>(confirmed=record,{consentId:"consent-1",leadId:"lead-1",purpose:"company_transfer",status:"active"})
  };
  const handler=createEnabledHandler({repository,security});
  const withoutOtp=await handler(event("POST","/consent/confirm",{
-  token:"U".repeat(43),consent:true,consentVersion:"company-transfer-v2",templateSha256:"f".repeat(64),
+  token:"U".repeat(43),consent:true,consentVersion:"company-transfer-draft-2026-12-12",templateSha256:"f".repeat(64),
   clientName:"Synthetic Client",clientPhone:"+79990000001"
  }));
  assert.equal(withoutOtp.statusCode,400);
  assert.equal(confirmed,undefined);
  const res=await handler(event("POST","/consent/confirm",{
-  token:"U".repeat(43),consent:true,consentVersion:"company-transfer-v2",templateSha256:"f".repeat(64),
+  token:"U".repeat(43),consent:true,consentVersion:"company-transfer-draft-2026-12-12",templateSha256:"f".repeat(64),
   clientName:"Synthetic Client",clientPhone:"+79990000001",otpCode:"123456"
  }));
  assert.equal(res.statusCode,201);
