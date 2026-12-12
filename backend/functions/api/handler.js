@@ -165,7 +165,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const phone = cleanString(body.phone, 40);
         const password = typeof body.password === "string" ? body.password : "";
         const confirmPassword = typeof body.confirmPassword === "string" ? body.confirmPassword : "";
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !validPhone(phone) || password.length < 12 || password.length > 256)
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !validPhone(phone) || password.length < 12 || password.length > 256 || password !== confirmPassword)
           return response(400, { error: "VALIDATION_FAILED" }, origin);
         if (typeof repository.bootstrapAdmin !== "function")
           return response(503, { error: "ADMIN_BOOTSTRAP_NOT_CONFIGURED" }, origin);
