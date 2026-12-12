@@ -104,7 +104,11 @@ $("consentForm").addEventListener("submit",async e=>{
    code.textContent=data.revocationToken;
    code.style.display="block";code.style.padding="12px";code.style.marginTop="10px";
    code.style.background="#f1f3ed";code.style.borderRadius="10px";code.style.overflowWrap="anywhere";
-   $("result").append(note,code);
+   const recordLink=document.createElement("a");
+   recordLink.href="./consent-record.html#r="+encodeURIComponent(data.revocationToken);
+   recordLink.textContent="Открыть запись и управление согласием";
+   recordLink.style.display="block";recordLink.style.marginTop="12px";
+   $("result").append(note,code,recordLink);
    history.replaceState(null,"",location.pathname+location.search);
   }
  }catch(error){
