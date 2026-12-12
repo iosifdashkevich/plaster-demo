@@ -257,7 +257,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         subjectEmailCipher=record.clientEmailCipher||null;subjectPhoneHash=record.phoneHash;
       } else if(request.purpose==="company_transfer"){
         if(!request.lead_id || !request.company_id || !record.clientName || !record.clientPhone)return {intakeInvalid:true};
-        const lead=await client.query("select lead_id,client_name_cipher,phone_hash,status,company_id from leads where lead_id=$1 for update",[request.lead_id]);
+        const lead=await client.query("select lead_id,client_name_cipher,client_phone_cipher,client_email_cipher,phone_hash,status,company_id from leads where lead_id=$1 for update",[request.lead_id]);
         if(!lead.rowCount)return {leadNotFound:true};
         if(lead.rows[0].status!=="approved" || lead.rows[0].company_id)return {leadConflict:true};
         const clientConsent=await client.query(
@@ -265,8 +265,9 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
           [request.lead_id]);
         if(!clientConsent.rowCount)return {clientConsentMissing:true};
         if(decryptOrNull(lead.rows[0].client_name_cipher)!==record.clientName || lead.rows[0].phone_hash!==record.phoneHash)return {subjectMismatch:true};
-        subjectNameCipher=record.clientNameCipher;subjectPhoneCipher=record.clientPhoneCipher;
-        subjectPhoneHash=record.phoneHash;
+        subjectNameCipher=lead.rows[0].client_name_cipher;subjectPhoneCipher=lead.rows[0].client_phone_cipher;
+        subjectEmailCipher=lead.rows[0].client_email_cipher||null;
+        subjectPhoneHash=lead.rows[0].phone_hash;
         const company=await client.query(
           "select name_cipher,full_name_cipher,inn,legal_address_cipher,status,representative_verification_status from companies where company_id=$1 for share",
           [request.company_id]);
