@@ -108,13 +108,44 @@ function fakePool(script) {
     calls.push({sql:normalized,params});
     const result=await script(normalized,params,calls);
     if(normalized.includes("to_regclass('public.company_commission_receipts')")&&!result?.rows?.[0]?.receipts)
-      return {rowCount:1,rows:[{receipts:"company_commission_receipts",distributions:"partner_commission_distributions",balance:"company_commission_balance_by_lead",advance_gate_removed:true,approved_pool_policy_ready:true}]};
+      return {rowCount:1,rows:[{receipts:"company_commission_receipts",distributions:"partner_commission_distributions",balance:"company_commission_balance_by_lead",advance_gate_removed:true,approved_pool_policy_ready:true,receipt_insert_guard_ready:true,distribution_insert_guard_ready:true,receipt_immutable_guard_ready:true,distribution_immutable_guard_ready:true,receipt_truncate_guard_ready:true,distribution_truncate_guard_ready:true,terms_lock_guard_ready:true}]};
     return result;
   };
   const client={query:run,release(){}};
   return {calls,async connect(){return client},query:run};
 }
 const security = { decrypt: value => "plain:" + value, encrypt: value => "enc:" + value };
+
+test("partner commission settlement fails closed when any database ledger guard is missing", async () => {
+  const pool=fakePool(sql=>{
+    if(sql.includes("to_regclass('public.company_commission_receipts')"))return {rowCount:1,rows:[{
+      receipts:"company_commission_receipts",distributions:"partner_commission_distributions",
+      balance:"company_commission_balance_by_lead",advance_gate_removed:true,approved_pool_policy_ready:true,
+      receipt_insert_guard_ready:true,distribution_insert_guard_ready:false,
+      receipt_immutable_guard_ready:true,distribution_immutable_guard_ready:true,
+      receipt_truncate_guard_ready:true,distribution_truncate_guard_ready:true,terms_lock_guard_ready:true
+    }]};
+    if(sql.startsWith("select t.lead_id,t.estimate_amount,t.partner_amount,l.city,l.object_type"))
+      return {rowCount:1,rows:[{lead_id:"lead-guarded",estimate_amount:"100000",partner_amount:"2000",
+        city:"Москва",object_type:"ремонт",legacy_history:false,platform_received:false}]};
+    if(sql.startsWith("select lead_id,coalesce(sum(amount),0)::numeric(14,2) amount"))
+      return {rowCount:0,rows:[]};
+    return {rowCount:0,rows:[]};
+  });
+  const repository=createPostgresRepository({pool,security});
+  const commissions=await repository.getPartnerCommission("partner-1");
+  assert.equal(commissions.length,1);
+  assert.equal(commissions[0].settlementAvailable,false);
+  assert.equal(commissions[0].payoutStatus,"migration_pending");
+  assert.equal(pool.calls.some(call=>call.sql.includes("from partner_commission_distributions where partner_id=$1")),false,
+    "new ledger reads must remain disabled while the guard set is incomplete");
+  const readiness=pool.calls.find(call=>call.sql.includes("to_regclass('public.company_commission_receipts')"));
+  for(const guard of ["company_commission_receipt_insert_guard","partner_commission_distribution_insert_guard",
+    "company_commission_receipt_immutable","partner_commission_distribution_immutable",
+    "company_commission_receipt_no_truncate","partner_commission_distribution_no_truncate",
+    "commission_terms_after_payment_guard","protect_commission_terms_after_payment"])
+    assert.ok(readiness.sql.includes(guard), "readiness must verify "+guard);
+});
 
 test("document publication lock uses a session advisory lock and always releases it", async () => {
   const pool=fakePool(sql=>({rowCount:1,rows:sql.includes("pg_try_advisory_lock")?[{locked:true}]:sql.includes("pg_advisory_unlock")?[{unlocked:true}]:[]}));

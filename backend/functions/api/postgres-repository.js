@@ -102,9 +102,44 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       exists(select 1 from pg_constraint
         where conrelid=to_regclass('public.deal_commission_terms')
           and conname='deal_commission_pool_percent_5_8_check'
-          and convalidated=true) as approved_pool_policy_ready`);
+          and convalidated=true) as approved_pool_policy_ready,
+      exists(select 1 from pg_trigger t join pg_class c on c.oid=t.tgrelid
+        join pg_namespace n on n.oid=c.relnamespace
+        where n.nspname='public' and c.relname='company_commission_receipts'
+          and t.tgname='company_commission_receipt_insert_guard' and not t.tgisinternal) as receipt_insert_guard_ready,
+      exists(select 1 from pg_trigger t join pg_class c on c.oid=t.tgrelid
+        join pg_namespace n on n.oid=c.relnamespace
+        where n.nspname='public' and c.relname='partner_commission_distributions'
+          and t.tgname='partner_commission_distribution_insert_guard' and not t.tgisinternal) as distribution_insert_guard_ready,
+      exists(select 1 from pg_trigger t join pg_class c on c.oid=t.tgrelid
+        join pg_namespace n on n.oid=c.relnamespace
+        where n.nspname='public' and c.relname='company_commission_receipts'
+          and t.tgname='company_commission_receipt_immutable' and not t.tgisinternal) as receipt_immutable_guard_ready,
+      exists(select 1 from pg_trigger t join pg_class c on c.oid=t.tgrelid
+        join pg_namespace n on n.oid=c.relnamespace
+        where n.nspname='public' and c.relname='partner_commission_distributions'
+          and t.tgname='partner_commission_distribution_immutable' and not t.tgisinternal) as distribution_immutable_guard_ready,
+      exists(select 1 from pg_trigger t join pg_class c on c.oid=t.tgrelid
+        join pg_namespace n on n.oid=c.relnamespace
+        where n.nspname='public' and c.relname='company_commission_receipts'
+          and t.tgname='company_commission_receipt_no_truncate' and not t.tgisinternal) as receipt_truncate_guard_ready,
+      exists(select 1 from pg_trigger t join pg_class c on c.oid=t.tgrelid
+        join pg_namespace n on n.oid=c.relnamespace
+        where n.nspname='public' and c.relname='partner_commission_distributions'
+          and t.tgname='partner_commission_distribution_no_truncate' and not t.tgisinternal) as distribution_truncate_guard_ready,
+      exists(select 1 from pg_trigger t join pg_class c on c.oid=t.tgrelid
+        join pg_namespace n on n.oid=c.relnamespace
+        where n.nspname='public' and c.relname='deal_commission_terms'
+          and t.tgname='commission_terms_after_payment_guard' and not t.tgisinternal)
+      and exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+        where n.nspname='public' and p.proname='protect_commission_terms_after_payment'
+          and position('company_commission_receipts' in pg_get_functiondef(p.oid))>0
+          and position('partner_commission_distributions' in pg_get_functiondef(p.oid))>0) as terms_lock_guard_ready`);
     const row=result.rows[0];
-    return Boolean(row?.receipts&&row?.distributions&&row?.balance&&row?.advance_gate_removed&&row?.approved_pool_policy_ready);
+    return Boolean(row?.receipts&&row?.distributions&&row?.balance&&row?.advance_gate_removed&&
+      row?.approved_pool_policy_ready&&row?.receipt_insert_guard_ready&&row?.distribution_insert_guard_ready&&
+      row?.receipt_immutable_guard_ready&&row?.distribution_immutable_guard_ready&&
+      row?.receipt_truncate_guard_ready&&row?.distribution_truncate_guard_ready&&row?.terms_lock_guard_ready);
   }
 
   async function getPartnerApplicationConsentTemplate() {
