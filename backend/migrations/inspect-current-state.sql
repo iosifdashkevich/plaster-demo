@@ -1,6 +1,6 @@
 -- OBEKTIKA PostgreSQL migration-state inventory (READ ONLY).
--- Safe to run in the connected database console: SELECT statements only.
--- This does not apply migrations, create objects, change data, or lock business rows.
+-- Safe to run in the connected database console: read-only SELECTs plus one DO block
+-- that emits a NOTICE count; no DDL, DML, business-row updates, or row locks occur.
 --
 -- IMPORTANT:
 --   1. The repository currently has no authoritative migration ledger.
@@ -263,6 +263,24 @@ with checks(migration, marker, present) as (
 select migration, marker, present
 from checks
 order by migration, marker;
+
+-- Count historical unscanned uploads that were automatically approved by the old policy.
+-- This is a read-only release gate; it never changes review decisions or publication state.
+do $unscanned_auto_approval_inventory$
+declare
+  affected_count bigint := 0;
+begin
+  if to_regclass('public.document_versions') is not null
+     and exists(select 1 from information_schema.columns where table_schema='public' and table_name='document_versions' and column_name='scan_status')
+     and exists(select 1 from information_schema.columns where table_schema='public' and table_name='document_versions' and column_name='review_status')
+     and exists(select 1 from information_schema.columns where table_schema='public' and table_name='document_versions' and column_name='reviewed_by') then
+    execute $count$select count(*) from public.document_versions
+      where scan_status='not_scanned' and review_status='approved' and reviewed_by='system:auto_upload'$count$
+      into affected_count;
+  end if;
+  raise notice 'OBEKTIKA_UNSCANNED_AUTO_APPROVED_DOCUMENTS=%', affected_count;
+end;
+$unscanned_auto_approval_inventory$;
 
 -- Separate optional detail: list all public migration-like tables, if any.
 select n.nspname as schema_name, c.relname as table_name

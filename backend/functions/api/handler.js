@@ -1804,7 +1804,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         }
         const decision = cleanString(body.decision, 16);
         const note = typeof body.note === "string" ? body.note.trim() : "";
-        if (!["approved", "rejected"].includes(decision) || note.length > 2000)
+        if (!["approved", "rejected"].includes(decision) || note.length < 3 || note.length > 2000)
           return response(400, { error: "INVALID_DOCUMENT_REVIEW_DECISION" }, origin);
         let result;
         try {

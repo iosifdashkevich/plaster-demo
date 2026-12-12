@@ -638,3 +638,13 @@ test("admin document registry exposes explicit review and publication actions fo
  assert.ok(html.includes('"/publish"'),"approved quarantined documents must have a publication action");
  assert.ok(html.includes("До решения администратора файл недоступен партнёру и строительной компании."));
 });
+
+
+test("admin document review requires a server-validated audit note and displays accurate quarantine states",()=>{
+ const handler=fs.readFileSync(new URL("./backend/functions/api/handler.js",import.meta.url),"utf8");
+ const admin=fs.readFileSync(new URL("./admin.html",import.meta.url),"utf8");
+ assert.ok(handler.includes('note.length < 3 || note.length > 2000'),"API must reject missing or too-short review reasons");
+ assert.ok(admin.includes("Ожидает ручной проверки"));
+ assert.ok(admin.includes("Одобрено, ожидает публикации"));
+ assert.ok(admin.includes("Доступ по ролям"));
+});

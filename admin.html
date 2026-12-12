@@ -212,8 +212,11 @@ async function loadAdminDocuments(){
   if(!documents.length){root.append(el("p","muted","Документы пока не загружены."));return;}
   documents.forEach(item=>{
    const version=item.currentVersion||{},card=el("article","card"),head=el("div","head"),title=el("h3","",item.title||version.filename||adminDocumentLabel(item.category));
-   const state=item.accessBlockedAt?"Доступ заблокирован":version.uploadStatus==="available"?"Доступ по ролям":"Обработка загрузки";
-   head.append(title,el("span","status "+(item.accessBlockedAt?"rejected":version.uploadStatus==="available"?"approved":"pending_review"),state));
+   const manualReview=version.uploadStatus==="quarantined"&&version.reviewStatus==="pending_review";
+   const approvedAwaitingPublication=version.uploadStatus==="quarantined"&&version.reviewStatus==="approved";
+   const state=item.accessBlockedAt?"Доступ заблокирован":manualReview?"Ожидает ручной проверки":approvedAwaitingPublication?"Одобрено, ожидает публикации":version.uploadStatus==="available"?"Доступ по ролям":version.reviewStatus==="rejected"?"Отклонён":"Обработка загрузки";
+   const stateClass=item.accessBlockedAt||version.reviewStatus==="rejected"?"rejected":manualReview||approvedAwaitingPublication?"pending_review":version.uploadStatus==="available"?"approved":"pending_review";
+   head.append(title,el("span","status "+stateClass,state));
    card.append(head,field("Категория",adminDocumentLabel(item.category)),field("Файл",version.filename||"Файл ещё не загружен"),field("Версия",version.versionNumber||"—"),field("Размер",version.byteSize?Math.round(version.byteSize/1024)+" КБ":"—"),field("Состояние",adminDocumentStatus(version.uploadStatus)),field("Антивирусная проверка",adminDocumentStatus(version.scanStatus)),field("Режим допуска",version.releaseMode==="automatic"?"Автоматический выпуск после проверки формата и целостности":"Историческая ручная отметка"),field("Создан",item.createdAt?new Date(item.createdAt).toLocaleString("ru-RU"):"—"),field("Партнёр",item.partnerId||"—"),field("Компания",item.companyId||"—"),field("Сделка",item.leadId||"—"));
    if(version.scanStatus==="not_scanned")card.append(el("p","muted","Антивирусная проверка не выполнялась. Файл прошёл проверку допустимого формата, размера и целостности; это не является подтверждением отсутствия вредоносного содержимого."));
    if(version.uploadStatus==="quarantined"&&version.reviewStatus==="pending_review"&&item.documentId&&version.versionId){
