@@ -72,7 +72,7 @@ test("verified payment rejects a company report whose contract amount differs fr
 
 test("listPartnerLeads never selects or decrypts client personal data", async () => {
   const pool = fakePool(sql => {
-    if (sql.startsWith("select lead_id,city,object_type")) return { rowCount: 1, rows: [{
+    if (sql.startsWith("select l.lead_id,l.city,l.object_type")) return { rowCount: 1, rows: [{
       lead_id: "lead-1", city: "Москва", object_type: "Квартира", requested_service: "Ремонт",
       budget_amount: "1500000", status: "submitted", created_at: "2026-12-10T00:00:00.000Z",
       updated_at: "2026-12-10T00:00:00.000Z"
@@ -91,9 +91,10 @@ test("listPartnerLeads never selects or decrypts client personal data", async ()
   assert.equal("clientPhone" in result.items[0], false);
   assert.equal("clientEmail" in result.items[0], false);
   assert.deepEqual(decryptCalls, []);
-  const select = pool.calls.find(call => call.sql.startsWith("select lead_id,city,object_type"));
+  const select = pool.calls.find(call => call.sql.startsWith("select l.lead_id,l.city,l.object_type"));
   assert.equal(/client_(name|phone|email)_cipher/.test(select.sql), false);
   assert.deepEqual(select.params, ["partner-1", 25, 0]);
+  assert.ok(select.sql.includes("c.purpose='client_processing' and c.status='active'"));
 });
 
 import test from "node:test";
@@ -1482,4 +1483,31 @@ test("orphaned publication cleanup completion records actor and terminal timesta
   const update=pool.calls.find(call=>call.sql.startsWith("update document_storage_cleanup_queue"));
   assert.ok(update.sql.includes("deleted_by=$2"));
   assert.deepEqual(update.params,["documents/doc-1/version-1","system:cleanup","2026-12-12T10:00:00.000Z"]);
+});
+
+
+test("partner overview excludes leads whose client processing consent has been revoked",async()=>{
+  const pool=fakePool(sql=>({rowCount:1,rows:[{status:"submitted",count:2}]}));
+  const repository=createPostgresRepository({pool,security});
+  const result=await repository.getPartnerOverview("partner-1");
+  assert.equal(result.total,2);
+  assert.ok(pool.calls[0].sql.includes("c.purpose='client_processing' and c.status='active'"));
+});
+
+test("partner lifecycle events require active client processing consent while payout history remains available",async()=>{
+  const pool=fakePool(sql=>{
+    if(sql.includes("from lead_status_events"))return {rowCount:0,rows:[]};
+    if(sql.includes("from commission_payments"))return {rowCount:1,rows:[{
+      payment_kind:"partner_first",amount:"1500",payment_date:"2026-12-10",recorded_at:"2026-12-10T10:00:00.000Z"
+    }]};
+    return {rowCount:0,rows:[]};
+  });
+  const repository=createPostgresRepository({pool,security});
+  const result=await repository.listPartnerLeadEvents("partner-1","lead-1",{limit:20});
+  assert.equal(result.length,1);
+  assert.equal(result[0].eventType,"partner_payout");
+  const lifecycle=pool.calls.find(call=>call.sql.includes("from lead_status_events"));
+  const payout=pool.calls.find(call=>call.sql.includes("from commission_payments"));
+  assert.ok(lifecycle.sql.includes("c.purpose='client_processing' and c.status='active'"));
+  assert.equal(payout.sql.includes("client_processing"),false);
 });
