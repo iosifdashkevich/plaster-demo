@@ -416,22 +416,30 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   }
 
   async function listPartnerLeads(partnerId, { limit, offset }) {
-    // Partner list intentionally excludes client PII. The authenticated partner
-    // receives lead status and project details only; contact data stays in admin/company workflows.
-    const [items, count] = await Promise.all([
-      pool.query(`select lead_id,city,object_type,requested_service,budget_amount,status,created_at,updated_at
-        from leads where partner_id=$1 order by created_at desc limit $2 offset $3`, [partnerId,limit,offset]),
-      pool.query("select count(*)::int as total from leads where partner_id=$1", [partnerId])
+    // Project data is visible to the referring partner only while client processing consent remains active.
+    // The partner never receives client PII through this projection.
+    const [items,count]=await Promise.all([
+      pool.query(`select l.lead_id,l.city,l.object_type,l.requested_service,l.budget_amount,l.status,l.created_at,l.updated_at
+        from leads l where l.partner_id=$1
+          and exists(select 1 from consent_records c where c.lead_id=l.lead_id
+            and c.purpose='client_processing' and c.status='active')
+        order by l.created_at desc limit $2 offset $3`,[partnerId,limit,offset]),
+      pool.query(`select count(*)::int as total from leads l where l.partner_id=$1
+        and exists(select 1 from consent_records c where c.lead_id=l.lead_id
+          and c.purpose='client_processing' and c.status='active')`,[partnerId])
     ]);
-    return { items: items.rows.map(row => ({
-      leadId: row.lead_id, city: row.city, objectType: row.object_type, requestedService: row.requested_service,
-      budgetAmount: Number(row.budget_amount), status: row.status, createdAt: iso(row.created_at), updatedAt: iso(row.updated_at)
-    })), total: count.rows[0].total };
+    return {items:items.rows.map(row=>({
+      leadId:row.lead_id,city:row.city,objectType:row.object_type,requestedService:row.requested_service,
+      budgetAmount:Number(row.budget_amount),status:row.status,createdAt:iso(row.created_at),updatedAt:iso(row.updated_at)
+    })),total:count.rows[0].total};
   }
 
   async function getPartnerOverview(partnerId) {
     const result = await pool.query(
-      `select status,count(*)::int as count from leads where partner_id=$1 group by status`,
+      `select l.status,count(*)::int as count from leads l where l.partner_id=$1
+        and exists(select 1 from consent_records c where c.lead_id=l.lead_id
+          and c.purpose='client_processing' and c.status='active')
+        group by l.status`,
       [partnerId]
     );
     const statuses = Object.fromEntries(result.rows.map(row => [row.status, row.count]));
@@ -573,6 +581,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       pool.query(`select e.old_status,e.new_status,e.created_at
         from lead_status_events e join leads l on l.lead_id=e.lead_id
         where l.partner_id=$1 and e.lead_id=$2
+          and exists(select 1 from consent_records c where c.lead_id=l.lead_id
+            and c.purpose='client_processing' and c.status='active')
         order by e.created_at asc limit $3`, [partnerId, leadId, limit]),
       pool.query(`select p.payment_kind,p.amount,p.payment_date,p.recorded_at
         from commission_payments p join leads l on l.lead_id=p.lead_id and l.partner_id=p.partner_id
