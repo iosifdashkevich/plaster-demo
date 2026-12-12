@@ -909,7 +909,7 @@ test("upload completion atomically records digest, quarantine status, scan resul
   const audit=pool.calls.find(call=>call.sql.startsWith("insert into document_audit_events"));
   assert.match(audit.sql,/upload\.completed/);
   assert.match(audit.sql,/scan\.completed/);
-  assert.doesNotMatch(audit.sql,/document\\.auto_released/);
+  assert.doesNotMatch(audit.sql,/document\.auto_released/);
   assert.ok(pool.calls.some(call=>call.sql==="COMMIT"));
 });
 
@@ -1038,8 +1038,8 @@ test("not_scanned automatic-release audit is written only after the version beco
   assert.equal(result.published,true);
   const auditCalls=pool.calls.filter(call=>call.sql.startsWith("insert into document_audit_events"));
   assert.equal(auditCalls.length,2);
-  assert.match(auditCalls[0].sql,/document\\.published/);
-  assert.match(auditCalls[1].sql,/document\\.auto_released/);
+  assert.match(auditCalls[0].sql,/document\.published/);
+  assert.match(auditCalls[1].sql,/document\.auto_released/);
   assert.ok(pool.calls.some(call=>call.sql==="COMMIT"));
 });
 
