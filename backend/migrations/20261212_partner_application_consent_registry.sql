@@ -52,25 +52,6 @@ create table if not exists partner_application_consent_records (
 );
 create index if not exists partner_application_consent_date_idx
   on partner_application_consent_records(granted_at desc);
-alter table partner_application_consent_records
-  add column if not exists receipt_nonce char(64);
-alter table partner_application_consent_records
-  drop constraint if exists partner_application_consent_records_capture_method_check;
-do $
-begin
-  if not exists (
-    select 1 from pg_constraint
-    where conrelid=to_regclass('partner_application_consent_records')
-      and conname='partner_application_consent_capture_method_check'
-  ) then
-    alter table partner_application_consent_records
-      add constraint partner_application_consent_capture_method_check
-      check (capture_method in ('separate_checkbox','server_signed_receipt'));
-  end if;
-end $;
-create unique index if not exists partner_application_consent_receipt_nonce_idx
-  on partner_application_consent_records(receipt_nonce) where receipt_nonce is not null;
-
 create or replace function protect_partner_application_consent_record()
 returns trigger language plpgsql as $partner_consent$
 begin
