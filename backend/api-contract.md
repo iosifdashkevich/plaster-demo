@@ -4,8 +4,8 @@ Status: design specification. No live endpoint is deployed yet.
 
 ## Public endpoints
 - `GET /health` — service readiness only; no secrets or infrastructure details.
-- `POST /partner-applications` — partner's own application, requires the current client-consent version partner-referral-consent-v2 and server-side rate limit. Earlier consent versions cannot be handed to a construction company.
-- `POST /partner-leads` — authenticated active partner; records a client recommendation only after explicit client consent. The repository serializes duplicate checks by keyed phone hash; a match is created directly as `duplicate_check` with `duplicate_of` attribution, otherwise `submitted`. Both cases append an initial `lead_status_events` row and audit entry in the same transaction. The response returns the persisted initial status.
+- `POST /partner-applications` — partner's own application; records the applicant's checkbox acknowledgement under partner-application-consent-v1. This is distinct from a client referral consent and must not be treated as evidence of client consent.
+- `POST /partner-leads` — authenticated active partner; records a partner attestation that the client has separately consented to transfer of the referral. The API stores the attestation version and server timestamp; it does not collect the client's direct signature or a copy of the consent document. The operator must obtain and retain verifiable evidence of the client's consent before disclosing the client's details to a construction company. The repository serializes duplicate checks by keyed phone hash; a match is created directly as `duplicate_check` with `duplicate_of` attribution, otherwise `submitted`. Both cases append an initial `lead_status_events` row and audit entry in the same transaction. The response returns the persisted initial status.
 - `GET /partner/profile` — authenticated active partner; returns own partner ID, name, city, partner role, account status and referral code. Partner scope is derived from the session, never a request parameter.
 - `GET /partner/overview` — authenticated active partner; server-side aggregate counts across all of that partner's referrals, grouped by status. Scope comes only from `principal.partnerId`; browser-supplied partner IDs are ignored. The response contains counts only, never client identifiers.
 - `GET /partner/leads` — authenticated active partner, lists only referrals owned by the authenticated partner. The repository query MUST be scoped by `principal.partnerId`; a browser-supplied partner ID is never trusted. Response contains no client direct identifiers or encrypted fields.
@@ -71,7 +71,7 @@ Admin can reissue a lost/expired link with `POST /admin/applications/{applicatio
 
 ## Company handoff and attribution
 1. Admin reviews a lead and approves it.
-2. Admin selects an active company and explicitly transfers the approved lead. The repository refuses transfer unless the recorded client consent version is partner-referral-consent-v2.
+2. Admin selects an active company and explicitly transfers the approved lead. The repository refuses transfer unless the partner attestation version is partner-referral-consent-v2 and a timestamp is present. This technical check does not itself verify that the client gave consent; the operator must separately verify and retain evidence before transfer.
 3. The transaction locks the lead, assigns company_id and timestamp, changes status to transferred, and appends status and audit records. Partner attribution remains the original partner_id.
 4. The assigned company sees the lead's client contact in its separate cabinet and may accept it into work or decline it with a reason.
 5. The company cannot reassign the lead, alter partner attribution, delete the lead, access another company's leads, or set reward rates.
