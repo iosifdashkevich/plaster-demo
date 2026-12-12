@@ -1098,6 +1098,12 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   assert.equal(partnerSettlementProjection.remainingAmount,0);
   assert.equal(partnerSettlementProjection.settlementAvailable,true);
   assert.equal(partnerSettlementProjection.payoutStatus,"paid");
+  const partnerSettlementTimeline=await repository.listPartnerLeadEvents(activated.partnerId,settlementLeadId);
+  const partnerSettlementTimelinePayouts=partnerSettlementTimeline.filter(event=>event.eventType==="partner_payout");
+  assert.equal(partnerSettlementTimelinePayouts.length,1,
+    "the partner timeline must show the actual new-ledger commission distribution");
+  assert.equal(partnerSettlementTimelinePayouts[0].title,"Комиссия перечислена");
+  assert.equal(partnerSettlementTimelinePayouts[0].description,"2 000 ₽ · "+paymentDate);
   for(const secret of ["totalPoolPercent","platformPercent","adminPercent","adminAmount","platformRetainedFromReceived"])
     assert.equal(Object.hasOwn(partnerSettlementProjection,secret),false,
       "partner projection must not disclose platform or total pool figures");
