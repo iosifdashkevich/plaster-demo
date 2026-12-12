@@ -21,6 +21,8 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   await pool.query(consentTimestampGuardMigration);
   const consentLegalApprovalGateMigration = await readFile(new URL("../../migrations/20261212_consent_templates_legal_approval_gate.sql", import.meta.url), "utf8");
   await pool.query(consentLegalApprovalGateMigration);
+  const singleActiveCompanyConsentMigration = await readFile(new URL("../../migrations/20261212_single_active_company_transfer_consent.sql", import.meta.url), "utf8");
+  await pool.query(singleActiveCompanyConsentMigration);
   const inactiveConsentTemplates = await pool.query("select count(*)::int count from consent_text_versions where active=true");
   assert.equal(inactiveConsentTemplates.rows[0].count, 0, "draft consent templates must remain inactive outside explicit test setup");
   // This integration suite uses synthetic data and explicitly enables draft copy only in its isolated test database.
