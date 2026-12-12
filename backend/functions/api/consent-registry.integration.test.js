@@ -46,8 +46,15 @@ test("PostgreSQL electronic consent migration is idempotent and enforces immutab
   [consentId,requestId,leadId,template.rows[0].version,template.rows[0].sha256_hex,crypto.createHash("sha256").update(snapshot,"utf8").digest("hex"),"enc:"+snapshot]);
  await assert.rejects(client.query("update consent_records set text_snapshot_cipher='tampered' where consent_id=$1",[consentId]),/CONSENT_RECORD_IMMUTABLE/);
  await assert.rejects(client.query("delete from consent_records where consent_id=$1",[consentId]),/CONSENT_RECORD_DELETE_FORBIDDEN/);
- const eventId=crypto.randomUUID();
+ await assert.rejects(
+  client.query("update consent_records set status='revoked',revoked_at=now() where consent_id=$1",[consentId]),
+  /CONSENT_REVOCATION_EVENT_REQUIRED/
+ );
+ const eventId=crypto.randomUUID(),revokedEventId=crypto.randomUUID(),revokedAt=new Date().toISOString();
  await client.query("insert into consent_events(event_id,consent_id,actor_subject,event_type) values($1,$2,'client-test','consent.granted')",[eventId,consentId]);
+ await client.query("insert into consent_events(event_id,consent_id,actor_subject,event_type,created_at) values($1,$2,'client-test','consent.revoked',$3)",[revokedEventId,consentId,revokedAt]);
+ await client.query("update consent_records set status='revoked',revoked_at=$1 where consent_id=$2",[revokedAt,consentId]);
+ await assert.rejects(client.query("update consent_records set status='active',revoked_at=null where consent_id=$1",[consentId]),/CONSENT_REVOCATION_IMMUTABLE/);
  await assert.rejects(client.query("update consent_events set actor_subject='tampered' where event_id=$1",[eventId]),/CONSENT_EVENT_APPEND_ONLY/);
  await assert.rejects(client.query("delete from consent_events where event_id=$1",[eventId]),/CONSENT_EVENT_APPEND_ONLY/);
  await client.query("update consent_requests set consumed_at=now() where request_id=$1",[requestId]);
