@@ -71,6 +71,7 @@ test("client confirmation stores the exact rendered text and encrypted contact d
  assert.equal(saved.clientEmailCipher,"enc:synthetic@example.test");
  assert.equal(saved.phoneHash,"phonehash:+79990000001");
  assert.equal(saved.textSnapshot,"Я, Synthetic Client, согласен на обработку. Не передавать компании.");
+ assert.equal(saved.textSnapshotCipher,"enc:Я, Synthetic Client, согласен на обработку. Не передавать компании.");
  assert.equal(saved.textSha256,crypto.createHash("sha256").update(saved.textSnapshot,"utf8").digest("hex"));
 });
 
