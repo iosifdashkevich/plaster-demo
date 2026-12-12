@@ -90,6 +90,19 @@ test("client_processing confirmation passes OTP to repository and never trusts c
  assert.equal(confirmed.budgetAmount,0);
 });
 
+test("admin lead projection exposes the active recipient consent required for assignment",async()=>{
+ const repository={...base,listAdminLeads:async()=>({total:1,items:[{
+  leadId:"lead-1",clientEmail:"client@example.test",
+  companyConsent:{companyId:"company-1",companyName:"ООО Тест"}
+ }]})};
+ const handler=createEnabledHandler({repository,security,auth:{requireAdmin:async()=>({userId:"admin-user"})}});
+ const res=await handler(event("GET","/admin/leads"));
+ assert.equal(res.statusCode,200);
+ const lead=JSON.parse(res.body).leads[0];
+ assert.equal(lead.clientEmail,"client@example.test");
+ assert.deepEqual(lead.companyConsent,{companyId:"company-1",companyName:"ООО Тест"});
+});
+
 test("admin creates a recipient-bound company transfer consent request",async()=>{
  let saved;
  const leadId="123e4567-e89b-42d3-a456-426614174000",companyId="223e4567-e89b-42d3-a456-426614174000";
