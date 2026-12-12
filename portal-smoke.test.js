@@ -603,3 +603,18 @@ test("partner application requires a separate standalone applicant consent docum
  assert.ok(template.includes("Согласие заявителя на обработку персональных данных"));
  assert.ok(template.includes("отдельно от самой заявки"));
 });
+
+
+test("admin consent registry flags corrupted evidence instead of presenting it as valid text",()=>{
+  const html=fs.readFileSync(new URL("./admin.html",import.meta.url),"utf8");
+  assert.ok(html.includes("if(record.integrityError){"),"admin must branch on failed consent snapshot integrity");
+  assert.ok(html.includes("Текст скрыт и не может использоваться как достоверное доказательство."),"admin must explain that corrupted text is not valid evidence");
+  assert.ok(html.includes("Требуется расследование целостности."),"admin must direct operators to investigate integrity failures");
+});
+
+test("client consent page preserves revoke access when evidence integrity fails",()=>{
+  const html=fs.readFileSync(new URL("./consent-record.html",import.meta.url),"utf8");
+  assert.ok(html.includes("error.data?.record"),"client must retain safe metadata returned with the integrity error");
+  assert.ok(html.includes("record.integrityError?"),"client must not display a corrupted snapshot as verified text");
+  assert.ok(html.includes("Вы по-прежнему можете отозвать согласие."),"client must be told revocation remains available");
+});
