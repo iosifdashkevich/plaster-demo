@@ -292,9 +292,13 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     );
     if (!result.rowCount) return null;
     const row=result.rows[0];
+    const textSnapshot=decryptOrNull(row.text_snapshot_cipher);
+    const textSha256=row.text_sha256.trim();
+    const integrityError=typeof textSnapshot!=="string" ||
+      crypto.createHash("sha256").update(textSnapshot,"utf8").digest("hex")!==textSha256;
     return {consentId:row.consent_id,leadId:row.lead_id,purpose:row.purpose,companyId:row.company_id,
       companySnapshot:row.company_snapshot,textVersion:row.text_version,templateSha256:row.template_sha256.trim(),
-      textSha256:row.text_sha256.trim(),textSnapshot:decryptOrNull(row.text_snapshot_cipher),
+      textSha256,textSnapshot:integrityError?null:textSnapshot,integrityError,
       captureMethod:row.capture_method,verificationMethod:row.verification_method,
       grantedAt:iso(row.granted_at),status:row.status,revokedAt:iso(row.revoked_at)};
   }
@@ -304,12 +308,18 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       "select consent_id,lead_id,purpose,company_id,company_snapshot,text_version,template_sha256,text_sha256,text_snapshot_cipher,granted_at,capture_method,verification_method,status,revoked_at from consent_records where lead_id=$1 order by granted_at asc",
       [leadId]
     );
-    return result.rows.map(row=>({consentId:row.consent_id,leadId:row.lead_id,purpose:row.purpose,
-      companyId:row.company_id,companySnapshot:row.company_snapshot,textVersion:row.text_version,
-      templateSha256:row.template_sha256.trim(),textSha256:row.text_sha256.trim(),
-      textSnapshot:decryptOrNull(row.text_snapshot_cipher),captureMethod:row.capture_method,
-      verificationMethod:row.verification_method,grantedAt:iso(row.granted_at),
-      status:row.status,revokedAt:iso(row.revoked_at)}));
+    return result.rows.map(row=>{
+      const textSnapshot=decryptOrNull(row.text_snapshot_cipher);
+      const textSha256=row.text_sha256.trim();
+      const integrityError=typeof textSnapshot!=="string" ||
+        crypto.createHash("sha256").update(textSnapshot,"utf8").digest("hex")!==textSha256;
+      return {consentId:row.consent_id,leadId:row.lead_id,purpose:row.purpose,
+        companyId:row.company_id,companySnapshot:row.company_snapshot,textVersion:row.text_version,
+        templateSha256:row.template_sha256.trim(),textSha256,
+        textSnapshot:integrityError?null:textSnapshot,integrityError,captureMethod:row.capture_method,
+        verificationMethod:row.verification_method,grantedAt:iso(row.granted_at),
+        status:row.status,revokedAt:iso(row.revoked_at)};
+    });
   }
 
   async function revokeConsent(tokenHash, revokedAt) {
