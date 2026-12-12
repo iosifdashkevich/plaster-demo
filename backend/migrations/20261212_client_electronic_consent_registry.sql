@@ -84,7 +84,7 @@ create table if not exists consent_records (
   text_version text not null,
   template_sha256 char(64) not null check (template_sha256 ~ '^[0-9a-f]{64}$'),
   text_sha256 char(64) not null check (text_sha256 ~ '^[0-9a-f]{64}$'),
-  text_snapshot text not null,
+  text_snapshot_cipher text not null,
   granted_at timestamptz not null,
   capture_method text not null check (capture_method='client_one_time_link'),
   verification_method text not null check (verification_method='link_possession'),
@@ -104,11 +104,11 @@ begin
   if tg_op='DELETE' then raise exception 'CONSENT_RECORD_DELETE_FORBIDDEN'; end if;
   if row(new.request_id,new.lead_id,new.purpose,new.company_id,new.company_snapshot,
          new.subject_name_cipher,new.subject_phone_cipher,new.subject_email_cipher,new.subject_phone_hash,
-         new.text_version,new.template_sha256,new.text_sha256,new.text_snapshot,new.granted_at,new.capture_method,new.verification_method)
+         new.text_version,new.template_sha256,new.text_sha256,new.text_snapshot_cipher,new.granted_at,new.capture_method,new.verification_method)
      is distinct from
      row(old.request_id,old.lead_id,old.purpose,old.company_id,old.company_snapshot,
          old.subject_name_cipher,old.subject_phone_cipher,old.subject_email_cipher,old.subject_phone_hash,
-         old.text_version,old.template_sha256,old.text_sha256,old.text_snapshot,old.granted_at,old.capture_method,old.verification_method) then
+         old.text_version,old.template_sha256,old.text_sha256,old.text_snapshot_cipher,old.granted_at,old.capture_method,old.verification_method) then
     raise exception 'CONSENT_RECORD_IMMUTABLE';
   end if;
   if old.status='revoked' and (new.status is distinct from old.status or new.revoked_at is distinct from old.revoked_at) then
