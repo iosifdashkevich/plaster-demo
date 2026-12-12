@@ -1531,3 +1531,53 @@ test("orphan cleanup selection rechecks that a queued private copy has not becom
     assert.ok(call.sql.includes("not (v.upload_status='available' and v.published_storage_key=q.object_key)"));
   }
 });
+
+
+test("consent OTP challenge creation serializes on the consent request and stores only keyed hashes", async () => {
+  const calls=[];
+  const client={query:async(sql,params=[])=>{
+    const q=String(sql).trim();calls.push({q,params});
+    if(q==="BEGIN"||q==="COMMIT"||q==="ROLLBACK")return {rowCount:0,rows:[]};
+    if(q.startsWith("select request_id,purpose,lead_id,company_id,expires_at,consumed_at"))
+      return {rowCount:1,rows:[{request_id:"request-1",purpose:"client_processing",lead_id:null,company_id:null,
+        expires_at:"2026-12-12T12:00:00.000Z",consumed_at:null}]};
+    if(q.startsWith("select count(*)::int as total"))return {rowCount:1,rows:[{total:1}]};
+    return {rowCount:1,rows:[]};
+  }};
+  const pool={connect:async()=>client,query:client.query};
+  const repository=createPostgresRepository({pool,security});
+  const result=await repository.createConsentOtpChallenge({
+    challengeId:"423e4567-e89b-42d3-a456-426614174000",requestId:"123e4567-e89b-42d3-a456-426614174000",
+    purpose:"client_processing",emailHash:"a".repeat(64),codeHash:"b".repeat(64),
+    createdAt:"2026-12-12T10:00:00.000Z",expiresAt:"2026-12-12T10:10:00.000Z"
+  });
+  assert.deepEqual(result,{created:true});
+  assert.ok(calls.findIndex(x=>x.q==="BEGIN")<calls.findIndex(x=>x.q.startsWith("select request_id,purpose")));
+  assert.ok(calls.findIndex(x=>x.q.startsWith("select request_id,purpose"))<calls.findIndex(x=>x.q.startsWith("update consent_email_otp_challenges")));
+  assert.ok(calls.some(x=>x.q.startsWith("insert into consent_email_otp_challenges")));
+  const insert=calls.find(x=>x.q.startsWith("insert into consent_email_otp_challenges"));
+  assert.equal(insert.params[5],"a".repeat(64));
+  assert.equal(insert.params[6],"b".repeat(64));
+  assert.equal(JSON.stringify(insert.params).includes("012345"),false);
+});
+
+test("consent OTP challenge rejects mismatched purpose and request without writing", async () => {
+  let inserts=0;
+  const client={query:async(sql)=> {
+    const q=String(sql).trim();
+    if(q==="BEGIN"||q==="COMMIT"||q==="ROLLBACK")return {rowCount:0,rows:[]};
+    if(q.startsWith("select request_id,purpose,lead_id,company_id,expires_at,consumed_at"))
+      return {rowCount:1,rows:[{request_id:"request-1",purpose:"company_transfer",lead_id:"lead-1",company_id:"company-1",
+        expires_at:"2026-12-12T12:00:00.000Z",consumed_at:null}]};
+    if(q.startsWith("insert into consent_email_otp_challenges"))inserts++;
+    return {rowCount:1,rows:[]};
+  }};
+  const repository=createPostgresRepository({pool:{connect:async()=>client},security});
+  const result=await repository.createConsentOtpChallenge({
+    challengeId:"423e4567-e89b-42d3-a456-426614174000",requestId:"123e4567-e89b-42d3-a456-426614174000",
+    purpose:"client_processing",emailHash:"a".repeat(64),codeHash:"b".repeat(64),
+    createdAt:"2026-12-12T10:00:00.000Z",expiresAt:"2026-12-12T10:10:00.000Z"
+  });
+  assert.deepEqual(result,{created:false});
+  assert.equal(inserts,0);
+});
