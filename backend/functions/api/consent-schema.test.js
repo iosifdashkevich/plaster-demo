@@ -59,7 +59,7 @@ test("unapproved consent drafts are inactive and the follow-up gate deactivates 
 });
 
 test("consent preview, issuance and confirmation serialize against template deactivation",()=>{
- assert.match(repositorySource,/where purpose=\\$1 and active=true limit 1 for share/i);
+ assert.ok(repositorySource.includes("where purpose=$1 and active=true limit 1 for share"));
  assert.match(repositorySource,/r\.expires_at>now\(\) and t\.active=true/);
  assert.match(repositorySource,/t\.version=r\.text_version and t\.active=true/);
  assert.match(repositorySource,/for update of r for share of t/i);
