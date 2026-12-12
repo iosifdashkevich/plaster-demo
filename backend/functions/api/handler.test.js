@@ -1893,7 +1893,8 @@ test("admin lead transfer requires a separate client-consent evidence confirmati
  const leadId="123e4567-e89b-42d3-a456-426614174000";
  const companyId="223e4567-e89b-42d3-a456-426614174000";
  let assignment;
- const repository={ready:true,assignLeadToCompany:async(id,company,details)=>(assignment={id,company,details},{leadId:id,companyId:company,status:"transferred"})};
+ const repository={ready:true,insertApplication:async()=>({}),insertLead:async()=>({}),
+  assignLeadToCompany:async(id,company,details)=>(assignment={id,company,details},{leadId:id,companyId:company,status:"transferred"})};
  const auth={requireAdmin:async()=>({userId:"admin-user"})};
  const handler=createHandler({repository,auth,security:testSecurity});
  const missing=await handler(event("PATCH",`/admin/leads/${leadId}/company`,{companyId}));
