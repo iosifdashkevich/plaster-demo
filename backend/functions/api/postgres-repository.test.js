@@ -665,8 +665,10 @@ test("partner commission response is scoped to the authenticated partner and omi
 test("company prepayment reports must match the immutable approved contract amount", async () => {
   const makePool = () => fakePool(sql => {
     if (["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return {rowCount:0,rows:[]};
-    if (sql.startsWith("select partner_id,status,contract_amount from leads"))
+    if (sql.startsWith("select l.partner_id,l.status,l.contract_amount from leads"))
       return {rowCount:1,rows:[{partner_id:"partner-1",status:"contract",contract_amount:"10000"}]};
+    if (sql.startsWith("select purpose from consent_records"))
+      return {rowCount:2,rows:[{purpose:"client_processing"},{purpose:"company_transfer"}]};
     if (sql.startsWith("insert into company_deal_reports"))
       return {rowCount:1,rows:[{report_id:"report-1",review_status:"pending_review",created_at:"2026-12-10T12:00:00.000Z"}]};
     return {rowCount:1,rows:[]};
@@ -1117,14 +1119,15 @@ test("admin can block document access with append-only audit events",async()=>{
 test("document access grant rechecks published tenant scope and writes immutable audit in one transaction",async()=>{
  const pool=fakePool(sql=>{
   if(["BEGIN","COMMIT","ROLLBACK"].includes(sql))return {rowCount:0,rows:[]};
-  if(sql.startsWith("select d.document_id,v.document_version_id"))return {rowCount:1,rows:[{document_id:"doc-1",document_version_id:"version-1"}]};
+  if(sql.startsWith("select d.document_id,d.lead_id,v.document_version_id"))return {rowCount:1,rows:[{document_id:"doc-1",lead_id:"lead-1",document_version_id:"version-1"}]};
+  if(sql.startsWith("select purpose from consent_records"))return {rowCount:1,rows:[{purpose:"client_processing"}]};
   return {rowCount:1,rows:[]};
  });
  const repository=createPostgresRepository({pool,security});
  const result=await repository.recordDocumentAccessGrant({documentId:"doc-1",versionId:"version-1",
   actorSubject:"partner-user",actorRole:"partner",partnerId:"partner-1",grantedAt:"2026-12-18T12:00:00.000Z"});
  assert.deepEqual(result,{granted:true});
- const guard=pool.calls.find(call=>call.sql.startsWith("select d.document_id,v.document_version_id"));
+ const guard=pool.calls.find(call=>call.sql.startsWith("select d.document_id,d.lead_id,v.document_version_id"));
  assert.match(guard.sql,/v.upload_status='available'/);
  assert.match(guard.sql,/d.partner_id=\$4/);
  assert.match(guard.sql,/\$3='admin' or d.access_blocked_at is null/);
@@ -1133,6 +1136,7 @@ test("document access grant rechecks published tenant scope and writes immutable
  assert.equal(audit.params[2],"partner-user");
  assert.equal(audit.params[3],JSON.stringify({role:"partner"}));
  assert.equal(audit.params[4],"2026-12-18T12:00:00.000Z");
+ assert.ok(pool.calls.some(call=>call.sql.includes("select purpose from consent_records where lead_id=$1 and purpose='client_processing' and status='active' for share")));
  assert.ok(pool.calls.some(call=>call.sql==="COMMIT"));
 });
 
