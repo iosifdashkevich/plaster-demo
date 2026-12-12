@@ -520,7 +520,7 @@ test("partner referral form uses the new OBEKTIKA-only consent version and links
  const second=fs.readFileSync(new URL("./client-consent-company.html",import.meta.url),"utf8");
  assert.ok(partner.includes('const CONSENT_VERSION="partner-referral-consent-v3"'));
  assert.ok(partner.includes("./client-consent-obektika.html"));
- assert.ok(partner.includes("до передачи данных конкретной строительной компании будет получено отдельное согласие"));
+ assert.ok(partner.includes("До передачи данных конкретной строительной компании будет получено отдельное согласие"));
  assert.ok(handler.includes('const LEAD_CONSENT_VERSION = "partner-referral-consent-v3"'));
  assert.ok(repository.includes('"partner-referral-consent-v2", "partner-referral-consent-v3"'));
  assert.ok(admin.includes("./client-consent-company.html"));
