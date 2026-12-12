@@ -89,6 +89,7 @@ test("PostgreSQL electronic consent migration is idempotent and enforces immutab
   /consent_records_revoked_at_not_before_granted_at_check/
  );
  await client.query(migration);
+ await client.query(timestampGuard);
  const count=await client.query("select count(*)::int count from consent_text_versions");
  assert.equal(count.rows[0].count,2);
 });
