@@ -45,6 +45,7 @@ alter table companies add column if not exists ogrn varchar(15);
 alter table companies add column if not exists kpp varchar(9);
 alter table companies add column if not exists full_name_cipher text;
 alter table companies add column if not exists legal_address_cipher text;
+alter table companies add column if not exists privacy_policy_url text;
 alter table companies add column if not exists registry_status text;
 alter table companies add column if not exists registration_date date;
 alter table companies add column if not exists okved text;
