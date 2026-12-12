@@ -1040,6 +1040,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if(result.subjectMismatch)return response(403,{error:"CLIENT_IDENTITY_MISMATCH"},origin);
         if(result.leadConflict)return response(409,{error:"LEAD_NO_LONGER_ELIGIBLE"},origin);
         if(result.companyInactive)return response(409,{error:"COMPANY_NOT_ACTIVE"},origin);
+        if(result.companyProfileChanged)return response(409,{error:"COMPANY_PROFILE_CHANGED"},origin);
         if(result.representativeUnverified)return response(409,{error:"COMPANY_REPRESENTATIVE_NOT_VERIFIED"},origin);
         return response(201,{consentId:result.consentId,leadId:result.leadId,purpose:result.purpose,status:result.status,
           message:request.purpose==="client_processing"?"Согласие сохранено. Заявка передана на проверку.":"Согласие на передачу этой компании сохранено; передача остаётся закрытой до дополнительной проверки личности."},origin);
