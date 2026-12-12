@@ -24,7 +24,7 @@ test("PostgreSQL consent intake fails closed without OTP and persists only hashe
  await client.query("SET search_path TO "+quoted+", public");
  await client.query(`
   create table partners(partner_id uuid primary key,status text not null);
-  create table companies(company_id uuid primary key,name_cipher text,full_name_cipher text,inn text,legal_address_cipher text,status text,representative_verification_status text);
+  create table companies(company_id uuid primary key,name_cipher text,full_name_cipher text,inn text,legal_address_cipher text,privacy_policy_url text,status text,representative_verification_status text);
   create table lead_contract_clearances(lead_id uuid,platform_contract_number text,partner_contract_number text,platform_contract_date date,partner_contract_date date);
   create table deal_commission_terms(lead_id uuid,company_id uuid);
   create table leads(
@@ -52,6 +52,8 @@ test("PostgreSQL consent intake fails closed without OTP and persists only hashe
  await client.query(singleActiveCompanyConsentMigration);
  const otpMigration=await readFile(new URL("../../migrations/20261212_otp_client_consent_email_challenges.sql",import.meta.url),"utf8");
  await client.query(otpMigration);
+ const companyPrivacyPolicyMigration=await readFile(new URL("../../migrations/20261212_company_privacy_policy_url.sql",import.meta.url),"utf8");
+ await client.query(companyPrivacyPolicyMigration);
  // Draft legal copy is activated only as synthetic test data in this isolated schema.
  await client.query("update consent_text_versions set active=true where version in ('client-processing-draft-2026-12-12','company-transfer-draft-2026-12-12')");
  const partnerId=crypto.randomUUID(),requestId=crypto.randomUUID(),leadId=crypto.randomUUID(),consentId=crypto.randomUUID();
@@ -124,8 +126,8 @@ test("PostgreSQL consent intake fails closed without OTP and persists only hashe
  await pool.query("update leads set status='approved' where lead_id=$1",[leadId]);
  const companyId=crypto.randomUUID();
  await pool.query(
-  "insert into companies(company_id,name_cipher,full_name_cipher,inn,legal_address_cipher,status,representative_verification_status) values($1,$2,$3,$4,$5,'active','verified')",
-  [companyId,"enc:Test Company","enc:ООО Тестовая компания","1234567890","enc:Тестовый юридический адрес"]
+  "insert into companies(company_id,name_cipher,full_name_cipher,inn,legal_address_cipher,privacy_policy_url,status,representative_verification_status) values($1,$2,$3,$4,$5,$6,'active','verified')",
+  [companyId,"enc:Test Company","enc:ООО Тестовая компания","1234567890","enc:Тестовый юридический адрес","https://company.example.test/privacy"]
  );
  await pool.query(
   "insert into lead_contract_clearances(lead_id,platform_contract_number,partner_contract_number,platform_contract_date,partner_contract_date) values($1,'OB-TEST-1','PT-TEST-1',current_date,current_date)",
@@ -136,13 +138,14 @@ test("PostgreSQL consent intake fails closed without OTP and persists only hashe
  const transferTokenHash=crypto.createHash("sha256").update("synthetic-company-transfer-token").digest("hex");
  const transferCreated=await repository.createConsentRequest({
   requestId:transferRequestId,tokenHash:transferTokenHash,purpose:"company_transfer",leadId,companyId,
-  companyPrivacyPolicyUrl:"https://company.example.test/privacy",actorSubject:"synthetic-admin",
+  actorSubject:"synthetic-admin",
   createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+24*60*60*1000).toISOString()
  });
  assert.equal(transferCreated.purpose,"company_transfer");
  const transferPreview=await repository.getConsentRequest(transferTokenHash);
  assert.equal(transferPreview.companySnapshot.companyId,companyId);
  assert.equal(transferPreview.companySnapshot.name,"ООО Тестовая компания");
+ assert.equal(transferPreview.companySnapshot.privacyPolicyUrl,"https://company.example.test/privacy");
  const otpTarget=await repository.getConsentTransferOtpTarget(transferRequestId);
  assert.deepEqual(otpTarget,{email:"synthetic@example.test",leadId,companyId});
  const transferChallengeId=crypto.randomUUID(),transferOtp="731904";
