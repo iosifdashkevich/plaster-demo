@@ -284,7 +284,9 @@ test("getPartnerProfile returns the partner referral code without contact fields
 
 test("getPartnerOverview aggregates all status counts only for the supplied partner", async () => {
   const pool = fakePool((sql, params) => {
-    assert.match(sql, /select status,count\(\*\)::int as count from leads where partner_id=\$1 group by status/);
+    assert.match(sql, /select l\.status,count\(\*\)::int as count from leads l where l\.partner_id=\$1/);
+    assert.match(sql, /exists\(select 1 from consent_records c where c\.lead_id=l\.lead_id/);
+    assert.match(sql, /c\.purpose='client_processing' and c\.status='active'/);
     assert.deepEqual(params, ["partner-42"]);
     return { rowCount: 5, rows: [
       { status: "submitted", count: 2 }, { status: "duplicate_check", count: 1 },
@@ -874,7 +876,7 @@ test("company deal timeline includes only its report and verified payment histor
   for(const call of pool.calls)assert.deepEqual(call.params,["company-own","lead-own",100]);
   assert.ok(pool.calls[0].sql.includes("l.company_id=$1 and e.lead_id=$2"));
   assert.ok(pool.calls[1].sql.includes("where r.company_id=$1 and r.lead_id=$2"));
-  assert.ok(pool.calls[2].sql.includes("where company_id=$1 and lead_id=$2"));
+  assert.ok(pool.calls[2].sql.includes("where p.company_id=$1 and p.lead_id=$2"));
 });
 
 test("upload completion lookup is scoped to tenant and exact uploader session", async () => {
@@ -1297,7 +1299,7 @@ test("consent evidence reads verify the decrypted snapshot against its stored SH
 
 
 test("company and partner tenant queries stop exposing lead data and files after required consent is revoked", async () => {
-  const pool=fakePool(sql=>sql.startsWith("select count(*)::int as total")?({rowCount:1,rows:[{total:0}]}):({rowCount:0,rows:[]}));
+  const pool=fakePool(sql=>/select count\(\*\)::int\s+(?:as\s+)?total/i.test(sql)?({rowCount:1,rows:[{total:0}]}):({rowCount:0,rows:[]}));
   const repository=createPostgresRepository({pool,security});
   await repository.listCompanyLeads("company-1",{limit:25,offset:0});
   await repository.listCompanyDocuments("company-1",{includeLeadDocuments:true,limit:25,offset:0});
