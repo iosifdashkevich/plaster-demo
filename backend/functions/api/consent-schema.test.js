@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 
 const migration=await readFile(new URL("../../migrations/20261212_client_electronic_consent_registry.sql",import.meta.url),"utf8");
 const timestampGuard=await readFile(new URL("../../migrations/20261212_consent_revocation_timestamp_guard.sql",import.meta.url),"utf8");
+const legalApprovalGate=await readFile(new URL("../../migrations/20261212_consent_templates_legal_approval_gate.sql",import.meta.url),"utf8");
 
 test("electronic consent migration stores hashed one-time requests and exact text evidence",()=>{
  for(const token of [
@@ -45,4 +46,12 @@ test("consent purposes are distinct and company transfer is recipient-bound",()=
  assert.match(migration,/text_version text not null/);
  assert.match(migration,/sha256_hex char\(64\)/);
  assert.match(migration,/digest\(convert_to\(/);
+});
+
+test("unapproved consent drafts are inactive and the follow-up gate deactivates previously seeded versions",()=>{
+ assert.match(migration,/client-processing-v1'[\\s\\S]*?\\),false\\),/);
+ assert.match(migration,/company-transfer-v1'[\\s\\S]*?\\),false\\)/);
+ assert.match(legalApprovalGate,/set active=false/i);
+ assert.match(legalApprovalGate,/client-processing-v1/);
+ assert.match(legalApprovalGate,/company-transfer-v1/);
 });
