@@ -154,3 +154,13 @@ test("company assignment remains fail-closed when exact recipient consent is mis
  assert.equal(res.statusCode,409);
  assert.equal(JSON.parse(res.body).error,"CLIENT_COMPANY_TRANSFER_CONSENT_REQUIRED");
 });
+
+test("client evidence endpoint refuses a consent snapshot with failed integrity verification", async () => {
+ const repository={...base,getConsentByRevocationToken:async()=>({
+  consentId:"consent-1",purpose:"client_processing",status:"active",textSnapshot:null,integrityError:true
+ })};
+ const handler=createEnabledHandler({repository,security});
+ const res=await handler(event("POST","/consent/record",{revocationToken:"F".repeat(43)}));
+ assert.equal(res.statusCode,409);
+ assert.equal(JSON.parse(res.body).error,"CONSENT_EVIDENCE_INTEGRITY_FAILED");
+});
