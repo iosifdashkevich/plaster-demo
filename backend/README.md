@@ -231,7 +231,7 @@ Create the bucket as **private**, in a Russian region/pool selected for the depl
 
 The Selectel S3 product documentation states that S3 is designed to meet 152-FZ by default; this does not replace OBEKTIKA's own assessment of data location, access, backup/restore, retention and deletion obligations. Verify the selected pool and backup/restore procedure before real personal data is stored.
 
-The adapter deliberately does not enable scanning. When no scanner is configured, the existing workflow records `not_scanned`, verifies actual file bytes/signature/size/SHA-256 and automatically publishes eligible files to the private `documents/` prefix after approval. Do not describe `not_scanned` as malware-clean. Use synthetic documents during initial integration.
+The adapter deliberately does not enable scanning. When no scanner is configured, the existing workflow records `not_scanned`, verifies actual file bytes/signature/size/SHA-256 and automatically publishes eligible files to the private `documents/` prefix after those server-side integrity checks; there is no per-file administrator approval step in this temporary mode. Do not describe `not_scanned` as malware-clean. Use synthetic documents during initial integration.
 
 ## Yandex Object Storage (S3-compatible; legacy)
 
