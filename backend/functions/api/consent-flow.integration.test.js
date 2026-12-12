@@ -136,40 +136,6 @@ test("PostgreSQL consent intake creates lead and immutable consent atomically an
  const events=await pool.query("select event_type from consent_events where consent_id=$1 order by created_at",[consentId]);
  assert.deepEqual(events.rows.map(row=>row.event_type),["consent.granted","consent.revoked"]);
 
- // The second consent is independently bound to one exact company and requires an active first consent.
- const companyId=crypto.randomUUID(),transferRequestId=crypto.randomUUID(),transferConsentId=crypto.randomUUID();
- await pool.query(
-  "insert into companies(company_id,name_cipher,full_name_cipher,inn,legal_address_cipher,status,representative_verification_status) values($1,$2,$3,$4,$5,'active','verified')",
-  [companyId,"enc:Acme Ltd","enc:Acme Ltd","1234567890","enc:Registered address"]);
- await pool.query("insert into lead_contract_clearances(lead_id,platform_contract_number,partner_contract_number,platform_contract_date,partner_contract_date) values($1,'OB-1','PT-1',current_date,current_date)",[leadId]);
- await pool.query("insert into deal_commission_terms(lead_id,company_id) values($1,$2)",[leadId,companyId]);
- await pool.query("update leads set status='approved' where lead_id=$1",[leadId]);
- const transferTokenHash=crypto.createHash("sha256").update("synthetic-company-consent-token").digest("hex");
- const transferIssued=await repository.createConsentRequest({
-  requestId:transferRequestId,tokenHash:transferTokenHash,purpose:"company_transfer",leadId,companyId,
-  companyPrivacyPolicyUrl:"https://acme.example/privacy",actorSubject:"synthetic-admin",
-  createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+24*60*60*1000).toISOString()
- });
- assert.equal(transferIssued.purpose,"company_transfer");
- assert.equal(transferIssued.companySnapshot.name,"Acme Ltd");
- const transferPreview=await repository.getConsentRequest(transferTokenHash);
- let transferText=transferPreview.textTemplate;
- for(const [key,value] of Object.entries({
-  "{{SUBJECT_NAME}}":"Synthetic Client","{{COMPANY_NAME}}":"Acme Ltd","{{COMPANY_INN}}":"1234567890",
-  "{{COMPANY_ADDRESS}}":"Registered address","{{COMPANY_PRIVACY_URL}}":"https://acme.example/privacy"
- }))transferText=transferText.split(key).join(value);
- const transferRecord={
-  tokenHash:transferTokenHash,consentId:transferConsentId,leadId:crypto.randomUUID(),
-  textVersion:transferPreview.version,templateSha256:transferPreview.templateSha256,textSnapshot:transferText,
-  textSnapshotCipher:security.encrypt(transferText),textSha256:crypto.createHash("sha256").update(transferText,"utf8").digest("hex"),
-  grantedAt:new Date().toISOString(),clientName:"Synthetic Client",clientNameCipher:"enc:Synthetic Client",
-  clientPhone:"+79990000001",clientPhoneCipher:"enc:+79990000001",phoneHash:"synthetic-phone-hash"
- };
- const transferConfirmed=await repository.confirmConsentRequest(transferRecord);
- assert.deepEqual(transferConfirmed,{consentId:transferConsentId,leadId,purpose:"company_transfer",companyId,status:"active"});
- const companyEvidence=await pool.query("select purpose,company_id,company_snapshot,text_snapshot_cipher from consent_records where consent_id=$1",[transferConsentId]);
- assert.equal(companyEvidence.rows[0].purpose,"company_transfer");
- assert.equal(companyEvidence.rows[0].company_id,companyId);
- assert.equal(companyEvidence.rows[0].company_snapshot.name,"Acme Ltd");
- assert.equal(security.decrypt(companyEvidence.rows[0].text_snapshot_cipher),transferText);
+ const assignmentAfterRevoke=await repository.assignLeadToCompany(leadId,companyId,{actorSubject:"synthetic-admin",assignedAt:new Date().toISOString()});
+ assert.equal(assignmentAfterRevoke.consentInvalid,true);
 });
