@@ -1383,7 +1383,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
                 });
                 return completed?.cleaned!==true;
               } catch { return true; }
-            };;
+            };
             if (marked?.consentRevoked) {
               let cleanupPending=true;
               try { cleanupPending=await discardUnpublishedCopy(); } catch {
@@ -1628,7 +1628,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
                 });
                 return completed?.cleaned!==true;
               } catch { return true; }
-            };;
+            };
             if(marked?.consentRevoked) {
               let cleanupPending=true;
               try { cleanupPending=await discardUnpublishedCopy(); }
