@@ -862,6 +862,8 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         return response(200,{version:template.version,templateSha256:template.templateSha256,textTemplate:template.textTemplate},origin);
       }
       if(method==="POST" && path==="/partner-application-consent/accept"){
+        if(!personalDataIntakeEnabled)
+          return response(503,{error:"PERSONAL_DATA_INTAKE_DISABLED",message:"Фиксация согласия и приём заявок отключены до завершения правовых и инфраструктурных проверок."},origin);
         const body=readBody(event);
         const name=cleanString(body.name,120);
         const email=cleanString(body.email,180).toLowerCase();
