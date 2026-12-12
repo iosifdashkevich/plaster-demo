@@ -41,6 +41,10 @@ on:
       - "portal-smoke.test.js"
       - ".github/workflows/backend-tests.yml"
 
+concurrency:
+  group: backend-tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
