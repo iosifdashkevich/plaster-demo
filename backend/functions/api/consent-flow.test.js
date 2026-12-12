@@ -73,6 +73,9 @@ test("client confirmation stores the exact rendered text and encrypted contact d
  assert.equal(saved.textSnapshot,"Я, Synthetic Client, согласен на обработку. Не передавать компании.");
  assert.equal(saved.textSnapshotCipher,"enc:Я, Synthetic Client, согласен на обработку. Не передавать компании.");
  assert.equal(saved.textSha256,crypto.createHash("sha256").update(saved.textSnapshot,"utf8").digest("hex"));
+ const payload=JSON.parse(res.body);
+ assert.match(payload.revocationToken,/^[A-Za-z0-9_-]{43}$/);
+ assert.equal(saved.revocationTokenHash,"hmac:"+payload.revocationToken);
 });
 
 test("company consent request is bound to the exact selected lead and company",async()=>{
@@ -88,4 +91,66 @@ test("company consent request is bound to the exact selected lead and company",a
  assert.equal(saved.leadId,leadId);
  assert.equal(saved.companyId,companyId);
  assert.equal(saved.companyPrivacyPolicyUrl,"https://company.example/privacy");
+});
+
+
+test("client can view consent evidence using its separate revocation credential",async()=>{
+ let receivedHash;
+ const record={consentId:"consent-1",purpose:"client_processing",status:"active",textSnapshot:"Synthetic evidence"};
+ const repository={...base,getConsentByRevocationToken:async hash=>(receivedHash=hash,record)};
+ const handler=createEnabledHandler({repository,security});
+ const res=await handler(event("POST","/consent/record",{revocationToken:"D".repeat(43)}));
+ assert.equal(res.statusCode,200);
+ assert.equal(receivedHash,"hmac:"+"D".repeat(43));
+ assert.deepEqual(JSON.parse(res.body).record,record);
+});
+
+test("client revocation requires explicit confirmation and consumes the separate credential",async()=>{
+ let calls=0,receivedHash;
+ const repository={...base,revokeConsent:async(hash)=>(calls++,receivedHash=hash,{revoked:true,consentId:"consent-1",purpose:"client_processing"})};
+ const handler=createEnabledHandler({repository,security});
+ const denied=await handler(event("POST","/consent/revoke",{revocationToken:"E".repeat(43),confirm:false}));
+ assert.equal(denied.statusCode,400);
+ assert.equal(calls,0);
+ const accepted=await handler(event("POST","/consent/revoke",{revocationToken:"E".repeat(43),confirm:true}));
+ assert.equal(accepted.statusCode,200);
+ assert.equal(receivedHash,"hmac:"+"E".repeat(43));
+ assert.equal(JSON.parse(accepted.body).status,"revoked");
+ assert.equal(calls,1);
+});
+
+test("admin can inspect consent evidence for a lead",async()=>{
+ const leadId="123e4567-e89b-42d3-a456-426614174000";
+ const records=[{consentId:"consent-1",purpose:"client_processing",status:"active"}];
+ let requested;
+ const repository={...base,listLeadConsents:async id=>(requested=id,records)};
+ const handler=createEnabledHandler({repository,security,auth:{requireAdmin:async()=>({userId:"admin-user"})}});
+ const res=await handler(event("GET","/admin/leads/"+leadId+"/consents"));
+ assert.equal(res.statusCode,200);
+ assert.equal(requested,leadId);
+ assert.deepEqual(JSON.parse(res.body).records,records);
+});
+
+test("admin company assignment calls repository only after explicit client consents are available",async()=>{
+ const leadId="123e4567-e89b-42d3-a456-426614174000";
+ const companyId="223e4567-e89b-42d3-a456-426614174000";
+ let args;
+ const repository={...base,assignLeadToCompany:async(...values)=>(args=values,{leadId,companyId,status:"transferred"})};
+ const handler=createEnabledHandler({repository,security,auth:{requireAdmin:async()=>({userId:"admin-user"})}});
+ const res=await handler(event("PATCH","/admin/leads/"+leadId+"/company",{companyId}));
+ assert.equal(res.statusCode,200);
+ assert.equal(args[0],leadId);
+ assert.equal(args[1],companyId);
+ assert.equal(args[2].actorSubject,"admin-user");
+ assert.equal(Object.hasOwn(args[2],"consentEvidenceConfirmed"),false);
+});
+
+test("company assignment remains fail-closed when exact recipient consent is missing",async()=>{
+ const leadId="123e4567-e89b-42d3-a456-426614174000";
+ const companyId="223e4567-e89b-42d3-a456-426614174000";
+ const repository={...base,assignLeadToCompany:async()=>({companyConsentMissing:true})};
+ const handler=createEnabledHandler({repository,security,auth:{requireAdmin:async()=>({userId:"admin-user"})}});
+ const res=await handler(event("PATCH","/admin/leads/"+leadId+"/company",{companyId}));
+ assert.equal(res.statusCode,409);
+ assert.equal(JSON.parse(res.body).error,"CLIENT_COMPANY_TRANSFER_CONSENT_REQUIRED");
 });
