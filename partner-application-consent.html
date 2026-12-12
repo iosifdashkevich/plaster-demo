@@ -34,7 +34,7 @@ footer{padding:0 0 30px;text-align:center;color:var(--muted);font-size:12px}
 <script>
 (async()=>{
  const text=document.getElementById("text"),notice=document.getElementById("notice"),version=document.getElementById("version"),print=document.getElementById("print");
- const base=window.OBEKTIKA_API_BASE||window.API_BASE||"";
+ const base=window.PLASTER_API_BASE||"";
  if(!base){text.textContent="API ещё не подключён. Не используйте старую бумажную форму как подтверждение электронной подачи.";version.textContent="Редакция недоступна";notice.textContent="Электронное согласие не активировано. Заявка не может быть отправлена.";return}
  try{
   const response=await fetch(base+"/partner-application-consent/preview",{method:"POST",headers:{"content-type":"application/json"},body:"{}",cache:"no-store",credentials:"omit"});
