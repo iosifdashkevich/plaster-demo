@@ -810,8 +810,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       ? "exists(select 1 from deal_commission_terms dt where dt.lead_id=l.lead_id)"
       : "false";
     const companyConsentExpr = hasConsentRecords
-      ? `(select jsonb_build_object('companyId',cc.company_id,'companyNameCipher',coalesce(c.full_name_cipher,c.name_cipher))
-          from consent_records cc left join companies c on c.company_id=cc.company_id
+      ? `(select jsonb_build_object('companyId',cc.company_id,'companyName',cc.company_snapshot->>'name')
+          from consent_records cc
           where cc.lead_id=l.lead_id and cc.purpose='company_transfer' and cc.status='active'
             and cc.verification_method='email_otp'
           order by cc.granted_at desc limit 1)`
@@ -835,7 +835,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       commissionTermsRecorded: row.commission_terms_recorded === true,
       companyConsent: row.company_consent ? {
         companyId:row.company_consent.companyId,
-        companyName:decryptOrNull(row.company_consent.companyNameCipher)
+        companyName:row.company_consent.companyName||null
       } : null
     })), total: count.rows[0].total };
   }
