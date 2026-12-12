@@ -18,6 +18,12 @@ Status: API contract for the release implementation. Backend routes and tests ex
 - `GET /partner/overview` — authenticated active partner; server-side aggregate counts across all of that partner's referrals, grouped by status. Scope comes only from `principal.partnerId`; browser-supplied partner IDs are ignored. The response contains counts only, never client identifiers.
 - `GET /partner/leads` — authenticated active partner, lists only referrals owned by the authenticated partner. The repository query MUST be scoped by `principal.partnerId`; a browser-supplied partner ID is never trusted. Response contains no client direct identifiers or encrypted fields.
 
+## Partner application consent
+
+- `POST /partner-application-consent/preview` — public, no PII in request; returns only the single active partner-application consent version, template SHA-256 and full text. Returns `503 PARTNER_APPLICATION_E_CONSENT_NOT_CONFIGURED` when no legally approved active template exists.
+- `POST /partner-applications` — accepts an application only when `PERSONAL_DATA_INTAKE_ENABLED=true`, the applicant explicitly accepted the separate consent step, and the submitted version/template hash match the currently active version. The server personalizes the exact template, computes the text SHA-256 and stores the application plus immutable consent evidence in one transaction. The evidence records `capture_method=separate_checkbox`, checked state, server timestamp, template/text hashes, encrypted exact snapshot and keyed email hash. The server never trusts a client-supplied text snapshot.
+- Admin approval and invitation issuance require a matching immutable consent record for the application and applicant email hash. Legacy paper/checkbox applications without this evidence cannot receive a new invitation; ask the applicant to submit a new application through the electronic flow.
+
 ## Company endpoints
 - POST /admin/companies — administrator creates a company tenant and company-role login. Password is hashed server-side; email is encrypted and HMAC-indexed. Deliver the password through a verified channel.
 - GET /admin/companies — administrator-only company list.
