@@ -56,10 +56,11 @@ test("PostgreSQL consent intake creates lead and immutable consent atomically an
  assert.equal(preview.version,"client-processing-v1");
  assert.ok(preview.textTemplate.includes("не разрешает передачу"));
  const textSnapshot=preview.textTemplate.replace("{{SUBJECT_NAME}}","Synthetic Client");
+ const textSnapshotCipher=security.encrypt(textSnapshot);
  const grantedAt=new Date().toISOString();
  const record={
   tokenHash,consentId,leadId,textVersion:preview.version,templateSha256:preview.templateSha256,textSnapshot,
-  textSha256:crypto.createHash("sha256").update(textSnapshot,"utf8").digest("hex"),grantedAt,
+  textSha256:crypto.createHash("sha256").update(textSnapshot,"utf8").digest("hex"),textSnapshotCipher,grantedAt,
   clientName:"Synthetic Client",clientNameCipher:"enc:Synthetic Client",clientPhoneCipher:"enc:+79990000001",
   clientEmailCipher:"enc:synthetic@example.test",phoneHash:"synthetic-phone-hash",
   city:"Synthetic City",objectType:"Квартира",requestedService:"Отделка",budgetAmount:0
@@ -72,10 +73,10 @@ test("PostgreSQL consent intake creates lead and immutable consent atomically an
  assert.equal(lead.rows[0].client_name_cipher,"enc:Synthetic Client");
  assert.equal(lead.rows[0].consent_version,"client-processing-v1");
  assert.equal(lead.rows[0].status,"submitted");
- const evidence=await pool.query("select purpose,text_snapshot,text_sha256,status from consent_records where consent_id=$1",[consentId]);
+ const evidence=await pool.query("select purpose,text_snapshot_cipher,text_sha256,status from consent_records where consent_id=$1",[consentId]);
  assert.equal(evidence.rowCount,1);
  assert.equal(evidence.rows[0].purpose,"client_processing");
- assert.equal(evidence.rows[0].text_snapshot,textSnapshot);
+ assert.equal(security.decrypt(evidence.rows[0].text_snapshot_cipher),textSnapshot);
  assert.equal(evidence.rows[0].text_sha256,record.textSha256);
  assert.equal(evidence.rows[0].status,"active");
  const replay=await repository.confirmConsentRequest({...record,consentId:crypto.randomUUID(),leadId:crypto.randomUUID()});
