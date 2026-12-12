@@ -211,9 +211,10 @@ test("company object closure depends on completed work, not customer payment", (
 test("partner and company contact fields are present and encrypted schema migration exists", () => {
   const partner = fs.readFileSync(new URL("./partner.html", import.meta.url), "utf8");
   const admin = fs.readFileSync(new URL("./admin.html", import.meta.url), "utf8");
+  const consent = fs.readFileSync(new URL("./consent.html", import.meta.url), "utf8");
   const migration = fs.readFileSync(new URL("./backend/migrations/20261209_company_phone_client_email.sql", import.meta.url), "utf8");
-  assert.ok(partner.includes('id="clientEmail"'));
-  assert.ok(partner.includes('clientEmail:$("#clientEmail").value.trim()'));
+  assert.ok(consent.includes('id="clientEmail"'));
+  assert.ok(consent.includes('clientEmail:$("clientEmail").value.trim()'));
   assert.ok(admin.includes('id="companyPhone"'));
   assert.ok(admin.includes('phone:$("companyPhone").value.trim()'));
   assert.ok(admin.includes('field("Email клиента",l.clientEmail)'));
@@ -459,7 +460,7 @@ test("OBEKTIKA privacy policy is first-party and linked from public and partner 
   assert.ok(partner.includes("./privacy.html"));
   assert.ok(!landing.includes("plaster.su/privacy"));
   assert.ok(!partner.includes("plaster.su/privacy"));
-  assert.ok(partner.includes('consentVersion:CONSENT_VERSION'));
+  assert.ok(partner.includes('api("/partner/consent-requests"'));
   assert.ok(handler.includes('CLIENT_CONSENT_FLOW_NOT_CONFIGURED'));
   assert.ok(handler.includes('CLIENT_CONSENT_REGISTRY_NOT_CONFIGURED'));
   assert.ok(company.includes("./privacy.html"));
@@ -484,7 +485,7 @@ test("admin UI and API fail closed until an immutable client-origin consent reco
  const admin=fs.readFileSync(new URL("./admin.html",import.meta.url),"utf8");
  const handler=fs.readFileSync(new URL("./backend/functions/api/handler.js",import.meta.url),"utf8");
  assert.ok(admin.includes("/company-consent-request"));
- assert.ok(admin.includes("Передача компании пока не выполнена."));
+ assert.ok(admin.includes("передача компании пока не выполнена."));
 
  assert.ok(!admin.includes("consentEvidenceConfirmed:true"));
  assert.ok(!admin.includes("consentEvidenceReference:evidenceReference.trim()"));
@@ -506,7 +507,7 @@ test("privacy policy describes the current hosting uncertainty and consent-evide
  const policy=fs.readFileSync(new URL("./privacy.html",import.meta.url),"utf8");
  assert.ok(policy.includes("EthioDeploy"));
  assert.ok(policy.includes("физическую страну/регион размещения"));
- assert.ok(policy.includes("в текущей версии передача заявки конкретной строительной компании временно заблокирована до появления электронного согласия клиента"));
+ assert.ok(policy.includes("фактическая передача данных компании остаётся заблокированной до подключения дополнительной проверки личности"));
  assert.ok(policy.includes("Администратор не может заменить согласие клиента своей отметкой."));
  assert.ok(policy.includes("данные удостоверяющих документов"));
  assert.ok(policy.includes("части 5 статьи 18"));
@@ -548,7 +549,8 @@ test("client consent page is noindex, displays exact text and requires an explic
  const page=fs.readFileSync(new URL("./consent.html",import.meta.url),"utf8");
  assert.ok(page.includes('name="robots" content="noindex,nofollow"'));
  assert.ok(page.includes('id="consent" type="checkbox" required'));
- assert.ok(page.includes('body:JSON.stringify(body)')===false);
+ assert.ok(page.includes('body:JSON.stringify({token})'));
+ assert.ok(page.includes('body:JSON.stringify(body)'));
  assert.ok(page.includes('consent:true'));
  assert.ok(page.includes('credentials:"omit"'));
  assert.ok(page.includes('cache:"no-store"'));
