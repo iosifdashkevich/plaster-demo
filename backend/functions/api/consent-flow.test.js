@@ -100,7 +100,9 @@ test("existing company transfer consent links cannot confirm without independent
  const handler=createEnabledHandler({repository,security});
  const res=await handler(event("POST","/consent/confirm",{
   token:"F".repeat(43),consent:true,consentVersion:"company-transfer-v1",templateSha256:"f".repeat(64),
-  clientName:"Synthetic Client",clientPhone:"+79990000001"
+  clientName:"Synthetic Client",clientPhone:"+79990000001",
+  // Client-supplied flags or method labels must never substitute for server-side OTP verification.
+  email_otp:true,emailOtpVerified:true,verification_method:"email_otp"
  }));
  assert.equal(res.statusCode,503);
  assert.equal(JSON.parse(res.body).error,"CLIENT_EMAIL_OTP_NOT_CONFIGURED");
