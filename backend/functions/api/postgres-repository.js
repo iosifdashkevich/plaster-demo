@@ -2178,7 +2178,11 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
        returning object_key,status`,
       [objectKey,documentId,versionId,actorSubject,createdAt]
     );
-    return {queued:result.rowCount===1,alreadyQueued:result.rowCount===1};
+    if(result.rowCount===1) return {queued:true,alreadyQueued:true};
+    const existing=await pool.query(
+      "select status from document_storage_cleanup_queue where object_key=$1",[objectKey]);
+    return {queued:existing.rows[0]?.status==="pending",alreadyQueued:existing.rows[0]?.status==="pending",
+      alreadyCleaned:existing.rows[0]?.status==="deleted"};
   }
 
   async function listPendingOrphanedPublishedObjects({limit=100}={}) {
