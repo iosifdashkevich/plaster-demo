@@ -105,32 +105,46 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
           and convalidated=true) as approved_pool_policy_ready,
       exists(select 1 from pg_trigger t join pg_class c on c.oid=t.tgrelid
         join pg_namespace n on n.oid=c.relnamespace
+        join pg_proc p on p.oid=t.tgfoid
         where n.nspname='public' and c.relname='company_commission_receipts'
-          and t.tgname='company_commission_receipt_insert_guard' and not t.tgisinternal) as receipt_insert_guard_ready,
+          and t.tgname='company_commission_receipt_insert_guard' and not t.tgisinternal and t.tgenabled<>'D'
+          and p.proname='guard_company_commission_receipt_insert' and pg_get_triggerdef(t.oid) ilike '%BEFORE INSERT%') as receipt_insert_guard_ready,
       exists(select 1 from pg_trigger t join pg_class c on c.oid=t.tgrelid
         join pg_namespace n on n.oid=c.relnamespace
+        join pg_proc p on p.oid=t.tgfoid
         where n.nspname='public' and c.relname='partner_commission_distributions'
-          and t.tgname='partner_commission_distribution_insert_guard' and not t.tgisinternal) as distribution_insert_guard_ready,
+          and t.tgname='partner_commission_distribution_insert_guard' and not t.tgisinternal and t.tgenabled<>'D'
+          and p.proname='guard_partner_commission_distribution_insert' and pg_get_triggerdef(t.oid) ilike '%BEFORE INSERT%') as distribution_insert_guard_ready,
       exists(select 1 from pg_trigger t join pg_class c on c.oid=t.tgrelid
         join pg_namespace n on n.oid=c.relnamespace
+        join pg_proc p on p.oid=t.tgfoid
         where n.nspname='public' and c.relname='company_commission_receipts'
-          and t.tgname='company_commission_receipt_immutable' and not t.tgisinternal) as receipt_immutable_guard_ready,
+          and t.tgname='company_commission_receipt_immutable' and not t.tgisinternal and t.tgenabled<>'D'
+          and p.proname='prevent_company_commission_ledger_mutation' and pg_get_triggerdef(t.oid) ilike '%BEFORE UPDATE OR DELETE%') as receipt_immutable_guard_ready,
       exists(select 1 from pg_trigger t join pg_class c on c.oid=t.tgrelid
         join pg_namespace n on n.oid=c.relnamespace
+        join pg_proc p on p.oid=t.tgfoid
         where n.nspname='public' and c.relname='partner_commission_distributions'
-          and t.tgname='partner_commission_distribution_immutable' and not t.tgisinternal) as distribution_immutable_guard_ready,
+          and t.tgname='partner_commission_distribution_immutable' and not t.tgisinternal and t.tgenabled<>'D'
+          and p.proname='prevent_company_commission_ledger_mutation' and pg_get_triggerdef(t.oid) ilike '%BEFORE UPDATE OR DELETE%') as distribution_immutable_guard_ready,
       exists(select 1 from pg_trigger t join pg_class c on c.oid=t.tgrelid
         join pg_namespace n on n.oid=c.relnamespace
+        join pg_proc p on p.oid=t.tgfoid
         where n.nspname='public' and c.relname='company_commission_receipts'
-          and t.tgname='company_commission_receipt_no_truncate' and not t.tgisinternal) as receipt_truncate_guard_ready,
+          and t.tgname='company_commission_receipt_no_truncate' and not t.tgisinternal and t.tgenabled<>'D'
+          and p.proname='prevent_company_commission_ledger_mutation' and pg_get_triggerdef(t.oid) ilike '%BEFORE TRUNCATE%') as receipt_truncate_guard_ready,
       exists(select 1 from pg_trigger t join pg_class c on c.oid=t.tgrelid
         join pg_namespace n on n.oid=c.relnamespace
+        join pg_proc p on p.oid=t.tgfoid
         where n.nspname='public' and c.relname='partner_commission_distributions'
-          and t.tgname='partner_commission_distribution_no_truncate' and not t.tgisinternal) as distribution_truncate_guard_ready,
+          and t.tgname='partner_commission_distribution_no_truncate' and not t.tgisinternal and t.tgenabled<>'D'
+          and p.proname='prevent_company_commission_ledger_mutation' and pg_get_triggerdef(t.oid) ilike '%BEFORE TRUNCATE%') as distribution_truncate_guard_ready,
       exists(select 1 from pg_trigger t join pg_class c on c.oid=t.tgrelid
         join pg_namespace n on n.oid=c.relnamespace
+        join pg_proc p on p.oid=t.tgfoid
         where n.nspname='public' and c.relname='deal_commission_terms'
-          and t.tgname='commission_terms_after_payment_guard' and not t.tgisinternal)
+          and t.tgname='commission_terms_after_payment_guard' and not t.tgisinternal and t.tgenabled<>'D'
+          and p.proname='protect_commission_terms_after_payment' and pg_get_triggerdef(t.oid) ilike '%BEFORE UPDATE%')
       and exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
         where n.nspname='public' and p.proname='protect_commission_terms_after_payment'
           and position('company_commission_receipts' in pg_get_functiondef(p.oid))>0
