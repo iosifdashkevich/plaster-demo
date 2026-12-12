@@ -445,6 +445,10 @@ test("OBEKTIKA privacy policy is first-party and linked from public and partner 
   const policy=fs.readFileSync(new URL("./privacy.html",import.meta.url),"utf8");
   const landing=fs.readFileSync(new URL("./index.html",import.meta.url),"utf8");
   const partner=fs.readFileSync(new URL("./partner.html",import.meta.url),"utf8");
+  const handler=fs.readFileSync(new URL("./backend/functions/api/handler.js",import.meta.url),"utf8");
+  const company=fs.readFileSync(new URL("./company.html",import.meta.url),"utf8");
+  const admin=fs.readFileSync(new URL("./admin.html",import.meta.url),"utf8");
+  const account=fs.readFileSync(new URL("./account.html",import.meta.url),"utf8");
   assert.ok(policy.includes('rel="canonical" href="https://obektika.ru/privacy.html"'));
   assert.ok(policy.includes("Дашкевич Иосиф Иосифович"));
   assert.ok(policy.includes("668203328452"));
@@ -455,5 +459,8 @@ test("OBEKTIKA privacy policy is first-party and linked from public and partner 
   assert.ok(!landing.includes("plaster.su/privacy"));
   assert.ok(!partner.includes("plaster.su/privacy"));
   assert.ok(partner.includes('consentVersion:CONSENT_VERSION'));
-  assert.ok(partner.includes('body.consentVersion !== LEAD_CONSENT_VERSION'));
+  assert.ok(handler.includes('body.consentVersion !== LEAD_CONSENT_VERSION'));
+  assert.ok(company.includes("./privacy.html"));
+  assert.ok(admin.includes("./privacy.html"));
+  assert.ok(account.includes("./privacy.html"));
 });
