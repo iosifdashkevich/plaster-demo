@@ -630,6 +630,350 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         }, origin);
       }
 
+      const companyAssignment = /^\/admin\/leads\/([0-9a-f-]{36})\/company$/.exec(path);
+      if (companyAssignment && method === "PATCH") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        if (!personalDataIntakeEnabled) return response(503,{error:"PERSONAL_DATA_INTAKE_DISABLED"},origin);
+        if (typeof repository.assignLeadToCompany !== "function") return response(503,{error:"COMPANY_ASSIGNMENT_NOT_CONFIGURED"},origin);
+        const body=readBody(event);
+        const companyId=cleanString(body.companyId,36);
+        if(!/^[0-9a-f-]{36}$/i.test(companyId))return response(400,{error:"INVALID_COMPANY_ID"},origin);
+        const result=await repository.assignLeadToCompany(companyAssignment[1],companyId,{
+          actorSubject:principal.userId,assignedAt:new Date().toISOString()
+        });
+        if(!result)return response(404,{error:"LEAD_NOT_FOUND"},origin);
+        if(result.invalidCompany)return response(404,{error:"COMPANY_NOT_FOUND"},origin);
+        if(result.representativeUnverified)return response(409,{error:"COMPANY_REPRESENTATIVE_NOT_VERIFIED"},origin);
+        if(result.consentInvalid)return response(409,{error:"CLIENT_PROCESSING_CONSENT_REQUIRED"},origin);
+        if(result.companyConsentMissing)return response(409,{error:"CLIENT_COMPANY_TRANSFER_CONSENT_REQUIRED"},origin);
+        if(result.companyConsentIdentityUnverified)return response(409,{error:"CLIENT_IDENTITY_VERIFICATION_REQUIRED"},origin);
+        if(result.companyConsentMismatch)return response(409,{error:"CLIENT_COMPANY_CONSENT_RECIPIENT_MISMATCH"},origin);
+        if(result.contractsMissing)return response(409,{error:"LEAD_CONTRACTS_REQUIRED"},origin);
+        if(result.commissionTermsMissing)return response(409,{error:"COMMISSION_TERMS_REQUIRED"},origin);
+        if(result.conflict)return response(409,{error:"LEAD_STATUS_CONFLICT",currentStatus:result.currentStatus||null},origin);
+        return response(200,{leadId:result.leadId,companyId:result.companyId,status:result.status},origin);
+      }
+      const leadReview = /^\/admin\/leads\/([0-9a-f-]{36})$/.exec(path);
+      if (leadReview && method === "PATCH") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        if (typeof repository.reviewLead !== "function") return response(503, { error: "ADMIN_LEAD_REPOSITORY_NOT_CONFIGURED" }, origin);
+        const body = readBody(event);
+        const status = cleanString(body.status, 30);
+        const note = cleanString(body.note, 1000);
+        if (leadAllowedPreviousStatuses(status).length === 0) return response(400, { error: "INVALID_LEAD_STATUS" }, origin);
+        const result = await repository.reviewLead(leadReview[1], {
+          status, note, reviewerSubject: principal.userId, reviewedAt: new Date().toISOString(),
+          allowedPreviousStatuses: leadAllowedPreviousStatuses(status)
+        });
+        if (!result) return response(404, { error: "LEAD_NOT_FOUND" }, origin);
+        if (result.conflict) return response(409, { error: "LEAD_STATUS_CONFLICT", currentStatus: result.currentStatus ?? null, reason: result.reason ?? null }, origin);
+        if (!isValidLeadTransition(result.previousStatus, result.status)) return response(409, { error: "INVALID_LEAD_TRANSITION", currentStatus: result.previousStatus ?? null }, origin);
+        return response(200, { leadId: result.leadId, status: result.status }, origin);
+      }
+
+      if (method === "GET" && path === "/company/profile") {
+        const principal = await auth?.requireRole?.(event, ["company"]);
+        if (!principal?.companyId || principal.status !== "active") return response(401, { error: "COMPANY_AUTH_REQUIRED" }, origin);
+        try {
+          const profile = await repository.getCompanyProfile(principal.companyId);
+          if (!profile) return response(404, { error: "COMPANY_NOT_FOUND" }, origin);
+          return response(200, { profile }, origin);
+        } catch (error) {
+          if (error?.code === "42703") return response(503, { error: "COMPANY_PROFILE_MIGRATION_REQUIRED" }, origin);
+          throw error;
+        }
+      }
+      const companyLeadEventsRoute = /^\/company\/leads\/([0-9a-f-]{36})\/events$/.exec(path);
+      if (companyLeadEventsRoute && method === "GET") {
+        const access = await requireVerifiedCompany();
+        if (access.error) return access.error;
+        if (typeof repository.listCompanyLeadEvents !== "function") return response(503, { error: "COMPANY_EVENT_REPOSITORY_NOT_CONFIGURED" }, origin);
+        const events = await repository.listCompanyLeadEvents(access.principal.companyId, companyLeadEventsRoute[1], { limit: 100 });
+        return response(200, { leadId: companyLeadEventsRoute[1], events }, origin);
+      }
+      if (method === "GET" && path === "/company/leads") {
+        const access = await requireVerifiedCompany();
+        if (access.error) return access.error;
+        const principal = access.principal;
+        const query = event.queryStringParameters || {};
+        const status = cleanString(query.status, 40);
+        const allowed = ["transferred", "in_progress", "contract", "paid", "rejected", "closed"];
+        if (status && !allowed.includes(status)) return response(400, { error: "INVALID_STATUS_FILTER" }, origin);
+        const limit = Math.min(Math.max(Number.parseInt(query.limit, 10) || 25, 1), 100);
+        const offset = Math.max(Number.parseInt(query.offset, 10) || 0, 0);
+        const result = await repository.listCompanyLeads(principal.companyId, { status: status || null, limit, offset });
+        return response(200, { leads: result.items, total: result.total, limit, offset }, origin);
+      }
+      if (method === "GET" && path === "/company/reports") {
+        const access = await requireVerifiedCompany();
+        if (access.error) return access.error;
+        const principal = access.principal;
+        if (typeof repository.listCompanyDealReports !== "function") return response(503, { error: "COMPANY_REPORT_REPOSITORY_NOT_CONFIGURED" }, origin);
+        const query = event.queryStringParameters || {};
+        const limit = Math.min(Math.max(Number.parseInt(query.limit, 10) || 25, 1), 100);
+        const offset = Math.max(Number.parseInt(query.offset, 10) || 0, 0);
+        const result = await repository.listCompanyDealReports(principal.companyId, { limit, offset });
+        return response(200, { reports: result.items, total: result.total, limit, offset }, origin);
+      }
+      const companyReport = new RegExp("^/company/leads/([0-9a-f-]{36})/report$").exec(path);
+      if (companyReport && method === "POST") {
+        const access = await requireVerifiedCompany();
+        if (access.error) return access.error;
+        const principal = access.principal;
+        const body = readBody(event);
+        const legacyEstimateSupplied=body.estimateAmount!==undefined&&body.estimateAmount!==null&&body.estimateAmount!=="";
+        const legacyContractSupplied=body.contractAmount!==undefined&&body.contractAmount!==null&&body.contractAmount!=="";
+        if(legacyEstimateSupplied!==legacyContractSupplied)
+          return response(400,{error:"INVALID_DEAL_REPORT"},origin);
+        const rawAmount = body.contractEstimateAmount ?? (legacyEstimateSupplied?body.estimateAmount:undefined);
+        let contractAmount = null;
+        if (rawAmount !== undefined && rawAmount !== null && rawAmount !== "") {
+          const raw=String(rawAmount).trim();
+          if (!/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(raw))
+            return response(400,{error:"INVALID_DEAL_REPORT"},origin);
+          contractAmount=Number(raw);
+          if(!Number.isFinite(contractAmount)||contractAmount<=0||contractAmount>999999999999)
+            return response(400,{error:"INVALID_DEAL_REPORT"},origin);
+        }
+        if(legacyEstimateSupplied&&Number(body.contractAmount)!==contractAmount)
+          return response(400,{error:"INVALID_DEAL_REPORT"},origin);
+        const contactedAt=body.contactedAt?new Date(body.contactedAt):null;
+        const note=cleanString(body.note,1000);
+        if((body.contactedAt&&(!contactedAt||Number.isNaN(contactedAt.getTime())))||
+           (contractAmount===null&&!contactedAt&&!note))
+          return response(400,{error:"INVALID_DEAL_REPORT"},origin);
+        const result=await repository.insertCompanyDealReport(companyReport[1],principal.companyId,{
+          contactedAt:contactedAt?contactedAt.toISOString():null,
+          estimateAmount:contractAmount,contractAmount,
+          paymentAmount:null,paymentDate:null,
+          noteCipher:note?security.encrypt(note):null
+        },{actorSubject:principal.userId,createdAt:new Date().toISOString()});
+        if(!result)return response(404,{error:"ASSIGNED_LEAD_NOT_FOUND"},origin);
+        if(result.conflict)return response(409,{error:result.reason||"LEAD_STATUS_CONFLICT",currentStatus:result.currentStatus},origin);
+        return response(201,result,origin);
+      }
+      const companyLead = /^\/company\/leads\/([0-9a-f-]{36})$/.exec(path);
+      if (companyLead && method === "PATCH") {
+        const access = await requireVerifiedCompany();
+        if (access.error) return access.error;
+        const principal = access.principal;
+        const body = readBody(event);
+        const status = cleanString(body.status, 30);
+        const note = cleanString(body.note, 1000);
+        if (!["in_progress", "contract", "paid", "closed", "rejected"].includes(status) || (["rejected", "closed"].includes(status) && note.length < 3))
+          return response(400, { error: "INVALID_COMPANY_DECISION" }, origin);
+        if (status === "paid" && body.workCompleted !== true)
+          return response(400, { error: "WORK_COMPLETION_CONFIRMATION_REQUIRED", message: "Подтвердите завершение работ на объекте." }, origin);
+        const result = await repository.updateCompanyLead(companyLead[1], principal.companyId,
+          { status, note, workCompleted: body.workCompleted === true, actorSubject: principal.userId, updatedAt: new Date().toISOString() });
+        if (!result) return response(404, { error: "ASSIGNED_LEAD_NOT_FOUND" }, origin);
+        if (result.conflict) return response(409, { error: "LEAD_STATUS_CONFLICT", currentStatus: result.currentStatus }, origin);
+        return response(200, { leadId: result.leadId, status: result.status }, origin);
+      }
+      if (method === "POST" && path === "/partner-applications") {
+        const body = readBody(event);
+        const name = cleanString(body.name, 120);
+        const contact = cleanString(body.contact, 120);
+        const email = cleanString(body.email, 180).toLowerCase();
+        const city = cleanString(body.city, 100);
+        const role = cleanString(body.role, 60);
+        if (name.length < 2 || !validPhone(contact) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || city.length < 2 || role.length < 2 || body.consent !== true || body.consentVersion !== APPLICATION_CONSENT_VERSION) {
+          return response(400, { error: "VALIDATION_FAILED", fields: ["name", "contact", "email", "city", "role", "consent"] }, origin);
+        }
+        const result = await repository.insertApplication({
+          applicationId: crypto.randomUUID(), nameCipher: security.encrypt(name), contactCipher: security.encrypt(contact), contactHash: security.contactHash(contact),
+          emailCipher: security.encrypt(email), emailHash: security.contactHash(email), city, role,
+          companyCipher: body.company ? security.encrypt(cleanString(body.company, 120)) : null, commentCipher: body.comment ? security.encrypt(cleanString(body.comment, 500)) : null,
+          consentAt: new Date().toISOString(), consentVersion: cleanString(body.consentVersion, 40),
+          status: "pending_review", createdAt: new Date().toISOString()
+        });
+        if (result.conflict) return response(409, { error: "APPLICATION_EMAIL_ALREADY_REGISTERED" }, origin);
+        return response(201, { applicationId: result.applicationId, status: "pending_review" }, origin);
+      }
+
+      if (path === "/admin/commission" && method === "GET") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        if (typeof repository.listAdminCommission !== "function") return response(503, { error: "COMMISSION_REPOSITORY_NOT_CONFIGURED" }, origin);
+        return response(200, await repository.listAdminCommission(), origin);
+      }
+      if (path === "/admin/commission-settlements" && method === "GET") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        if (typeof repository.listAdminCommissionSettlements !== "function")
+          return response(503, { error: "COMMISSION_SETTLEMENT_REPOSITORY_NOT_CONFIGURED" }, origin);
+        return response(200, await repository.listAdminCommissionSettlements(), origin);
+      }
+      const companyCommissionReceiptRoute = /^\/admin\/leads\/([0-9a-f-]{36})\/commission-receipts$/.exec(path);
+      if (companyCommissionReceiptRoute && method === "POST") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        const body = readBody(event);
+        const amountRaw = String(body.amount ?? "").trim();
+        const amount = Number(amountRaw);
+        const amountHasKopekPrecision = /^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(amountRaw);
+        const date = cleanString(body.paymentDate, 10);
+        const reference = cleanString(body.reference, 100).trim();
+        const dateValid = /^\d{4}-\d{2}-\d{2}$/.test(date) && date <= currentDateInTimeZone() &&
+          !Number.isNaN(Date.parse(date)) && new Date(date+"T00:00:00Z").toISOString().slice(0,10) === date;
+        if (!amountHasKopekPrecision || !Number.isFinite(amount) || amount <= 0 || amount > 999999999999 ||
+            !dateValid || reference.length < 3)
+          return response(400, { error: "INVALID_COMPANY_COMMISSION_RECEIPT" }, origin);
+        if (typeof repository.recordCompanyCommissionReceipt !== "function")
+          return response(503, { error: "COMMISSION_SETTLEMENT_REPOSITORY_NOT_CONFIGURED" }, origin);
+        const result = await repository.recordCompanyCommissionReceipt({
+          leadId: companyCommissionReceiptRoute[1], amount, paymentDate: date,
+          referenceCipher: security.encrypt(reference),
+          referenceHash: security.hashOpaque(reference.toLowerCase()),
+          actorSubject: principal.userId, recordedAt: new Date().toISOString()
+        });
+        if (!result) return response(404, { error: "COMMISSION_TERMS_NOT_FOUND" }, origin);
+        if (result.conflict) return response(409, { error: result.reason }, origin);
+        return response(201, result, origin);
+      }
+      const partnerCommissionDistributionRoute = /^\/admin\/leads\/([0-9a-f-]{36})\/partner-distributions$/.exec(path);
+      if (partnerCommissionDistributionRoute && method === "POST") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        const body = readBody(event);
+        const amountRaw = String(body.amount ?? "").trim();
+        const amount = Number(amountRaw);
+        const amountHasKopekPrecision = /^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(amountRaw);
+        const date = cleanString(body.paymentDate, 10);
+        const reference = cleanString(body.reference, 100).trim();
+        const dateValid = /^\d{4}-\d{2}-\d{2}$/.test(date) && date <= currentDateInTimeZone() &&
+          !Number.isNaN(Date.parse(date)) && new Date(date+"T00:00:00Z").toISOString().slice(0,10) === date;
+        if (!amountHasKopekPrecision || !Number.isFinite(amount) || amount <= 0 || amount > 999999999999 ||
+            !dateValid || reference.length < 3)
+          return response(400, { error: "INVALID_PARTNER_COMMISSION_DISTRIBUTION" }, origin);
+        if (typeof repository.recordPartnerCommissionDistribution !== "function")
+          return response(503, { error: "COMMISSION_SETTLEMENT_REPOSITORY_NOT_CONFIGURED" }, origin);
+        const result = await repository.recordPartnerCommissionDistribution({
+          leadId: partnerCommissionDistributionRoute[1], amount, paymentDate: date,
+          referenceCipher: security.encrypt(reference),
+          referenceHash: security.hashOpaque(reference.toLowerCase()),
+          actorSubject: principal.userId, recordedAt: new Date().toISOString()
+        });
+        if (!result) return response(404, { error: "COMMISSION_TERMS_NOT_FOUND" }, origin);
+        if (result.conflict) return response(409, { error: result.reason }, origin);
+        return response(201, result, origin);
+      }
+      const commissionTermsRoute = /^\/admin\/leads\/([0-9a-f-]{36})\/commission$/.exec(path);
+      if (commissionTermsRoute && method === "PUT") {
+        const principal = await auth?.requireAdmin?.(event);
+        if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
+        if (typeof repository.saveCommissionTerms !== "function")
+          return response(503, { error: "COMMISSION_REPOSITORY_NOT_CONFIGURED" }, origin);
+        const body = readBody(event);
+        const estimateRaw=String(body.estimateAmount??"").trim();
+        const poolRaw=String(body.totalPoolPercent??"").trim();
+        const partnerRaw=String(body.partnerPercent??"").trim();
+        const estimate=Number(estimateRaw),poolRate=Number(poolRaw),partnerRate=Number(partnerRaw);
+        const companyId=cleanString(body.companyId,36);
+        const amountHasKopekPrecision=value=>/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(value);
+        if(!amountHasKopekPrecision(estimateRaw)||!amountHasKopekPrecision(poolRaw)||!amountHasKopekPrecision(partnerRaw)||
+          !Number.isFinite(estimate)||estimate<=0||estimate>999999999999||
+          !Number.isFinite(poolRate)||poolRate<5||poolRate>8||
+          !Number.isFinite(partnerRate)||partnerRate<1||partnerRate>3||partnerRate>=poolRate||
+          !/^[0-9a-f-]{36}$/i.test(companyId))
+          return response(400,{error:"INVALID_COMMISSION_TERMS"},origin);
+        const result=await repository.saveCommissionTerms(commissionTermsRoute[1],{
+          estimateAmount:estimate,totalPoolPercent:poolRate,partnerPercent:partnerRate,companyId,
+          actorSubject:principal.userId,confirmedAt:new Date().toISOString()
+        });
+        if(!result)return response(404,{error:"LEAD_NOT_FOUND"},origin);
+        if(result.conflict)return response(409,{error:result.reason||"COMMISSION_TERMS_CONFLICT"},origin);
+        return response(200,{terms:result},origin);
+      }
+      const commissionMilestonesRoute = /^\/admin\/leads\/([0-9a-f-]{36})\/commission-milestones$/.exec(path);
+      if (commissionMilestonesRoute && method === "PATCH") {
+        const principal=await auth?.requireAdmin?.(event);
+        if(!principal)return response(401,{error:"ADMIN_AUTH_REQUIRED"},origin);
+        return response(410,{error:"LEGACY_COMMISSION_MILESTONES_DISABLED",
+          message:"Новые выплаты учитываются в реестре поступлений комиссии от строительной компании и распределений партнёрам."},origin);
+      }
+      if (path === "/admin/commission-payments" && method === "POST") {
+        const principal=await auth?.requireAdmin?.(event);
+        if(!principal)return response(401,{error:"ADMIN_AUTH_REQUIRED"},origin);
+        return response(410,{error:"LEGACY_COMMISSION_PAYOUT_FLOW_DISABLED",
+          message:"Используйте новый реестр поступлений полного комиссионного пула и фактических выплат партнёрам."},origin);
+      }
+      if (path === "/partner/commission" && method === "GET") {
+        const principal = await auth?.requirePartner?.(event);
+        if (!principal?.partnerId || principal.status !== "active") return response(401, { error: "PARTNER_AUTH_REQUIRED" }, origin);
+        if (typeof repository.getPartnerCommission !== "function") return response(503, { error: "COMMISSION_REPOSITORY_NOT_CONFIGURED" }, origin);
+        return response(200, { commissions: await repository.getPartnerCommission(principal.partnerId) }, origin);
+      }
+      if (method === "GET" && path === "/partner/profile") {
+        const principal = await auth?.requirePartner?.(event);
+        if (!principal?.partnerId || principal.status !== "active") return response(401, { error: "PARTNER_AUTH_REQUIRED" }, origin);
+        if (typeof repository.getPartnerProfile !== "function") return response(503, { error: "PARTNER_REPOSITORY_NOT_CONFIGURED" }, origin);
+        const profile = await repository.getPartnerProfile(principal.partnerId);
+        if (!profile || profile.status !== "active") return response(403, { error: "PARTNER_INACTIVE" }, origin);
+        return response(200, { profile: {
+          partnerId: profile.partnerId, name: profile.name, city: profile.city,
+          role: profile.role, status: profile.status, referralCode: profile.referralCode,
+          createdAt: profile.createdAt
+        } }, origin);
+      }
+      if (method === "GET" && path === "/partner/overview") {
+        const principal = await auth?.requirePartner?.(event);
+        if (!principal?.partnerId || principal.status !== "active") return response(401, { error: "PARTNER_AUTH_REQUIRED" }, origin);
+        if (typeof repository.getPartnerOverview !== "function") return response(503, { error: "PARTNER_REPOSITORY_NOT_CONFIGURED" }, origin);
+        // Scope is derived from the authenticated session; query parameters are ignored.
+        const overview = await repository.getPartnerOverview(principal.partnerId);
+        return response(200, { overview }, origin);
+      }
+      const partnerLeadEventsRoute = /^\/partner\/leads\/([0-9a-f-]{36})\/events$/.exec(path);
+      if (partnerLeadEventsRoute && method === "GET") {
+        const principal = await auth?.requirePartner?.(event);
+        if (!principal?.partnerId || principal.status !== "active") return response(401, { error: "PARTNER_AUTH_REQUIRED" }, origin);
+        if (typeof repository.listPartnerLeadEvents !== "function") return response(503, { error: "PARTNER_EVENT_REPOSITORY_NOT_CONFIGURED" }, origin);
+        const events = await repository.listPartnerLeadEvents(principal.partnerId, partnerLeadEventsRoute[1], { limit: 100 });
+        return response(200, { leadId: partnerLeadEventsRoute[1], events }, origin);
+      }
+      if (method === "GET" && path === "/partner/leads") {
+        const principal = await auth?.requirePartner?.(event);
+        if (!principal?.partnerId || principal.status !== "active") return response(401, { error: "PARTNER_AUTH_REQUIRED" }, origin);
+        if (typeof repository.listPartnerLeads !== "function") return response(503, { error: "PARTNER_REPOSITORY_NOT_CONFIGURED" }, origin);
+        const query = event.queryStringParameters || {};
+        const limit = Math.min(Math.max(Number.parseInt(query.limit, 10) || 25, 1), 100);
+        const offset = Math.max(Number.parseInt(query.offset, 10) || 0, 0);
+        // partnerId comes only from the authenticated principal, never from browser query/body.
+        const result = await repository.listPartnerLeads(principal.partnerId, { limit, offset });
+        const leads = (result.items || []).map(item => ({
+          leadId: item.leadId,
+          city: item.city ?? null,
+          objectType: item.objectType ?? null,
+          requestedService: item.requestedService ?? null,
+          budgetAmount: item.budgetAmount ?? 0,
+          status: item.status,
+          createdAt: item.createdAt,
+          updatedAt: item.updatedAt
+        }));
+        return response(200, { leads, total: result.total ?? null, limit, offset }, origin);
+      }
+      if (method === "POST" && path === "/partner/consent-requests") {
+        const principal = await auth?.requirePartner?.(event);
+        if (!principal?.partnerId || principal.status !== "active")
+          return response(401,{error:"PARTNER_AUTH_REQUIRED"},origin);
+        if (!personalDataIntakeEnabled) return response(503,{error:"PERSONAL_DATA_INTAKE_DISABLED"},origin);
+        if (typeof repository.createConsentRequest !== "function") return response(503,{error:"CONSENT_REGISTRY_NOT_CONFIGURED"},origin);
+        const now = new Date();
+        const token = crypto.randomBytes(32).toString("base64url");
+        const result = await repository.createConsentRequest({
+          requestId:crypto.randomUUID(),tokenHash:security.hashOpaque(token),purpose:"client_processing",
+          partnerId:principal.partnerId,actorSubject:principal.userId||principal.partnerId,
+          createdAt:now.toISOString(),expiresAt:new Date(now.getTime()+24*60*60*1000).toISOString()
+        });
+        if (result.partnerInactive) return response(403,{error:"PARTNER_INACTIVE"},origin);
+        if (result.templateMissing) return response(503,{error:"CONSENT_TEMPLATE_NOT_CONFIGURED"},origin);
+        return response(201,{requestId:result.requestId,purpose:result.purpose,version:result.version,expiresAt:result.expiresAt,
+          consentUrl:"https://obektika.ru/consent.html#t="+encodeURIComponent(token)},origin);
+      }
+
       if (method === "POST" && path === "/consent/preview") {
         if (typeof repository.getConsentRequest !== "function") return response(503,{error:"CONSENT_REGISTRY_NOT_CONFIGURED"},origin);
         const body=readBody(event);
