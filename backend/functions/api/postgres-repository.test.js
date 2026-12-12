@@ -1352,3 +1352,47 @@ test("client consent revocation notifies active assigned company accounts in the
     pool.calls.findIndex(call=>call.sql.includes("insert into user_notifications")));
   assert.ok(pool.calls.some(call=>call.sql==="COMMIT"));
 });
+
+
+test("document upload intent is rejected when client processing consent is no longer active", async () => {
+  const pool=fakePool(sql=>{
+    if(sql.startsWith("select company_id,status,representative_verification_status"))
+      return {rowCount:1,rows:[{company_id:"company-1",status:"active",representative_verification_status:"verified"}]};
+    if(sql.startsWith("select lead_id,partner_id,company_id from leads"))
+      return {rowCount:1,rows:[{lead_id:"lead-1",partner_id:"partner-1",company_id:"company-1"}]};
+    if(sql.startsWith("select consent_id from consent_records"))
+      return {rowCount:0,rows:[]};
+    return {rowCount:1,rows:[]};
+  });
+  const repository=createPostgresRepository({pool,security});
+  const result=await repository.createDocumentUploadIntent({
+    documentId:"doc-1",versionId:"version-1",storageKey:"quarantine/doc-1/version-1",
+    filename:"estimate.pdf",contentType:"application/pdf",contentLength:1024,
+    actorRole:"company",actorUserId:"company-user",companyId:"company-1",leadId:"lead-1",
+    category:"company_estimate",audience:"company_and_admin",
+    createdAt:"2026-12-12T10:00:00.000Z",uploadExpiresAt:"2026-12-12T11:00:00.000Z"
+  });
+  assert.deepEqual(result,{consentRevoked:true});
+  assert.equal(pool.calls.some(call=>call.sql.startsWith("insert into documents(")),false);
+  assert.ok(pool.calls.some(call=>call.sql.includes("purpose='client_processing' and status='active'")));
+});
+
+test("partner document upload intent is rejected after client processing consent is revoked", async () => {
+  const pool=fakePool(sql=>{
+    if(sql.startsWith("select lead_id,partner_id,company_id from leads"))
+      return {rowCount:1,rows:[{lead_id:"lead-1",partner_id:"partner-1",company_id:null}]};
+    if(sql.startsWith("select consent_id from consent_records"))
+      return {rowCount:0,rows:[]};
+    return {rowCount:1,rows:[]};
+  });
+  const repository=createPostgresRepository({pool,security});
+  const result=await repository.createDocumentUploadIntent({
+    documentId:"doc-2",versionId:"version-2",storageKey:"quarantine/doc-2/version-2",
+    filename:"source.pdf",contentType:"application/pdf",contentLength:1024,
+    actorRole:"partner",actorUserId:"partner-user",partnerId:"partner-1",leadId:"lead-1",
+    category:"partner_source_material",audience:"assigned_parties_and_admin",
+    createdAt:"2026-12-12T10:00:00.000Z",uploadExpiresAt:"2026-12-12T11:00:00.000Z"
+  });
+  assert.deepEqual(result,{consentRevoked:true});
+  assert.equal(pool.calls.some(call=>call.sql.startsWith("insert into documents(")),false);
+});
