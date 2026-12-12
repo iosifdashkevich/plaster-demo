@@ -64,7 +64,7 @@ test("client consent OTP request resolves the token and delegates delivery witho
   token:"B".repeat(43),email:" Person@Example.Test "
  }));
  assert.equal(res.statusCode,202);
- assert.deepEqual(issued,{requestId:"request-1",purpose:"client_processing",email:"Person@Example.Test"});
+ assert.deepEqual(issued,{requestId:"request-1",purpose:"client_processing",email:"person@example.test"});
  assert.match(JSON.parse(res.body).message,/Если запрос действителен/);
 });
 
@@ -203,7 +203,8 @@ test("repository identity-verification guard is surfaced as fail-closed HTTP res
  const handler=createEnabledHandler({repository,security});
  const res=await handler(event("POST","/consent/confirm",{
   token:"G".repeat(43),consent:true,consentVersion:"client-processing-v1",templateSha256:"a".repeat(64),
-  clientName:"Synthetic Client",clientPhone:"+79990000001",city:"Тестовый город",objectType:"Квартира",requestedService:"Отделка"
+  clientName:"Synthetic Client",clientPhone:"+79990000001",clientEmail:"synthetic@example.test",otpCode:"123456",
+  city:"Тестовый город",objectType:"Квартира",requestedService:"Отделка"
  }));
  assert.equal(res.statusCode,503);
  assert.equal(JSON.parse(res.body).error,"CLIENT_EMAIL_OTP_NOT_CONFIGURED");
