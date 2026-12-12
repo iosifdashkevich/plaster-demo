@@ -1162,6 +1162,11 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if (!allowedPreviousStatuses.includes(row.status)) return { conflict: true, currentStatus: row.status };
       let invitation = null;
       if (status === "approved") {
+        const consentEvidence=await client.query(
+          "select 1 from partner_application_consent_records where application_id=$1 and text_version=$2 and subject_email_hash=$3 and checkbox_checked=true limit 1",
+          [applicationId,row.consent_version,row.email_hash]
+        );
+        if(!consentEvidence.rowCount)return {consentMissing:true,currentStatus:row.status};
         // Serialize approval attempts for the same contact across separate applications.
         await client.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [row.contact_hash]);
         const existingAccount = await client.query("select user_id from users where login_hash=$1 or email_hash=$1 or pending_email_hash=$1 limit 1", [row.contact_hash]);
@@ -1198,6 +1203,11 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         [application.contact_hash, applicationId, reviewedAt]
       );
       if (otherLiveInvitation.rowCount) return { conflict: true, currentStatus: application.status, reason: "INVITATION_ALREADY_ISSUED" };
+      const consentEvidence=await client.query(
+        "select 1 from partner_application_consent_records where application_id=$1 and text_version=$2 and subject_email_hash=$3 and checkbox_checked=true limit 1",
+        [applicationId,application.consent_version,application.email_hash]
+      );
+      if(!consentEvidence.rowCount)return {consentMissing:true,currentStatus:application.status};
       await client.query("update partner_invitations set consumed_at=$1 where application_id=$2 and consumed_at is null", [reviewedAt,applicationId]);
       const invitation = await issuePartnerInvitation(client, application, { security, reviewerSubject, reviewedAt });
       await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values ($1,$2,$3,$4,$5::jsonb)", [reviewerSubject,"partner.invitation_reissued","partner_application",applicationId,JSON.stringify({ expiresAt: invitation.expiresAt })]);
