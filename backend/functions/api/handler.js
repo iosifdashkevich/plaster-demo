@@ -980,7 +980,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (result.partnerInactive) return response(403,{error:"PARTNER_INACTIVE"},origin);
         if (result.templateMissing) return response(503,{error:"CONSENT_TEMPLATE_NOT_CONFIGURED"},origin);
         return response(201,{requestId:result.requestId,purpose:result.purpose,version:result.version,expiresAt:result.expiresAt,
-          consentUrl:"https://obektika.ru/consent.html?t="+encodeURIComponent(token)},origin);
+          consentUrl:"https://obektika.ru/consent.html#t="+encodeURIComponent(token)},origin);
       }
 
       if (method === "POST" && path === "/consent/preview") {
