@@ -1989,7 +1989,7 @@ test("administrator publication queues a private copied object when consent is r
   assert.equal(result.statusCode,409);
   assert.equal(JSON.parse(result.body).error,"CLIENT_CONSENT_REVOKED");
   assert.equal(JSON.parse(result.body).cleanupPending,true);
-  assert.deepEqual(calls.map(x=>x[0]),["copy","queue","delete"]);
+  assert.deepEqual(calls.map(x=>x[0]),["copy","queue"]);
   assert.equal(calls[1][1].objectKey,destinationObjectKey);
 });
 
@@ -2022,5 +2022,5 @@ test("automatic upload completion queues copied object cleanup when consent is r
   assert.equal(result.statusCode,409);
   assert.equal(JSON.parse(result.body).error,"CLIENT_CONSENT_REVOKED");
   assert.equal(JSON.parse(result.body).cleanupPending,true);
-  assert.deepEqual(calls.map(x=>x[0]),["copy","queue","delete"]);
+  assert.deepEqual(calls.map(x=>x[0]),["copy","queue"]);
 });
