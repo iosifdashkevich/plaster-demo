@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import { createHandler as createHandlerImplementation, currentDateInTimeZone } from "./handler.js";
 
 const createHandler = (options = {}) => createHandlerImplementation({ personalDataIntakeEnabled: true, ...options });
