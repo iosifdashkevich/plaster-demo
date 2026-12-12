@@ -69,9 +69,16 @@ export function createRuntime({ pool, env = process.env } = {}) {
     repository, security, mailer, publicUrl: env.APP_PUBLIC_URL || "https://obektika.ru"
   });
   const storageProvider = String(env.DOCUMENT_STORAGE_PROVIDER || "").trim().toLowerCase();
-  const storage = storageProvider === "selectel_s3"
-    ? createSelectelS3DocumentStorageAdapter({ env })
-    : createYandexS3DocumentStorageAdapter({ env }); // Legacy Yandex provider remains available; empty provider is fail-closed.
+  let storage;
+  if (!storageProvider || storageProvider === "selectel_s3") {
+    // Selectel is the primary provider; an empty setting returns a disabled adapter.
+    storage = createSelectelS3DocumentStorageAdapter({ env });
+  } else if (storageProvider === "yandex_s3") {
+    // Legacy Yandex storage is available only when explicitly selected.
+    storage = createYandexS3DocumentStorageAdapter({ env });
+  } else {
+    throw new Error("DOCUMENT_STORAGE_PROVIDER_UNSUPPORTED");
+  }
   const scannerProvider = String(env.DOCUMENT_SCANNER_PROVIDER || "").trim().toLowerCase();
   let scanner = createDisabledDocumentScanner();
   if (scannerProvider && scannerProvider !== "clamav") throw new Error("DOCUMENT_SCANNER_PROVIDER_UNSUPPORTED");
