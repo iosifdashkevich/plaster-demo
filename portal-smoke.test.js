@@ -504,6 +504,9 @@ test("privacy policy describes the current hosting uncertainty and consent-evide
  assert.ok(policy.includes("отметка администратора о проверке отдельного согласия клиента"));
  assert.ok(policy.includes("сам документ текущей версией платформы не хранится"));
  assert.ok(policy.includes("данные удостоверяющих документов"));
+ assert.ok(policy.includes("части 5 статьи 18"));
+ assert.ok(policy.includes("отдельное уведомление по статье 12"));
+ assert.ok(policy.includes("оно не заменяет уведомление о намерении осуществлять обработку по статье 22"));
  assert.ok(policy.includes("backend и PostgreSQL использовался EthioDeploy"));
 });
 
