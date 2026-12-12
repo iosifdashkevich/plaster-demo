@@ -1190,6 +1190,10 @@ test("link-possession company consent cannot authorize client disclosure",async(
  const repository=createPostgresRepository({pool,security});
  const result=await repository.assignLeadToCompany("lead-1","company-1",{actorSubject:"admin-1",assignedAt:"2026-12-12T10:00:00.000Z"});
  assert.deepEqual(result,{companyConsentIdentityUnverified:true,currentStatus:"approved"});
+ const processingLock=pool.calls.find(call=>call.sql.startsWith("select consent_id from consent_records where lead_id=$1 and purpose='client_processing'"));
+ const transferLock=pool.calls.find(call=>call.sql.startsWith("select consent_id,text_version,granted_at,company_snapshot,verification_method from consent_records"));
+ assert.match(processingLock.sql,/for share$/i);
+ assert.match(transferLock.sql,/for share$/i);
  assert.equal(pool.calls.some(call=>call.sql.startsWith("update leads set company_id")),false);
  assert.equal(pool.calls.some(call=>call.sql.startsWith("insert into user_notifications")),false);
 });
