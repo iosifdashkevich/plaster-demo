@@ -657,12 +657,24 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
       if (companyAssignment && method === "PATCH") {
         const principal = await auth?.requireAdmin?.(event);
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
-        // A free-text admin attestation is not proof of the client's consent to this exact recipient.
-        // Keep transfers blocked until the immutable electronic consent registry is implemented.
-        return response(503, {
-          error: "CLIENT_CONSENT_REGISTRY_NOT_CONFIGURED",
-          message: "Передача клиентских данных временно заблокирована: требуется электронное согласие, подтверждённое самим клиентом и связанное с конкретной строительной компанией."
-        }, origin);
+        if (!personalDataIntakeEnabled) return response(503,{error:"PERSONAL_DATA_INTAKE_DISABLED"},origin);
+        if (typeof repository.assignLeadToCompany !== "function") return response(503,{error:"COMPANY_ASSIGNMENT_NOT_CONFIGURED"},origin);
+        const body=readBody(event);
+        const companyId=cleanString(body.companyId,36);
+        if(!/^[0-9a-f-]{36}$/i.test(companyId))return response(400,{error:"INVALID_COMPANY_ID"},origin);
+        const result=await repository.assignLeadToCompany(companyAssignment[1],companyId,{
+          actorSubject:principal.userId,assignedAt:new Date().toISOString()
+        });
+        if(!result)return response(404,{error:"LEAD_NOT_FOUND"},origin);
+        if(result.invalidCompany)return response(404,{error:"COMPANY_NOT_FOUND"},origin);
+        if(result.representativeUnverified)return response(409,{error:"COMPANY_REPRESENTATIVE_NOT_VERIFIED"},origin);
+        if(result.consentInvalid)return response(409,{error:"CLIENT_PROCESSING_CONSENT_REQUIRED"},origin);
+        if(result.companyConsentMissing)return response(409,{error:"CLIENT_COMPANY_TRANSFER_CONSENT_REQUIRED"},origin);
+        if(result.companyConsentMismatch)return response(409,{error:"CLIENT_COMPANY_CONSENT_RECIPIENT_MISMATCH"},origin);
+        if(result.contractsMissing)return response(409,{error:"LEAD_CONTRACTS_REQUIRED"},origin);
+        if(result.commissionTermsMissing)return response(409,{error:"COMMISSION_TERMS_REQUIRED"},origin);
+        if(result.conflict)return response(409,{error:"LEAD_STATUS_CONFLICT",currentStatus:result.currentStatus||null},origin);
+        return response(200,{leadId:result.leadId,companyId:result.companyId,status:result.status},origin);
       }
       const leadReview = /^\/admin\/leads\/([0-9a-f-]{36})$/.exec(path);
       if (leadReview && method === "PATCH") {
@@ -1026,8 +1038,9 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if(/\{\{[A-Z_]+\}\}/.test(textSnapshot))return response(503,{error:"CONSENT_TEMPLATE_PLACEHOLDER_UNRESOLVED"},origin);
         const grantedAt=new Date().toISOString();
         const consentId=crypto.randomUUID();
+        const revocationToken=crypto.randomBytes(32).toString("base64url");
         const result=await repository.confirmConsentRequest({
-          tokenHash:security.hashOpaque(token),consentId,leadId:crypto.randomUUID(),
+          tokenHash:security.hashOpaque(token),revocationTokenHash:security.hashOpaque(revocationToken),consentId,leadId:crypto.randomUUID(),
           textVersion:request.version,templateSha256:request.templateSha256,textSnapshot,textSnapshotCipher:security.encrypt(textSnapshot),
           textSha256:crypto.createHash("sha256").update(textSnapshot,"utf8").digest("hex"),
           grantedAt,clientName,clientPhone,phoneHash:security.contactHash(clientPhone),
@@ -1050,7 +1063,40 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if(result.companyProfileChanged)return response(409,{error:"COMPANY_PROFILE_CHANGED"},origin);
         if(result.representativeUnverified)return response(409,{error:"COMPANY_REPRESENTATIVE_NOT_VERIFIED"},origin);
         return response(201,{consentId:result.consentId,leadId:result.leadId,purpose:result.purpose,status:result.status,
+          revocationToken,
           message:request.purpose==="client_processing"?"Согласие сохранено. Заявка передана на проверку.":"Согласие на передачу этой компании сохранено; передача остаётся закрытой до дополнительной проверки личности."},origin);
+      }
+
+      if (method === "POST" && path === "/consent/record") {
+        if (typeof repository.getConsentByRevocationToken !== "function") return response(503,{error:"CONSENT_REGISTRY_NOT_CONFIGURED"},origin);
+        const body=readBody(event);
+        const token=cleanString(body.revocationToken,80);
+        if(!/^[A-Za-z0-9_-]{43}$/.test(token))return response(400,{error:"CONSENT_ACCESS_TOKEN_INVALID"},origin);
+        const record=await repository.getConsentByRevocationToken(security.hashOpaque(token));
+        if(!record)return response(404,{error:"CONSENT_RECORD_NOT_FOUND"},origin);
+        return response(200,{record},origin);
+      }
+
+      if (method === "POST" && path === "/consent/revoke") {
+        if (typeof repository.revokeConsent !== "function") return response(503,{error:"CONSENT_REGISTRY_NOT_CONFIGURED"},origin);
+        const body=readBody(event);
+        const token=cleanString(body.revocationToken,80);
+        if(body.confirm!==true || !/^[A-Za-z0-9_-]{43}$/.test(token))
+          return response(400,{error:"CONSENT_REVOCATION_CONFIRMATION_REQUIRED"},origin);
+        const result=await repository.revokeConsent(security.hashOpaque(token),new Date().toISOString());
+        if(result.invalid)return response(404,{error:"CONSENT_REVOCATION_TOKEN_INVALID"},origin);
+        if(result.consumed)return response(409,{error:"CONSENT_REVOCATION_TOKEN_ALREADY_USED"},origin);
+        if(result.alreadyRevoked)return response(200,{status:"already_revoked",consentId:result.consentId},origin);
+        return response(200,{status:"revoked",consentId:result.consentId,purpose:result.purpose},origin);
+      }
+
+      const adminConsentRecords=/^\/admin\/leads\/([0-9a-f-]{36})\/consents$/.exec(path);
+      if(adminConsentRecords && method==="GET") {
+        const principal=await auth?.requireAdmin?.(event);
+        if(!principal)return response(401,{error:"ADMIN_AUTH_REQUIRED"},origin);
+        if(typeof repository.listLeadConsents!=="function")return response(503,{error:"CONSENT_REGISTRY_NOT_CONFIGURED"},origin);
+        const records=await repository.listLeadConsents(adminConsentRecords[1]);
+        return response(200,{leadId:adminConsentRecords[1],records},origin);
       }
 
       if (method === "POST" && path === "/partner-leads") {
