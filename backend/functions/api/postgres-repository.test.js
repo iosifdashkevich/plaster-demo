@@ -1571,7 +1571,7 @@ test("consent OTP challenge rejects mismatched purpose and request without writi
         expires_at:"2026-12-12T12:00:00.000Z",consumed_at:null}]};
     if(q.startsWith("insert into consent_email_otp_challenges"))inserts++;
     return {rowCount:1,rows:[]};
-  }};
+  },release:()=>{}};
   const repository=createPostgresRepository({pool:{connect:async()=>client},security:{...security,contactHash:()=>"a".repeat(64)}});
   const result=await repository.createConsentOtpChallenge({
     challengeId:"423e4567-e89b-42d3-a456-426614174000",requestId:"123e4567-e89b-42d3-a456-426614174000",
@@ -1607,7 +1607,7 @@ test("consent OTP issuance enforces a shared hourly limit per keyed email across
     purpose:"client_processing",emailHash:"a".repeat(64),codeHash:"b".repeat(64),
     createdAt:"2026-12-12T10:00:00.000Z",expiresAt:"2026-12-12T10:10:00.000Z"
   });
-  assert.deepEqual(result,{created:false,emailRateLimited:true});
   assert.equal(emailLimitChecked,true);
+  assert.deepEqual(result,{created:false,emailRateLimited:true});
   assert.equal(inserted,0);
 });
