@@ -42,6 +42,12 @@ test("PostgreSQL consent intake creates lead and immutable consent atomically an
  `);
  const migration=await readFile(new URL("../../migrations/20261212_client_electronic_consent_registry.sql",import.meta.url),"utf8");
  await client.query(migration);
+ const timestampGuard=await readFile(new URL("../../migrations/20261212_consent_revocation_timestamp_guard.sql",import.meta.url),"utf8");
+ await client.query(timestampGuard);
+ const legalApprovalGate=await readFile(new URL("../../migrations/20261212_consent_templates_legal_approval_gate.sql",import.meta.url),"utf8");
+ await client.query(legalApprovalGate);
+ // Draft legal copy is activated only as synthetic test data in this isolated schema.
+ await client.query("update consent_text_versions set active=true where purpose in ('client_processing','company_transfer')");
  const partnerId=crypto.randomUUID(),requestId=crypto.randomUUID(),leadId=crypto.randomUUID(),consentId=crypto.randomUUID();
  await client.query("insert into partners(partner_id,status) values($1,'active')",[partnerId]);
  await client.query("insert into users(user_id,role,active) values($1,'admin',true)",[crypto.randomUUID()]);
