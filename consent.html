@@ -74,8 +74,11 @@ async function load(){
     $("companyInfo").append(policy);
    }
    $("companyInfo").classList.remove("hidden");
-   $("processingFields").classList.add("hidden");
-   $("city").required=false;$("objectType").required=false;$("service").required=false;
+   $("consentForm").classList.add("hidden");
+   const blocked=document.createElement("div");
+   blocked.className="notice error";
+   blocked.textContent="Подтверждение передачи данных этой компании временно недоступно: независимая проверка email клиента ещё не подключена. Не вводите здесь персональные данные. Запросите новую ссылку после уведомления OBEKTIKA о готовности проверки.";
+   $("content").insertBefore(blocked,$("consentText"));
   }
   $("clientName").addEventListener("input",renderText);
   renderText();$("content").classList.remove("hidden");$("loadStatus").classList.add("hidden");
