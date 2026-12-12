@@ -16,6 +16,7 @@ test("electronic consent migration stores hashed one-time requests and exact tex
   "create table if not exists consent_events",
   "create table if not exists consent_revocation_credentials",
   "CONSENT_REVOCATION_CREDENTIAL_IMMUTABLE",
+  "CONSENT_REVOCATION_REQUIRES_REVOKED_RECORD",
   "CONSENT_REQUEST_IDENTITY_IMMUTABLE",
   "CONSENT_RECORD_IMMUTABLE",
   "CONSENT_EVENT_APPEND_ONLY",
