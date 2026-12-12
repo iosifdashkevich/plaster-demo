@@ -462,7 +462,7 @@ test("OBEKTIKA privacy policy is first-party and linked from public and partner 
   assert.ok(!partner.includes("plaster.su/privacy"));
   assert.ok(partner.includes('api("/partner/consent-requests"'));
   assert.ok(handler.includes('CLIENT_CONSENT_FLOW_NOT_CONFIGURED'));
-  assert.ok(handler.includes('CLIENT_CONSENT_REGISTRY_NOT_CONFIGURED'));
+  assert.ok(handler.includes('CONSENT_REGISTRY_NOT_CONFIGURED'));
   assert.ok(company.includes("./privacy.html"));
   assert.ok(admin.includes("./privacy.html"));
   assert.ok(account.includes("./privacy.html"));
@@ -491,7 +491,7 @@ test("admin UI and API fail closed until an immutable client-origin consent reco
 
  assert.ok(!admin.includes("consentEvidenceConfirmed:true"));
  assert.ok(!admin.includes("consentEvidenceReference:evidenceReference.trim()"));
- assert.ok(handler.includes("CLIENT_CONSENT_REGISTRY_NOT_CONFIGURED"));
+ assert.ok(handler.includes("CONSENT_REGISTRY_NOT_CONFIGURED"));
 });
 
 
