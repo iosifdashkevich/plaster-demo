@@ -1251,3 +1251,40 @@ test("health check requires the persistent API rate-limit table", async () => {
   assert.equal(await repository.healthCheck(), false);
   assert.match(sqlSeen, /to_regclass\('public\.api_rate_limits'\) as rate_limits/);
 });
+
+test("consent evidence reads verify the decrypted snapshot against its stored SHA-256", async () => {
+  const snapshot = "Synthetic consent evidence";
+  const digest = crypto.createHash("sha256").update(snapshot, "utf8").digest("hex");
+  let tampered = false;
+  const pool = fakePool(sql => {
+    if (sql.includes("from consent_revocation_credentials"))
+      return { rowCount:1, rows:[{
+        consent_id:"consent-1",lead_id:"lead-1",purpose:"client_processing",company_id:null,company_snapshot:null,
+        text_version:"client-processing-v1",template_sha256:"a".repeat(64),text_sha256:digest,
+        text_snapshot_cipher:tampered ? "enc:Tampered evidence" : "enc:"+snapshot,
+        granted_at:"2026-12-12T10:00:00.000Z",capture_method:"client_one_time_link",
+        verification_method:"link_possession",status:"active",revoked_at:null
+      }] };
+    if (sql.includes("from consent_records where lead_id=$1"))
+      return { rowCount:1, rows:[{
+        consent_id:"consent-1",lead_id:"lead-1",purpose:"client_processing",company_id:null,company_snapshot:null,
+        text_version:"client-processing-v1",template_sha256:"a".repeat(64),text_sha256:digest,
+        text_snapshot_cipher:tampered ? "enc:Tampered evidence" : "enc:"+snapshot,
+        granted_at:"2026-12-12T10:00:00.000Z",capture_method:"client_one_time_link",
+        verification_method:"link_possession",status:"active",revoked_at:null
+      }] };
+    return { rowCount:0, rows:[] };
+  });
+  const checkedSecurity = { encrypt:value=>"enc:"+value, decrypt:value=>value?.replace(/^enc:/,"") ?? null };
+  const repository = createPostgresRepository({ pool, security:checkedSecurity });
+  const valid = await repository.getConsentByRevocationToken("token-hash");
+  assert.equal(valid.integrityError,false);
+  assert.equal(valid.textSnapshot,snapshot);
+  tampered = true;
+  const invalid = await repository.getConsentByRevocationToken("token-hash");
+  assert.equal(invalid.integrityError,true);
+  assert.equal(invalid.textSnapshot,null);
+  const adminRecords = await repository.listLeadConsents("lead-1");
+  assert.equal(adminRecords[0].integrityError,true);
+  assert.equal(adminRecords[0].textSnapshot,null);
+});
