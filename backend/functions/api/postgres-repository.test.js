@@ -1297,7 +1297,7 @@ test("consent evidence reads verify the decrypted snapshot against its stored SH
 
 
 test("company and partner tenant queries stop exposing lead data and files after required consent is revoked", async () => {
-  const pool=fakePool(sql=>sql.startsWith("select count(*)::int as total from leads")?({rowCount:1,rows:[{total:0}]}):({rowCount:0,rows:[]}));
+  const pool=fakePool(sql=>sql.startsWith("select count(*)::int as total")?({rowCount:1,rows:[{total:0}]}):({rowCount:0,rows:[]}));
   const repository=createPostgresRepository({pool,security});
   await repository.listCompanyLeads("company-1",{limit:25,offset:0});
   await repository.listCompanyDocuments("company-1",{includeLeadDocuments:true,limit:25,offset:0});
