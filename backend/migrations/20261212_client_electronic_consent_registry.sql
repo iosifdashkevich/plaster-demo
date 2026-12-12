@@ -158,6 +158,40 @@ drop trigger if exists consent_text_versions_immutable on consent_text_versions;
 create trigger consent_text_versions_immutable before update or delete on consent_text_versions
 for each row execute function protect_consent_text_version();
 
+
+-- A separate high-entropy client-held credential allows the subject to retrieve and revoke
+-- the evidence later. It is not identity verification; it is only an access/revocation secret.
+create table if not exists consent_revocation_credentials (
+  consent_id uuid primary key references consent_records(consent_id) on delete restrict,
+  token_hash char(64) not null unique check (token_hash ~ '^[0-9a-f]{64} 'Hashed, one-time, short-lived client consent links; GET preview never consumes.';
+comment on table consent_records is 'Immutable client-origin consent evidence with exact text snapshot and recipient binding.';
+comment on table consent_events is 'Append-only consent grant and revocation history.';
+),
+  created_at timestamptz not null default now(),
+  consumed_at timestamptz,
+  check (consumed_at is null or consumed_at >= created_at)
+);
+create or replace function protect_consent_revocation_credential()
+returns trigger language plpgsql as $consent_revocation$
+begin
+  if tg_op='DELETE' then raise exception 'CONSENT_REVOCATION_CREDENTIAL_DELETE_FORBIDDEN'; end if;
+  if row(new.consent_id,new.token_hash,new.created_at)
+     is distinct from row(old.consent_id,old.token_hash,old.created_at) then
+    raise exception 'CONSENT_REVOCATION_CREDENTIAL_IMMUTABLE';
+  end if;
+  if old.consumed_at is not null and new.consumed_at is distinct from old.consumed_at then
+    raise exception 'CONSENT_REVOCATION_CREDENTIAL_CONSUMPTION_IMMUTABLE';
+  end if;
+  if old.consumed_at is null and new.consumed_at is not null and new.consumed_at < old.created_at then
+    raise exception 'CONSENT_REVOCATION_CREDENTIAL_TIME_INVALID';
+  end if;
+  return new;
+end;
+$consent_revocation$;
+drop trigger if exists consent_revocation_credentials_guard on consent_revocation_credentials;
+create trigger consent_revocation_credentials_guard before update or delete on consent_revocation_credentials
+for each row execute function protect_consent_revocation_credential();
+
 comment on table consent_requests is 'Hashed, one-time, short-lived client consent links; GET preview never consumes.';
 comment on table consent_records is 'Immutable client-origin consent evidence with exact text snapshot and recipient binding.';
 comment on table consent_events is 'Append-only consent grant and revocation history.';
