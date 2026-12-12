@@ -185,7 +185,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   async function confirmConsentRequest(record) {
     return withTransaction(async client => {
       const selected=await client.query(
-        `select r.*,t.text_content,t.sha256_hex as current_template_sha256
+        `select r.*,t.text_content,t.sha256_hex as current_template_sha256,(r.expires_at>now()) as is_unexpired
          from consent_requests r
          join consent_text_versions t on t.purpose=r.purpose and t.version=r.text_version
          where r.token_hash=$1 for update of r`,
@@ -194,7 +194,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if(!selected.rowCount)return {invalid:true};
       const request=selected.rows[0];
       if(request.consumed_at)return {consumed:true};
-      if(new Date(request.expires_at).getTime()<=new Date(record.grantedAt).getTime())return {expired:true};
+      if(request.is_unexpired!==true)return {expired:true};
       if(request.template_sha256.trim()!==request.current_template_sha256.trim() ||
          crypto.createHash("sha256").update(request.text_content,"utf8").digest("hex")!==request.current_template_sha256.trim() ||
          request.template_sha256.trim()!==record.templateSha256 ||
