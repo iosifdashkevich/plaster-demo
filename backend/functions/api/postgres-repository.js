@@ -172,8 +172,12 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const count=Number(recent.rows[0]?.total||0);
       if(count>=4)return {created:false,resendLimit:true};
 
-      // Cross-request throttling prevents an attacker from bypassing the
-      // per-request resend cap by creating multiple consent links.
+      // Serialize quota checks across distinct consent requests for the same
+      // keyed email; without this lock concurrent requests could exceed the cap.
+      await client.query(
+        "select pg_advisory_xact_lock(hashtextextended($1,0))",
+        ["consent-otp-email:" + record.emailHash]
+      );
       const emailRecent=await client.query(
         `select count(*)::int as total
          from consent_email_otp_challenges
