@@ -247,7 +247,7 @@ async function openPartnerApplicationConsent(){
   const response=await fetch(API_BASE+"/partner-application-consent/preview",{method:"POST",headers:{"content-type":"application/json"},body:"{}",cache:"no-store",credentials:"omit"});
   const data=await response.json();if(!response.ok)throw new Error(data.error||"CONSENT_UNAVAILABLE");
   const name=$("#appName").value.trim(),email=$("#appEmail").value.trim().toLowerCase();
-  if(name.length<2||!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))throw new Error("NAME_AND_EMAIL_REQUIRED");
+  if(name.length<2||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new Error("NAME_AND_EMAIL_REQUIRED");
   applicationConsent={version:data.version,templateSha256:data.templateSha256,name,email,accepted:false};
   $("#appConsentText").textContent=data.textTemplate.replaceAll("{{SUBJECT_NAME}}",name).replaceAll("{{SUBJECT_EMAIL}}",email);
   $("#appConsentCheck").checked=false;$("#appConsentAccept").disabled=true;
