@@ -64,6 +64,7 @@ The platform uses `Europe/Moscow` as its shared business calendar for all no-bac
 Required environment variables:
 
 - `DATABASE_URL`
+- `PERSONAL_DATA_INTAKE_ENABLED` — set to `true` only after the operator has confirmed Russian data localization, backups, required Roskomnadzor notification/legal basis, and separate-consent evidence handling. If unset or any other value, new partner applications and client referrals fail closed with `PERSONAL_DATA_INTAKE_DISABLED`.
 - `PII_ENCRYPTION_KEY` — 32 bytes encoded as base64
 - `PII_LOOKUP_HMAC_KEY` — 32 bytes encoded as base64
 
