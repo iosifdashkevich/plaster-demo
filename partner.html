@@ -20,6 +20,7 @@
 .plaster-confirm-ok.is-destructive:hover{background:#e63228}
 .plaster-confirm-ok.is-destructive:active{background:#d70015}
 .plaster-confirm-actions button:focus-visible{outline:3px solid rgba(255,59,48,.35);outline-offset:3px}
+.consent-document{max-height:min(52vh,520px);overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--line);border-radius:12px;background:#f8f8f3;padding:13px;font-size:12px;line-height:1.55;margin:12px 0 16px}
 @media(max-width:480px){.plaster-confirm-body{padding:22px}.plaster-confirm h2{font-size:20px}.plaster-confirm-actions button{flex:1}}
 </style><script src="./api-config.js"></script>
 <link rel="icon" type="image/svg+xml" href="./assets/obektika-icon.svg?v=2"><style id="obektika-notifications-style">
@@ -32,7 +33,7 @@
 <div class="notice" id="configNotice"><strong>Подключение сервера не завершено.</strong> Кабинет подготовлен для реального API, но пока API не опубликован и не задан адрес сервера. Не вводите реальные данные до подключения.</div>
 <section class="card" id="loginPanel"><h2>Вход в кабинет</h2><form class="form" id="loginForm"><div class="field"><label for="loginEmail">Email для входа</label><input id="loginEmail" type="email" inputmode="email" autocomplete="username" required maxlength="180" placeholder="name@example.com"></div><div class="field"><label for="loginPassword">Пароль</label><input id="loginPassword" type="password" autocomplete="current-password" required maxlength="256"></div><button class="btn" type="submit">Войти</button></form><div id="loginMsg" class="message" role="status"></div><p class="form-note"><a href="./account.html?action=forgot">Забыли пароль?</a> · <a href="./account.html?action=resend">Подтвердить email</a></p><p class="form-note">Вход доступен только по подтверждённому адресу электронной почты. Телефон используется исключительно как обязательный контактный реквизит.</p></section>
 <section class="card hidden" id="activationPanel"><h2>Активировать кабинет</h2><p class="form-note">Приглашение персональное и действует ограниченное время. Задайте пароль. Для входа будет использоваться указанный в заявке email; телефон остаётся обязательным контактным реквизитом.</p><form class="form" id="activationForm"><div class="field"><label for="activationPassword">Новый пароль</label><input id="activationPassword" type="password" autocomplete="new-password" minlength="12" maxlength="256" required></div><div class="field"><label for="activationConfirm">Повторите пароль</label><input id="activationConfirm" type="password" autocomplete="new-password" minlength="12" maxlength="256" required></div><button class="btn" type="submit">Активировать кабинет</button></form><div id="activationMsg" class="message" role="status"></div><p class="form-note">Пароль должен содержать не менее 12 символов. Не передавайте его администратору или другим лицам.</p></section>
-<section class="card" id="applyPanel"><h2>Стать партнёром</h2><p class="form-note">Оставьте заявку. Администратор проверит её и направит приглашение для активации кабинета.</p><form class="form two" id="applyForm"><div class="field"><label for="appName">Имя и фамилия</label><input id="appName" required minlength="2" maxlength="120"></div><div class="field"><label for="appPhone">Телефон для связи (обязательно)</label><input id="appPhone" type="tel" autocomplete="tel" required maxlength="40" placeholder="+7…"></div><div class="field"><label for="appEmail">Email для входа, подтверждения и восстановления доступа</label><input id="appEmail" type="email" autocomplete="email" required maxlength="180" placeholder="name@example.com"></div><div class="field"><label for="appCity">Город</label><input id="appCity" required minlength="2" maxlength="100"></div><div class="field"><label for="appRole">Направление</label><select id="appRole" required><option value="">Выберите</option><option>Приёмка квартир</option><option>Технический надзор</option><option>Агент недвижимости</option><option>Дизайнер / комплектатор</option><option>Поставщик</option><option>Другое</option></select></div><div class="field"><label for="appCompany">Компания / ИП / юридическое лицо (если есть)</label><input id="appCompany" maxlength="160" placeholder="Например: ООО «Пластстрой» или ИП Иванов"></div><div class="field"><label for="appComment">Комментарий (необязательно)</label><input id="appComment" maxlength="500"></div><label class="check full"><input id="appConsent" type="checkbox" required><span>Я отдельно подписал согласие заявителя на обработку моих персональных данных Оператором OBEKTIKA, располагаю оригиналом или электронным подтверждением и предоставлю его по запросу. <a href="./partner-application-consent.html" target="_blank" rel="noopener">Открыть шаблон отдельного согласия заявителя</a> · <a href="./privacy.html" target="_blank" rel="noopener">Политика обработки персональных данных</a>.</span></label><div class="field full"><button class="btn secondary" type="submit">Отправить заявку</button></div></form><div id="applyMsg" class="message" role="status"></div></section>
+<section class="card" id="applyPanel"><h2>Стать партнёром</h2><p class="form-note">Оставьте заявку. Администратор проверит её и направит приглашение для активации кабинета.</p><form class="form two" id="applyForm"><div class="field"><label for="appName">Имя и фамилия</label><input id="appName" required minlength="2" maxlength="120"></div><div class="field"><label for="appPhone">Телефон для связи (обязательно)</label><input id="appPhone" type="tel" autocomplete="tel" required maxlength="40" placeholder="+7…"></div><div class="field"><label for="appEmail">Email для входа, подтверждения и восстановления доступа</label><input id="appEmail" type="email" autocomplete="email" required maxlength="180" placeholder="name@example.com"></div><div class="field"><label for="appCity">Город</label><input id="appCity" required minlength="2" maxlength="100"></div><div class="field"><label for="appRole">Направление</label><select id="appRole" required><option value="">Выберите</option><option>Приёмка квартир</option><option>Технический надзор</option><option>Агент недвижимости</option><option>Дизайнер / комплектатор</option><option>Поставщик</option><option>Другое</option></select></div><div class="field"><label for="appCompany">Компания / ИП / юридическое лицо (если есть)</label><input id="appCompany" maxlength="160" placeholder="Например: ООО «Пластстрой» или ИП Иванов"></div><div class="field"><label for="appComment">Комментарий (необязательно)</label><input id="appComment" maxlength="500"></div><div class="field full"><button class="btn outline" id="appConsentOpen" type="button">Прочитать и принять отдельное согласие</button><p class="form-note">Согласие показывается отдельным документом и подтверждается отдельным действием. <a href="./partner-application-consent.html" target="_blank" rel="noopener">Открыть документ отдельно</a> · <a href="./privacy.html" target="_blank" rel="noopener">Политика обработки персональных данных</a>.</p></div><div class="field full"><button class="btn secondary" type="submit">Отправить заявку</button></div></form><dialog id="appConsentDialog" class="plaster-confirm" aria-labelledby="appConsentTitle"><div class="plaster-confirm-body"><h2 id="appConsentTitle">Отдельное согласие партнёра</h2><div id="appConsentText" class="consent-document" tabindex="0">Загружаем утверждённый текст…</div><label class="check"><input id="appConsentCheck" type="checkbox"><span>Я прочитал(а) полный текст, понимаю цели и перечень обработки и отдельно подтверждаю согласие.</span></label><div class="plaster-confirm-actions"><button type="button" class="plaster-confirm-cancel" id="appConsentCancel">Отмена</button><button type="button" class="plaster-confirm-ok" id="appConsentAccept" disabled>Принять согласие</button></div></div></dialog><div id="applyMsg" class="message" role="status"></div></section>
 <section class="card hidden" id="dashboard"><div class="dashboard-head"><h2 id="welcome">Кабинет партнёра</h2><button class="btn danger" id="logout" type="button">Выйти</button><p class="form-note" id="partnerMeta"></p></div>
 <section class="card" id="partnerEmailIdentity" style="margin:14px 0;padding:16px;border:1px solid var(--line);border-radius:16px">
 <h3 style="margin:0 0 6px">Email для входа в кабинет</h3>
@@ -96,8 +97,7 @@ if(API_BASE) $("#configNotice").classList.add("hidden");
 else $("#configNotice").classList.remove("hidden");
 const TOKEN_KEY="plaster_partner_session_v1";
 const CONSENT_VERSION="partner-referral-consent-v3";
-const APPLICATION_CONSENT_VERSION="partner-application-consent-v2";
-let cachedLeads=[];let leadTotal=0,leadLoading=false;const PARTNER_PAGE_SIZE=100;
+let applicationConsent=null;let cachedLeads=[];let leadTotal=0,leadLoading=false;const PARTNER_PAGE_SIZE=100;
 const statusNames={submitted:"Получена",duplicate_check:"Проверка совпадений",approved:"Одобрена",transferred:"Передана в OBEKTIKA",in_progress:"В работе",contract:"Договор",paid:"Объект завершён",reward_due:"Комиссия ожидает распределения платформой",reward_paid:"Вознаграждение учтено платформой",needs_info:"Нужна информация",duplicate:"Дубликат",rejected:"Отклонена",closed:"Закрыта"};
 function token(){try{return sessionStorage.getItem(TOKEN_KEY)||""}catch{return""}}
 function saveToken(value){try{sessionStorage.setItem(TOKEN_KEY,value);return true}catch{return false}}
@@ -240,7 +240,58 @@ async function loadPartnerDocuments(){
 }
 
 async function loadDashboard(){try{const response=await api("/partner/profile");const profile=response.profile||response;$("#welcome").textContent="Здравствуйте, "+(profile.name||"партнёр");$("#partnerMeta").textContent="ID: "+profile.partnerId+" · "+(profile.city||"Город не указан")+" · "+(profile.status||"");$("#referralCode").textContent=profile.referralCode||"Код пока не назначен";$("#loginPanel").classList.add("hidden");$("#applyPanel").classList.add("hidden");$("#dashboard").classList.remove("hidden");await Promise.all([loadLeads(),loadOverview(),loadPartnerCommission(),loadPartnerDocuments()])}catch(error){if(error.message==="SESSION_INVALID"||error.message==="PARTNER_AUTH_REQUIRED"||error.message==="UNAUTHORIZED"){clearToken();showLogin("Сессия истекла. Войдите снова.")}else{$("#dashboardMsg").textContent="Не удалось загрузить кабинет: "+error.message}}}
-$("#applyForm").addEventListener("submit",async e=>{e.preventDefault();$("#applyMsg").textContent="Отправляем заявку…";if(!API_BASE){$("#applyMsg").textContent="API ещё не подключён. Заявка не отправлена и не сохранена.";return}const payload={name:$("#appName").value.trim(),contact:$("#appPhone").value.trim(),email:$("#appEmail").value.trim(),city:$("#appCity").value.trim(),role:$("#appRole").value,company:$("#appCompany").value.trim(),comment:$("#appComment").value.trim(),consent:$("#appConsent").checked,consentVersion:APPLICATION_CONSENT_VERSION};try{const response=await fetch(API_BASE+"/partner-applications",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});const data=await response.json();if(!response.ok)throw new Error(data.error||"APPLICATION_FAILED");$("#applyForm").reset();$("#applyMsg").textContent="Заявка отправлена. Номер: "+data.applicationId+". После проверки администратор свяжется с вами."}catch(error){$("#applyMsg").textContent=error.message==="PERSONAL_DATA_INTAKE_DISABLED"?"Приём новых заявок временно закрыт до завершения проверки защиты и правовых условий обработки персональных данных.":error.message==="PARTNER_APPLICATION_E_CONSENT_NOT_CONFIGURED"?"Электронное согласие заявителя ещё не подключено и юридически не утверждено. Заявка не отправлена и не сохранена.":"Не удалось отправить заявку. Проверьте данные и попробуйте позже."}});
+async function openPartnerApplicationConsent(){
+ if(!API_BASE){$("#applyMsg").textContent="API ещё не подключён. Электронное согласие недоступно.";return}
+ $("#appConsentOpen").disabled=true;$("#appConsentOpen").textContent="Загружаем согласие…";
+ try{
+  const response=await fetch(API_BASE+"/partner-application-consent/preview",{method:"POST",headers:{"content-type":"application/json"},body:"{}",cache:"no-store",credentials:"omit"});
+  const data=await response.json();if(!response.ok)throw new Error(data.error||"CONSENT_UNAVAILABLE");
+  const name=$("#appName").value.trim(),email=$("#appEmail").value.trim().toLowerCase();
+  if(name.length<2||!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))throw new Error("NAME_AND_EMAIL_REQUIRED");
+  applicationConsent={version:data.version,templateSha256:data.templateSha256,name,email,accepted:false};
+  $("#appConsentText").textContent=data.textTemplate.replaceAll("{{SUBJECT_NAME}}",name).replaceAll("{{SUBJECT_EMAIL}}",email);
+  $("#appConsentCheck").checked=false;$("#appConsentAccept").disabled=true;
+  $("#appConsentDialog").showModal();
+ }catch(error){
+  const messages={PARTNER_APPLICATION_E_CONSENT_NOT_CONFIGURED:"Отдельное согласие партнёра пока не утверждено и не активировано. Заявка не отправлена.",NAME_AND_EMAIL_REQUIRED:"Сначала заполните имя и email, затем откройте отдельное согласие."};
+  $("#applyMsg").textContent=messages[error.message]||"Не удалось загрузить текст согласия. Заявка не отправлена.";
+ }finally{$("#appConsentOpen").disabled=false;$("#appConsentOpen").textContent=applicationConsent?.accepted?"Согласие принято · открыть ещё раз":"Прочитать и принять отдельное согласие"}
+}
+$("#appConsentOpen").addEventListener("click",openPartnerApplicationConsent);
+$("#appConsentCheck").addEventListener("change",()=>{$("#appConsentAccept").disabled=!$("#appConsentCheck").checked});
+$("#appConsentCancel").addEventListener("click",()=>$("#appConsentDialog").close());
+$("#appConsentAccept").addEventListener("click",()=>{
+ if(!applicationConsent||!$("#appConsentCheck").checked)return;
+ applicationConsent.accepted=true;$("#appConsentDialog").close();
+ $("#appConsentOpen").textContent="Согласие принято · открыть ещё раз";
+ $("#applyMsg").textContent="Отдельное согласие подтверждено. Теперь можно отправить заявку.";
+});
+["appName","appEmail"].forEach(id=>$("#"+id).addEventListener("input",()=>{
+ if(applicationConsent?.accepted&&(applicationConsent.name!==$("#appName").value.trim()||applicationConsent.email!==$("#appEmail").value.trim().toLowerCase())){
+  applicationConsent=null;$("#appConsentCheck").checked=false;$("#appConsentOpen").textContent="Прочитать и принять отдельное согласие";
+  $("#applyMsg").textContent="Имя или email изменены. Прочитайте и подтвердите отдельное согласие заново.";
+ }
+}));
+$("#applyForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const name=$("#appName").value.trim(),email=$("#appEmail").value.trim().toLowerCase();
+ if(!applicationConsent?.accepted||applicationConsent.name!==name||applicationConsent.email!==email){
+  $("#applyMsg").textContent="Перед отправкой заявки необходимо отдельно прочитать и подтвердить согласие.";
+  return;
+ }
+ $("#applyMsg").textContent="Отправляем заявку…";
+ if(!API_BASE){$("#applyMsg").textContent="API ещё не подключён. Заявка не отправлена и не сохранена.";return}
+ const payload={name,contact:$("#appPhone").value.trim(),email,city:$("#appCity").value.trim(),role:$("#appRole").value,company:$("#appCompany").value.trim(),comment:$("#appComment").value.trim(),consent:true,consentVersion:applicationConsent.version,consentTemplateSha256:applicationConsent.templateSha256};
+ try{
+  const response=await fetch(API_BASE+"/partner-applications",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});
+  const data=await response.json();if(!response.ok)throw new Error(data.error||"APPLICATION_FAILED");
+  $("#applyForm").reset();applicationConsent=null;$("#appConsentOpen").textContent="Прочитать и принять отдельное согласие";
+  $("#applyMsg").textContent="Заявка отправлена. Номер: "+data.applicationId+". После проверки администратор свяжется с вами.";
+ }catch(error){
+  const messages={PERSONAL_DATA_INTAKE_DISABLED:"Приём новых заявок временно закрыт до завершения проверки защиты и правовых условий обработки персональных данных.",PARTNER_APPLICATION_E_CONSENT_NOT_CONFIGURED:"Отдельное согласие заявителя ещё не утверждено и не активировано. Заявка не отправлена и не сохранена.",PARTNER_APPLICATION_CONSENT_VERSION_MISMATCH:"Текст согласия изменился. Откройте и подтвердите его заново.",PARTNER_APPLICATION_ALREADY_EXISTS:"Заявка с этим email уже существует или для него создан аккаунт."};
+  $("#applyMsg").textContent=messages[error.message]||"Не удалось отправить заявку. Проверьте данные и попробуйте позже.";
+ }
+});
 const activationParams=new URLSearchParams((window.location.hash.split("?")[1]||""));
 const invitationToken=activationParams.get("token")||"";
 if(window.location.hash.startsWith("#activate")&&invitationToken){$("#activationPanel").classList.remove("hidden");$("#loginPanel").classList.add("hidden");$("#applyPanel").classList.add("hidden");$("#configNotice").classList.add("hidden");}
