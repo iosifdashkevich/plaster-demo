@@ -58,7 +58,7 @@ test("rejects foreign browser origins", async () => {
 
 test("does not accept real data while storage is disconnected", async () => {
   const res = await createHandler()({
-    ...event("POST", "/partner-applications", { name: "Test", contact: "+79991234567", email: "partner@example.com", city: "Moscow", role: "agent", consent: true, consentVersion: "partner-application-consent-v1" })
+    ...event("POST", "/partner-applications", { name: "Test", contact: "+79991234567", email: "partner@example.com", city: "Moscow", role: "agent", consent: true, consentVersion: "partner-application-consent-v2" })
   });
   assert.equal(res.statusCode, 503);
   assert.equal(JSON.parse(res.body).error, "SERVICE_NOT_CONFIGURED");
@@ -69,11 +69,11 @@ test("valid application is stored only through injected repository", async () =>
   const repository = { ready: true, insertApplication: async value => (saved = value), insertLead: async value => value };
   const security = { encrypt: value => "enc:" + value, contactHash: value => "hmac:" + value, hashOpaque: value => "token-hash:" + value };
   const res = await createHandler({ repository, security })(
-    event("POST", "/partner-applications", { name: "Test User", contact: "+79991234567", email: "partner@example.com", city: "Moscow", role: "agent", consent: true, consentVersion: "partner-application-consent-v1" })
+    event("POST", "/partner-applications", { name: "Test User", contact: "+79991234567", email: "partner@example.com", city: "Moscow", role: "agent", consent: true, consentVersion: "partner-application-consent-v2" })
   );
   assert.equal(res.statusCode, 201);
   assert.equal(saved.status, "pending_review");
-  assert.equal(saved.consentVersion, "partner-application-consent-v1");
+  assert.equal(saved.consentVersion, "partner-application-consent-v2");
   assert.equal(saved.nameCipher, "enc:Test User");
   assert.equal(saved.contactCipher, "enc:+79991234567");
   assert.equal(saved.emailCipher, "enc:partner@example.com");
@@ -89,7 +89,7 @@ test("partner application requires a valid phone as a contact field", async () =
     const res = await createHandler({ repository, security })(
       event("POST", "/partner-applications", {
         name: "Test User", contact, email: "partner@example.com", city: "Moscow", role: "agent",
-        consent: true, consentVersion: "partner-application-consent-v1"
+        consent: true, consentVersion: "partner-application-consent-v2"
       })
     );
     assert.equal(res.statusCode, 400);
@@ -102,7 +102,7 @@ test("partner application rejects malformed email before persistence", async () 
   const repository = { ready: true, insertApplication: async value => { inserted = true; return value; }, insertLead: async value => value };
   const security = { encrypt: value => value, contactHash: value => value, hashOpaque: value => value };
   const res = await createHandler({ repository, security })(
-    event("POST", "/partner-applications", { name: "Test User", contact: "+79991234567", email: "not-an-email", city: "Moscow", role: "agent", consent: true, consentVersion: "partner-application-consent-v1" })
+    event("POST", "/partner-applications", { name: "Test User", contact: "+79991234567", email: "not-an-email", city: "Moscow", role: "agent", consent: true, consentVersion: "partner-application-consent-v2" })
   );
   assert.equal(res.statusCode, 400);
   assert.equal(inserted, false);
@@ -1916,7 +1916,7 @@ test("public partner and referral intake fails closed when personal-data readine
    auth:{requirePartner:async()=>({partnerId:"partner-1",status:"active"})}});
  const application=await handler(event("POST","/partner-applications",{
   name:"Synthetic",contact:"+79990000001",email:"synthetic@example.test",city:"Тест",role:"agent",
-  consent:true,consentVersion:"partner-application-consent-v1"
+  consent:true,consentVersion:"partner-application-consent-v2"
  }));
  assert.equal(application.statusCode,503);
  assert.equal(JSON.parse(application.body).error,"PERSONAL_DATA_INTAKE_DISABLED");
