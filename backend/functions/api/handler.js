@@ -110,7 +110,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           documentStorage: storageEnabled,
           malwareScanning: scannerEnabled,
           documentUploads: storageEnabled,
-          documentAutomaticRelease: storageEnabled
+          documentAutomaticRelease: storageEnabled && scannerEnabled
         }
       }, origin);
     }
@@ -1281,8 +1281,8 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         }, origin);
       }
 
-      // Upload intents require configured private storage; malware scanning is optional at this stage.
-      // Without a scanner, completion performs server-side hashing and records scanStatus=not_scanned.
+      // Upload intents require configured private storage. Antivirus may be unavailable,
+      // but an unscanned file remains quarantined for explicit administrator review.
       // This endpoint never accepts file bytes or exposes private object keys.
       if (method === "POST" && path === "/documents/upload-intents") {
         const body = readBody(event);
@@ -1481,6 +1481,13 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
 
           if (result.scanStatus === "rejected")
             return response(422, { error: "DOCUMENT_UPLOAD_REJECTED" }, origin);
+          if (result.scanStatus === "not_scanned") {
+            return response(202, {
+              documentId, versionId, uploadStatus: "quarantined",
+              scanStatus: "not_scanned", reviewStatus: "pending_review",
+              releaseMode: "manual_review"
+            }, origin);
+          }
           if (typeof repository.getDocumentPublicationIntent !== "function" ||
               typeof repository.markDocumentVersionAvailable !== "function" ||
               typeof storage.promoteQuarantinedObject !== "function")
