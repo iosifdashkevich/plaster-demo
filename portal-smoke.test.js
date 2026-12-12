@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import vm from "node:vm";
 
 const portals = [
   { file: "partner.html", apiName: "API_BASE", guards: ["if(!API_BASE)", "window.PLASTER_API_BASE"] },
@@ -533,6 +534,15 @@ test("electronic consent templates and server routes are separate by purpose",()
  assert.ok(second.includes("Ссылка на Политику обработки персональных данных компании"));
 });
 
+
+test("client consent inline script parses and the checkbox is not preselected",()=>{
+ const page=fs.readFileSync(new URL("./consent.html",import.meta.url),"utf8");
+ const script=page.match(/<script>([\\s\\S]*?)<\\/script>/);
+ assert.ok(script,"consent page inline script exists");
+ assert.doesNotThrow(()=>new vm.Script(script[1]));
+ assert.match(page,/<input id="consent" type="checkbox" required>/);
+ assert.doesNotMatch(page,/<input id="consent"[^>]*checked/i);
+});
 
 test("client consent page is noindex, displays exact text and requires an explicit unchecked confirmation",()=>{
  const page=fs.readFileSync(new URL("./consent.html",import.meta.url),"utf8");
