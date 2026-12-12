@@ -104,7 +104,42 @@ create index if not exists partner_applications_contact_hash_idx
 create table if not exists partner_application_consent_text_versions (
   version text primary key,
   text_content text not null,
-  sha256_hex char(64) not null check (sha256_hex ~ '^[0-9a-f]{64}
+  sha256_hex char(64) not null check (sha256_hex ~ '^[0-9a-f]{64}$'),
+  active boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create unique index if not exists partner_application_consent_one_active_idx
+  on partner_application_consent_text_versions((active)) where active=true;
+
+create table if not exists partner_application_consent_records (
+  application_id uuid primary key references partner_applications(application_id) on delete restrict,
+  text_version text not null references partner_application_consent_text_versions(version) on delete restrict,
+  template_sha256 char(64) not null check (template_sha256 ~ '^[0-9a-f]{64}$'),
+  text_sha256 char(64) not null check (text_sha256 ~ '^[0-9a-f]{64}$'),
+  text_snapshot_cipher text not null,
+  subject_email_hash char(64) not null check (subject_email_hash ~ '^[0-9a-f]{64}$'),
+  granted_at timestamptz not null,
+  capture_method text not null check (capture_method in ('separate_checkbox','server_signed_receipt')),
+  checkbox_checked boolean not null check (checkbox_checked=true),
+  receipt_nonce char(64) check (receipt_nonce is null or receipt_nonce ~ '^[0-9a-f]{64}$'),
+  created_at timestamptz not null default now()
+);
+create index if not exists partner_application_consent_date_idx
+  on partner_application_consent_records(granted_at desc);
+create unique index if not exists partner_application_consent_receipt_nonce_uidx
+  on partner_application_consent_records(receipt_nonce)
+  where receipt_nonce is not null;
+
+create or replace function protect_partner_application_consent_record()
+returns trigger language plpgsql as $partner_consent$
+begin
+  raise exception 'PARTNER_APPLICATION_CONSENT_EVIDENCE_IMMUTABLE';
+end;
+$partner_consent$;
+drop trigger if exists partner_application_consent_immutable_guard on partner_application_consent_records;
+create trigger partner_application_consent_immutable_guard
+before update or delete on partner_application_consent_records
+for each row execute function protect_partner_application_consent_record();
 
 create table if not exists partners (
   partner_id uuid primary key default gen_random_uuid(),
