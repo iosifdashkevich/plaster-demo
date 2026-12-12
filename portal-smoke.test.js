@@ -482,7 +482,7 @@ test("admin and company portals label the referral consent timestamp as partner 
 test("admin UI and API fail closed until an immutable client-origin consent record exists",()=>{
  const admin=fs.readFileSync(new URL("./admin.html",import.meta.url),"utf8");
  const handler=fs.readFileSync(new URL("./backend/functions/api/handler.js",import.meta.url),"utf8");
- assert.ok(admin.includes("CLIENT_CONSENT_REGISTRY_NOT_CONFIGURED"));
+ assert.ok(admin.includes("Передача временно заблокирована. Нужна электронная запись согласия, которую клиент подтвердил самостоятельно для конкретной строительной компании."));
  assert.ok(admin.includes("Передача клиентских данных временно заблокирована"));
  assert.ok(!admin.includes("consentEvidenceConfirmed:true"));
  assert.ok(!admin.includes("consentEvidenceReference:evidenceReference.trim()"));
@@ -504,8 +504,8 @@ test("privacy policy describes the current hosting uncertainty and consent-evide
  const policy=fs.readFileSync(new URL("./privacy.html",import.meta.url),"utf8");
  assert.ok(policy.includes("EthioDeploy"));
  assert.ok(policy.includes("физическую страну/регион размещения"));
- assert.ok(policy.includes("передача заявки конкретной компании временно заблокирована до появления электронного согласия клиента"));
- assert.ok(policy.includes("текущая версия платформы не принимает текстовую отметку администратора вместо согласия клиента"));
+ assert.ok(policy.includes("в текущей версии передача заявки конкретной строительной компании временно заблокирована до появления электронного согласия клиента"));
+ assert.ok(policy.includes("Администратор не может заменить согласие клиента своей отметкой."));
  assert.ok(policy.includes("данные удостоверяющих документов"));
  assert.ok(policy.includes("части 5 статьи 18"));
  assert.ok(policy.includes("отдельное уведомление по статье 12"));
