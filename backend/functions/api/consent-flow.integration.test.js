@@ -105,8 +105,10 @@ test("PostgreSQL consent intake fails closed without OTP and persists only hashe
  const afterWrongCode=await pool.query("select attempts,consumed_at from consent_email_otp_challenges where challenge_id=$1",[challengeId]);
  assert.equal(afterWrongCode.rows[0].attempts,1);
  assert.equal(afterWrongCode.rows[0].consumed_at,null);
- const confirmed=await repository.confirmConsentRequest({...record,clientEmailHash:security.contactHash("synthetic@example.test"),otpCode});
- assert.equal(confirmed.purpose,"client_processing");
+ const results=await Promise.all([repository.confirmConsentRequest({...record,otpCode}),repository.confirmConsentRequest({...record,otpCode})]);
+ const confirmed=results.find(value=>value.purpose==="client_processing");
+ assert.ok(confirmed);
+ assert.ok(results.some(value=>value.consumed===true));
  assert.equal(confirmed.leadId,leadId);
  const lead=await pool.query("select lead_id from leads where lead_id=$1",[leadId]);
  assert.equal(lead.rowCount,1);
