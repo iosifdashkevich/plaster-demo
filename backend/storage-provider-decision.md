@@ -10,7 +10,7 @@ Use **Selectel S3-compatible Object Storage, ru-6**, for the OBEKTIKA document w
 - Region/signing region: `ru-6`
 - Runtime selector: `DOCUMENT_STORAGE_PROVIDER=selectel_s3`
 - Bucket and access credentials are backend-only configuration.
-- The adapter rejects endpoints and regions other than the pinned values until a deliberate, tested change is approved.
+- The adapter rejects endpoints and regions other than the pinned values until a deliberate, tested change is approved. It uses Virtual-Hosted addressing (`forcePathStyle: false`): the actual bucket must have vHosted addressing enabled because Selectel does not support CORS with Path-Style addressing. Verify the bucket's addressing mode in the Selectel control panel before synthetic browser-upload tests. A Path-Style bucket can be switched to vHosted, but a vHosted bucket cannot be switched back to Path-Style.
 
 The code configuration is not proof that a bucket, credentials, policy, CORS configuration or production runtime is configured. Those must be verified independently in the Selectel account and backend secret manager.
 
