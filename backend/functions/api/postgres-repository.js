@@ -287,11 +287,13 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       `select r.request_id,r.lead_id,r.company_id,l.client_email_cipher
        from consent_requests r
        join leads l on l.lead_id=r.lead_id
+       join companies c on c.company_id=r.company_id and c.status='active'
+         and c.representative_verification_status='verified'
        where r.request_id=$1 and r.purpose='company_transfer'
          and r.consumed_at is null and r.expires_at>now()
          and l.status='approved' and l.company_id is null
-         and exists(select 1 from consent_records c where c.lead_id=l.lead_id
-           and c.purpose='client_processing' and c.status='active')
+         and exists(select 1 from consent_records cp where cp.lead_id=l.lead_id
+           and cp.purpose='client_processing' and cp.status='active')
        limit 1`,
       [requestId]
     );
