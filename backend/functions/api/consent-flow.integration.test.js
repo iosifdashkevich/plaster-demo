@@ -1,0 +1,84 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import crypto from "node:crypto";
+import pg from "pg";
+import { createPostgresRepository } from "./postgres-repository.js";
+
+const connectionString=process.env.TEST_DATABASE_URL;
+
+test("PostgreSQL consent intake creates lead and immutable consent atomically and rejects replay",{
+ skip:!connectionString
+},async t=>{
+ const pool=new pg.Pool({connectionString,max:1,ssl:process.env.TEST_DATABASE_SSL==="true"?{rejectUnauthorized:true}:false});
+ const client=await pool.connect();
+ const schemaName="consent_flow_"+crypto.randomUUID().replaceAll("-","");
+ const quoted='"'+schemaName+'"';
+ t.after(async()=>{
+  try{await client.query("RESET search_path");await client.query("DROP SCHEMA IF EXISTS "+quoted+" CASCADE")}
+  finally{client.release();await pool.end()}
+ });
+ await client.query("CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA public");
+ await client.query("CREATE SCHEMA "+quoted);
+ await client.query("SET search_path TO "+quoted+", public");
+ await client.query(`
+  create table partners(partner_id uuid primary key,status text not null);
+  create table companies(company_id uuid primary key,name_cipher text,full_name_cipher text,inn text,legal_address_cipher text,status text,representative_verification_status text);
+  create table leads(
+   lead_id uuid primary key,partner_id uuid,client_name_cipher text,client_phone_cipher text,client_email_cipher text,
+   phone_hash text,city text,object_type text,requested_service text,budget_amount numeric,consent_at timestamptz,
+   consent_version text,referral_token_hash text,status text,duplicate_of uuid,created_at timestamptz,updated_at timestamptz,company_id uuid
+  );
+  create table lead_status_events(lead_id uuid,old_status text,new_status text,actor_subject text,note_cipher text,created_at timestamptz);
+  create table audit_log(actor_subject text,action text,entity_type text,entity_id uuid,details jsonb);
+  create table users(user_id uuid,role text,active boolean);
+  create table user_notifications(
+   recipient_user_id uuid,recipient_role text,event_type text,title text,body text,entity_type text,entity_id uuid,
+   action_path text,dedupe_key text unique,created_at timestamptz
+  );
+ `);
+ const migration=await readFile(new URL("../../migrations/20261212_client_electronic_consent_registry.sql",import.meta.url),"utf8");
+ await client.query(migration);
+ const partnerId=crypto.randomUUID(),requestId=crypto.randomUUID(),leadId=crypto.randomUUID(),consentId=crypto.randomUUID();
+ await client.query("insert into partners(partner_id,status) values($1,'active')",[partnerId]);
+ await client.query("insert into users(user_id,role,active) values($1,'admin',true)",[crypto.randomUUID()]);
+ const security={encrypt:value=>"enc:"+value,decrypt:value=>String(value).replace(/^enc:/,"")};
+ const repository=createPostgresRepository({pool,security});
+ const createdAt=new Date().toISOString(),expiresAt=new Date(Date.now()+24*60*60*1000).toISOString();
+ const tokenHash=crypto.createHash("sha256").update("synthetic-one-time-token").digest("hex");
+ const issued=await repository.createConsentRequest({requestId,tokenHash,purpose:"client_processing",partnerId,
+  actorSubject:"synthetic-partner-user",createdAt,expiresAt});
+ assert.equal(issued.requestId,requestId);
+ assert.equal(issued.purpose,"client_processing");
+ const preview=await repository.getConsentRequest(tokenHash);
+ assert.equal(preview.version,"client-processing-v1");
+ assert.ok(preview.textTemplate.includes("не разрешает передачу"));
+ const textSnapshot=preview.textTemplate.replace("{{SUBJECT_NAME}}","Synthetic Client");
+ const grantedAt=new Date().toISOString();
+ const record={
+  tokenHash,consentId,leadId,textVersion:preview.version,templateSha256:preview.templateSha256,textSnapshot,
+  textSha256:crypto.createHash("sha256").update(textSnapshot,"utf8").digest("hex"),grantedAt,
+  clientName:"Synthetic Client",clientNameCipher:"enc:Synthetic Client",clientPhoneCipher:"enc:+79990000001",
+  clientEmailCipher:"enc:synthetic@example.test",phoneHash:"synthetic-phone-hash",
+  city:"Synthetic City",objectType:"Квартира",requestedService:"Отделка",budgetAmount:0
+ };
+ const confirmed=await repository.confirmConsentRequest(record);
+ assert.deepEqual(confirmed,{consentId,leadId,purpose:"client_processing",companyId:null,status:"active"});
+ const lead=await pool.query("select partner_id,client_name_cipher,client_phone_cipher,client_email_cipher,consent_version,status from leads where lead_id=$1",[leadId]);
+ assert.equal(lead.rowCount,1);
+ assert.equal(lead.rows[0].partner_id,partnerId);
+ assert.equal(lead.rows[0].client_name_cipher,"enc:Synthetic Client");
+ assert.equal(lead.rows[0].consent_version,"client-processing-v1");
+ assert.equal(lead.rows[0].status,"submitted");
+ const evidence=await pool.query("select purpose,text_snapshot,text_sha256,status from consent_records where consent_id=$1",[consentId]);
+ assert.equal(evidence.rowCount,1);
+ assert.equal(evidence.rows[0].purpose,"client_processing");
+ assert.equal(evidence.rows[0].text_snapshot,textSnapshot);
+ assert.equal(evidence.rows[0].text_sha256,record.textSha256);
+ assert.equal(evidence.rows[0].status,"active");
+ const replay=await repository.confirmConsentRequest({...record,consentId:crypto.randomUUID(),leadId:crypto.randomUUID()});
+ assert.deepEqual(replay,{consumed:true});
+ assert.equal(await repository.getConsentRequest(tokenHash),null);
+ const events=await pool.query("select event_type from consent_events where consent_id=$1",[consentId]);
+ assert.deepEqual(events.rows.map(row=>row.event_type),["consent.granted"]);
+});
