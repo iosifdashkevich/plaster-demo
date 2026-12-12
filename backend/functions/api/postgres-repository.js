@@ -184,7 +184,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
               r.company_snapshot,r.expires_at,r.consumed_at,t.text_content
        from consent_requests r
        join consent_text_versions t on t.purpose=r.purpose and t.version=r.text_version
-       where r.token_hash=$1 and r.consumed_at is null and r.expires_at>now()
+       where r.token_hash=$1 and r.consumed_at is null and r.expires_at>now() and t.active=true
        limit 1`,
       [tokenHash]
     );
@@ -203,8 +203,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const selected=await client.query(
         `select r.*,t.text_content,t.sha256_hex as current_template_sha256,(r.expires_at>now()) as is_unexpired
          from consent_requests r
-         join consent_text_versions t on t.purpose=r.purpose and t.version=r.text_version
-         where r.token_hash=$1 for update of r`,
+         join consent_text_versions t on t.purpose=r.purpose and t.version=r.text_version and t.active=true
+         where r.token_hash=$1 for update of r for share of t`,
         [record.tokenHash]
       );
       if(!selected.rowCount)return {invalid:true};
