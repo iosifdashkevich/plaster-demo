@@ -145,6 +145,11 @@ test("partner commission settlement fails closed when any database ledger guard 
     "company_commission_receipt_no_truncate","partner_commission_distribution_no_truncate",
     "commission_terms_after_payment_guard","protect_commission_terms_after_payment"])
     assert.ok(readiness.sql.includes(guard), "readiness must verify "+guard);
+  for(const guardFunction of ["guard_company_commission_receipt_insert","guard_partner_commission_distribution_insert",
+    "prevent_company_commission_ledger_mutation","protect_commission_terms_after_payment"])
+    assert.ok(readiness.sql.includes(guardFunction), "readiness must verify trigger function "+guardFunction);
+  assert.ok(readiness.sql.includes("t.tgenabled in ('O','A')"), "only origin/always enabled database triggers may satisfy readiness");
+  assert.ok(readiness.sql.includes("pg_get_triggerdef(t.oid)"), "trigger event definitions must be verified");
 });
 
 test("document publication lock uses a session advisory lock and always releases it", async () => {
