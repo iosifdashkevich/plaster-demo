@@ -161,20 +161,30 @@ test("partner application rejects malformed email before persistence", async () 
   assert.equal(inserted, false);
 });
 
-test("partner application rejects unrecognized consent versions", async () => {
-  let inserted = false;
-  const repository = { ready: true, insertApplication: async value => { inserted = true; return value; }, insertLead: async value => value };
-  const security = { encrypt: value => value, contactHash: value => value, hashOpaque: value => value };
-  for (const consentVersion of ["v1", "partner-application-consent-v0", "", undefined]) {
-    const res = await createHandler({ repository, security })(
-      event("POST", "/partner-applications", {
-        name: "Test User", contact: "+79991234567", email: "partner@example.com", city: "Moscow", role: "agent",
-        consent: true, consentVersion
-      })
-    );
-    assert.equal(res.statusCode, 400);
-  }
-  assert.equal(inserted, false);
+test("partner application receipt is bound to the exact applicant identity and cannot be forged",async()=>{
+ const template={version:"partner-application-draft-2026-12-12",templateSha256:"a".repeat(64),
+  textTemplate:"Согласие {{SUBJECT_NAME}} · {{SUBJECT_EMAIL}}."};
+ const hash=value=>crypto.createHash("sha256").update(String(value)).digest("hex");
+ const security={encrypt:value=>"enc:"+value,contactHash:value=>hash("contact:"+String(value).trim().toLowerCase()),hashOpaque:hash};
+ let inserted=false;
+ const repository={ready:true,getPartnerApplicationConsentTemplate:async()=>template,
+  insertApplication:async()=>{inserted=true;return {applicationId:"application-1"}}};
+ const handler=createHandler({repository,security,personalDataIntakeEnabled:true});
+ const accepted=await handler(event("POST","/partner-application-consent/accept",{
+  name:"Test User",email:"partner@example.com",version:template.version,templateSha256:template.templateSha256,confirmed:true
+ }));
+ const receipt=JSON.parse(accepted.body).receiptToken;
+ const changedIdentity=await handler(event("POST","/partner-applications",{
+  name:"Another User",contact:"+79991234567",email:"partner@example.com",city:"Москва",role:"designer",consentReceipt:receipt
+ }));
+ assert.equal(changedIdentity.statusCode,409);
+ assert.equal(JSON.parse(changedIdentity.body).error,"PARTNER_APPLICATION_CONSENT_RECEIPT_MISMATCH");
+ const forged=await handler(event("POST","/partner-applications",{
+  name:"Test User",contact:"+79991234567",email:"partner@example.com",city:"Москва",role:"designer",consentReceipt:"forged.receipt"
+ }));
+ assert.equal(forged.statusCode,409);
+ assert.equal(JSON.parse(forged.body).error,"PARTNER_APPLICATION_CONSENT_RECEIPT_INVALID_OR_EXPIRED");
+ assert.equal(inserted,false);
 });
 
 test("partner can list only own leads; client cannot override partner scope", async () => {
