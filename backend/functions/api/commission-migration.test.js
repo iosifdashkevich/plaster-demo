@@ -4,12 +4,31 @@ import { readFile } from "node:fs/promises";
 
 const migration = await readFile(new URL("../../migrations/20261229_company_commission_settlement_ledgers.sql", import.meta.url), "utf8");
 const advanceGateMigration = await readFile(new URL("../../migrations/20261230_remove_customer_advance_commission_gate.sql", import.meta.url), "utf8");
+const migrationInventory = await readFile(new URL("../../migrations/inspect-current-state.sql", import.meta.url), "utf8");
 const schema = await readFile(new URL("../../schema.sql", import.meta.url), "utf8");
 const repository = await readFile(new URL("./postgres-repository.js", import.meta.url), "utf8");
 const handler = await readFile(new URL("./handler.js", import.meta.url), "utf8");
 const adminPage = await readFile(new URL("../../../admin.html", import.meta.url), "utf8");
 const partnerPage = await readFile(new URL("../../../partner.html", import.meta.url), "utf8");
 const companyPage = await readFile(new URL("../../../company.html", import.meta.url), "utf8");
+
+test("production migration inspection rejects disabled, miswired, or incorrectly scoped commission guards", () => {
+  for (const [trigger, fn, event] of [
+    ["company_commission_receipt_insert_guard", "guard_company_commission_receipt_insert", "BEFORE INSERT"],
+    ["partner_commission_distribution_insert_guard", "guard_partner_commission_distribution_insert", "BEFORE INSERT"],
+    ["company_commission_receipt_immutable", "prevent_company_commission_ledger_mutation", "BEFORE UPDATE OR DELETE"],
+    ["partner_commission_distribution_immutable", "prevent_company_commission_ledger_mutation", "BEFORE UPDATE OR DELETE"],
+    ["company_commission_receipt_no_truncate", "prevent_company_commission_ledger_mutation", "BEFORE TRUNCATE"],
+    ["partner_commission_distribution_no_truncate", "prevent_company_commission_ledger_mutation", "BEFORE TRUNCATE"],
+    ["commission_terms_after_payment_guard", "protect_commission_terms_after_payment", "BEFORE UPDATE"]
+  ]) {
+    assert.ok(migrationInventory.includes(trigger), "inspection must include " + trigger);
+    assert.ok(migrationInventory.includes(fn), "inspection must verify " + fn);
+    assert.ok(migrationInventory.includes(event), "inspection must verify event " + event);
+  }
+  assert.equal((migrationInventory.match(/t\\.tgenabled in \\('O','A'\\)/g) || []).length, 7,
+    "all seven financial guards must be enabled for normal or always execution");
+});
 
 test("company commission receipts and partner distributions are separate immutable ledgers", () => {
   assert.match(migration,/create table if not exists company_commission_receipts/i);
