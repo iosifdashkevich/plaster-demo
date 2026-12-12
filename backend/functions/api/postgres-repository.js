@@ -1000,12 +1000,12 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       if (!lead.rowCount) return null;
       const row = lead.rows[0];
       const processingConsent = await client.query(
-        "select consent_id from consent_records where lead_id=$1 and purpose='client_processing' and status='active' limit 1",
+        "select consent_id from consent_records where lead_id=$1 and purpose='client_processing' and status='active' limit 1 for share",
         [leadId]
       );
       if (!processingConsent.rowCount) return { consentInvalid: true, currentStatus: row.status };
       const transferConsent = await client.query(
-        "select consent_id,text_version,granted_at,company_snapshot,verification_method from consent_records where lead_id=$1 and purpose='company_transfer' and company_id=$2 and status='active' order by granted_at desc limit 1",
+        "select consent_id,text_version,granted_at,company_snapshot,verification_method from consent_records where lead_id=$1 and purpose='company_transfer' and company_id=$2 and status='active' order by granted_at desc limit 1 for share",
         [leadId,companyId]
       );
       if (!transferConsent.rowCount) return { companyConsentMissing: true, currentStatus: row.status };
