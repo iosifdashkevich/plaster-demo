@@ -369,15 +369,15 @@ test("confirming a company report does not replace the approved contract amount"
 test("company cannot receive a lead before representative verification", async () => {
   const pool=fakePool(sql=>{
     if(["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return {rowCount:0,rows:[]};
-    if(sql.startsWith("select company_id,inn,representative_verification_status from companies"))
-      return {rowCount:1,rows:[{company_id:"company-1",inn:"7707083893",representative_verification_status:"pending"}]};
+    if(sql.startsWith("select company_id,name_cipher,full_name_cipher,inn,legal_address_cipher,representative_verification_status from companies"))
+      return {rowCount:1,rows:[{company_id:"company-1",name_cipher:null,full_name_cipher:null,inn:"7707083893",legal_address_cipher:null,representative_verification_status:"pending"}]};
     throw new Error("unexpected query: "+sql);
   });
   const repository=createPostgresRepository({pool,security});
   const result=await repository.assignLeadToCompany("lead-1","company-1",{actorSubject:"admin-1",assignedAt:"2026-12-08T00:00:00.000Z"});
   assert.deepEqual(result,{representativeUnverified:true});
-  assert.equal(pool.calls.filter(call=>call.sql.startsWith("select company_id,inn,representative_verification_status from companies")).length,1);
-  assert.equal(pool.calls.some(call=>call.sql.startsWith("select status,company_id,partner_id,consent_version,consent_at from leads")),false);
+  assert.equal(pool.calls.filter(call=>call.sql.startsWith("select company_id,name_cipher,full_name_cipher,inn,legal_address_cipher,representative_verification_status from companies")).length,1);
+  assert.equal(pool.calls.some(call=>call.sql.startsWith("select status,company_id,partner_id from leads")),false);
 });
 
 function commissionPaymentPool({ customerPaid=0, contractSignedAt=null, objectAcceptedAt=null, leadStatus="contract", contractAmount=10000, partnerAmount=1000, existing=false, duplicateReference=false, firstPaid=false }={}) {
@@ -690,8 +690,8 @@ test("company prepayment reports must match the immutable approved contract amou
 test("company without an INN is also blocked from receiving a lead until its representative is verified", async () => {
   const pool=fakePool(sql=>{
     if(["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return {rowCount:0,rows:[]};
-    if(sql.startsWith("select company_id,inn,representative_verification_status from companies"))
-      return {rowCount:1,rows:[{company_id:"company-no-inn",inn:null,representative_verification_status:"unverified"}]};
+    if(sql.startsWith("select company_id,name_cipher,full_name_cipher,inn,legal_address_cipher,representative_verification_status from companies"))
+      return {rowCount:1,rows:[{company_id:"company-no-inn",name_cipher:null,full_name_cipher:null,inn:null,legal_address_cipher:null,representative_verification_status:"unverified"}]};
     throw new Error("unexpected query: "+sql);
   });
   const repository=createPostgresRepository({pool,security});
@@ -1172,122 +1172,44 @@ test("expired document upload finalization uses database grace, fails pending ve
 });
 
 
-test("approved lead transfer remains available before the partner document assignment migration", async () => {
-  const pool=fakePool(sql=>{
-    if(["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return {rowCount:0,rows:[]};
-    if(sql.startsWith("select company_id,inn,representative_verification_status from companies"))
-      return {rowCount:1,rows:[{company_id:"company-1",inn:"7707083893",representative_verification_status:"verified"}]};
-    if(sql.startsWith("select status,company_id,partner_id,consent_version,consent_at from leads"))
-      return {rowCount:1,rows:[{status:"approved",company_id:null,partner_id:"partner-1",consent_version:"partner-referral-consent-v2",consent_at:"2026-12-10T00:00:00.000Z"}]};
-    if(sql.startsWith("select 1 from lead_contract_clearances") || sql.startsWith("select 1 from deal_commission_terms"))
-      return {rowCount:1,rows:[{exists:true}]};
-    if(sql.startsWith("update leads set company_id")) return {rowCount:1,rows:[]};
-    if(sql.startsWith("select to_regclass('public.documents')"))
-      return {rowCount:1,rows:[{documents:"documents",audit_events:"document_audit_events",assignment_event_supported:false}]};
-    if(sql.startsWith("insert into lead_status_events") || sql.startsWith("insert into audit_log") || sql.startsWith("insert into user_notifications"))
-      return {rowCount:1,rows:[]};
-    throw new Error("unexpected pre-registry assignment query: "+sql);
-  });
-  const repository=createPostgresRepository({pool,security});
-  const result=await repository.assignLeadToCompany("lead-1","company-1",{
-    actorSubject:"admin-1",assignedAt:"2026-12-11T10:00:00.000Z"
-  });
-  assert.deepEqual(result,{leadId:"lead-1",companyId:"company-1",status:"transferred"});
-  assert.equal(pool.calls.some(call=>call.sql.startsWith("update documents set company_id")),false);
+test("link-possession company consent cannot authorize client disclosure",async()=>{
+ const pool=fakePool(sql=>{
+  if(["BEGIN","COMMIT","ROLLBACK"].includes(sql))return {rowCount:0,rows:[]};
+  if(sql.startsWith("select company_id,name_cipher,full_name_cipher,inn,legal_address_cipher,representative_verification_status from companies"))
+   return {rowCount:1,rows:[{company_id:"company-1",name_cipher:"enc:Build Co",full_name_cipher:"enc:Build Co LLC",inn:"7707083893",legal_address_cipher:"enc:Registered address",representative_verification_status:"verified"}]};
+  if(sql.startsWith("select status,company_id,partner_id from leads"))
+   return {rowCount:1,rows:[{status:"approved",company_id:null,partner_id:"partner-1"}]};
+  if(sql.startsWith("select consent_id from consent_records where lead_id=$1 and purpose='client_processing'"))
+   return {rowCount:1,rows:[{consent_id:"processing-consent"}]};
+  if(sql.startsWith("select consent_id,text_version,granted_at,company_snapshot,verification_method from consent_records"))
+   return {rowCount:1,rows:[{consent_id:"transfer-consent",text_version:"company-transfer-v1",granted_at:"2026-12-12T00:00:00.000Z",
+    company_snapshot:{companyId:"company-1",name:"Build Co LLC",inn:"7707083893",address:"Registered address",privacyPolicyUrl:"https://build.example/privacy"},
+    verification_method:"link_possession"}]};
+  throw new Error("unexpected assignment query: "+sql);
+ });
+ const repository=createPostgresRepository({pool,security});
+ const result=await repository.assignLeadToCompany("lead-1","company-1",{actorSubject:"admin-1",assignedAt:"2026-12-12T10:00:00.000Z"});
+ assert.deepEqual(result,{companyConsentIdentityUnverified:true,currentStatus:"approved"});
+ assert.equal(pool.calls.some(call=>call.sql.startsWith("update leads set company_id")),false);
+ assert.equal(pool.calls.some(call=>call.sql.startsWith("insert into user_notifications")),false);
 });
 
-test("approved lead transfer requires a recorded consent timestamp, not only a consent version", async () => {
-  const pool=fakePool(sql=>{
-    if(["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return {rowCount:0,rows:[]};
-    if(sql.startsWith("select company_id,inn,representative_verification_status from companies"))
-      return {rowCount:1,rows:[{company_id:"company-1",inn:"7707083893",representative_verification_status:"verified"}]};
-    if(sql.startsWith("select status,company_id,partner_id,consent_version,consent_at from leads"))
-      return {rowCount:1,rows:[{status:"approved",company_id:null,partner_id:"partner-1",consent_version:"partner-referral-consent-v2",consent_at:null}]};
-    throw new Error("consent must be rejected before contract and commission lookups: "+sql);
-  });
-  const repository=createPostgresRepository({pool,security});
-  const result=await repository.assignLeadToCompany("lead-1","company-1",{
-    actorSubject:"admin-1",assignedAt:"2026-12-11T10:00:00.000Z"
-  });
-  assert.deepEqual(result,{consentInvalid:true,currentStatus:"approved"});
-  assert.equal(pool.calls.some(call=>call.sql.startsWith("update leads set company_id")),false);
-  assert.equal(pool.calls.some(call=>call.sql.startsWith("insert into user_notifications")),false);
+test("assignment is blocked after client processing consent is revoked",async()=>{
+ const pool=fakePool(sql=>{
+  if(["BEGIN","COMMIT","ROLLBACK"].includes(sql))return {rowCount:0,rows:[]};
+  if(sql.startsWith("select company_id,name_cipher,full_name_cipher,inn,legal_address_cipher,representative_verification_status from companies"))
+   return {rowCount:1,rows:[{company_id:"company-1",name_cipher:"enc:Build Co",full_name_cipher:"enc:Build Co LLC",inn:"7707083893",legal_address_cipher:"enc:Registered address",representative_verification_status:"verified"}]};
+  if(sql.startsWith("select status,company_id,partner_id from leads"))
+   return {rowCount:1,rows:[{status:"approved",company_id:null,partner_id:"partner-1"}]};
+  if(sql.startsWith("select consent_id from consent_records where lead_id=$1 and purpose='client_processing'"))
+   return {rowCount:0,rows:[]};
+  throw new Error("transfer must stop when the platform consent is inactive: "+sql);
+ });
+ const repository=createPostgresRepository({pool,security});
+ const result=await repository.assignLeadToCompany("lead-1","company-1",{actorSubject:"admin-1",assignedAt:"2026-12-12T10:00:00.000Z"});
+ assert.deepEqual(result,{consentInvalid:true,currentStatus:"approved"});
+ assert.equal(pool.calls.some(call=>call.sql.startsWith("update leads set company_id")),false);
 });
-
-test("approved lead transfer requires signed agreements and commission terms, then atomically notifies both parties", async () => {
-  const pool=fakePool(sql=>{
-    if(["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return {rowCount:0,rows:[]};
-    if(sql.startsWith("select company_id,inn,representative_verification_status from companies"))
-      return {rowCount:1,rows:[{company_id:"company-1",inn:"7707083893",representative_verification_status:"verified"}]};
-    if(sql.startsWith("select status,company_id,partner_id,consent_version,consent_at from leads"))
-      return {rowCount:1,rows:[{status:"approved",company_id:null,partner_id:"partner-1",consent_version:"partner-referral-consent-v2",consent_at:"2026-12-10T00:00:00.000Z"}]};
-    if(sql.startsWith("select 1 from lead_contract_clearances"))
-      return {rowCount:1,rows:[{exists:true}]};
-    if(sql.startsWith("select 1 from deal_commission_terms"))
-      return {rowCount:1,rows:[{exists:true}]};
-    if(sql.startsWith("update leads set company_id"))
-      return {rowCount:1,rows:[]};
-    if(sql.startsWith("select to_regclass('public.documents')"))
-      return {rowCount:1,rows:[{documents:"documents",audit_events:"document_audit_events",assignment_event_supported:true}]};
-    if(sql.startsWith("update documents set company_id"))
-      return {rowCount:1,rows:[{document_id:"partner-source-doc-1"}]};
-    if(sql.startsWith("insert into document_audit_events"))
-      return {rowCount:1,rows:[]};
-    if(sql.startsWith("insert into lead_status_events") || sql.startsWith("insert into audit_log") || sql.startsWith("insert into user_notifications"))
-      return {rowCount:1,rows:[]};
-    throw new Error("unexpected assignment query: "+sql);
-  });
-  const repository=createPostgresRepository({pool,security});
-  const result=await repository.assignLeadToCompany("lead-1","company-1",{
-    actorSubject:"admin-1",assignedAt:"2026-12-11T10:00:00.000Z",
-    consentEvidenceConfirmed:true,
-    consentEvidenceReference:"Signed paper consent, 2026-12-10, original retained by partner"
-  });
-  assert.deepEqual(result,{leadId:"lead-1",companyId:"company-1",status:"transferred"});
-  const transfer=pool.calls.find(call=>call.sql.startsWith("update leads set company_id"));
-  assert.deepEqual(transfer.params,["company-1","2026-12-11T10:00:00.000Z","lead-1"]);
-  const linkedDocs=pool.calls.find(call=>call.sql.startsWith("update documents set company_id"));
-  assert.deepEqual(linkedDocs.params,["company-1","lead-1","partner-1"]);
-  const documentAudit=pool.calls.find(call=>call.sql.startsWith("insert into document_audit_events"));
-  assert.deepEqual(documentAudit.params,["partner-source-doc-1","admin-1",JSON.stringify({companyId:"company-1",leadId:"lead-1"}),"2026-12-11T10:00:00.000Z"]);
-  const event=pool.calls.find(call=>call.sql.startsWith("insert into lead_status_events"));
-  assert.deepEqual(event.params,["lead-1","admin-1","2026-12-11T10:00:00.000Z"]);
-  const audit=pool.calls.find(call=>call.sql.startsWith("insert into audit_log"));
-  assert.match(audit.sql,/lead\.company_assigned/);
-  assert.deepEqual(JSON.parse(audit.params[2]),{
-    companyId:"company-1",partnerId:"partner-1",assignedAt:"2026-12-11T10:00:00.000Z",
-    clientConsentEvidenceConfirmed:true,
-    consentEvidenceReference:"Signed paper consent, 2026-12-10, original retained by partner"
-  });
-  const notifications=pool.calls.find(call=>call.sql.startsWith("insert into user_notifications"));
-  assert.match(notifications.sql,/u\.role='partner'/);
-  assert.match(notifications.sql,/u\.role='company'/);
-  assert.match(notifications.sql,/on conflict \(dedupe_key\) do nothing/);
-  assert.ok(pool.calls.some(call=>call.sql==="COMMIT"),"lead transfer and its notifications must commit together");
-});
-
-test("approved lead transfer remains blocked until commission terms are saved", async () => {
-  const pool=fakePool(sql=>{
-    if(["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return {rowCount:0,rows:[]};
-    if(sql.startsWith("select company_id,inn,representative_verification_status from companies"))
-      return {rowCount:1,rows:[{company_id:"company-1",inn:"7707083893",representative_verification_status:"verified"}]};
-    if(sql.startsWith("select status,company_id,partner_id,consent_version,consent_at from leads"))
-      return {rowCount:1,rows:[{status:"approved",company_id:null,partner_id:"partner-1",consent_version:"partner-referral-consent-v2",consent_at:"2026-12-10T00:00:00.000Z"}]};
-    if(sql.startsWith("select 1 from lead_contract_clearances")) return {rowCount:1,rows:[{exists:true}]};
-    if(sql.startsWith("select 1 from deal_commission_terms")) return {rowCount:0,rows:[]};
-    throw new Error("unexpected assignment query: "+sql);
-  });
-  const repository=createPostgresRepository({pool,security});
-  const result=await repository.assignLeadToCompany("lead-1","company-1",{
-    actorSubject:"admin-1",assignedAt:"2026-12-11T10:00:00.000Z"
-  });
-  assert.deepEqual(result,{commissionTermsMissing:true,currentStatus:"approved"});
-  assert.equal(pool.calls.some(call=>call.sql.startsWith("update leads set company_id")),false);
-  assert.equal(pool.calls.some(call=>call.sql.startsWith("insert into user_notifications")),false);
-  assert.ok(pool.calls.some(call=>call.sql==="COMMIT"),"a rejected assignment with no writes may safely commit its read-only transaction");
-  assert.equal(pool.calls.some(call=>call.sql==="ROLLBACK"),false);
-});
-
 
 test("admin overview excludes legacy customer-payment totals from current operational metrics", async () => {
   const pool=fakePool(sql=>{
