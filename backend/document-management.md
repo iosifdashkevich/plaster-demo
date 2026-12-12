@@ -6,7 +6,7 @@ The document registry, tenant access policy, private S3-compatible storage adapt
 
 Eligible files are automatically copied to their deterministic private `documents/{documentId}/{versionId}` key, marked available in PostgreSQL, and made downloadable only through authenticated role/tenant checks. There is no mandatory administrator review or publish step. An administrator can block access to an individual document in exceptional cases; the action is audited and can be reversed by an administrator. A block prevents partner/company access but preserves administrator access for investigation.
 
-**Production remains fail-closed.** Runtime storage is still disabled until the private Yandex bucket, least-privilege credentials, backend secrets and live storage checks are approved. No malware scanning service is configured. The migrations are unapplied; do not send real personal data or production files to this branch.
+**Production remains fail-closed.** Runtime storage is still disabled until the private Selectel S3 bucket, least-privilege credentials, backend secrets and live storage checks are approved. No malware scanning service is configured. The migrations are unapplied; do not send real personal data or production files to this branch.
 
 ## Document categories
 
@@ -52,7 +52,7 @@ The system does not expose public URLs. `not_scanned` is never renamed to `clean
 - Administrators can block or restore participant access to an individual document. The optional reason is encrypted before persistence; the immutable audit log records `document.access_blocked` or `document.access_unblocked`.
 - Administrators retain access to blocked files for investigation.
 - The old review/publish API routes remain for compatibility with historical records during this draft transition, but the current cabinet no longer presents them as required workflow steps. New eligible uploads use automatic release.
-- The completion endpoint attempts to delete the quarantine source after the published copy is committed. The Yandex adapter blocks every DeleteObject call unless `DOCUMENT_STORAGE_VERSIONING_MODE=disabled` is explicitly configured, covering immediate cleanup, compatibility routes and the standalone cleanup job. If deletion or its database acknowledgement fails, the one-shot cleanup job can retry under the same per-version lock and records an audit event after success. The job is not scheduled or enabled in production. Before any cleanup run, an operator must verify that bucket versioning is disabled in the Yandex console. This guard exists because S3 DeleteObject on a versioned bucket may create only a delete marker rather than physically remove the prior object version.
+- The completion endpoint attempts to delete the quarantine source after the published copy is committed. The selected Selectel S3 adapter blocks every DeleteObject call unless `DOCUMENT_STORAGE_VERSIONING_MODE=disabled` is explicitly configured, covering immediate cleanup, compatibility routes and the standalone cleanup job. If deletion or its database acknowledgement fails, the one-shot cleanup job can retry under the same per-version lock and records an audit event after success. The job is not scheduled or enabled in production. Before any cleanup run, an operator must verify that bucket versioning is disabled in the Selectel console. This guard exists because S3 DeleteObject on a versioned bucket may create only a delete marker rather than physically remove the prior object version.
 
 ## API endpoints
 
