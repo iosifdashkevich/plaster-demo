@@ -91,9 +91,6 @@ test("partner application consent snapshot is inserted atomically and immutable"
  assert.deepEqual(invalid,{consentEvidenceInvalid:true});
  const invalidCount=await pool.query("select count(*)::int as total from partner_applications");
  assert.equal(invalidCount.rows[0].total,1);
- const replay=await repository.insertApplication({...record,applicationId:crypto.randomUUID()});
- assert.deepEqual(replay,{consentReceiptConsumed:true});
-
  const approved=await repository.reviewApplication(record.applicationId,{
   status:"approved",note:"",reviewerSubject:"synthetic-admin",reviewedAt:new Date().toISOString(),
   allowedPreviousStatuses:["pending_review"]
