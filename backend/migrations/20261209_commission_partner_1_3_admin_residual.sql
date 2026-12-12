@@ -63,7 +63,7 @@ create trigger commission_terms_admin_residual_guard
 before insert or update on deal_commission_terms
 for each row execute function enforce_commission_admin_residual();
 
--- All existing partner rates were within the former 1–2% range, so this is safe to validate.
+-- Validate the new 1–3% range against every existing row; PostgreSQL aborts if any row violates it.
 alter table deal_commission_terms validate constraint deal_commission_partner_range_check;
 
 commit;
