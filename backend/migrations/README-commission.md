@@ -10,7 +10,7 @@ The commission feature is additive and uses the existing API and PostgreSQL data
 2. Open its SQL/query console.
 3. If the commission tables do not exist yet, run `backend/migrations/2026-12-08-commission-split.sql` first.
 4. Run `backend/migrations/20261209_lead_contract_clearance.sql` after the initial commission-split migration. It creates the `lead_contract_clearances` table required to verify both signed agreements before company disclosure, and normalizes the commission-term constraints before the partner-residual formula migration.
-4. Run `backend/migrations/2026-12-08-approved-estimate-contract-base.sql` to synchronize existing contract amounts with their approved commission estimates. Review the commented preview query first.
+5. Run `backend/migrations/2026-12-08-approved-estimate-contract-base.sql` to synchronize existing contract amounts with their approved commission estimates. Review the commented preview query first.
 6. Run `backend/migrations/20261209_commission_partner_1_3_admin_residual.sql` to migrate the historical commission formula and allocate the pool remainder to the platform.
 7. Run `backend/migrations/20261210_platform_remainder_commission.sql` if it has not already been applied.
 8. Run `backend/migrations/20261210_user_notifications.sql` if it has not already been applied.
