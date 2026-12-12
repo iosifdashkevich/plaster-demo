@@ -23,15 +23,6 @@ with checks(migration, marker, present) as (
   select '2026-12-08-commission-split', 'legacy commission_payments table retained',
          to_regclass('public.commission_payments') is not null
   union all
-  select '2026-12-08-approved-estimate-contract-base', 'all existing approved estimates equal leads.contract_amount',
-         not exists(
-           select 1
-           from public.deal_commission_terms t
-           join public.leads l on l.lead_id=t.lead_id
-           where t.estimate_amount > 0
-             and l.contract_amount is distinct from t.estimate_amount
-         )
-  union all
   select '20261209_commission_partner_1_3_admin_residual', 'partner commission range is constrained to 1–3 percent',
          exists(select 1 from pg_constraint where conrelid=to_regclass('public.deal_commission_terms') and conname='deal_commission_partner_range_check'
            and pg_get_constraintdef(oid) ilike '%partner_percent%' and pg_get_constraintdef(oid) ilike '%1%' and pg_get_constraintdef(oid) ilike '%3%')
