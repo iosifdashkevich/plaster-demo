@@ -1289,3 +1289,66 @@ test("consent evidence reads verify the decrypted snapshot against its stored SH
   assert.equal(adminRecords[0].integrityError,true);
   assert.equal(adminRecords[0].textSnapshot,null);
 });
+
+
+test("company and partner tenant queries stop exposing lead data and files after required consent is revoked", async () => {
+  const pool=fakePool(()=>({rowCount:0,rows:[]}));
+  const repository=createPostgresRepository({pool,security});
+  await repository.listCompanyLeads("company-1",{limit:25,offset:0});
+  await repository.listCompanyDocuments("company-1",{includeLeadDocuments:true,limit:25,offset:0});
+  await repository.listPartnerDocuments("partner-1",{limit:25,offset:0});
+  await repository.getDocumentUploadIntent({documentId:"doc-1",versionId:"version-1",actorRole:"company",tenantId:"company-1",userId:"company-user"});
+  await repository.getDocumentUploadIntent({documentId:"doc-2",versionId:"version-2",actorRole:"partner",tenantId:"partner-1",userId:"partner-user"});
+  await repository.getDocumentDownloadIntent({documentId:"doc-1",versionId:"version-1",actorRole:"company",companyId:"company-1"});
+  await repository.getDocumentDownloadIntent({documentId:"doc-2",versionId:"version-2",actorRole:"partner",partnerId:"partner-1"});
+  const leadList=pool.calls.find(call=>call.sql.includes("from leads l where l.company_id=$1"));
+  assert.ok(leadList.sql.includes("cp.purpose='client_processing' and cp.status='active'"));
+  assert.ok(leadList.sql.includes("ct.purpose='company_transfer'"));
+  assert.ok(leadList.sql.includes("ct.verification_method='email_otp'"));
+  const companyDocs=pool.calls.find(call=>call.sql.includes("from documents d")&&call.sql.includes("d.company_id=$1"));
+  assert.ok(companyDocs.sql.includes("cp.purpose='client_processing' and cp.status='active'"));
+  assert.ok(companyDocs.sql.includes("ct.purpose='company_transfer'"));
+  const partnerDocs=pool.calls.find(call=>call.sql.includes("from documents d")&&call.sql.includes("d.partner_id=$1"));
+  assert.ok(partnerDocs.sql.includes("cp.purpose='client_processing' and cp.status='active'"));
+  const uploadCompany=pool.calls.find(call=>call.sql.includes("d.company_id=$3"));
+  assert.ok(uploadCompany.sql.includes("ct.purpose='company_transfer'"));
+  const uploadPartner=pool.calls.find(call=>call.sql.includes("d.partner_id=$3"));
+  assert.ok(uploadPartner.sql.includes("cp.purpose='client_processing'"));
+  const companyDownload=pool.calls.find(call=>call.sql.includes("d.company_id=$5"));
+  assert.ok(companyDownload.sql.includes("ct.purpose='company_transfer'"));
+  const partnerDownload=pool.calls.find(call=>call.sql.includes("d.partner_id=$4"));
+  assert.ok(partnerDownload.sql.includes("cp.purpose='client_processing'"));
+});
+
+test("company document access grant rechecks both active client consents", async () => {
+  const pool=fakePool(()=>({rowCount:0,rows:[]}));
+  const repository=createPostgresRepository({pool,security});
+  const result=await repository.recordDocumentAccessGrant({documentId:"doc-1",versionId:"version-1",
+    actorSubject:"company-user",actorRole:"company",companyId:"company-1",grantedAt:"2026-12-12T10:00:00.000Z"});
+  assert.deepEqual(result,{notFound:true});
+  const guard=pool.calls.find(call=>call.sql.includes("select d.document_id,v.document_version_id"));
+  assert.ok(guard.sql.includes("cp.purpose='client_processing' and cp.status='active'"));
+  assert.ok(guard.sql.includes("ct.purpose='company_transfer'"));
+  assert.ok(guard.sql.includes("ct.verification_method='email_otp'"));
+});
+
+test("client consent revocation notifies active assigned company accounts in the same transaction", async () => {
+  const pool=fakePool(sql=>{
+    if(sql.startsWith("select r.consent_id,r.consumed_at,c.lead_id"))
+      return {rowCount:1,rows:[{consent_id:"consent-1",consumed_at:null,lead_id:"lead-1",
+        purpose:"client_processing",company_id:null,status:"active",assigned_company_id:"company-1"}]};
+    return {rowCount:1,rows:[]};
+  });
+  const repository=createPostgresRepository({pool,security});
+  const result=await repository.revokeConsent("token-hash","2026-12-12T10:00:00.000Z");
+  assert.equal(result.revoked,true);
+  assert.equal(result.notifiedCompany,true);
+  const notification=pool.calls.find(call=>call.sql.includes("insert into user_notifications"));
+  assert.ok(notification);
+  assert.ok(notification.sql.includes("u.role='company' and u.company_id=$2 and u.active=true"));
+  assert.ok(notification.sql.includes("on conflict (dedupe_key) do nothing"));
+  assert.deepEqual(notification.params,["lead-1","company-1","2026-12-12T10:00:00.000Z"]);
+  assert.ok(pool.calls.findIndex(call=>call.sql.includes("update consent_records set status='revoked'"))<
+    pool.calls.findIndex(call=>call.sql.includes("insert into user_notifications")));
+  assert.ok(pool.calls.some(call=>call.sql==="COMMIT"));
+});
