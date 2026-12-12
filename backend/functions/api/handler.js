@@ -1315,8 +1315,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
             return response(422, { error: "DOCUMENT_UPLOAD_REJECTED" }, origin);
           if (typeof repository.getDocumentPublicationIntent !== "function" ||
               typeof repository.markDocumentVersionAvailable !== "function" ||
-              typeof storage.promoteQuarantinedObject !== "function" ||
-              typeof storage.deleteObject !== "function")
+              typeof storage.promoteQuarantinedObject !== "function")
             return response(503, { error: "DOCUMENT_AUTO_RELEASE_NOT_CONFIGURED" }, origin);
 
           let publication;
@@ -1530,8 +1529,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
       if (method === "POST" && documentPublishMatch) {
         const principal = await auth?.requireAdmin?.(event);
         if (!principal?.userId) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
-        if (storage?.enabled !== true || typeof storage.promoteQuarantinedObject !== "function" ||
-            typeof storage.deleteObject !== "function")
+        if (storage?.enabled !== true || typeof storage.promoteQuarantinedObject !== "function")
           return response(503, { error: "DOCUMENT_STORAGE_NOT_CONFIGURED" }, origin);
         if (typeof repository.withDocumentPublicationLock !== "function" ||
             typeof repository.getDocumentPublicationIntent !== "function" ||
