@@ -2004,12 +2004,23 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     }
     return withTransaction(async client => {
       const current=await client.query(
-        `select d.document_id,v.document_version_id,v.upload_status,v.scan_status
+        `select d.document_id,d.lead_id,d.company_id,d.category,v.document_version_id,v.upload_status,v.scan_status
          from documents d join document_versions v on v.document_id=d.document_id
          where d.document_id=$1 and v.document_version_id=$2 for update of d,v`,
         [documentId,versionId]
       );
       if(!current.rowCount)return {notFound:true};
+      const uploadDocument=current.rows[0];
+      if(uploadDocument.lead_id){
+        const consentRows=await client.query(
+          "select purpose from consent_records where lead_id=$1 and status='active' and ((purpose='client_processing' and company_id is null) or (purpose='company_transfer' and company_id=$2 and verification_method='email_otp')) for share",
+          [uploadDocument.lead_id,uploadDocument.company_id]
+        );
+        const purposes=new Set(consentRows.rows.map(row=>row.purpose));
+        if(!purposes.has("client_processing") ||
+           (uploadDocument.category!=="partner_source_material" && !purposes.has("company_transfer")))
+          return {consentRevoked:true};
+      }
       if(["quarantined","available"].includes(current.rows[0].upload_status))
         return {completed:true,alreadyCompleted:true,scanStatus:current.rows[0].scan_status};
       if(current.rows[0].upload_status!=="pending_upload")return {conflict:true};
@@ -2184,10 +2195,15 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
 
   async function getDocumentPublicationIntent({documentId,versionId}={}) {
     const result=await pool.query(
-      `select d.document_id,v.document_version_id,v.storage_key,v.published_storage_key,
+      `select d.document_id,d.lead_id,d.company_id,d.category,v.document_version_id,v.storage_key,v.published_storage_key,
               v.byte_size,v.sha256_hex,v.upload_status,v.scan_status,v.review_status
        from documents d join document_versions v on v.document_id=d.document_id
        where d.document_id=$1 and v.document_version_id=$2 and d.deleted_at is null
+         and (d.lead_id is null or (
+           exists(select 1 from consent_records cp where cp.lead_id=d.lead_id and cp.purpose='client_processing' and cp.status='active')
+           and (d.category='partner_source_material' or exists(select 1 from consent_records ct where ct.lead_id=d.lead_id
+             and ct.purpose='company_transfer' and ct.company_id=d.company_id and ct.status='active' and ct.verification_method='email_otp'))
+         ))
        limit 1`,
       [documentId,versionId]
     );
@@ -2211,7 +2227,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       throw new Error("DOCUMENT_PUBLICATION_INPUT_INVALID");
     return withTransaction(async client=>{
       const current=await client.query(
-        `select v.upload_status,v.scan_status,v.review_status,v.published_storage_key
+        `select d.lead_id,d.company_id,d.category,v.upload_status,v.scan_status,v.review_status,v.published_storage_key
          from documents d join document_versions v on v.document_id=d.document_id
          where d.document_id=$1 and v.document_version_id=$2 and d.deleted_at is null
          for update of d,v`,
@@ -2219,6 +2235,16 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       );
       if(!current.rowCount)return {notFound:true};
       const row=current.rows[0];
+      if(row.lead_id){
+        const consentRows=await client.query(
+          "select purpose from consent_records where lead_id=$1 and status='active' and ((purpose='client_processing' and company_id is null) or (purpose='company_transfer' and company_id=$2 and verification_method='email_otp')) for share",
+          [row.lead_id,row.company_id]
+        );
+        const purposes=new Set(consentRows.rows.map(item=>item.purpose));
+        if(!purposes.has("client_processing") ||
+           (row.category!=="partner_source_material" && !purposes.has("company_transfer")))
+          return {consentRevoked:true};
+      }
       if(row.upload_status==="available" && row.published_storage_key===publishedStorageKey)
         return {published:true,alreadyPublished:true,publishedAt};
       if(row.upload_status!=="quarantined" || !["clean","not_scanned"].includes(row.scan_status) || row.review_status!=="approved")
