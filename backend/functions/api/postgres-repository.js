@@ -1136,9 +1136,22 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     const where = status ? "where status=$1" : "";
     const args = status ? [status,limit,offset] : [limit,offset];
     const lim = status ? "$2" : "$1", off = status ? "$3" : "$2";
-    const rows = await pool.query(
-      `select application_id,name_cipher,contact_cipher,city,role,company_cipher,comment_cipher,status,created_at,consent_at,consent_version
-       from partner_applications ${where} order by created_at desc limit ${lim} offset ${off}`, args);
+    let rows;
+    try{
+      rows=await pool.query(
+        `select a.application_id,a.name_cipher,a.contact_cipher,a.city,a.role,a.company_cipher,a.comment_cipher,a.status,a.created_at,a.consent_at,a.consent_version,
+          exists(select 1 from partner_application_consent_records pc
+            where pc.application_id=a.application_id and pc.text_version=a.consent_version
+              and pc.checkbox_checked=true) as has_consent_evidence
+         from partner_applications a ${where.replaceAll("status","a.status")} order by a.created_at desc limit ${lim} offset ${off}`,args
+      );
+    }catch(error){
+      if(error?.code!=="42P01")throw error;
+      rows=await pool.query(
+        `select application_id,name_cipher,contact_cipher,city,role,company_cipher,comment_cipher,status,created_at,consent_at,consent_version
+         from partner_applications ${where} order by created_at desc limit ${lim} offset ${off}`,args
+      );
+    }
     const count = await pool.query(`select count(*)::int as total from partner_applications ${where}`, status ? [status] : []);
     return { items: rows.rows.map(row => {
       const name = decryptForDisplay(row.name_cipher);
@@ -1149,7 +1162,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         applicationId: row.application_id, name: name.value, contact: contact.value,
         city: row.city, role: row.role, company: company.value, comment: comment.value,
         dataUnavailable: name.unavailable || contact.unavailable || company.unavailable || comment.unavailable,
-        status: row.status, createdAt: iso(row.created_at), consentAt: iso(row.consent_at), consentVersion: row.consent_version
+        status: row.status, createdAt: iso(row.created_at), consentAt: iso(row.consent_at), consentVersion: row.consent_version, hasConsentEvidence: row.has_consent_evidence===true
       };
     }), total: count.rows[0].total };
   }
