@@ -2164,6 +2164,75 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     });
   }
 
+  async function enqueueOrphanedPublishedObject({documentId,versionId,objectKey,actorSubject,createdAt=clock()}={}) {
+    const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    if(!uuid.test(String(documentId||""))||!uuid.test(String(versionId||""))||
+       objectKey!==`documents/${documentId}/${versionId}`||
+       typeof actorSubject!=="string"||!actorSubject.trim()||actorSubject.length>200)
+      throw new Error("DOCUMENT_ORPHAN_CLEANUP_INPUT_INVALID");
+    const result=await pool.query(
+      `insert into document_storage_cleanup_queue(object_key,document_id,document_version_id,reason,created_by,created_at)
+       values($1,$2,$3,'publication_denied_after_copy',$4,$5)
+       on conflict(object_key) do update set updated_at=excluded.updated_at
+       where document_storage_cleanup_queue.status='pending'
+       returning object_key,status`,
+      [objectKey,documentId,versionId,actorSubject,createdAt]
+    );
+    return {queued:result.rowCount===1,alreadyQueued:result.rowCount===1};
+  }
+
+  async function listPendingOrphanedPublishedObjects({limit=100}={}) {
+    const safeLimit=Math.min(Math.max(Number.parseInt(limit,10)||100,1),500);
+    const result=await pool.query(
+      `select object_key,document_id,document_version_id
+       from document_storage_cleanup_queue where status='pending'
+       order by created_at asc limit $1`,[safeLimit]
+    );
+    return result.rows.map(row=>({objectKey:row.object_key,documentId:row.document_id,versionId:row.document_version_id}));
+  }
+
+  async function getPendingOrphanedPublishedObject({documentId,versionId,objectKey}={}) {
+    const result=await pool.query(
+      `select object_key,document_id,document_version_id
+       from document_storage_cleanup_queue
+       where document_id=$1 and document_version_id=$2 and object_key=$3 and status='pending'
+       limit 1`,[documentId,versionId,objectKey]
+    );
+    const row=result.rows[0];
+    return row?{objectKey:row.object_key,documentId:row.document_id,versionId:row.document_version_id}:null;
+  }
+
+  async function recordOrphanedPublishedObjectCleanupFailure({objectKey,errorCode,attemptedAt=clock()}={}) {
+    const safeCode=/^[A-Z0-9_]{1,80}$/.test(String(errorCode||""))?errorCode:"DOCUMENT_CLEANUP_FAILED";
+    const result=await pool.query(
+      `update document_storage_cleanup_queue
+       set attempts=attempts+1,last_error_code=$2,updated_at=$3
+       where object_key=$1 and status='pending' returning object_key`,
+      [objectKey,safeCode,attemptedAt]
+    );
+    return {recorded:result.rowCount===1};
+  }
+
+  async function markOrphanedPublishedObjectCleaned({objectKey,actorSubject,cleanedAt=clock()}={}) {
+    if(typeof actorSubject!=="string"||!actorSubject.trim()||actorSubject.length>200)
+      throw new Error("DOCUMENT_CLEANUP_ACTOR_INVALID");
+    return withTransaction(async client=>{
+      const result=await client.query(
+        `update document_storage_cleanup_queue
+         set status='deleted',deleted_at=$3,updated_at=$3
+         where object_key=$1 and status='pending'
+         returning document_id,document_version_id`,
+        [objectKey,actorSubject,cleanedAt]
+      );
+      if(!result.rowCount) {
+        const existing=await client.query(
+          "select status from document_storage_cleanup_queue where object_key=$1",[objectKey]);
+        return {cleaned:existing.rows[0]?.status==="deleted",alreadyCleaned:existing.rows[0]?.status==="deleted"};
+      }
+      return {cleaned:true,alreadyCleaned:false};
+    });
+  }
+
   async function withDocumentPublicationLock({documentId,versionId}={}, operation) {
     if(typeof documentId!=="string"||!documentId||typeof versionId!=="string"||!versionId||typeof operation!=="function")
       throw new Error("DOCUMENT_PUBLICATION_LOCK_INPUT_INVALID");
