@@ -109,7 +109,7 @@ export BOOTSTRAP_ADMIN_PHONE='+79991234567'
 export BOOTSTRAP_ADMIN_PASSWORD='use-a-unique-password-at-least-12-characters'
 export NOTISEND_API_TOKEN='...'
 export NOTISEND_FROM_EMAIL='security@your-verified-obektika-domain'
-export NOTISEND_PAYMENT_MODE='credit' # choose the billing mode approved in NotiSend
+export NOTISEND_PAYMENT_MODE='subscriber' # free tier: recipients count toward the 200-contact limit; confirm account tariff
 # Set only after https://obektika.ru/account.html is publicly available (HTTP 200)
 export APP_PUBLIC_URL='https://obektika.ru'
 npm run bootstrap-admin
