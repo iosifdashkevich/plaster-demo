@@ -71,7 +71,7 @@ Admin can reissue a lost/expired link with `POST /admin/applications/{applicatio
 
 ## Company handoff and attribution
 1. Admin reviews a lead and approves it.
-2. Admin selects an active company and explicitly transfers the approved lead. The repository refuses transfer unless the partner attestation version is partner-referral-consent-v2 and a timestamp is present. This technical check does not itself verify that the client gave consent; the operator must separately verify and retain evidence before transfer.
+2. Admin selects an active company and explicitly transfers the approved lead. New referrals use partner-referral-consent-v3, which records the partner's attestation that the client separately consented to OBEKTIKA processing only. Legacy partner-referral-consent-v2 records remain readable for historical continuity. The repository refuses transfer unless the row has either accepted version and a timestamp is present; the authenticated administrator must additionally attest to checking a separate consent naming the selected company and provide an audit reference. This technical check does not itself verify that the client gave consent; the operator must separately verify and retain evidence before transfer.
 3. The transaction locks the lead, assigns company_id and timestamp, changes status to transferred, and appends status and audit records. Partner attribution remains the original partner_id.
 4. The assigned company sees the lead's client contact in its separate cabinet and may accept it into work or decline it with a reason.
 5. The company cannot reassign the lead, alter partner attribution, delete the lead, access another company's leads, or set reward rates.
