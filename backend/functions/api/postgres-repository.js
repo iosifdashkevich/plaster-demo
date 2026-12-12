@@ -257,13 +257,13 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
 
       const insertedConsent=await client.query(
         `insert into consent_records(consent_id,request_id,lead_id,purpose,company_id,company_snapshot,
-           subject_name_cipher,subject_phone_cipher,subject_email_cipher,subject_phone_hash,text_version,template_sha256,text_sha256,text_snapshot,
+           subject_name_cipher,subject_phone_cipher,subject_email_cipher,subject_phone_hash,text_version,template_sha256,text_sha256,text_snapshot_cipher,
            granted_at,capture_method,verification_method,status)
          values($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11,$12,$13,$14,$15,'client_one_time_link','link_possession','active')
          returning consent_id`,
         [record.consentId,request.request_id,leadId,request.purpose,request.company_id||null,
          companySnapshot?JSON.stringify(companySnapshot):null,subjectNameCipher,subjectPhoneCipher,subjectEmailCipher,subjectPhoneHash,
-         request.text_version,request.template_sha256.trim(),record.textSha256,record.textSnapshot,record.grantedAt]);
+         request.text_version,request.template_sha256.trim(),record.textSha256,record.textSnapshotCipher,record.grantedAt]);
       await client.query("insert into consent_events(consent_id,actor_subject,event_type,details,created_at) values($1,'client_consent_link','consent.granted',$2::jsonb,$3)",
         [insertedConsent.rows[0].consent_id,JSON.stringify({purpose:request.purpose,companyId:request.company_id||null,requestId:request.request_id,verificationMethod:"link_possession"}),record.grantedAt]);
       await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values('client_consent_link','consent.granted','consent',$1,$2::jsonb)",
