@@ -26,9 +26,16 @@ test("production migration inspection rejects disabled, miswired, or incorrectly
     assert.ok(migrationInventory.includes(fn), "inspection must verify " + fn);
     assert.ok(migrationInventory.includes(event), "inspection must verify event " + event);
   }
+  for (const marker of ["COMMISSION_RECEIPT_COMPANY_MISMATCH","COMMISSION_RECEIPTS_EXCEED_POOL",
+    "PARTNER_DISTRIBUTIONS_EXCEED_ENTITLEMENT","PARTNER_DISTRIBUTIONS_EXCEED_RECEIVED_COMMISSION",
+    "COMMISSION_LEDGER_IMMUTABLE","COMMISSION_TERMS_LOCKED_AFTER_FINANCIAL_EVENT"])
+    assert.ok(migrationInventory.includes(marker), "inspection must verify guard body marker " + marker);
+  // Seven entries are checked above; the exact count protects against accidentally omitting a guard.
   assert.equal(migrationInventory.split("t.tgenabled in ('O','A')").length - 1, 7,
     "all seven financial guards must be enabled for normal or always execution");
 });
+
+
 
 test("company commission receipts and partner distributions are separate immutable ledgers", () => {
   assert.match(migration,/create table if not exists company_commission_receipts/i);

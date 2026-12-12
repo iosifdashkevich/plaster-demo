@@ -150,6 +150,10 @@ test("partner commission settlement fails closed when any database ledger guard 
     assert.ok(readiness.sql.includes(guardFunction), "readiness must verify trigger function "+guardFunction);
   assert.ok(readiness.sql.includes("t.tgenabled in ('O','A')"), "only origin/always enabled database triggers may satisfy readiness");
   assert.ok(readiness.sql.includes("pg_get_triggerdef(t.oid)"), "trigger event definitions must be verified");
+  for(const bodyMarker of ["COMMISSION_RECEIPT_COMPANY_MISMATCH","COMMISSION_RECEIPTS_EXCEED_POOL",
+    "PARTNER_DISTRIBUTIONS_EXCEED_ENTITLEMENT","PARTNER_DISTRIBUTIONS_EXCEED_RECEIVED_COMMISSION",
+    "COMMISSION_LEDGER_IMMUTABLE","COMMISSION_TERMS_LOCKED_AFTER_FINANCIAL_EVENT"])
+    assert.ok(readiness.sql.includes(bodyMarker), "readiness must verify guard body marker "+bodyMarker);
 });
 
 test("document publication lock uses a session advisory lock and always releases it", async () => {

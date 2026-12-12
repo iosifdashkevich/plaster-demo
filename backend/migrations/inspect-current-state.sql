@@ -160,24 +160,24 @@ with checks(migration, marker, present) as (
   select '20261229_company_commission_settlement_ledgers', 'company receipt insert guard trigger',
          exists(select 1 from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relname='company_commission_receipts' and t.tgname='company_commission_receipt_insert_guard' and not t.tgisinternal and t.tgenabled in ('O','A')
             and t.tgfoid=(select p.oid from pg_proc p join pg_namespace pn on pn.oid=p.pronamespace where pn.nspname='public' and p.proname='guard_company_commission_receipt_insert')
-            and pg_get_triggerdef(t.oid) ilike '%BEFORE INSERT%')
+            and pg_get_triggerdef(t.oid) ilike '%BEFORE INSERT%' and exists(select 1 from pg_proc fp where fp.oid=t.tgfoid and position('COMMISSION_RECEIPT_COMPANY_MISMATCH' in pg_get_functiondef(fp.oid))>0) and exists(select 1 from pg_proc fp where fp.oid=t.tgfoid and position('COMMISSION_RECEIPTS_EXCEED_POOL' in pg_get_functiondef(fp.oid))>0))
   union all
   select '20261229_company_commission_settlement_ledgers', 'partner distribution insert guard trigger',
          exists(select 1 from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relname='partner_commission_distributions' and t.tgname='partner_commission_distribution_insert_guard' and not t.tgisinternal and t.tgenabled in ('O','A')
             and t.tgfoid=(select p.oid from pg_proc p join pg_namespace pn on pn.oid=p.pronamespace where pn.nspname='public' and p.proname='guard_partner_commission_distribution_insert')
-            and pg_get_triggerdef(t.oid) ilike '%BEFORE INSERT%')
+            and pg_get_triggerdef(t.oid) ilike '%BEFORE INSERT%' and exists(select 1 from pg_proc fp where fp.oid=t.tgfoid and position('PARTNER_DISTRIBUTIONS_EXCEED_ENTITLEMENT' in pg_get_functiondef(fp.oid))>0) and exists(select 1 from pg_proc fp where fp.oid=t.tgfoid and position('PARTNER_DISTRIBUTIONS_EXCEED_RECEIVED_COMMISSION' in pg_get_functiondef(fp.oid))>0))
   union all
   select '20261229_company_commission_settlement_ledgers', 'company_commission_receipt_immutable trigger',
          exists(select 1 from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace
            where n.nspname='public' and c.relname='company_commission_receipts' and t.tgname='company_commission_receipt_immutable' and not t.tgisinternal
              and t.tgenabled in ('O','A') and t.tgfoid=(select p.oid from pg_proc p join pg_namespace pn on pn.oid=p.pronamespace where pn.nspname='public' and p.proname='prevent_company_commission_ledger_mutation')
-             and pg_get_triggerdef(t.oid) ilike '%BEFORE UPDATE OR DELETE%')
+             and pg_get_triggerdef(t.oid) ilike '%BEFORE UPDATE OR DELETE%' and exists(select 1 from pg_proc fp where fp.oid=t.tgfoid and position('COMMISSION_LEDGER_IMMUTABLE' in pg_get_functiondef(fp.oid))>0))
   union all
   select '20261229_company_commission_settlement_ledgers', 'partner_commission_distribution_immutable trigger',
          exists(select 1 from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace
            where n.nspname='public' and c.relname='partner_commission_distributions' and t.tgname='partner_commission_distribution_immutable' and not t.tgisinternal
              and t.tgenabled in ('O','A') and t.tgfoid=(select p.oid from pg_proc p join pg_namespace pn on pn.oid=p.pronamespace where pn.nspname='public' and p.proname='prevent_company_commission_ledger_mutation')
-             and pg_get_triggerdef(t.oid) ilike '%BEFORE UPDATE OR DELETE%')
+             and pg_get_triggerdef(t.oid) ilike '%BEFORE UPDATE OR DELETE%' and exists(select 1 from pg_proc fp where fp.oid=t.tgfoid and position('COMMISSION_LEDGER_IMMUTABLE' in pg_get_functiondef(fp.oid))>0))
   union all
   select '20261229_company_commission_settlement_ledgers', 'company commission balance view',
          to_regclass('public.company_commission_balance_by_lead') is not null
@@ -186,13 +186,13 @@ with checks(migration, marker, present) as (
          exists(select 1 from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace
            where n.nspname='public' and c.relname='company_commission_receipts' and t.tgname='company_commission_receipt_no_truncate' and not t.tgisinternal and t.tgenabled in ('O','A')
             and t.tgfoid=(select p.oid from pg_proc p join pg_namespace pn on pn.oid=p.pronamespace where pn.nspname='public' and p.proname='prevent_company_commission_ledger_mutation')
-            and pg_get_triggerdef(t.oid) ilike '%BEFORE TRUNCATE%')
+            and pg_get_triggerdef(t.oid) ilike '%BEFORE TRUNCATE%' and exists(select 1 from pg_proc fp where fp.oid=t.tgfoid and position('COMMISSION_LEDGER_IMMUTABLE' in pg_get_functiondef(fp.oid))>0))
   union all
   select '20261229_company_commission_settlement_ledgers', 'partner distribution TRUNCATE guard trigger',
          exists(select 1 from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace
            where n.nspname='public' and c.relname='partner_commission_distributions' and t.tgname='partner_commission_distribution_no_truncate' and not t.tgisinternal and t.tgenabled in ('O','A')
             and t.tgfoid=(select p.oid from pg_proc p join pg_namespace pn on pn.oid=p.pronamespace where pn.nspname='public' and p.proname='prevent_company_commission_ledger_mutation')
-            and pg_get_triggerdef(t.oid) ilike '%BEFORE TRUNCATE%')
+            and pg_get_triggerdef(t.oid) ilike '%BEFORE TRUNCATE%' and exists(select 1 from pg_proc fp where fp.oid=t.tgfoid and position('COMMISSION_LEDGER_IMMUTABLE' in pg_get_functiondef(fp.oid))>0))
   union all
   select '20261231_commission_pool_5_8', 'approved total pool 5–8 percent constraint',
          exists(select 1 from pg_constraint where conrelid=to_regclass('public.deal_commission_terms') and conname='deal_commission_pool_percent_5_8_check' and pg_get_constraintdef(oid) ilike '%5%' and pg_get_constraintdef(oid) ilike '%8%')
@@ -208,7 +208,7 @@ with checks(migration, marker, present) as (
          exists(select 1 from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace
            where n.nspname='public' and c.relname='deal_commission_terms' and t.tgname='commission_terms_after_payment_guard' and not t.tgisinternal and t.tgenabled in ('O','A')
             and t.tgfoid=(select p.oid from pg_proc p join pg_namespace pn on pn.oid=p.pronamespace where pn.nspname='public' and p.proname='protect_commission_terms_after_payment')
-            and pg_get_triggerdef(t.oid) ilike '%BEFORE UPDATE%')
+            and pg_get_triggerdef(t.oid) ilike '%BEFORE UPDATE%' and exists(select 1 from pg_proc fp where fp.oid=t.tgfoid and position('COMMISSION_TERMS_LOCKED_AFTER_FINANCIAL_EVENT' in pg_get_functiondef(fp.oid))>0))
   union all
   select '20261212_client_electronic_consent_registry', 'consent registry tables exist',
          to_regclass('public.consent_text_versions') is not null
