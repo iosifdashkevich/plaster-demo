@@ -764,7 +764,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     });
   }
 
-  async function assignLeadToCompany(leadId, companyId, { actorSubject, assignedAt }) {
+  async function assignLeadToCompany(leadId, companyId, { actorSubject, assignedAt, consentEvidenceConfirmed = false, consentEvidenceReference = "" }) {
     return withTransaction(async client => {
       const company = await client.query("select company_id,inn,representative_verification_status from companies where company_id=$1 and status='active' for share",[companyId]);
       if (!company.rowCount) return { invalidCompany: true };
@@ -808,7 +808,12 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       await client.query("insert into lead_status_events(lead_id,old_status,new_status,actor_subject,created_at) values ($1,'approved','transferred',$2,$3)",
         [leadId,actorSubject,assignedAt]);
       await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values ($1,'lead.company_assigned','lead',$2,$3::jsonb)",
-        [actorSubject,leadId,JSON.stringify({ companyId, partnerId: row.partner_id, assignedAt })]);
+        [actorSubject,leadId,JSON.stringify({
+          companyId, partnerId: row.partner_id, assignedAt,
+          ...(consentEvidenceConfirmed === true && typeof consentEvidenceReference === "string" && consentEvidenceReference.trim().length >= 5
+            ? { clientConsentEvidenceConfirmed: true, consentEvidenceReference: consentEvidenceReference.trim() }
+            : {})
+        })]);
       await client.query(`insert into user_notifications
         (recipient_user_id,recipient_role,event_type,title,body,entity_type,entity_id,action_path,dedupe_key,created_at)
         select u.user_id,u.role,'lead.company_assigned',
