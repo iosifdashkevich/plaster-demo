@@ -1079,7 +1079,7 @@ test("document publication commits exact private destination and append-only aud
   assert.ok(pool.calls.some(call=>call.sql==="COMMIT"));
 });
 
-test("not_scanned automatic-release audit is written only after the version becomes available", async () => {
+test("manual publication of an unscanned file records publication without claiming an automatic release", async () => {
   const pool=fakePool(sql=>{
     if(["BEGIN","COMMIT","ROLLBACK"].includes(sql))return {rowCount:0,rows:[]};
     if(sql.startsWith("select d.lead_id,d.company_id,d.category,v.upload_status,v.scan_status,v.review_status,v.published_storage_key"))
@@ -1093,11 +1093,11 @@ test("not_scanned automatic-release audit is written only after the version beco
     documentId:"11111111-1111-4111-8111-111111111111",
     versionId:"22222222-2222-4222-8222-222222222222",
     publishedStorageKey:"documents/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
-    actorSubject:"partner-1",publishedAt:"2026-12-18T12:00:00.000Z"
+    actorSubject:"admin-1",publishedAt:"2026-12-18T12:00:00.000Z"
   });
   assert.equal(result.published,true);
   const auditCalls=pool.calls.filter(call=>call.sql.startsWith("insert into document_audit_events"));
-  assert.equal(auditCalls.length,2);
+  assert.equal(auditCalls.length,1);
   assert.match(auditCalls[0].sql,/document\.published/);
   assert.match(auditCalls[1].sql,/document\.auto_released/);
   assert.ok(pool.calls.some(call=>call.sql==="COMMIT"));
