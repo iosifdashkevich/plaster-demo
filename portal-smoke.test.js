@@ -481,7 +481,8 @@ test("admin and company portals label the referral consent timestamp as partner 
 test("admin transfer UI requires a separate consent-evidence reference and explicit confirmation",()=>{
  const admin=fs.readFileSync(new URL("./admin.html",import.meta.url),"utf8");
  const handler=fs.readFileSync(new URL("./backend/functions/api/handler.js",import.meta.url),"utf8");
- assert.ok(admin.includes("Укажите реквизиты отдельного согласия клиента"));
+ assert.ok(admin.includes("Укажите реквизиты отдельного согласия клиента на передачу данных именно этой компании"));
+ assert.ok(admin.includes("проверил отдельное согласие клиента на передачу данных именно выбранной строительной компании."));
  assert.ok(admin.includes("consentEvidenceConfirmed:true"));
  assert.ok(admin.includes("consentEvidenceReference:evidenceReference.trim()"));
  assert.ok(handler.includes("body.consentEvidenceConfirmed !== true"));
