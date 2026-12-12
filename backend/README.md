@@ -392,3 +392,11 @@ It requires the same backend-only PostgreSQL, PII encryption/HMAC, and configure
 - Company-transfer consent confirmation and assignment remain fail-closed. Do not set `verification_method='email_otp'` from request fields or from a test fixture in production code.
 - The implementation sequence is: mandatory client email in an approved consent-text version; purpose/lead/email-bound challenge; random short numeric code stored only as a keyed hash; short TTL and bounded attempts/resends; NotiSend delivery; atomic verify-and-consume; immutable consent evidence; PostgreSQL concurrency and abuse tests. Do not reuse account verification/reset tokens.
 - Keep all consent templates inactive and `PERSONAL_DATA_INTAKE_ENABLED=false` until legal approval, deployment pages, localization, infrastructure and security gates are closed.
+
+
+### Consent confirmation safety correction (12 Dec 2026)
+
+- Both `client_processing` and `company_transfer` confirmation endpoints now fail closed until an independently verified client email OTP exists.
+- Client-supplied flags such as `emailOtpVerified` or `verification_method='email_otp'` are ignored and cannot create consent evidence.
+- The PostgreSQL repository repeats the same guard, preventing bypass if a future route or handler calls it directly.
+- This intentionally disables consent confirmation even if the personal-data intake feature flag is accidentally enabled. Do not remove the guard until OTP verification and one-time consumption are performed in the same database transaction that writes the consent record.
