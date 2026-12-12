@@ -396,7 +396,7 @@ It requires the same backend-only PostgreSQL, PII encryption/HMAC, and configure
 
 ### Client consent OTP foundation (12 Dec 2026)
 
-- Added an additive challenge registry migration at `20261212_client_consent_email_otp_challenges.sql`. It stores only keyed email/code hashes, request/purpose and optional lead/company bindings, expiry, attempt/resend counters, and consumption/invalidation timestamps.
+- Added an additive challenge registry migration at `20261212_otp_client_consent_email_challenges.sql`. It stores only keyed email/code hashes, request/purpose and optional lead/company bindings, expiry, attempt/resend counters, and consumption/invalidation timestamps.
 - Added an isolated delivery service boundary in `client-consent-otp.js`: six-digit cryptographically generated codes, ten-minute TTL, domain-separated HMAC, neutral response shape, and challenge invalidation if NotiSend delivery fails or is ambiguous.
 - Added unit coverage for hash-only persistence payloads, normalization, purpose binding, anti-enumeration response shape, and failed delivery invalidation.
 - This is foundation code, NOT a completed or enabled OTP flow: PostgreSQL challenge repository methods, API issue/confirm routes, per-email/lead/IP rate limits, atomic challenge consumption inside consent persistence, resend serialization, concurrency/rollback integration tests and live delivery verification remain outstanding.
