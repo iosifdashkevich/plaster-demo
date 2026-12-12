@@ -20,7 +20,7 @@ function validUuid(value) { return typeof value === "string" && UUID_PATTERN.tes
 function validObjectKey(value, prefix) { if (typeof value !== "string") return false; const parts=value.split("/"); return parts.length===3 && parts[0]===prefix && validUuid(parts[1]) && validUuid(parts[2]); }
 function validateTtl(value, fallback=DEFAULT_UPLOAD_TTL_SECONDS) { const ttl=value??fallback; if(!Number.isInteger(ttl)||ttl<MIN_UPLOAD_TTL_SECONDS||ttl>MAX_UPLOAD_TTL_SECONDS) throw storageError("STORAGE_TTL_OUT_OF_RANGE"); return ttl; }
 
-/** Fail-closed adapter used until a private bucket, credentials and scanner are configured. */
+/** Fail-closed adapter used until private storage and backend credentials are configured. */
 export function createDisabledDocumentStorageAdapter(reason="STORAGE_NOT_CONFIGURED") {
   const unavailable=async()=>{throw storageError(reason);};
   return Object.freeze({enabled:false,createQuarantineUpload:unavailable,inspectQuarantineObject:unavailable,readQuarantineObject:unavailable,hashQuarantineObject:unavailable,promoteQuarantinedObject:unavailable,createPrivateDownloadUrl:unavailable,deleteObject:unavailable,deleteOrphanedPublishedObject:unavailable});
