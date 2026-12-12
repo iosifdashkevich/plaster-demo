@@ -41,9 +41,9 @@ test("PostgreSQL electronic consent migration is idempotent and enforces immutab
  const snapshot="Я, Тестовый Клиент, даю согласие.";
  await client.query(
   `insert into consent_records(consent_id,request_id,lead_id,purpose,subject_name_cipher,subject_phone_cipher,subject_phone_hash,
-   text_version,template_sha256,text_sha256,text_snapshot,granted_at,capture_method,verification_method)
+   text_version,template_sha256,text_sha256,text_snapshot_cipher,granted_at,capture_method,verification_method)
    values($1,$2,$3,'client_processing','enc:name','enc:phone','phone-hash',$4,$5,$6,$7,now(),'client_one_time_link','link_possession')`,
-  [consentId,requestId,leadId,template.rows[0].version,template.rows[0].sha256_hex,crypto.createHash("sha256").update(snapshot,"utf8").digest("hex"),snapshot]);
+  [consentId,requestId,leadId,template.rows[0].version,template.rows[0].sha256_hex,crypto.createHash("sha256").update(snapshot,"utf8").digest("hex"),"enc:"+snapshot]);
  await assert.rejects(client.query("update consent_records set text_snapshot='tampered' where consent_id=$1",[consentId]),/CONSENT_RECORD_IMMUTABLE/);
  await assert.rejects(client.query("delete from consent_records where consent_id=$1",[consentId]),/CONSENT_RECORD_DELETE_FORBIDDEN/);
  const eventId=crypto.randomUUID();
