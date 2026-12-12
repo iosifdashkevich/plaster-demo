@@ -46,12 +46,14 @@ test("PostgreSQL consent intake fails closed without OTP and persists only hashe
  await client.query(timestampGuard);
  const legalApprovalGate=await readFile(new URL("../../migrations/20261212_consent_templates_legal_approval_gate.sql",import.meta.url),"utf8");
  await client.query(legalApprovalGate);
+ const draftTemplates=await readFile(new URL("../../migrations/20261212_consent_templates_draft_v2.sql",import.meta.url),"utf8");
+ await client.query(draftTemplates);
  const singleActiveCompanyConsentMigration=await readFile(new URL("../../migrations/20261212_single_active_company_transfer_consent.sql",import.meta.url),"utf8");
  await client.query(singleActiveCompanyConsentMigration);
  const otpMigration=await readFile(new URL("../../migrations/20261212_otp_client_consent_email_challenges.sql",import.meta.url),"utf8");
  await client.query(otpMigration);
  // Draft legal copy is activated only as synthetic test data in this isolated schema.
- await client.query("update consent_text_versions set active=true where purpose in ('client_processing','company_transfer')");
+ await client.query("update consent_text_versions set active=true where version in ('client-processing-draft-2026-12-12','company-transfer-draft-2026-12-12')");
  const partnerId=crypto.randomUUID(),requestId=crypto.randomUUID(),leadId=crypto.randomUUID(),consentId=crypto.randomUUID();
  await client.query("insert into partners(partner_id,status) values($1,'active')",[partnerId]);
  await client.query("insert into users(user_id,role,active) values($1,'admin',true)",[crypto.randomUUID()]);
@@ -82,8 +84,8 @@ test("PostgreSQL consent intake fails closed without OTP and persists only hashe
  assert.equal(storedChallenge.rows[0].consumed_at,null);
  assert.equal(storedChallenge.rows[0].invalidated_at,null);
  const preview=await repository.getConsentRequest(tokenHash);
- assert.equal(preview.version,"client-processing-v1");
- assert.ok(preview.textTemplate.includes("не разрешает передачу"));
+ assert.equal(preview.version,"client-processing-draft-2026-12-12");
+ assert.ok(preview.textTemplate.toLowerCase().includes("не разрешает передачу"));
  const textSnapshot=preview.textTemplate.replace("{{SUBJECT_NAME}}","Synthetic Client");
  const textSnapshotCipher=security.encrypt(textSnapshot);
  const grantedAt=new Date().toISOString();
