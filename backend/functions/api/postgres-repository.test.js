@@ -1317,7 +1317,7 @@ test("company and partner tenant queries stop exposing lead data and files after
   const companyReports=pool.calls.find(call=>call.sql.includes("from company_deal_reports r join leads l"));
   assert.ok(companyReports.sql.includes("cp.purpose='client_processing' and cp.status='active'"));
   assert.ok(companyReports.sql.includes("ct.purpose='company_transfer'"));
-  const companyHistory=pool.calls.filter(call=>call.sql.includes("from lead_status_events e")||call.sql.includes("from company_deal_reports r join leads l")||call.sql.includes("from verified_payments p join leads l"));
+  const companyHistory=pool.calls.filter(call=>call.sql.startsWith("select e.old_status")||call.sql.startsWith("select report_id,review_status")||call.sql.startsWith("select payment_id,amount"));
   assert.equal(companyHistory.length,3);
   assert.ok(companyHistory.every(call=>call.sql.includes("ct.verification_method='email_otp'")));
   const partnerDocs=pool.calls.find(call=>call.sql.includes("from documents d")&&call.sql.includes("d.partner_id=$1"));
