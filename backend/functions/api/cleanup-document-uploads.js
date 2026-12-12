@@ -4,7 +4,7 @@ import { createSecurity } from "./security.js";
 import { createPostgresRepository } from "./postgres-repository.js";
 import { createYandexS3DocumentStorageAdapter } from "./yandex-s3-storage.js";
 import { createSelectelS3DocumentStorageAdapter } from "./selectel-s3-storage.js";
-import { cleanupExpiredDocumentUploads, cleanupPublishedDocumentQuarantine } from "./document-upload-cleanup.js";
+import { cleanupExpiredDocumentUploads, cleanupPublishedDocumentQuarantine, cleanupOrphanedPublishedObjects } from "./document-upload-cleanup.js";
 
 export function parseCleanupInteger(value, fallback, minimum, maximum, errorCode) {
   if (value === undefined || value === null || value === "") return fallback;
@@ -48,9 +48,10 @@ export async function runDocumentUploadCleanup({env=process.env,logger=console}=
     if(storage.enabled!==true) throw new Error("DOCUMENT_CLEANUP_STORAGE_NOT_CONFIGURED");
     const expiredUploads=await cleanupExpiredDocumentUploads({repository,storage,limit,graceMinutes});
     const publishedQuarantine=await cleanupPublishedDocumentQuarantine({repository,storage,limit});
-    const result={expiredUploads,publishedQuarantine};
+    const orphanedPublishedObjects=await cleanupOrphanedPublishedObjects({repository,storage,limit});
+    const result={expiredUploads,publishedQuarantine,orphanedPublishedObjects};
     logger.info(JSON.stringify(result));
-    if(expiredUploads.failed>0||publishedQuarantine.failed>0) return {exitCode:1,result};
+    if(expiredUploads.failed>0||publishedQuarantine.failed>0||orphanedPublishedObjects.failed>0) return {exitCode:1,result};
     return {exitCode:0,result};
   } finally {
     await pool.end();
