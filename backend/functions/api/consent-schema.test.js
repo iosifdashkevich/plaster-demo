@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 const migration=await readFile(new URL("../../migrations/20261212_client_electronic_consent_registry.sql",import.meta.url),"utf8");
 const timestampGuard=await readFile(new URL("../../migrations/20261212_consent_revocation_timestamp_guard.sql",import.meta.url),"utf8");
 const legalApprovalGate=await readFile(new URL("../../migrations/20261212_consent_templates_legal_approval_gate.sql",import.meta.url),"utf8");
+const repositorySource=await readFile(new URL("./postgres-repository.js",import.meta.url),"utf8");
 
 test("electronic consent migration stores hashed one-time requests and exact text evidence",()=>{
  for(const token of [
@@ -55,4 +56,10 @@ test("unapproved consent drafts are inactive and the follow-up gate deactivates 
  assert.match(legalApprovalGate,/set active=false/i);
  assert.match(legalApprovalGate,/client-processing-v1/);
  assert.match(legalApprovalGate,/company-transfer-v1/);
+});
+
+test("consent preview and confirmation reject requests after the approved template is deactivated",()=>{
+ assert.match(repositorySource,/r\.expires_at>now\(\) and t\.active=true/);
+ assert.match(repositorySource,/t\.version=r\.text_version and t\.active=true/);
+ assert.match(repositorySource,/for update of r for share of t/i);
 });
