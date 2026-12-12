@@ -124,7 +124,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   async function createConsentRequest(record) {
     return withTransaction(async client => {
       const template = await client.query(
-        "select version,sha256_hex from consent_text_versions where purpose=$1 and active=true limit 1",
+        "select version,sha256_hex from consent_text_versions where purpose=$1 and active=true limit 1 for share",
         [record.purpose]
       );
       if (!template.rowCount) return { templateMissing: true };
