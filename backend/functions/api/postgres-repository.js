@@ -797,20 +797,31 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     const pageLimit="$"+(args.length-1), pageOffset="$"+args.length;
     // These are optional additive tables on older deployments. Avoid failing the
     // entire recommendations list when one migration has not yet been applied.
-    const optionalTables = await pool.query(`select to_regclass('lead_contract_clearances') is not null as has_clearances, to_regclass('deal_commission_terms') is not null as has_terms`);
+    const optionalTables = await pool.query(`select to_regclass('lead_contract_clearances') is not null as has_clearances,
+      to_regclass('deal_commission_terms') is not null as has_terms,
+      to_regclass('consent_records') is not null as has_consent_records`);
     const hasClearances = optionalTables.rows[0]?.has_clearances === true;
     const hasCommissionTerms = optionalTables.rows[0]?.has_terms === true;
+    const hasConsentRecords = optionalTables.rows[0]?.has_consent_records === true;
     const contractsRecordedExpr = hasClearances
       ? "exists(select 1 from lead_contract_clearances cc where cc.lead_id=l.lead_id and trim(cc.platform_contract_number)<>'' and trim(cc.partner_contract_number)<>'' and cc.platform_contract_date is not null and cc.partner_contract_date is not null)"
       : "false";
     const commissionTermsExpr = hasCommissionTerms
       ? "exists(select 1 from deal_commission_terms dt where dt.lead_id=l.lead_id)"
       : "false";
+    const companyConsentExpr = hasConsentRecords
+      ? `(select jsonb_build_object('companyId',cc.company_id,'companyNameCipher',coalesce(c.full_name_cipher,c.name_cipher))
+          from consent_records cc left join companies c on c.company_id=cc.company_id
+          where cc.lead_id=l.lead_id and cc.purpose='company_transfer' and cc.status='active'
+            and cc.verification_method='email_otp'
+          order by cc.granted_at desc limit 1)`
+      : "null::jsonb";
     const items = await pool.query(
-      `select l.lead_id,l.partner_id,p.name_cipher as partner_name_cipher,l.client_name_cipher,l.client_phone_cipher,
+      `select l.lead_id,l.partner_id,p.name_cipher as partner_name_cipher,l.client_name_cipher,l.client_phone_cipher,l.client_email_cipher,
        l.city,l.object_type,l.requested_service,l.budget_amount,l.status,l.consent_at,l.consent_version,l.internal_note_cipher,l.created_at,l.updated_at,
        ${contractsRecordedExpr} as contracts_recorded,
-       ${commissionTermsExpr} as commission_terms_recorded
+       ${commissionTermsExpr} as commission_terms_recorded,
+       ${companyConsentExpr} as company_consent
        from leads l left join partners p on p.partner_id=l.partner_id ${where}
        order by l.created_at desc limit ${pageLimit} offset ${pageOffset}`, args);
     const count = await pool.query(`select count(*)::int as total from leads l ${where}`, countArgs);
@@ -821,7 +832,11 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       budgetAmount: Number(row.budget_amount), status: row.status, consentAt: iso(row.consent_at), consentVersion: row.consent_version, internalNote: decryptOrNull(row.internal_note_cipher),
       createdAt: iso(row.created_at), updatedAt: iso(row.updated_at),
       contractsRecorded: row.contracts_recorded === true,
-      commissionTermsRecorded: row.commission_terms_recorded === true
+      commissionTermsRecorded: row.commission_terms_recorded === true,
+      companyConsent: row.company_consent ? {
+        companyId:row.company_consent.companyId,
+        companyName:decryptOrNull(row.company_consent.companyNameCipher)
+      } : null
     })), total: count.rows[0].total };
   }
 
