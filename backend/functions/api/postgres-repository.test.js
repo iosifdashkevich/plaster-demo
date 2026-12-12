@@ -148,7 +148,7 @@ test("partner commission settlement fails closed when any database ledger guard 
   for(const guardFunction of ["guard_company_commission_receipt_insert","guard_partner_commission_distribution_insert",
     "prevent_company_commission_ledger_mutation","protect_commission_terms_after_payment"])
     assert.ok(readiness.sql.includes(guardFunction), "readiness must verify trigger function "+guardFunction);
-  assert.ok(readiness.sql.includes("t.tgenabled<>'D'"), "disabled database triggers must fail readiness");
+  assert.ok(readiness.sql.includes("t.tgenabled in ('O','A')"), "only origin/always enabled database triggers may satisfy readiness");
   assert.ok(readiness.sql.includes("pg_get_triggerdef(t.oid)"), "trigger event definitions must be verified");
 });
 
