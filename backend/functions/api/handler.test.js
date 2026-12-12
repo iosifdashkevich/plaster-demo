@@ -1896,7 +1896,7 @@ test("admin cannot substitute a free-text attestation for independent client ide
  const repository={ready:true,insertApplication:async()=>({}),insertLead:async()=>({}),
   assignLeadToCompany:async(...args)=>(assignment=args,{companyConsentIdentityUnverified:true})};
  const auth={requireAdmin:async()=>({userId:"admin-user"})};
- const handler=createHandler({repository,auth,security:testSecurity});
+ const handler=createHandler({repository,auth,security:testSecurity,personalDataIntakeEnabled:true});
  const res=await handler(event("PATCH",`/admin/leads/${leadId}/company`,{
   companyId,consentEvidenceConfirmed:true,consentEvidenceReference:"Signed paper consent, original retained by partner"
  }));
