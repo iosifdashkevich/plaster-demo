@@ -14,6 +14,8 @@ test("electronic consent migration stores hashed one-time requests and exact tex
   "text_snapshot_cipher text not null",
   "text_sha256 char(64) not null",
   "create table if not exists consent_events",
+  "create table if not exists consent_revocation_credentials",
+  "CONSENT_REVOCATION_CREDENTIAL_IMMUTABLE",
   "CONSENT_REQUEST_IDENTITY_IMMUTABLE",
   "CONSENT_RECORD_IMMUTABLE",
   "CONSENT_EVENT_APPEND_ONLY",
@@ -26,6 +28,7 @@ test("electronic consent migration stores hashed one-time requests and exact tex
  assert.match(migration,/before update or delete on consent_records/i);
  assert.match(migration,/before update or delete on consent_requests/i);
  assert.match(migration,/before update or delete on consent_text_versions/i);
+ assert.match(migration,/before update or delete on consent_revocation_credentials/i);
  assert.doesNotMatch(migration,/text_snapshot\s+text not null/i);
 });
 
