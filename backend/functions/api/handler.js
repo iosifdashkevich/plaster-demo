@@ -1064,6 +1064,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if(result.companyInactive)return response(409,{error:"COMPANY_NOT_ACTIVE"},origin);
         if(result.companyProfileChanged)return response(409,{error:"COMPANY_PROFILE_CHANGED"},origin);
         if(result.companyConsentAlreadyActive)return response(409,{error:"CLIENT_COMPANY_TRANSFER_CONSENT_ALREADY_ACTIVE"},origin);
+        if(result.consentRequestSuperseded)return response(409,{error:"CONSENT_REQUEST_SUPERSEDED"},origin);
         if(result.representativeUnverified)return response(409,{error:"COMPANY_REPRESENTATIVE_NOT_VERIFIED"},origin);
         return response(201,{consentId:result.consentId,leadId:result.leadId,purpose:result.purpose,status:result.status,
           revocationToken,
