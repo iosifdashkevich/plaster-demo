@@ -23,7 +23,7 @@ function validateTtl(value, fallback=DEFAULT_UPLOAD_TTL_SECONDS) { const ttl=val
 /** Fail-closed adapter used until a private bucket, credentials and scanner are configured. */
 export function createDisabledDocumentStorageAdapter(reason="STORAGE_NOT_CONFIGURED") {
   const unavailable=async()=>{throw storageError(reason);};
-  return Object.freeze({enabled:false,createQuarantineUpload:unavailable,inspectQuarantineObject:unavailable,readQuarantineObject:unavailable,hashQuarantineObject:unavailable,promoteQuarantinedObject:unavailable,createPrivateDownloadUrl:unavailable,deleteObject:unavailable});
+  return Object.freeze({enabled:false,createQuarantineUpload:unavailable,inspectQuarantineObject:unavailable,readQuarantineObject:unavailable,hashQuarantineObject:unavailable,promoteQuarantinedObject:unavailable,createPrivateDownloadUrl:unavailable,deleteObject:unavailable,deleteOrphanedPublishedObject:unavailable});
 }
 
 /**
@@ -178,5 +178,11 @@ export function createS3CompatibleDocumentStorageAdapter({client,bucket,commands
     await client.send(new commands.DeleteObjectCommand({Bucket:bucket,Key:objectKey}));
     return Object.freeze({deleted:true});
   }
-  return Object.freeze({enabled:true,createQuarantineUpload,inspectQuarantineObject,readQuarantineObject,hashQuarantineObject,promoteQuarantinedObject,createPrivateDownloadUrl,deleteObject});
+  async function deleteOrphanedPublishedObject({objectKey,privileged}={}) {
+    if(privileged!==true) throw storageError("STORAGE_DELETE_FORBIDDEN");
+    if(!validObjectKey(objectKey,"documents")) throw storageError("STORAGE_DELETE_SCOPE_FORBIDDEN");
+    await client.send(new commands.DeleteObjectCommand({Bucket:bucket,Key:objectKey}));
+    return Object.freeze({deleted:true});
+  }
+  return Object.freeze({enabled:true,createQuarantineUpload,inspectQuarantineObject,readQuarantineObject,hashQuarantineObject,promoteQuarantinedObject,createPrivateDownloadUrl,deleteObject,deleteOrphanedPublishedObject});
 }
