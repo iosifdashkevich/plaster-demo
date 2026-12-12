@@ -323,10 +323,10 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         await client.query("update consent_revocation_credentials set consumed_at=$1 where consent_id=$2",[revokedAt,row.consent_id]);
         return {alreadyRevoked:true,consentId:row.consent_id};
       }
-      await client.query("update consent_records set status='revoked',revoked_at=$1 where consent_id=$2 and status='active'",[revokedAt,row.consent_id]);
       await client.query(
         "insert into consent_events(consent_id,actor_subject,event_type,details,created_at) values($1,'client_revocation_credential','consent.revoked',$2::jsonb,$3)",
         [row.consent_id,JSON.stringify({purpose:row.purpose,companyId:row.company_id,method:"separate_revocation_credential"}),revokedAt]);
+      await client.query("update consent_records set status='revoked',revoked_at=$1 where consent_id=$2 and status='active'",[revokedAt,row.consent_id]);
       await client.query(
         "insert into audit_log(actor_subject,action,entity_type,entity_id,details) values('client_revocation_credential','consent.revoked','consent',$1,$2::jsonb)",
         [row.consent_id,JSON.stringify({leadId:row.lead_id,purpose:row.purpose,companyId:row.company_id,revokedAt})]);
@@ -1003,11 +1003,12 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       );
       if (!processingConsent.rowCount) return { consentInvalid: true, currentStatus: row.status };
       const transferConsent = await client.query(
-        "select consent_id,text_version,granted_at,company_snapshot from consent_records where lead_id=$1 and purpose='company_transfer' and company_id=$2 and status='active' order by granted_at desc limit 1",
+        "select consent_id,text_version,granted_at,company_snapshot,verification_method from consent_records where lead_id=$1 and purpose='company_transfer' and company_id=$2 and status='active' order by granted_at desc limit 1",
         [leadId,companyId]
       );
       if (!transferConsent.rowCount) return { companyConsentMissing: true, currentStatus: row.status };
       const companyEvidence = transferConsent.rows[0];
+      if (companyEvidence.verification_method !== "email_otp") return { companyConsentIdentityUnverified: true, currentStatus: row.status };
       const companySnapshot = companyEvidence.company_snapshot;
       const currentCompany = company.rows[0];
       const currentCompanyName = decryptOrNull(currentCompany.full_name_cipher) || decryptOrNull(currentCompany.name_cipher);
