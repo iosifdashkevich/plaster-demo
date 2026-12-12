@@ -1964,3 +1964,29 @@ test("company account creation remains disabled while personal-data intake readi
   assert.equal(JSON.parse(res.body).error, "PERSONAL_DATA_INTAKE_DISABLED");
   assert.equal(created, false);
 });
+
+
+test("administrator publication queues a private copied object when consent is revoked before DB publication",async()=>{
+  const documentId="11111111-1111-4111-8111-111111111111";
+  const versionId="22222222-2222-4222-8222-222222222222";
+  const destinationObjectKey=`documents/${documentId}/${versionId}`;
+  const calls=[];
+  const repository={
+    ready:true,insertApplication:async x=>x,insertLead:async x=>x,
+    withDocumentPublicationLock:async(_,operation)=>({locked:true,result:await operation()}),
+    getDocumentPublicationIntent:async()=>({sourceObjectKey:`quarantine/${documentId}/${versionId}`,
+      destinationObjectKey,contentLength:1024,sha256Hex:"a".repeat(64),scanStatus:"clean",uploadStatus:"quarantined"}),
+    markDocumentVersionAvailable:async()=>({consentRevoked:true}),
+    enqueueOrphanedPublishedObject:async value=>{calls.push(["queue",value]);return {queued:true};}
+  };
+  const storage={enabled:true,promoteQuarantinedObject:async value=>{calls.push(["copy",value]);},
+    deleteObject:async value=>{calls.push(["delete",value]);throw Object.assign(new Error("temporary"),{code:"STORAGE_TEMPORARY_FAILURE"});}};
+  const url=`/admin/documents/${documentId}/versions/${versionId}/publish`;
+  const result=await createHandler({repository,storage,security:testSecurity,
+    auth:{requireAdmin:async()=>({userId:"admin-1"})}})(event("POST",url));
+  assert.equal(result.statusCode,409);
+  assert.equal(JSON.parse(result.body).error,"CLIENT_CONSENT_REVOKED");
+  assert.equal(JSON.parse(result.body).cleanupPending,true);
+  assert.deepEqual(calls.map(x=>x[0]),["copy","delete","queue"]);
+  assert.equal(calls[2][1].objectKey,destinationObjectKey);
+});
