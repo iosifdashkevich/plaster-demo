@@ -6,7 +6,7 @@ const config = {
   apiToken: "test-token",
   fromEmail: "security@obektika.ru",
   fromName: "OBEKTIKA",
-  payment: "credit"
+  payment: "subscriber"
 };
 
 test("NotiSend sends a transactional email using explicit billing mode and backend bearer token", async () => {
@@ -32,7 +32,7 @@ test("NotiSend sends a transactional email using explicit billing mode and backe
     from_name: "OBEKTIKA",
     to: "person@example.com",
     subject: "Подтверждение email",
-    payment: "credit",
+    payment: "subscriber",
     text: "Откройте ссылку для подтверждения."
   });
 });
