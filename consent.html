@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#17251e"><meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#17251e"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
 <title>Подтверждение согласия — OBEKTIKA</title>
 <style>
 :root{--bg:#f4f3ed;--surface:#fffefa;--ink:#1c2922;--muted:#758078;--line:#e1e5dd;--green:#315c40;--mint:#e7eee6;--amber:#fff1d7;--red:#f6e5e0}
@@ -42,7 +42,7 @@
 "use strict";
 const $=id=>document.getElementById(id);
 const apiBase=String(window.PLASTER_API_BASE||"").replace(/\/$/,"");
-const token=new URLSearchParams(location.search).get("t")||"";
+const token=new URLSearchParams(location.hash.replace(/^#/,"")).get("t")||"";
 let request=null;
 function status(message,error=false){$("loadStatus").textContent=message;$("loadStatus").classList.toggle("error",error)}
 function renderText(){
@@ -59,7 +59,7 @@ async function load(){
  if(!apiBase){status("Сервис пока не подключён. Не вводите и не отправляйте персональные данные.",true);return}
  if(!/^[A-Za-z0-9_-]{43}$/.test(token)){status("Ссылка недействительна или повреждена.",true);return}
  try{
-  const res=await fetch(apiBase+"/consent/requests/"+encodeURIComponent(token),{headers:{"accept":"application/json"},cache:"no-store",credentials:"omit",redirect:"error"});
+  const res=await fetch(apiBase+"/consent/preview",{method:"POST",headers:{"content-type":"application/json","accept":"application/json"},body:JSON.stringify({token}),cache:"no-store",credentials:"omit",redirect:"error"});
   const data=await res.json().catch(()=>({}));
   if(!res.ok)throw new Error(data.error||"CONSENT_REQUEST_INVALID_OR_EXPIRED");
   request=data;
