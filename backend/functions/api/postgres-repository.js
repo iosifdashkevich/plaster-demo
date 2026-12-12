@@ -2464,7 +2464,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       throw new Error("DOCUMENT_ACCESS_INPUT_INVALID");
     return withTransaction(async client=>{
       const current=await client.query(
-        `select d.document_id,v.document_version_id,v.upload_status,v.scan_status,v.review_status
+        `select d.document_id,d.lead_id,v.document_version_id,v.upload_status,v.scan_status,v.review_status
          from documents d join document_versions v on v.document_id=d.document_id
          where d.document_id=$1 and v.document_version_id=$2 and d.deleted_at is null
            and ($3='admin' or d.access_blocked_at is null) and v.upload_status='available' and v.scan_status in ('clean','not_scanned') and v.review_status='approved'
