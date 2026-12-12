@@ -1618,8 +1618,9 @@ test("consent OTP issuance enforces a shared hourly limit per keyed email across
 
 
 test("partner application consent receipt nonce is consumed once under a transaction lock",async()=>{
- const templateText="Согласие Test User · partner@example.com.";
- const templateSha=crypto.createHash("sha256").update(templateText,"utf8").digest("hex");
+ const templateSource="Согласие {{SUBJECT_NAME}} · {{SUBJECT_EMAIL}}.";
+ const templateText=templateSource.replaceAll("{{SUBJECT_NAME}}","Test User").replaceAll("{{SUBJECT_EMAIL}}","partner@example.com");
+ const templateSha=crypto.createHash("sha256").update(templateSource,"utf8").digest("hex");
  const receiptNonce="c".repeat(64);
  let used=false,applicationWrites=0,consentWrites=0;
  const pool=fakePool(async(sql,params)=>{
