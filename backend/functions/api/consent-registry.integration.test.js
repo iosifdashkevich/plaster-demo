@@ -50,6 +50,7 @@ test("PostgreSQL electronic consent migration is idempotent and enforces immutab
  await assert.rejects(client.query("delete from consent_revocation_credentials where consent_id=$1",[consentId]),/CONSENT_REVOCATION_CREDENTIAL_DELETE_FORBIDDEN/);
  await assert.rejects(client.query("update consent_records set text_snapshot_cipher='tampered' where consent_id=$1",[consentId]),/CONSENT_RECORD_IMMUTABLE/);
  await assert.rejects(client.query("delete from consent_records where consent_id=$1",[consentId]),/CONSENT_RECORD_DELETE_FORBIDDEN/);
+ await assert.rejects(client.query("update consent_revocation_credentials set consumed_at=now() where consent_id=$1",[consentId]),/CONSENT_REVOCATION_REQUIRES_REVOKED_RECORD/);
  await assert.rejects(
   client.query("update consent_records set status='revoked',revoked_at=now() where consent_id=$1",[consentId]),
   /CONSENT_REVOCATION_EVENT_REQUIRED/
