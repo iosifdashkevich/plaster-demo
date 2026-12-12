@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 test("verified payment synchronizes lead paid total from immutable ledger, not cached counter", async () => {
   const pool = fakePool(sql => {
     if (["BEGIN","COMMIT","ROLLBACK"].includes(sql)) return { rowCount:0,rows:[] };
