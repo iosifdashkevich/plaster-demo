@@ -126,7 +126,7 @@ test("company transfer request is rejected when the original lead has no usable 
  const repository={...base,createConsentRequest:async()=>({clientEmailMissing:true})};
  const handler=createEnabledHandler({repository,security,auth:{requireAdmin:async()=>({userId:"admin-user"})}});
  const res=await handler(event("POST",`/admin/leads/${leadId}/company-consent-request`,{
-  companyId,companyPrivacyPolicyUrl:"https://company.example/privacy"
+  companyId
  }));
  assert.equal(res.statusCode,409);
  assert.equal(JSON.parse(res.body).error,"CLIENT_EMAIL_REQUIRED_FOR_TRANSFER");
@@ -150,10 +150,10 @@ test("company transfer OTP is sent only to the lead email stored by OBEKTIKA",as
 
 test("company transfer confirmation requires OTP and persists exact recipient-bound evidence",async()=>{
  let confirmed;
- const companySnapshot={name:"ООО Тест",inn:"1234567890",address:"Тестовый адрес",privacyPolicyUrl:"https://company.example/privacy"};
+ const companySnapshot={name:"ООО Тест",inn:"1234567890",address:"Тестовый адрес",privacyPolicyUrl:"https://company.example/privacy",lead:{city:"Тестовый город",objectType:"Квартира",requestedService:"Отделка"}};
  const repository={...base,
   getConsentRequest:async()=>({purpose:"company_transfer",leadId:"lead-1",companyId:"company-1",
-   version:"company-transfer-v2",templateSha256:"f".repeat(64),textTemplate:"Согласие {{SUBJECT_NAME}} компании {{COMPANY_NAME}} ИНН {{COMPANY_INN}} {{COMPANY_ADDRESS}} {{COMPANY_PRIVACY_URL}}.",
+   version:"company-transfer-v2",templateSha256:"f".repeat(64),textTemplate:"Согласие {{SUBJECT_NAME}} компании {{COMPANY_NAME}} ИНН {{COMPANY_INN}} {{COMPANY_ADDRESS}} {{COMPANY_PRIVACY_URL}}. Заявка {{LEAD_CITY}} {{LEAD_OBJECT_TYPE}} {{LEAD_SERVICE}}.",
    companySnapshot}),
   confirmConsentRequest:async record=>(confirmed=record,{consentId:"consent-1",leadId:"lead-1",purpose:"company_transfer",status:"active"})
  };
@@ -173,6 +173,7 @@ test("company transfer confirmation requires OTP and persists exact recipient-bo
  assert.equal(confirmed.clientEmailCipher,null);
  assert.equal(confirmed.clientName,"Synthetic Client");
  assert.equal(confirmed.clientPhone,"+79990000001");
+ assert.match(confirmed.textSnapshot,/Тестовый город Квартира Отделка/);
  assert.equal(JSON.parse(res.body).purpose,"company_transfer");
  assert.equal(JSON.parse(res.body).status,"active");
 });
