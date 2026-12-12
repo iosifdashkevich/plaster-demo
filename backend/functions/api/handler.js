@@ -885,7 +885,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const issuedAt=Date.now();
         const payload={v:1,version:template.version,templateSha256:template.templateSha256,
           textSha256:crypto.createHash("sha256").update(textSnapshot,"utf8").digest("hex"),
-          nameHash:security.contactHash(name),emailHash:security.contactHash(email),
+          nameHash:security.hashOpaque("obektika-partner-applicant-name:v1:"+name),emailHash:security.contactHash(email),
           issuedAt,nonce:crypto.randomBytes(32).toString("hex")};
         const receiptToken=signPartnerApplicationConsentReceipt(payload,security);
         return response(200,{receiptToken,grantedAt:new Date(issuedAt).toISOString(),
@@ -919,7 +919,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           return response(409,{error:"PARTNER_APPLICATION_CONSENT_RECEIPT_INVALID_OR_EXPIRED",
             message:"Срок подтверждения истёк или подтверждение недействительно. Прочитайте и примите согласие заново."},origin);
         if(receipt.version!==template.version || receipt.templateSha256!==template.templateSha256 ||
-           receipt.nameHash!==security.contactHash(name) || receipt.emailHash!==security.contactHash(email))
+           receipt.nameHash!==security.hashOpaque("obektika-partner-applicant-name:v1:"+name) || receipt.emailHash!==security.contactHash(email))
           return response(409,{error:"PARTNER_APPLICATION_CONSENT_RECEIPT_MISMATCH",
             message:"Данные заявителя или редакция согласия изменились. Подтвердите согласие заново."},origin);
         const textSnapshot=template.textTemplate.replaceAll("{{SUBJECT_NAME}}",name).replaceAll("{{SUBJECT_EMAIL}}",email);
