@@ -1354,6 +1354,27 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
                 return response(503, { error: "DOCUMENT_REGISTRY_MIGRATION_REQUIRED" }, origin);
               throw error;
             }
+            if (marked?.consentRevoked) {
+              let cleanupPending=false;
+              try {
+                await storage.deleteObject({objectKey:publication.destinationObjectKey,privileged:true});
+              } catch {
+                if(typeof repository.enqueueOrphanedPublishedObject!=="function")
+                  return response(503,{error:"DOCUMENT_ORPHAN_CLEANUP_NOT_CONFIGURED",cleanupPending:true},origin);
+                try {
+                  const queued=await repository.enqueueOrphanedPublishedObject({
+                    documentId,versionId,objectKey:publication.destinationObjectKey,
+                    actorSubject:"system:auto_upload",createdAt:new Date().toISOString()
+                  });
+                  cleanupPending=queued?.queued===true;
+                  if(!cleanupPending)
+                    return response(503,{error:"DOCUMENT_ORPHAN_CLEANUP_QUEUE_FAILED",cleanupPending:true},origin);
+                } catch {
+                  return response(503,{error:"DOCUMENT_ORPHAN_CLEANUP_QUEUE_FAILED",cleanupPending:true},origin);
+                }
+              }
+              return response(409,{error:"CLIENT_CONSENT_REVOKED",cleanupPending},origin);
+            }
             if (marked?.notFound) return response(404, { error: "DOCUMENT_UPLOAD_NOT_FOUND" }, origin);
             if (marked?.notPublishable || marked?.conflict)
               return response(409, { error: "DOCUMENT_AUTO_RELEASE_STATE_CONFLICT" }, origin);
