@@ -61,7 +61,7 @@ import { canCreateDocument, canReadDocument } from "./document-access-policy.js"
  * Dependencies are injected so the function fails closed until the PostgreSQL repository
  * and persistent authentication implementation are configured. Never substitute localStorage.
  */
-export function createHandler({ repository = null, auth = null, limiter = null, security = null, emailAuth = null, storage = null, scanner = null, bootstrapSecret = "", personalDataIntakeEnabled = false, lookupCompanyByInn = inn => lookupEgrulByInn(inn) } = {}) {
+export function createHandler({ repository = null, auth = null, limiter = null, security = null, emailAuth = null, clientConsentOtp = null, storage = null, scanner = null, bootstrapSecret = "", personalDataIntakeEnabled = false, lookupCompanyByInn = inn => lookupEgrulByInn(inn) } = {}) {
   return async function handler(event = {}) {
     const method = String(event.httpMethod || event.requestContext?.http?.method || "GET").toUpperCase();
     const path = String(event.path || event.rawPath || event.requestContext?.http?.path || "/").replace(/\/+$/, "") || "/";
@@ -90,7 +90,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
     }
     const ip = cleanString(event.requestContext?.identity?.sourceIp || event.requestContext?.http?.sourceIp, 64) || "unknown";
     if (limiter && !(await limiter.allow(ip, path))) return response(429, { error: "RATE_LIMITED" }, origin);
-    if (!personalDataIntakeEnabled && method === "POST" && ["/partner-applications", "/partner-leads", "/partner/consent-requests", "/consent/confirm", "/admin/companies"].includes(path)) {
+    if (!personalDataIntakeEnabled && method === "POST" && ["/partner-applications", "/partner-leads", "/partner/consent-requests", "/consent/otp/request", "/consent/confirm", "/admin/companies"].includes(path)) {
       return response(503, { error: "PERSONAL_DATA_INTAKE_DISABLED", message: "Приём новых заявок временно закрыт до подтверждения юридической и инфраструктурной готовности обработки персональных данных." }, origin);
     }
 
@@ -982,6 +982,23 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           textTemplate:request.textTemplate,companySnapshot:request.companySnapshot,expiresAt:request.expiresAt},origin);
       }
 
+      if (method === "POST" && path === "/consent/otp/request") {
+        if (!personalDataIntakeEnabled) return response(503,{error:"PERSONAL_DATA_INTAKE_DISABLED"},origin);
+        if (!clientConsentOtp?.ready || typeof clientConsentOtp.issue !== "function" ||
+            typeof repository.getConsentRequest !== "function")
+          return response(503,{error:"CLIENT_EMAIL_OTP_NOT_CONFIGURED"},origin);
+        const body=readBody(event);
+        const token=cleanString(body.token,80);
+        const email=cleanString(body.email,180).toLowerCase();
+        const accepted={status:"accepted",message:"Если запрос действителен, код будет отправлен на указанный email."};
+        if(!/^[A-Za-z0-9_-]{43}$/.test(token) || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))
+          return response(202,accepted,origin);
+        const request=await repository.getConsentRequest(security.hashOpaque(token));
+        if(request?.purpose==="client_processing" && request.requestId)
+          await clientConsentOtp.issue({requestId:request.requestId,purpose:request.purpose,email});
+        return response(202,accepted,origin);
+      }
+
       if (method === "POST" && path === "/consent/confirm") {
         if (!personalDataIntakeEnabled) return response(503,{error:"PERSONAL_DATA_INTAKE_DISABLED"},origin);
         if (typeof repository.getConsentRequest !== "function" || typeof repository.confirmConsentRequest !== "function")
@@ -992,11 +1009,10 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           return response(400,{error:"CLIENT_CONSENT_CONFIRMATION_REQUIRED"},origin);
         const request=await repository.getConsentRequest(security.hashOpaque(token));
         if(!request)return response(404,{error:"CONSENT_REQUEST_INVALID_OR_EXPIRED"},origin);
-        // Link possession alone is not independent proof of control over the client's mailbox.
-        // Fail closed for every consent purpose until OTP is verified and atomically consumed.
-        if(request.purpose==="client_processing" || request.purpose==="company_transfer")
+        // Company-transfer remains blocked until its own stored-email OTP path is wired.
+        if(request.purpose==="company_transfer")
           return response(503,{error:"CLIENT_EMAIL_OTP_NOT_CONFIGURED",
-            message:"Подтверждение согласия временно недоступно до независимой проверки email клиента."},origin);
+            message:"Подтверждение передачи компании временно недоступно до независимой проверки email клиента."},origin);
         if(cleanString(body.consentVersion,80)!==request.version || cleanString(body.templateSha256,64)!==request.templateSha256)
           return response(409,{error:"CONSENT_TEXT_VERSION_MISMATCH"},origin);
         const clientName=cleanString(body.clientName,120);
@@ -1026,11 +1042,13 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           grantedAt,clientName,clientPhone,phoneHash:security.contactHash(clientPhone),
           clientNameCipher:security.encrypt(clientName),
           clientPhoneCipher:security.encrypt(clientPhone),
-          clientEmailCipher:request.purpose==="client_processing"&&clientEmail?security.encrypt(clientEmail):null,
+          clientEmailCipher:request.purpose==="client_processing"?security.encrypt(clientEmail):null,
+          otpCode:request.purpose==="client_processing"?otpCode:null,
           city:cleanString(body.city,100),objectType:cleanString(body.objectType,80),
           requestedService:cleanString(body.requestedService,160),
           budgetAmount:Number.isSafeInteger(body.budgetAmount)&&body.budgetAmount>=0?body.budgetAmount:0
         });
+        if(result.otpInvalid)return response(400,{error:"CLIENT_EMAIL_OTP_INVALID_OR_EXPIRED",message:"Код неверный, истёк или больше не действует. Запросите новый код."},origin);
         if(result.identityVerificationRequired)return response(503,{error:"CLIENT_EMAIL_OTP_NOT_CONFIGURED",message:"Независимая проверка email клиента не настроена."},origin);
         if(result.invalid||result.consumed)return response(409,{error:"CONSENT_REQUEST_ALREADY_USED_OR_INVALID"},origin);
         if(result.expired)return response(410,{error:"CONSENT_REQUEST_EXPIRED"},origin);
