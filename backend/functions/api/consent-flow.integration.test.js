@@ -7,7 +7,7 @@ import { createPostgresRepository } from "./postgres-repository.js";
 
 const connectionString=process.env.TEST_DATABASE_URL;
 
-test("PostgreSQL consent intake creates lead and immutable consent atomically and rejects replay",{
+test("PostgreSQL consent intake fails closed without OTP and persists only hashed challenge data",{
  skip:!connectionString
 },async t=>{
  const pool=new pg.Pool({connectionString,max:1,ssl:process.env.TEST_DATABASE_SSL==="true"?{rejectUnauthorized:true}:false});
@@ -48,13 +48,15 @@ test("PostgreSQL consent intake creates lead and immutable consent atomically an
  await client.query(legalApprovalGate);
  const singleActiveCompanyConsentMigration=await readFile(new URL("../../migrations/20261212_single_active_company_transfer_consent.sql",import.meta.url),"utf8");
  await client.query(singleActiveCompanyConsentMigration);
+ const otpMigration=await readFile(new URL("../../migrations/20261212_client_consent_email_otp_challenges.sql",import.meta.url),"utf8");
+ await client.query(otpMigration);
  // Draft legal copy is activated only as synthetic test data in this isolated schema.
  await client.query("update consent_text_versions set active=true where purpose in ('client_processing','company_transfer')");
  const partnerId=crypto.randomUUID(),requestId=crypto.randomUUID(),leadId=crypto.randomUUID(),consentId=crypto.randomUUID();
  await client.query("insert into partners(partner_id,status) values($1,'active')",[partnerId]);
  await client.query("insert into users(user_id,role,active) values($1,'admin',true)",[crypto.randomUUID()]);
  client.release();
- const security={encrypt:value=>"enc:"+value,decrypt:value=>String(value).replace(/^enc:/,"")};
+ const security={encrypt:value=>"enc:"+value,decrypt:value=>String(value).replace(/^enc:/,""),contactHash:value=>crypto.createHash("sha256").update(String(value).trim().toLowerCase()).digest("hex")};
  const repository=createPostgresRepository({pool,security});
  const createdAt=new Date().toISOString(),expiresAt=new Date(Date.now()+24*60*60*1000).toISOString();
  const tokenHash=crypto.createHash("sha256").update("synthetic-one-time-token").digest("hex");
@@ -62,6 +64,20 @@ test("PostgreSQL consent intake creates lead and immutable consent atomically an
   actorSubject:"synthetic-partner-user",createdAt,expiresAt});
  assert.equal(issued.requestId,requestId);
  assert.equal(issued.purpose,"client_processing");
+ const challenge=await repository.createConsentOtpChallenge({
+  challengeId:crypto.randomUUID(),requestId,purpose:"client_processing",
+  emailHash:security.contactHash("synthetic@example.test"),
+  codeHash:crypto.createHash("sha256").update("synthetic-otp-hash-only").digest("hex"),
+  createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+10*60*1000).toISOString()
+ });
+ assert.deepEqual(challenge,{created:true});
+ const storedChallenge=await pool.query("select email_hash,code_hash,attempts,consumed_at,invalidated_at from consent_email_otp_challenges where request_id=$1",[requestId]);
+ assert.equal(storedChallenge.rowCount,1);
+ assert.equal(storedChallenge.rows[0].email_hash,security.contactHash("synthetic@example.test"));
+ assert.equal(storedChallenge.rows[0].code_hash,crypto.createHash("sha256").update("synthetic-otp-hash-only").digest("hex"));
+ assert.equal(storedChallenge.rows[0].attempts,0);
+ assert.equal(storedChallenge.rows[0].consumed_at,null);
+ assert.equal(storedChallenge.rows[0].invalidated_at,null);
  const preview=await repository.getConsentRequest(tokenHash);
  assert.equal(preview.version,"client-processing-v1");
  assert.ok(preview.textTemplate.includes("не разрешает передачу"));
