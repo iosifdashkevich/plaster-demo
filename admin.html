@@ -207,8 +207,14 @@ async function loadLeadConsents(leadId,container){
    if(record.companySnapshot)row.append(field("Получатель",record.companySnapshot.name),field("ИНН",record.companySnapshot.inn),field("Адрес",record.companySnapshot.address),field("Политика получателя",record.companySnapshot.privacyPolicyUrl));
    if(record.revokedAt)row.append(field("Дата отзыва",record.revokedAt));
    const snapshot=el("div","event-row");snapshot.append(el("strong","","Точный сохранённый текст согласия"));
-   const text=el("pre","muted",record.textSnapshot||"Текст недоступен");text.style.whiteSpace="pre-wrap";text.style.overflowWrap="anywhere";
-   snapshot.append(text);row.append(snapshot);container.append(row);
+   if(record.integrityError){
+    const warning=el("div","alert error","КРИТИЧЕСКОЕ ПРЕДУПРЕЖДЕНИЕ: расшифрованный снимок не совпадает с сохранённым SHA-256 либо не может быть расшифрован. Текст скрыт и не может использоваться как достоверное доказательство. Требуется расследование целостности.");
+    snapshot.append(warning);
+   }else{
+    const text=el("pre","muted",record.textSnapshot||"Текст недоступен");text.style.whiteSpace="pre-wrap";text.style.overflowWrap="anywhere";
+    snapshot.append(text);
+   }
+   row.append(snapshot);container.append(row);
   });
  }catch(error){container.replaceChildren(el("p","muted","Не удалось загрузить согласия: "+error.message))}
 }
