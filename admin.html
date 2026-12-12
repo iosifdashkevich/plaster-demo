@@ -392,7 +392,7 @@ async function loadCommissionSettlements(){
   metric("Получено OBEKTIKA",totals.received);
   metric("Остаток к получению от компаний",totals.outstanding);
   metric("Выплачено партнёрам",totals.partner);
-  metric("Остаток платформы из поступившей комиссии",totals.retained);
+  metric("Не распределено из поступившей комиссии",totals.retained);
   if(!items.length){root.append(el("p","muted","Пока нет сделок с утверждёнными комиссионными условиями."));return}
   items.forEach(item=>{
    const card=el("article","card"),head=el("div","head");
@@ -405,7 +405,8 @@ async function loadCommissionSettlements(){
     field("Партнёрская доля по условиям",money(item.partnerEntitlement)),
     field("Фактически распределено партнёру",money(item.partnerDistributed)),
     field("Остаток партнёрской доли",money(item.partnerRemaining)),
-    field("Остаток платформы из полученной комиссии",money(item.platformRetainedFromReceived)));
+    field("Доля OBEKTIKA по условиям",money(Math.max(0,item.poolDue-item.partnerEntitlement))),
+    field("Не распределено из поступившей комиссии (включая остаток партнёрской доли)",money(item.platformRetainedFromReceived)));
    if(item.legacyHistory){
     card.append(el("p","muted","По этой сделке уже есть записи старого комиссионного реестра. Новые операции временно заблокированы, чтобы не задвоить поступления или выплаты. Сначала требуется сверить исторические переводы."));
    }else{
@@ -581,7 +582,8 @@ function partnerLeadFinance(lead,settlement){
   field("Согласованная доля партнёра",money(settlement.partnerEntitlement)),
   field("Фактически распределено партнёру",money(settlement.partnerDistributed)),
   field("Остаток партнёрской доли",money(settlement.partnerRemaining)),
-  field("Остаток платформы из поступившей комиссии",money(settlement.platformRetainedFromReceived)));
+  field("Доля OBEKTIKA по условиям",money(Math.max(0,Number(settlement.poolDue||0)-Number(settlement.partnerEntitlement||0)))),
+  field("Не распределено из поступившей комиссии (включая остаток партнёрской доли)",money(settlement.platformRetainedFromReceived)));
  if(settlement.legacyHistory)box.append(el("p","muted","По сделке есть исторические выплаты старого механизма. Новые операции заблокированы до сверки."));
  return box;
 }

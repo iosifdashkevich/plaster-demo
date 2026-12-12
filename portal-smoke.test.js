@@ -84,6 +84,15 @@ test("admin partner finance card handles leads without commission terms", () => 
     "leads without commission terms must show a clear empty state");
 });
 
+test("admin commission settlement separates platform entitlement from undistributed cash", () => {
+  const admin = fs.readFileSync(new URL("./admin.html", import.meta.url), "utf8");
+  assert.ok(admin.includes('field("Доля OBEKTIKA по условиям",money(Math.max(0,item.poolDue-item.partnerEntitlement)))'));
+  assert.ok(admin.includes('field("Не распределено из поступившей комиссии (включая остаток партнёрской доли)",money(item.platformRetainedFromReceived))'));
+  assert.ok(admin.includes('metric("Не распределено из поступившей комиссии",totals.retained)'));
+  assert.ok(!admin.includes("Остаток платформы из полученной комиссии"));
+  assert.ok(!admin.includes("Остаток платформы из поступившей комиссии"));
+});
+
 test("admin commission setup uses the approved estimate and current pool/partner percentages", () => {
   const admin = fs.readFileSync(new URL("./admin.html", import.meta.url), "utf8");
   const handler = fs.readFileSync(new URL("./backend/functions/api/handler.js", import.meta.url), "utf8");
