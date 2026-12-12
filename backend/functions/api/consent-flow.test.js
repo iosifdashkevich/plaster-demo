@@ -131,18 +131,18 @@ test("admin can inspect consent evidence for a lead",async()=>{
  assert.deepEqual(JSON.parse(res.body).records,records);
 });
 
-test("admin company assignment calls repository only after explicit client consents are available",async()=>{
+test("link-possession company consent is not enough to disclose client data",async()=>{
  const leadId="123e4567-e89b-42d3-a456-426614174000";
  const companyId="223e4567-e89b-42d3-a456-426614174000";
  let args;
- const repository={...base,assignLeadToCompany:async(...values)=>(args=values,{leadId,companyId,status:"transferred"})};
+ const repository={...base,assignLeadToCompany:async(...values)=>(args=values,{companyConsentIdentityUnverified:true})};
  const handler=createEnabledHandler({repository,security,auth:{requireAdmin:async()=>({userId:"admin-user"})}});
  const res=await handler(event("PATCH","/admin/leads/"+leadId+"/company",{companyId}));
- assert.equal(res.statusCode,200);
+ assert.equal(res.statusCode,409);
+ assert.equal(JSON.parse(res.body).error,"CLIENT_IDENTITY_VERIFICATION_REQUIRED");
  assert.equal(args[0],leadId);
  assert.equal(args[1],companyId);
  assert.equal(args[2].actorSubject,"admin-user");
- assert.equal(Object.hasOwn(args[2],"consentEvidenceConfirmed"),false);
 });
 
 test("company assignment remains fail-closed when exact recipient consent is missing",async()=>{
