@@ -621,23 +621,12 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
       if (companyAssignment && method === "PATCH") {
         const principal = await auth?.requireAdmin?.(event);
         if (!principal) return response(401, { error: "ADMIN_AUTH_REQUIRED" }, origin);
-        const body = readBody(event);
-        const companyId = cleanString(body.companyId, 36);
-        const consentEvidenceReference = cleanString(body.consentEvidenceReference, 180);
-        if (!/^[0-9a-f-]{36}$/i.test(companyId)) return response(400, { error: "INVALID_COMPANY_ID" }, origin);
-        if (body.consentEvidenceConfirmed !== true || consentEvidenceReference.length < 5) {
-          return response(400, { error: "CLIENT_CONSENT_EVIDENCE_REQUIRED", message: "Передача заблокирована: администратор должен подтвердить проверку отдельного согласия клиента на передачу данных именно этой компании и указать реквизиты доказательства." }, origin);
-        }
-        const result = await repository.assignLeadToCompany(companyAssignment[1], companyId,
-          { actorSubject: principal.userId, assignedAt: new Date().toISOString(), consentEvidenceConfirmed: true, consentEvidenceReference });
-        if (!result) return response(404, { error: "LEAD_NOT_FOUND" }, origin);
-        if (result.invalidCompany) return response(404, { error: "ACTIVE_COMPANY_NOT_FOUND" }, origin);
-        if (result.representativeUnverified) return response(409, { error: "COMPANY_REPRESENTATIVE_NOT_VERIFIED", message: "Подтвердите представителя компании перед передачей клиентских данных." }, origin);
-        if (result.contractsMissing) return response(409, { error: "SIGNED_CONTRACTS_REQUIRED", message: "Передача заблокирована: сначала зафиксируйте оба подписанных договора — OBEKTIKA–строительная компания и партнёр–строительная компания." }, origin);
-        if (result.commissionTermsMissing) return response(409, { error: "COMMISSION_TERMS_REQUIRED", message: "Сначала согласуйте и сохраните комиссионные условия по заявке." }, origin);
-        if (result.consentInvalid) return response(409, { error: "CLIENT_CONSENT_REQUIRED", message: "This lead was submitted under an earlier consent version and cannot be transferred to a company." }, origin);
-        if (result.conflict) return response(409, { error: "LEAD_NOT_ASSIGNABLE", currentStatus: result.currentStatus }, origin);
-        return response(200, result, origin);
+        // A free-text admin attestation is not proof of the client's consent to this exact recipient.
+        // Keep transfers blocked until the immutable electronic consent registry is implemented.
+        return response(503, {
+          error: "CLIENT_CONSENT_REGISTRY_NOT_CONFIGURED",
+          message: "Передача клиентских данных временно заблокирована: требуется электронное согласие, подтверждённое самим клиентом и связанное с конкретной строительной компанией."
+        }, origin);
       }
       const leadReview = /^\/admin\/leads\/([0-9a-f-]{36})$/.exec(path);
       if (leadReview && method === "PATCH") {
@@ -942,26 +931,15 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
       }
       if (method === "POST" && path === "/partner-leads") {
         const principal = await auth?.requirePartner?.(event);
-        if (!principal?.partnerId || principal.status !== "active") return response(401, { error: "PARTNER_AUTH_REQUIRED" }, origin);
-        const body = readBody(event);
-        const name = cleanString(body.clientName, 120);
-        const phone = cleanString(body.clientPhone, 40);
-        const clientEmail = cleanString(body.clientEmail, 180).toLowerCase();
-        if (clientEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clientEmail)) return response(400, { error: "INVALID_CLIENT_EMAIL" }, origin);
-        if (name.length < 2 || !validPhone(phone) || !validConsent(body) || body.consentVersion !== LEAD_CONSENT_VERSION) {
-          return response(400, { error: "VALIDATION_FAILED", fields: ["clientName", "clientPhone", "consent", "consentVersion"] }, origin);
-        }
-        const result = await repository.insertLead({
-          leadId: crypto.randomUUID(), partnerId: principal.partnerId,
-          clientNameCipher: security.encrypt(name), clientPhoneCipher: security.encrypt(phone), clientEmailCipher: clientEmail ? security.encrypt(clientEmail) : null, phoneHash: security.contactHash(phone),
-          city: cleanString(body.city, 100), objectType: cleanString(body.objectType, 80),
-          requestedService: cleanString(body.requestedService, 160),
-          budgetAmount: Number.isSafeInteger(body.budgetAmount) && body.budgetAmount >= 0 ? body.budgetAmount : 0,
-          consentAt: new Date().toISOString(), consentVersion: cleanString(body.consentVersion, 40),
-          referralTokenHash: body.referralToken ? security.hashOpaque(cleanString(body.referralToken, 180)) : null, status: "submitted",
-          createdAt: new Date().toISOString()
-        });
-        return response(201, { leadId: result.leadId, status: result.status || "submitted", duplicateCandidate: Boolean(result.duplicateCandidate) }, origin);
+        if (!principal?.partnerId || principal.status !== "active")
+          return response(401, { error: "PARTNER_AUTH_REQUIRED" }, origin);
+        // Partners may initiate a consent request, but must never submit a client's
+        // name, phone or email as a substitute for the client's own confirmation.
+        // The client-origin consent intake endpoint is not yet implemented.
+        return response(503, {
+          error: "CLIENT_CONSENT_FLOW_NOT_CONFIGURED",
+          message: "Создание заявки временно недоступно: сначала клиент должен самостоятельно подтвердить согласие по защищённой одноразовой ссылке."
+        }, origin);
       }
 
       // Upload intents require configured private storage; malware scanning is optional at this stage.
