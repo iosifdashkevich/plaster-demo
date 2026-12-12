@@ -1075,6 +1075,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if(!/^[A-Za-z0-9_-]{43}$/.test(token))return response(400,{error:"CONSENT_ACCESS_TOKEN_INVALID"},origin);
         const record=await repository.getConsentByRevocationToken(security.hashOpaque(token));
         if(!record)return response(404,{error:"CONSENT_RECORD_NOT_FOUND"},origin);
+        if(record.integrityError)return response(409,{error:"CONSENT_EVIDENCE_INTEGRITY_FAILED"},origin);
         return response(200,{record},origin);
       }
 
