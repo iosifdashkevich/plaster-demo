@@ -27,6 +27,12 @@ test("PostgreSQL electronic consent migration is idempotent and enforces immutab
  await client.query(migration);
  const timestampGuard=await readFile(new URL("../../migrations/20261212_consent_revocation_timestamp_guard.sql",import.meta.url),"utf8");
  await client.query(timestampGuard);
+ const legalApprovalGate=await readFile(new URL("../../migrations/20261212_consent_templates_legal_approval_gate.sql",import.meta.url),"utf8");
+ await client.query(legalApprovalGate);
+ const inactive=await client.query("select count(*)::int count from consent_text_versions where active=true");
+ assert.equal(inactive.rows[0].count,0,"draft consent copy must stay inactive until legal approval");
+ // Activate a synthetic test template only inside this isolated temporary schema.
+ await client.query("update consent_text_versions set active=true where purpose='client_processing' and version='client-processing-v1'");
  const template=await client.query("select version,sha256_hex,text_content from consent_text_versions where purpose='client_processing' and active=true");
  assert.equal(template.rowCount,1);
  assert.equal(template.rows[0].sha256_hex,crypto.createHash("sha256").update(template.rows[0].text_content,"utf8").digest("hex"));
