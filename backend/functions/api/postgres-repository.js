@@ -32,6 +32,12 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     catch { return { value: null, unavailable: true }; }
   };
   const iso = value => value instanceof Date ? value.toISOString() : value;
+  // PostgreSQL DATE columns are parsed by node-postgres as Date objects at UTC midnight.
+  // Keep calendar dates date-only in API projections; never serialize them as verbose Date strings.
+  const dateOnly = value => {
+    const normalized = iso(value);
+    return typeof normalized === "string" && normalized.length >= 10 ? normalized.slice(0,10) : null;
+  };
   // Monetary aggregation stays in integer kopeks; JS binary floating-point
   // must never accumulate across payment rows or commission installments.
   const toKopeks = value => {
@@ -610,13 +616,13 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       ...legacyPayouts.rows.map(row => ({
         eventType: "partner_payout",
         title: row.payment_kind === "partner_first" ? "Первая выплата партнёру зафиксирована" : "Вторая выплата партнёру зафиксирована",
-        description: Number(row.amount).toLocaleString("ru-RU") + " ₽ · " + row.payment_date,
+        description: Number(row.amount).toLocaleString("ru-RU") + " ₽ · " + dateOnly(row.payment_date),
         createdAt: iso(row.recorded_at)
       })),
       ...settlementPayouts.rows.map(row => ({
         eventType: "partner_payout",
         title: "Комиссия перечислена",
-        description: Number(row.amount).toLocaleString("ru-RU") + " ₽ · " + row.payment_date,
+        description: Number(row.amount).toLocaleString("ru-RU") + " ₽ · " + dateOnly(row.payment_date),
         createdAt: iso(row.recorded_at)
       }))
     ];
@@ -660,7 +666,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
           eventType: "company_report", title: "Отчёт отправлен",
           description: ["смета / сумма основного договора " + (row.contract_amount == null ? (row.estimate_amount == null ? "—" : Number(row.estimate_amount).toLocaleString("ru-RU") + " ₽") : Number(row.contract_amount).toLocaleString("ru-RU") + " ₽"),
             row.payment_amount == null ? null : "заявленная оплата " + Number(row.payment_amount).toLocaleString("ru-RU") + " ₽",
-            row.payment_date || null, decryptOrNull(row.note_cipher)].filter(Boolean).join(" · "),
+            dateOnly(row.payment_date) || null, decryptOrNull(row.note_cipher)].filter(Boolean).join(" · "),
           details: { reportId: row.report_id, reviewStatus: row.review_status }, createdAt: iso(row.created_at)
         }];
         if (row.reviewed_at) items.push({
@@ -674,8 +680,8 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       }),
       ...payments.rows.map(row => ({
         eventType: "customer_payment", title: "Поступление оплаты подтверждено",
-        description: Number(row.amount).toLocaleString("ru-RU") + " ₽ · " + row.payment_date,
-        details: { paymentId: row.payment_id, amount: Number(row.amount), paymentDate: row.payment_date },
+        description: Number(row.amount).toLocaleString("ru-RU") + " ₽ · " + dateOnly(row.payment_date),
+        details: { paymentId: row.payment_id, amount: Number(row.amount), paymentDate: dateOnly(row.payment_date) },
         createdAt: iso(row.created_at)
       }))
     ];
@@ -729,7 +735,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
             (row.contract_amount ?? row.estimate_amount) != null
               ? "смета / сумма основного договора " + Number(row.contract_amount ?? row.estimate_amount).toLocaleString("ru-RU") + " ₽" : null,
             row.payment_amount != null ? "заявленная оплата " + Number(row.payment_amount).toLocaleString("ru-RU") + " ₽" : null,
-            row.payment_date || null, decryptOrNull(row.note_cipher)].filter(Boolean).join(" · "),
+            dateOnly(row.payment_date) || null, decryptOrNull(row.note_cipher)].filter(Boolean).join(" · "),
           actorSubject: row.submitted_by || null, details: { reportId: row.report_id, reviewStatus: row.review_status },
           createdAt: iso(row.created_at)
         }];
@@ -743,16 +749,16 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       }),
       ...customerPayments.rows.map(row => ({
         eventType: "customer_payment", title: "Подтверждена оплата клиента",
-        description: Number(row.amount).toLocaleString("ru-RU") + " ₽ · " + row.payment_date,
-        actorSubject: row.created_by, details: { paymentId: row.payment_id, amount: Number(row.amount), paymentDate: row.payment_date },
+        description: Number(row.amount).toLocaleString("ru-RU") + " ₽ · " + dateOnly(row.payment_date),
+        actorSubject: row.created_by, details: { paymentId: row.payment_id, amount: Number(row.amount), paymentDate: dateOnly(row.payment_date) },
         createdAt: iso(row.created_at)
       })),
       ...commissionPayments.rows.map(row => ({
         eventType: "commission_payment",
         title: ({ admin_single: "Зафиксирована выплата платформе", partner_first: "Зафиксирована первая выплата партнёру", partner_second: "Зафиксирована вторая выплата партнёру" })[row.payment_kind] || "Зафиксирована выплата по комиссии",
-        description: Number(row.amount).toLocaleString("ru-RU") + " ₽ · " + row.payment_date,
+        description: Number(row.amount).toLocaleString("ru-RU") + " ₽ · " + dateOnly(row.payment_date),
         actorSubject: row.recorded_by,
-        details: { paymentId: row.commission_payment_id, paymentKind: row.payment_kind, amount: Number(row.amount), paymentDate: row.payment_date },
+        details: { paymentId: row.commission_payment_id, paymentKind: row.payment_kind, amount: Number(row.amount), paymentDate: dateOnly(row.payment_date) },
         createdAt: iso(row.recorded_at)
       }))
     ];
@@ -1747,13 +1753,13 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     const legacyPayments=await pool.query(
       "select lead_id,coalesce(sum(amount),0)::numeric(14,2) amount,max(payment_date) last_payment_date from commission_payments where partner_id=$1 and payment_kind in ('partner_first','partner_second') group by lead_id",
       [partnerId]);
-    const legacyByLead=new Map(legacyPayments.rows.map(row=>[row.lead_id,{amount:Number(row.amount||0),date:row.last_payment_date}]));
+    const legacyByLead=new Map(legacyPayments.rows.map(row=>[row.lead_id,{amount:Number(row.amount||0),date:dateOnly(row.last_payment_date)}]));
     let newPaymentsByLead=new Map();
     if(readiness){
       const payments=await pool.query(
         "select lead_id,coalesce(sum(amount),0)::numeric(14,2) amount,max(payment_date) last_payment_date from partner_commission_distributions where partner_id=$1 group by lead_id",
         [partnerId]);
-      newPaymentsByLead=new Map(payments.rows.map(row=>[row.lead_id,{amount:Number(row.amount||0),date:row.last_payment_date}]));
+      newPaymentsByLead=new Map(payments.rows.map(row=>[row.lead_id,{amount:Number(row.amount||0),date:dateOnly(row.last_payment_date)}]));
     }
     return rows.rows.map(row=>{
       const legacy=Boolean(row.legacy_history);
