@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const migration=await readFile(new URL("../../migrations/20261212_client_electronic_consent_registry.sql",import.meta.url),"utf8");
+const timestampGuard=await readFile(new URL("../../migrations/20261212_consent_revocation_timestamp_guard.sql",import.meta.url),"utf8");
 
 test("electronic consent migration stores hashed one-time requests and exact text evidence",()=>{
  for(const token of [
@@ -31,6 +32,8 @@ test("electronic consent migration stores hashed one-time requests and exact tex
  assert.match(migration,/before update or delete on consent_text_versions/i);
  assert.match(migration,/before update or delete on consent_revocation_credentials/i);
  assert.doesNotMatch(migration,/text_snapshot\s+text not null/i);
+ assert.match(timestampGuard,/revoked_at\s*>=\s*granted_at/i);
+ assert.match(timestampGuard,/validate constraint consent_records_revoked_at_not_before_granted_at_check/i);
 });
 
 test("consent purposes are distinct and company transfer is recipient-bound",()=>{
