@@ -1889,20 +1889,22 @@ test("commission receipt and partner distribution writes reject non-admin caller
 });
 
 
-test("admin cannot substitute a free-text attestation for client consent to a named company",async()=>{
+test("admin cannot substitute a free-text attestation for independent client identity verification",async()=>{
  const leadId="123e4567-e89b-42d3-a456-426614174000";
  const companyId="223e4567-e89b-42d3-a456-426614174000";
  let assignment;
  const repository={ready:true,insertApplication:async()=>({}),insertLead:async()=>({}),
-  assignLeadToCompany:async(...args)=>(assignment=args,{leadId,companyId,status:"transferred"})};
+  assignLeadToCompany:async(...args)=>(assignment=args,{companyConsentIdentityUnverified:true})};
  const auth={requireAdmin:async()=>({userId:"admin-user"})};
  const handler=createHandler({repository,auth,security:testSecurity});
  const res=await handler(event("PATCH",`/admin/leads/${leadId}/company`,{
   companyId,consentEvidenceConfirmed:true,consentEvidenceReference:"Signed paper consent, original retained by partner"
  }));
- assert.equal(res.statusCode,503);
- assert.equal(JSON.parse(res.body).error,"CLIENT_CONSENT_REGISTRY_NOT_CONFIGURED");
- assert.equal(assignment,undefined);
+ assert.equal(res.statusCode,409);
+ assert.equal(JSON.parse(res.body).error,"CLIENT_IDENTITY_VERIFICATION_REQUIRED");
+ assert.equal(assignment[0],leadId);
+ assert.equal(assignment[1],companyId);
+ assert.equal(Object.hasOwn(assignment[2],"consentEvidenceConfirmed"),false);
 });
 
 test("partner cannot submit client personal data before client-origin electronic consent flow exists",async()=>{
