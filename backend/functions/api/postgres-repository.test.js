@@ -697,7 +697,7 @@ test("company without an INN is also blocked from receiving a lead until its rep
   const repository=createPostgresRepository({pool,security});
   const result=await repository.assignLeadToCompany("lead-1","company-no-inn",{actorSubject:"admin-1",assignedAt:"2026-12-08T00:00:00.000Z"});
   assert.deepEqual(result,{representativeUnverified:true});
-  assert.equal(pool.calls.some(call=>call.sql.startsWith("select status,company_id,partner_id,consent_version,consent_at from leads")),false);
+  assert.equal(pool.calls.some(call=>call.sql.startsWith("select status,company_id,partner_id from leads")),false);
 });
 
 
