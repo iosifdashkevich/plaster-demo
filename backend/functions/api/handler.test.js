@@ -64,7 +64,7 @@ test("does not accept real data while storage is disconnected", async () => {
   assert.equal(JSON.parse(res.body).error, "SERVICE_NOT_CONFIGURED");
 });
 
-test("partner applications fail closed until immutable electronic consent is implemented", async () => {
+test("partner applications fail closed when no active electronic consent template exists", async () => {
   let inserted = false;
   const repository = { ready: true, insertApplication: async value => { inserted = true; return value; }, insertLead: async value => value };
   const security = { encrypt: value => "enc:" + value, contactHash: value => "hmac:" + value, hashOpaque: value => "token-hash:" + value };
@@ -78,6 +78,48 @@ test("partner applications fail closed until immutable electronic consent is imp
   assert.equal(JSON.parse(res.body).error, "PARTNER_APPLICATION_E_CONSENT_NOT_CONFIGURED");
   assert.equal(inserted, false);
 });
+test("partner application preview and submission use a separate immutable consent template",async()=>{
+ const template={version:"partner-application-draft-2026-12-12",templateSha256:"a".repeat(64),
+  textTemplate:"Согласие {{SUBJECT_NAME}} · {{SUBJECT_EMAIL}} · обработка OBEKTIKA."};
+ let saved;
+ const repository={ready:true,
+  getPartnerApplicationConsentTemplate:async()=>template,
+  insertApplication:async value=>(saved=value,{applicationId:"application-1"})
+ };
+ const security={encrypt:value=>"enc:"+value,contactHash:value=>"b".repeat(64),hashOpaque:value=>"h:"+value};
+ const handler=createHandler({repository,security,personalDataIntakeEnabled:true});
+ const preview=await handler(event("POST","/partner-application-consent/preview",{}));
+ assert.equal(preview.statusCode,200);
+ assert.equal(JSON.parse(preview.body).version,template.version);
+ const res=await handler(event("POST","/partner-applications",{
+  name:"Test User",contact:"+79991234567",email:"partner@example.com",city:"Москва",role:"designer",
+  consent:true,consentVersion:template.version,consentTemplateSha256:template.templateSha256
+ }));
+ assert.equal(res.statusCode,201);
+ assert.equal(saved.consentCaptureMethod,"separate_checkbox");
+ assert.equal(saved.consentVersion,template.version);
+ assert.ok(saved.consentTextSnapshot.includes("Test User"));
+ assert.ok(saved.consentTextSnapshot.includes("partner@example.com"));
+ assert.equal(saved.consentTextSha256,crypto.createHash("sha256").update(saved.consentTextSnapshot,"utf8").digest("hex"));
+ assert.equal(saved.consentTextSnapshotCipher,"enc:"+saved.consentTextSnapshot);
+});
+
+test("partner application remains blocked by the global personal data intake flag",async()=>{
+ let inserted=false;
+ const repository={ready:true,
+  getPartnerApplicationConsentTemplate:async()=>({version:"partner-v1",templateSha256:"a".repeat(64),textTemplate:"{{SUBJECT_NAME}} {{SUBJECT_EMAIL}}"}),
+  insertApplication:async()=>{inserted=true;return {applicationId:"unexpected"}}
+ };
+ const handler=createHandler({repository,security:{encrypt:x=>x,contactHash:()=> "b".repeat(64)},personalDataIntakeEnabled:false});
+ const res=await handler(event("POST","/partner-applications",{
+  name:"Test User",contact:"+79991234567",email:"partner@example.com",city:"Москва",role:"designer",
+  consent:true,consentVersion:"partner-v1",consentTemplateSha256:"a".repeat(64)
+ }));
+ assert.equal(res.statusCode,503);
+ assert.equal(JSON.parse(res.body).error,"PERSONAL_DATA_INTAKE_DISABLED");
+ assert.equal(inserted,false);
+});
+
 test("partner application requires a valid phone as a contact field", async () => {
   let inserted = false;
   const repository = { ready: true, insertApplication: async value => { inserted = true; return value; }, insertLead: async value => value };
