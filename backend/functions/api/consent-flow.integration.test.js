@@ -60,9 +60,10 @@ test("PostgreSQL consent intake creates lead and immutable consent atomically an
  const textSnapshot=preview.textTemplate.replace("{{SUBJECT_NAME}}","Synthetic Client");
  const textSnapshotCipher=security.encrypt(textSnapshot);
  const grantedAt=new Date().toISOString();
+ const revocationTokenHash=crypto.createHash("sha256").update("synthetic-revocation-token").digest("hex");
  const record={
   tokenHash,consentId,leadId,textVersion:preview.version,templateSha256:preview.templateSha256,textSnapshot,
-  textSha256:crypto.createHash("sha256").update(textSnapshot,"utf8").digest("hex"),textSnapshotCipher,grantedAt,
+  textSha256:crypto.createHash("sha256").update(textSnapshot,"utf8").digest("hex"),textSnapshotCipher,grantedAt,revocationTokenHash,
   clientName:"Synthetic Client",clientNameCipher:"enc:Synthetic Client",clientPhoneCipher:"enc:+79990000001",
   clientEmailCipher:"enc:synthetic@example.test",phoneHash:"synthetic-phone-hash",
   city:"Synthetic City",objectType:"Квартира",requestedService:"Отделка",budgetAmount:0
@@ -81,11 +82,22 @@ test("PostgreSQL consent intake creates lead and immutable consent atomically an
  assert.equal(security.decrypt(evidence.rows[0].text_snapshot_cipher),textSnapshot);
  assert.equal(evidence.rows[0].text_sha256,record.textSha256);
  assert.equal(evidence.rows[0].status,"active");
+ const viewed=await repository.getConsentByRevocationToken(revocationTokenHash);
+ assert.equal(viewed.consentId,consentId);
+ assert.equal(viewed.status,"active");
+ assert.equal(viewed.textSnapshot,textSnapshot);
+ const revoked=await repository.revokeConsent(revocationTokenHash,new Date().toISOString());
+ assert.deepEqual(revoked,{revoked:true,consentId,leadId,purpose:"client_processing",companyId:null});
+ const afterRevoke=await repository.getConsentByRevocationToken(revocationTokenHash);
+ assert.equal(afterRevoke.status,"revoked");
+ assert.ok(afterRevoke.revokedAt);
  const replay=await repository.confirmConsentRequest({...record,consentId:crypto.randomUUID(),leadId:crypto.randomUUID()});
  assert.deepEqual(replay,{consumed:true});
  assert.equal(await repository.getConsentRequest(tokenHash),null);
- const events=await pool.query("select event_type from consent_events where consent_id=$1",[consentId]);
- assert.deepEqual(events.rows.map(row=>row.event_type),["consent.granted"]);
+ const revokeReplay=await repository.revokeConsent(revocationTokenHash,new Date().toISOString());
+ assert.deepEqual(revokeReplay,{consumed:true});
+ const events=await pool.query("select event_type from consent_events where consent_id=$1 order by created_at",[consentId]);
+ assert.deepEqual(events.rows.map(row=>row.event_type),["consent.granted","consent.revoked"]);
 
  // The second consent is independently bound to one exact company and requires an active first consent.
  const companyId=crypto.randomUUID(),transferRequestId=crypto.randomUUID(),transferConsentId=crypto.randomUUID();
