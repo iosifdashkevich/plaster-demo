@@ -2457,7 +2457,10 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
                  or (c.representative_verification_status='verified' and (
                    (d.category='platform_company_contract' and d.lead_id is null and d.audience='company_and_admin')
                    or (d.lead_id is not null and d.audience in ('company_and_admin','assigned_parties_and_admin')
-                     and exists(select 1 from leads l where l.lead_id=d.lead_id and l.company_id=$5))
+                     and exists(select 1 from leads l where l.lead_id=d.lead_id and l.company_id=$5
+                       and exists(select 1 from consent_records cp where cp.lead_id=l.lead_id and cp.purpose='client_processing' and cp.status='active')
+                       and exists(select 1 from consent_records ct where ct.lead_id=l.lead_id and ct.purpose='company_transfer'
+                         and ct.company_id=l.company_id and ct.status='active' and ct.verification_method='email_otp')))
                  ))
                )
              ))
