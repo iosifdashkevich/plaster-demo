@@ -245,7 +245,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         );
         if (existingCompanyConsent.rowCount) return { companyConsentAlreadyActive: true };
         const company = await client.query(
-          "select company_id,name_cipher,full_name_cipher,inn,legal_address_cipher,status,representative_verification_status from companies where company_id=$1 for share",
+          "select company_id,name_cipher,full_name_cipher,inn,legal_address_cipher,privacy_policy_url,status,representative_verification_status from companies where company_id=$1 for share",
           [record.companyId]
         );
         if (!company.rowCount || company.rows[0].status !== "active") return { companyInactive: true };
@@ -260,7 +260,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
           name:decryptOrNull(c.full_name_cipher)||decryptOrNull(c.name_cipher),
           inn:c.inn||"",
           address:decryptOrNull(c.legal_address_cipher)||"",
-          privacyPolicyUrl:record.companyPrivacyPolicyUrl
+          privacyPolicyUrl:c.privacy_policy_url||""
         };
         if (!snapshot.name || !snapshot.inn || !snapshot.address || !snapshot.privacyPolicyUrl) return { companyProfileIncomplete: true };
         record.companySnapshot = snapshot;
@@ -479,7 +479,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         const currentAddress=decryptOrNull(currentCompany.legal_address_cipher)||"";
         if(!companySnapshot || companySnapshot.companyId!==request.company_id ||
            companySnapshot.name!==currentName || companySnapshot.inn!==currentCompany.inn ||
-           companySnapshot.address!==currentAddress || !companySnapshot.privacyPolicyUrl) return {companyProfileChanged:true};
+           companySnapshot.address!==currentAddress || companySnapshot.privacyPolicyUrl!==currentCompany.privacy_policy_url || !companySnapshot.privacyPolicyUrl) return {companyProfileChanged:true};
         // The lead row is already locked FOR UPDATE, so concurrent confirmations for
         // the same lead serialize before checking this recipient-specific active grant.
         const existingCompanyConsent=await client.query(
@@ -1171,7 +1171,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   async function listCompanies({ limit = 100, offset = 0 } = {}) {
     let result;
     try {
-      result = await pool.query(`select company_id,name_cipher,contact_cipher,status,created_at,company_phone_cipher,inn,ogrn,kpp,full_name_cipher,legal_address_cipher,
+      result = await pool.query(`select company_id,name_cipher,contact_cipher,status,created_at,company_phone_cipher,inn,ogrn,kpp,full_name_cipher,legal_address_cipher,privacy_policy_url,
         registry_status,registration_date,okved,registry_checked_at,registry_source,representative_name_cipher,
         representative_position_cipher,representative_verification_status,representative_verified_at
         from companies order by created_at desc limit $1 offset $2`,[limit,offset]);
@@ -1180,6 +1180,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         inn: row.inn || null, ogrn: row.ogrn || null, kpp: row.kpp || null,
         legalName: row.full_name_cipher ? security.decrypt(row.full_name_cipher) : null,
         legalAddress: row.legal_address_cipher ? security.decrypt(row.legal_address_cipher) : null,
+        privacyPolicyUrl: row.privacy_policy_url || null,
         registryStatus: row.registry_status || null, registrationDate: row.registration_date || null, okved: row.okved || null,
         registryCheckedAt: iso(row.registry_checked_at), registrySource: row.registry_source || null,
         representativeName: row.representative_name_cipher ? security.decrypt(row.representative_name_cipher) : null,
@@ -1233,6 +1234,20 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     });
   }
 
+  async function updateCompanyPrivacyPolicyUrl({ companyId, privacyPolicyUrl, actorSubject, updatedAt }) {
+    return withTransaction(async client => {
+      const current=await client.query("select company_id from companies where company_id=$1 for update",[companyId]);
+      if(!current.rowCount)return null;
+      await client.query("update companies set privacy_policy_url=$1,updated_at=$2 where company_id=$3",
+        [privacyPolicyUrl,updatedAt,companyId]);
+      await client.query(
+        "insert into audit_log(actor_subject,action,entity_type,entity_id,details) values($1,'company.privacy_policy_updated','company',$2,$3::jsonb)",
+        [actorSubject,companyId,JSON.stringify({privacyPolicyUrl,updatedAt})]
+      );
+      return {companyId,privacyPolicyUrl};
+    });
+  }
+
   async function updateCompanyRepresentativeVerification({ companyId, status, noteCipher, actorSubject, verifiedAt }) {
     return withTransaction(async client => {
       const current = await client.query("select company_id from companies where company_id=$1 for update",[companyId]);
@@ -1247,7 +1262,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   }
 
   async function getCompanyProfile(companyId) {
-    const result = await pool.query(`select company_id,name_cipher,contact_cipher,status,company_phone_cipher,inn,ogrn,kpp,full_name_cipher,legal_address_cipher,
+    const result = await pool.query(`select company_id,name_cipher,contact_cipher,status,company_phone_cipher,inn,ogrn,kpp,full_name_cipher,legal_address_cipher,privacy_policy_url,
       registry_status,registration_date,okved,registry_checked_at,registry_source,representative_name_cipher,
       representative_position_cipher,representative_verification_status,representative_verified_at
       from companies where company_id=$1`,[companyId]);
@@ -1257,6 +1272,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       companyId:row.company_id,name:security.decrypt(row.name_cipher),contact:decryptOrNull(row.contact_cipher),phone:decryptOrNull(row.company_phone_cipher),status:row.status,inn:row.inn||null,ogrn:row.ogrn||null,kpp:row.kpp||null,
       legalName:row.full_name_cipher?security.decrypt(row.full_name_cipher):null,
       legalAddress:row.legal_address_cipher?security.decrypt(row.legal_address_cipher):null,
+      privacyPolicyUrl:row.privacy_policy_url||null,
       registryStatus:row.registry_status||null,registrationDate:row.registration_date||null,okved:row.okved||null,
       registryCheckedAt:iso(row.registry_checked_at),registrySource:row.registry_source||null,
       representativeName:row.representative_name_cipher?security.decrypt(row.representative_name_cipher):null,
@@ -1288,7 +1304,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
 
   async function assignLeadToCompany(leadId, companyId, { actorSubject, assignedAt, consentEvidenceConfirmed = false, consentEvidenceReference = "" }) {
     return withTransaction(async client => {
-      const company = await client.query("select company_id,name_cipher,full_name_cipher,inn,legal_address_cipher,representative_verification_status from companies where company_id=$1 and status='active' for share",[companyId]);
+      const company = await client.query("select company_id,name_cipher,full_name_cipher,inn,legal_address_cipher,privacy_policy_url,representative_verification_status from companies where company_id=$1 and status='active' for share",[companyId]);
       if (!company.rowCount) return { invalidCompany: true };
       if (company.rows[0].representative_verification_status !== "verified") return { representativeUnverified: true };
       const lead = await client.query("select status,company_id,partner_id from leads where lead_id=$1 for update",[leadId]);
@@ -1312,7 +1328,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       const currentCompanyAddress = decryptOrNull(currentCompany.legal_address_cipher) || "";
       if (!companySnapshot || companySnapshot.companyId !== companyId ||
           companySnapshot.name !== currentCompanyName || companySnapshot.inn !== currentCompany.inn ||
-          companySnapshot.address !== currentCompanyAddress) {
+          companySnapshot.address !== currentCompanyAddress || companySnapshot.privacyPolicyUrl !== currentCompany.privacy_policy_url) {
         return { companyConsentMismatch: true, currentStatus: row.status };
       }
       if (row.status !== "approved" || row.company_id) return { conflict: true, currentStatus: row.status };
@@ -2925,5 +2941,5 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     return {deleted:Number(result.rowCount||0)};
   }
 
-  return { createConsentOtpChallenge, invalidateConsentOtpChallenge, createConsentRequest, getConsentRequest, getConsentTransferOtpTarget, confirmConsentRequest, getConsentByRevocationToken, listLeadConsents, revokeConsent, enqueueOrphanedPublishedObject, listPendingOrphanedPublishedObjects, getPendingOrphanedPublishedObject, recordOrphanedPublishedObjectCleanupFailure, markOrphanedPublishedObjectCleaned, listPendingPublishedQuarantineCleanup, getPendingPublishedQuarantineCleanup, markDocumentQuarantineCleanupComplete, listExpiredDocumentUploadIntents, getExpiredDocumentUploadCleanupIntent, markDocumentUploadExpired, getAccountByEmailHash, setPendingAccountEmail, createAuthEmailToken, markAuthEmailOutboxSent, markAuthEmailOutboxFailed, consumeAuthEmailToken, createDocumentUploadIntent, getDocumentUploadIntent, completeDocumentUpload, withDocumentPublicationLock, getDocumentPublicationIntent, markDocumentVersionAvailable, reviewDocumentVersion, getDocumentDownloadIntent, setDocumentAccessBlocked, recordDocumentAccessGrant, listPartnerDocuments, listCompanyDocuments, listAdminDocuments, createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, deleteAllNotifications, reconcilePartnerCommissionNotifications, recordCommissionMilestones, ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, listCompanyLeadEvents, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCompanyCommissionReceipt, recordPartnerCommissionDistribution, listAdminCommissionSettlements, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listPartnerLeadEvents, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
+  return { createConsentOtpChallenge, invalidateConsentOtpChallenge, createConsentRequest, getConsentRequest, getConsentTransferOtpTarget, confirmConsentRequest, getConsentByRevocationToken, listLeadConsents, revokeConsent, enqueueOrphanedPublishedObject, listPendingOrphanedPublishedObjects, getPendingOrphanedPublishedObject, recordOrphanedPublishedObjectCleanupFailure, markOrphanedPublishedObjectCleaned, listPendingPublishedQuarantineCleanup, getPendingPublishedQuarantineCleanup, markDocumentQuarantineCleanupComplete, listExpiredDocumentUploadIntents, getExpiredDocumentUploadCleanupIntent, markDocumentUploadExpired, getAccountByEmailHash, setPendingAccountEmail, createAuthEmailToken, markAuthEmailOutboxSent, markAuthEmailOutboxFailed, consumeAuthEmailToken, createDocumentUploadIntent, getDocumentUploadIntent, completeDocumentUpload, withDocumentPublicationLock, getDocumentPublicationIntent, markDocumentVersionAvailable, reviewDocumentVersion, getDocumentDownloadIntent, setDocumentAccessBlocked, recordDocumentAccessGrant, listPartnerDocuments, listCompanyDocuments, listAdminDocuments, createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, deleteAllNotifications, reconcilePartnerCommissionNotifications, recordCommissionMilestones, ready, healthCheck, bootstrapAdmin, createCompany, listCompanies, setCompanyStatus, setPartnerStatus, updateCompanyProfile, updateCompanyPrivacyPolicyUrl, updateCompanyRepresentativeVerification, getCompanyProfile, saveLeadContractClearance, assignLeadToCompany, listCompanyLeads, listCompanyDealReports, listCompanyLeadEvents, updateCompanyLead, insertCompanyDealReport, reviewCompanyDealReport, registerVerifiedPayment, listAdminVerifiedPayments, listAdminCompanyDealReports, saveCommissionTerms, recordCompanyCommissionReceipt, recordPartnerCommissionDistribution, listAdminCommissionSettlements, recordCommissionPayment, listAdminCommission, getPartnerCommission, insertApplication, insertLead, getPartnerProfile, listPartnerLeads, listPartnerLeadEvents, getPartnerOverview, listAdminLeads, listAdminLeadEvents, listAdminPartners, listAdminPartnerLeads, getAdminOverview, reviewLead, listApplications, reviewApplication, activateInvitation, reissueInvitation };
 }
