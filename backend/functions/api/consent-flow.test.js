@@ -7,11 +7,12 @@ const origin="https://iosifdashkevich.github.io";
 const event=(method,path,body={})=>({httpMethod:method,path,headers:{origin},body:JSON.stringify(body)});
 const base={ready:true,insertApplication:async()=>({}),insertLead:async()=>({})};
 const security={encrypt:value=>"enc:"+value,contactHash:value=>"phonehash:"+value,hashOpaque:value=>"hmac:"+value};
+const createEnabledHandler=options=>createHandler({personalDataIntakeEnabled:true,...options});
 
 test("partner creates a one-time client consent link without disclosing client data to API",async()=>{
  let saved;
  const repository={...base,createConsentRequest:async record=>(saved=record,{requestId:record.requestId,purpose:record.purpose,version:"client-processing-v1",expiresAt:record.expiresAt})};
- const handler=createHandler({repository,security,auth:{requirePartner:async()=>({partnerId:"partner-1",userId:"partner-user",status:"active"})}});
+ const handler=createEnabledHandler({repository,security,auth:{requirePartner:async()=>({partnerId:"partner-1",userId:"partner-user",status:"active"})}});
  const res=await handler(event("POST","/partner/consent-requests",{}));
  assert.equal(res.statusCode,201);
  const payload=JSON.parse(res.body);
@@ -26,7 +27,7 @@ test("consent link preview does not consume the one-time token",async()=>{
  const repository={...base,
   getConsentRequest:async hash=>(receivedHash=hash,{purpose:"client_processing",version:"client-processing-v1",templateSha256:"a".repeat(64),textTemplate:"Я, {{SUBJECT_NAME}}, согласен.",expiresAt:"2026-12-13T00:00:00.000Z"}),
   confirmConsentRequest:async()=>{confirmed=true}};
- const handler=createHandler({repository,security});
+ const handler=createEnabledHandler({repository,security});
  const res=await handler(event("GET","/consent/requests/"+"A".repeat(43)));
  assert.equal(res.statusCode,200);
  assert.equal(receivedHash,"hmac:"+"A".repeat(43));
