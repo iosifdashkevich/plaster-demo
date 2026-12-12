@@ -58,7 +58,8 @@ test("unapproved consent drafts are inactive and the follow-up gate deactivates 
  assert.match(legalApprovalGate,/company-transfer-v1/);
 });
 
-test("consent preview and confirmation reject requests after the approved template is deactivated",()=>{
+test("consent preview, issuance and confirmation serialize against template deactivation",()=>{
+ assert.match(repositorySource,/where purpose=\\$1 and active=true limit 1 for share/i);
  assert.match(repositorySource,/r\.expires_at>now\(\) and t\.active=true/);
  assert.match(repositorySource,/t\.version=r\.text_version and t\.active=true/);
  assert.match(repositorySource,/for update of r for share of t/i);
