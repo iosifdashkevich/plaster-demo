@@ -260,11 +260,29 @@ async function openPartnerApplicationConsent(){
 $("#appConsentOpen").addEventListener("click",openPartnerApplicationConsent);
 $("#appConsentCheck").addEventListener("change",()=>{$("#appConsentAccept").disabled=!$("#appConsentCheck").checked});
 $("#appConsentCancel").addEventListener("click",()=>$("#appConsentDialog").close());
-$("#appConsentAccept").addEventListener("click",()=>{
- if(!applicationConsent||!$("#appConsentCheck").checked)return;
- applicationConsent.accepted=true;$("#appConsentDialog").close();
- $("#appConsentOpen").textContent="Согласие принято · открыть ещё раз";
- $("#applyMsg").textContent="Отдельное согласие подтверждено. Теперь можно отправить заявку.";
+$("#appConsentAccept").addEventListener("click",async()=>{
+ if(!applicationConsent||!$("#appConsentCheck").checked||!API_BASE)return;
+ const current=applicationConsent;
+ $("#appConsentAccept").disabled=true;
+ try{
+  const response=await fetch(API_BASE+"/partner-application-consent/accept",{
+   method:"POST",headers:{"content-type":"application/json"},
+   body:JSON.stringify({name:current.name,email:current.email,version:current.version,
+    templateSha256:current.templateSha256,confirmed:true}),cache:"no-store",credentials:"omit"
+  });
+  const data=await response.json();if(!response.ok)throw new Error(data.error||"CONSENT_ACCEPT_FAILED");
+  if(applicationConsent!==current)return;
+  applicationConsent.receiptToken=data.receiptToken;
+  applicationConsent.grantedAt=data.grantedAt;
+  applicationConsent.accepted=true;
+  $("#appConsentDialog").close();
+  $("#appConsentOpen").textContent="Согласие принято · открыть ещё раз";
+  $("#applyMsg").textContent="Отдельное согласие зафиксировано сервером. Теперь можно отправить заявку.";
+ }catch(error){
+  $("#applyMsg").textContent=error.message==="PARTNER_APPLICATION_E_CONSENT_NOT_CONFIGURED"
+   ?"Отдельное согласие пока не активировано. Заявка не отправлена."
+   :"Не удалось зафиксировать согласие на сервере. Повторите подтверждение.";
+ }finally{$("#appConsentAccept").disabled=!$("#appConsentCheck").checked}
 });
 ["appName","appEmail"].forEach(id=>$("#"+id).addEventListener("input",()=>{
  if(applicationConsent?.accepted&&(applicationConsent.name!==$("#appName").value.trim()||applicationConsent.email!==$("#appEmail").value.trim().toLowerCase())){
@@ -281,14 +299,14 @@ $("#applyForm").addEventListener("submit",async e=>{
  }
  $("#applyMsg").textContent="Отправляем заявку…";
  if(!API_BASE){$("#applyMsg").textContent="API ещё не подключён. Заявка не отправлена и не сохранена.";return}
- const payload={name,contact:$("#appPhone").value.trim(),email,city:$("#appCity").value.trim(),role:$("#appRole").value,company:$("#appCompany").value.trim(),comment:$("#appComment").value.trim(),consent:true,consentVersion:applicationConsent.version,consentTemplateSha256:applicationConsent.templateSha256};
+ const payload={name,contact:$("#appPhone").value.trim(),email,city:$("#appCity").value.trim(),role:$("#appRole").value,company:$("#appCompany").value.trim(),comment:$("#appComment").value.trim(),consentReceipt:applicationConsent.receiptToken};
  try{
   const response=await fetch(API_BASE+"/partner-applications",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});
   const data=await response.json();if(!response.ok)throw new Error(data.error||"APPLICATION_FAILED");
   $("#applyForm").reset();applicationConsent=null;$("#appConsentOpen").textContent="Прочитать и принять отдельное согласие";
   $("#applyMsg").textContent="Заявка отправлена. Номер: "+data.applicationId+". После проверки администратор свяжется с вами.";
  }catch(error){
-  const messages={PERSONAL_DATA_INTAKE_DISABLED:"Приём новых заявок временно закрыт до завершения проверки защиты и правовых условий обработки персональных данных.",PARTNER_APPLICATION_E_CONSENT_NOT_CONFIGURED:"Отдельное согласие заявителя ещё не утверждено и не активировано. Заявка не отправлена и не сохранена.",PARTNER_APPLICATION_CONSENT_VERSION_MISMATCH:"Текст согласия изменился. Откройте и подтвердите его заново.",PARTNER_APPLICATION_ALREADY_EXISTS:"Заявка с этим email уже существует или для него создан аккаунт."};
+  const messages={PERSONAL_DATA_INTAKE_DISABLED:"Приём новых заявок временно закрыт до завершения проверки защиты и правовых условий обработки персональных данных.",PARTNER_APPLICATION_E_CONSENT_NOT_CONFIGURED:"Отдельное согласие заявителя ещё не утверждено и не активировано. Заявка не отправлена и не сохранена.",PARTNER_APPLICATION_CONSENT_VERSION_MISMATCH:"Текст согласия изменился. Откройте и подтвердите его заново.",PARTNER_APPLICATION_CONSENT_RECEIPT_INVALID_OR_EXPIRED:"Срок подтверждения истёк. Прочитайте и подтвердите согласие заново.",PARTNER_APPLICATION_CONSENT_RECEIPT_MISMATCH:"Данные или текст согласия изменились. Подтвердите согласие заново.",PARTNER_APPLICATION_CONSENT_RECEIPT_ALREADY_USED:"Это подтверждение уже использовано. Примите согласие заново.",PARTNER_APPLICATION_ALREADY_EXISTS:"Заявка с этим email уже существует или для него создан аккаунт."};
   $("#applyMsg").textContent=messages[error.message]||"Не удалось отправить заявку. Проверьте данные и попробуйте позже.";
  }
 });
