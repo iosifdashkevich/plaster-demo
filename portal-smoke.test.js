@@ -483,7 +483,7 @@ test("admin UI and API fail closed until an immutable client-origin consent reco
  const admin=fs.readFileSync(new URL("./admin.html",import.meta.url),"utf8");
  const handler=fs.readFileSync(new URL("./backend/functions/api/handler.js",import.meta.url),"utf8");
  assert.ok(admin.includes("Передача временно заблокирована. Нужна электронная запись согласия, которую клиент подтвердил самостоятельно для конкретной строительной компании."));
- assert.ok(admin.includes("Передача клиентских данных временно заблокирована"));
+ assert.ok(admin.includes("электронную запись согласия, которую клиент подтвердил самостоятельно"));
  assert.ok(!admin.includes("consentEvidenceConfirmed:true"));
  assert.ok(!admin.includes("consentEvidenceReference:evidenceReference.trim()"));
  assert.ok(handler.includes("CLIENT_CONSENT_REGISTRY_NOT_CONFIGURED"));
@@ -514,7 +514,7 @@ test("privacy policy describes the current hosting uncertainty and consent-evide
 });
 
 
-test("partner referral form uses the new OBEKTIKA-only consent version and links both standalone consent templates",()=>{
+test("partner referral form is disabled pending client-origin consent and retains separate consent templates",()=>{
  const partner=fs.readFileSync(new URL("./partner.html",import.meta.url),"utf8");
  const handler=fs.readFileSync(new URL("./backend/functions/api/handler.js",import.meta.url),"utf8");
  const repository=fs.readFileSync(new URL("./backend/functions/api/postgres-repository.js",import.meta.url),"utf8");
@@ -523,7 +523,8 @@ test("partner referral form uses the new OBEKTIKA-only consent version and links
  const second=fs.readFileSync(new URL("./client-consent-company.html",import.meta.url),"utf8");
  assert.ok(partner.includes('const CONSENT_VERSION="partner-referral-consent-v3"'));
  assert.ok(partner.includes("./client-consent-obektika.html"));
- assert.ok(partner.includes("Перед передачей заявки конкретной строительной компании получите второе отдельное согласие"));
+ assert.ok(partner.includes("Приём клиентских рекомендаций временно отключён"));
+ assert.ok(partner.includes("Не вводите и не передавайте ФИО, телефон или email клиента"));
  assert.ok(handler.includes('const LEAD_CONSENT_VERSION = "partner-referral-consent-v3"'));
  assert.ok(repository.includes('"partner-referral-consent-v2", "partner-referral-consent-v3"'));
  assert.ok(admin.includes("./client-consent-company.html"));
@@ -533,12 +534,12 @@ test("partner referral form uses the new OBEKTIKA-only consent version and links
 });
 
 
-test("partner referral form links both separate client-consent templates and describes the two-stage consent flow",()=>{
+test("client consent templates remain available while the electronic flow is being built",()=>{
  const partner=fs.readFileSync(new URL("./partner.html",import.meta.url),"utf8");
  const policy=fs.readFileSync(new URL("./privacy.html",import.meta.url),"utf8");
  assert.ok(partner.includes("./client-consent-obektika.html"));
  assert.ok(partner.includes("./client-consent-company.html"));
- assert.ok(partner.includes("второе отдельное согласие"));
+ assert.ok(partner.includes("Не вводите и не передавайте ФИО, телефон или email клиента"));
  assert.ok(policy.includes("полное наименование, ИНН и адрес конкретной компании"));
 });
 
