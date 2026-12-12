@@ -359,7 +359,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
 
       if (typeof verifiedEmail !== "string" ||
           !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(verifiedEmail.trim()) ||
-          typeof record.otpCode !== "string" || !/^\\d{6}$/.test(record.otpCode))
+          typeof record.otpCode !== "string" || !/^\d{6}$/.test(record.otpCode))
         return { identityVerificationRequired: true };
 
       const emailHash = security.contactHash(verifiedEmail.trim().toLowerCase());
