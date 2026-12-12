@@ -1105,9 +1105,8 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const principal = await auth?.requirePartner?.(event);
         if (!principal?.partnerId || principal.status !== "active")
           return response(401, { error: "PARTNER_AUTH_REQUIRED" }, origin);
-        // Partners may initiate a consent request, but must never submit a client's
-        // name, phone or email as a substitute for the client's own confirmation.
-        // The client-origin consent intake endpoint is not yet implemented.
+        // Legacy direct partner intake remains disabled. Partners must use the client-origin
+        // one-time consent link and may never submit client identifiers as an attestation.
         return response(503, {
           error: "CLIENT_CONSENT_FLOW_NOT_CONFIGURED",
           message: "Создание заявки временно недоступно: сначала клиент должен самостоятельно подтвердить согласие по защищённой одноразовой ссылке."
