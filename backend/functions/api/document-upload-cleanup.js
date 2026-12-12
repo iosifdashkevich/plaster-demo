@@ -134,3 +134,67 @@ export async function cleanupPublishedDocumentQuarantine({
   }
   return Object.freeze({...summary,errors:Object.freeze(summary.errors)});
 }
+
+
+export async function cleanupOrphanedPublishedObjects({
+  repository,storage,limit=100,actorSubject="system:document-upload-cleanup",now=()=>new Date()
+}={}) {
+  validateInteger(limit,1,500,"DOCUMENT_CLEANUP_BATCH_SIZE_INVALID");
+  if(typeof actorSubject!=="string"||actorSubject.length<1||actorSubject.length>200)
+    throw new Error("DOCUMENT_CLEANUP_ACTOR_INVALID");
+  if(typeof now!=="function") throw new Error("DOCUMENT_CLEANUP_CLOCK_INVALID");
+  if(!repository||typeof repository.listPendingOrphanedPublishedObjects!=="function"||
+     typeof repository.getPendingOrphanedPublishedObject!=="function"||
+     typeof repository.markOrphanedPublishedObjectCleaned!=="function"||
+     typeof repository.recordOrphanedPublishedObjectCleanupFailure!=="function"||
+     typeof repository.withDocumentPublicationLock!=="function")
+    throw new Error("DOCUMENT_CLEANUP_REPOSITORY_NOT_CONFIGURED");
+  if(storage?.enabled!==true||typeof storage.deleteObject!=="function")
+    throw new Error("DOCUMENT_CLEANUP_STORAGE_NOT_CONFIGURED");
+  const candidates=await repository.listPendingOrphanedPublishedObjects({limit});
+  if(!Array.isArray(candidates)) throw new Error("DOCUMENT_CLEANUP_CANDIDATES_INVALID");
+  const summary={candidates:candidates.length,deleted:0,skipped:0,failed:0,errors:[]};
+  for(const candidate of candidates) {
+    try {
+      if(!candidate||typeof candidate.documentId!=="string"||typeof candidate.versionId!=="string"||
+         !UUID_PATTERN.test(candidate.documentId)||!UUID_PATTERN.test(candidate.versionId)||
+         candidate.objectKey!==`documents/${candidate.documentId}/${candidate.versionId}`)
+        throw new Error("DOCUMENT_CLEANUP_CANDIDATE_INVALID");
+      const locked=await repository.withDocumentPublicationLock(candidate,async()=>{
+        const current=await repository.getPendingOrphanedPublishedObject(candidate);
+        if(!current) return {skipped:true};
+        if(current.objectKey!==`documents/${current.documentId}/${current.versionId}`)
+          throw new Error("DOCUMENT_CLEANUP_OBJECT_KEY_INVALID");
+        const deletedAt=now();
+        if(!(deletedAt instanceof Date)||!Number.isFinite(deletedAt.getTime()))
+          throw new Error("DOCUMENT_CLEANUP_CLOCK_INVALID");
+        try {
+          await storage.deleteObject({objectKey:current.objectKey,privileged:true});
+        } catch(error) {
+          await repository.recordOrphanedPublishedObjectCleanupFailure({
+            objectKey:current.objectKey,
+            errorCode:typeof error?.code==="string"&&/^[A-Z0-9_]{1,80}$/.test(error.code)?error.code:"DOCUMENT_CLEANUP_FAILED",
+            attemptedAt:deletedAt.toISOString()
+          });
+          throw error;
+        }
+        const marked=await repository.markOrphanedPublishedObjectCleaned({
+          objectKey:current.objectKey,actorSubject,cleanedAt:deletedAt.toISOString()
+        });
+        if(!marked?.cleaned) throw new Error("DOCUMENT_CLEANUP_STATE_TRANSITION_FAILED");
+        return {deleted:true};
+      });
+      if(locked?.locked===false) summary.skipped++;
+      else if(locked?.result?.deleted) summary.deleted++;
+      else summary.skipped++;
+    } catch(error) {
+      summary.failed++;
+      summary.errors.push({
+        documentId:candidate?.documentId??null,versionId:candidate?.versionId??null,
+        code:typeof error?.code==="string"&&/^[A-Z0-9_]{1,80}$/.test(error.code)?error.code:
+          typeof error?.message==="string"&&/^[A-Z0-9_]{1,80}$/.test(error.message)?error.message:"DOCUMENT_CLEANUP_FAILED"
+      });
+    }
+  }
+  return Object.freeze({...summary,errors:Object.freeze(summary.errors)});
+}
