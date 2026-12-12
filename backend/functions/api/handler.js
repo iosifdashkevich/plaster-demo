@@ -1590,10 +1590,44 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
                 return response(503,{error:"DOCUMENT_REGISTRY_MIGRATION_REQUIRED"},origin);
               throw error;
             }
-            if(marked?.notFound)return response(404,{error:"DOCUMENT_VERSION_NOT_FOUND"},origin);
-            if(marked?.notPublishable || marked?.conflict)
-              return response(409,{error:"DOCUMENT_PUBLICATION_STATE_CONFLICT"},origin);
-            if(!marked?.published)return response(503,{error:"DOCUMENT_PUBLICATION_FAILED"},origin);
+            const discardUnpublishedCopy=async()=>{
+              try {
+                await storage.deleteObject({objectKey:destinationObjectKey,privileged:true});
+                return false;
+              } catch {
+                if(typeof repository.enqueueOrphanedPublishedObject!=="function")
+                  throw new Error("DOCUMENT_ORPHAN_CLEANUP_NOT_CONFIGURED");
+                const queued=await repository.enqueueOrphanedPublishedObject({
+                  documentId,versionId,objectKey:destinationObjectKey,
+                  actorSubject:principal.userId,createdAt:new Date().toISOString()
+                });
+                if(queued?.queued===true)return true;
+                if(queued?.alreadyCleaned===true)return false;
+                throw new Error("DOCUMENT_ORPHAN_CLEANUP_QUEUE_FAILED");
+              }
+            };
+            if(marked?.consentRevoked) {
+              let cleanupPending=true;
+              try { cleanupPending=await discardUnpublishedCopy(); }
+              catch { return response(503,{error:"DOCUMENT_ORPHAN_CLEANUP_FAILED",cleanupPending:true},origin); }
+              return response(409,{error:"CLIENT_CONSENT_REVOKED",cleanupPending},origin);
+            }
+            if(marked?.notFound) {
+              let cleanupPending=true;
+              try { cleanupPending=await discardUnpublishedCopy(); }
+              catch { return response(503,{error:"DOCUMENT_ORPHAN_CLEANUP_FAILED",cleanupPending:true},origin); }
+              return response(404,{error:"DOCUMENT_VERSION_NOT_FOUND",cleanupPending},origin);
+            }
+            if(marked?.notPublishable || marked?.conflict || !marked?.published) {
+              let cleanupPending=true;
+              try { cleanupPending=await discardUnpublishedCopy(); }
+              catch { return response(503,{error:"DOCUMENT_ORPHAN_CLEANUP_FAILED",cleanupPending:true},origin); }
+              return response(marked?.notPublishable?422:marked?.conflict?409:503,{
+                error:marked?.notPublishable?"DOCUMENT_VERSION_NOT_APPROVED_FOR_PUBLICATION":
+                  marked?.conflict?"DOCUMENT_PUBLICATION_STATE_CONFLICT":"DOCUMENT_PUBLICATION_FAILED",
+                cleanupPending
+              },origin);
+            }
           }
           let cleanupPending=false;
           try { await storage.deleteObject({objectKey:sourceObjectKey,privileged:true}); }
