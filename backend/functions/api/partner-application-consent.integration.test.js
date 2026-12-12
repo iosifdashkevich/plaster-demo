@@ -91,6 +91,8 @@ test("partner application consent snapshot is inserted atomically and immutable"
  assert.deepEqual(invalid,{consentEvidenceInvalid:true});
  const invalidCount=await pool.query("select count(*)::int as total from partner_applications");
  assert.equal(invalidCount.rows[0].total,1);
+ const replay=await repository.insertApplication({...record,applicationId:crypto.randomUUID()});
+ assert.deepEqual(replay,{consentReceiptConsumed:true});
 
  const approved=await repository.reviewApplication(record.applicationId,{
   status:"approved",note:"",reviewerSubject:"synthetic-admin",reviewedAt:new Date().toISOString(),
@@ -105,6 +107,10 @@ test("partner application consent snapshot is inserted atomically and immutable"
  await pool.query(
   "insert into partner_applications(application_id,name_cipher,contact_cipher,contact_hash,email_cipher,email_hash,city,role,consent_at,consent_version,status,created_at) values($1,'enc:Legacy','enc:+79990000002',$2,'enc:legacy@example.test',$3,'Тестовый город','agent',now(),'legacy-paper-v2','pending_review',now())",
   [legacyId,security.contactHash("+79990000002"),security.contactHash("legacy@example.test")]
+ );
+ await pool.query(
+  "insert into partner_application_consent_records(application_id,text_version,template_sha256,text_sha256,text_snapshot_cipher,subject_email_hash,granted_at,capture_method,checkbox_checked) values($1,$2,$3,$4,$5,$6,now(),'separate_checkbox',true)",
+  [legacyId,template.version,template.templateSha256,"c".repeat(64),"enc:legacy-paper",security.contactHash("legacy@example.test")]
  );
  const legacyReview=await repository.reviewApplication(legacyId,{
   status:"approved",note:"",reviewerSubject:"synthetic-admin",reviewedAt:new Date().toISOString(),
