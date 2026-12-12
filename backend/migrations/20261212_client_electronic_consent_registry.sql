@@ -1,6 +1,7 @@
 -- OBEKTIKA electronic client-consent registry.
 -- Additive, synthetic-first migration. Do not apply to production until hosting/localization
 -- and legal approval gates are closed. Client data is collected only after client confirmation.
+create extension if not exists pgcrypto;
 create table if not exists consent_text_versions (
   purpose text not null check (purpose in ('client_processing','company_transfer')),
   version text not null,
@@ -88,8 +89,8 @@ create table if not exists consent_records (
   verification_method text not null check (verification_method='link_possession'),
   status text not null default 'active' check (status in ('active','revoked')),
   revoked_at timestamptz,
-  check ((purpose='client_processing' and company_id is null and company_snapshot is null
-          and subject_name_cipher is not null and subject_phone_cipher is not null and subject_phone_hash is not null)
+  check (subject_name_cipher is not null and subject_phone_cipher is not null and subject_phone_hash is not null),
+  check ((purpose='client_processing' and company_id is null and company_snapshot is null)
       or (purpose='company_transfer' and company_id is not null and company_snapshot is not null)),
   check ((status='active' and revoked_at is null) or (status='revoked' and revoked_at is not null))
 );
@@ -140,15 +141,20 @@ drop trigger if exists consent_events_no_update on consent_events;
 create trigger consent_events_no_update before update or delete on consent_events
 for each row execute function reject_consent_event_mutation();
 
-create or replace function reject_consent_text_mutation()
+create or replace function protect_consent_text_version()
 returns trigger language plpgsql as $consent_text$
 begin
-  raise exception 'CONSENT_TEXT_VERSION_IMMUTABLE';
+  if tg_op='DELETE' then raise exception 'CONSENT_TEXT_VERSION_IMMUTABLE'; end if;
+  if row(new.purpose,new.version,new.text_content,new.sha256_hex,new.created_at)
+     is distinct from row(old.purpose,old.version,old.text_content,old.sha256_hex,old.created_at) then
+    raise exception 'CONSENT_TEXT_VERSION_IMMUTABLE';
+  end if;
+  return new;
 end;
 $consent_text$;
 drop trigger if exists consent_text_versions_immutable on consent_text_versions;
 create trigger consent_text_versions_immutable before update or delete on consent_text_versions
-for each row execute function reject_consent_text_mutation();
+for each row execute function protect_consent_text_version();
 
 comment on table consent_requests is 'Hashed, one-time, short-lived client consent links; GET preview never consumes.';
 comment on table consent_records is 'Immutable client-origin consent evidence with exact text snapshot and recipient binding.';
