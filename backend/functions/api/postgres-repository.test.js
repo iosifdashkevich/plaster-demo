@@ -909,7 +909,7 @@ test("upload completion atomically records digest, quarantine status, scan resul
   const audit=pool.calls.find(call=>call.sql.startsWith("insert into document_audit_events"));
   assert.match(audit.sql,/upload\.completed/);
   assert.match(audit.sql,/scan\.completed/);
-  assert.match(audit.sql,/document\.auto_released/);
+  assert.doesNotMatch(audit.sql,/document\\.auto_released/);
   assert.ok(pool.calls.some(call=>call.sql==="COMMIT"));
 });
 
@@ -1016,6 +1016,30 @@ test("document publication commits exact private destination and append-only aud
   assert.equal(audit.params[2],"admin-1");
   assert.deepEqual(JSON.parse(audit.params[3]),{uploadStatus:"available"});
   assert.equal(audit.params[4],"2026-12-18T12:00:00.000Z");
+  assert.ok(pool.calls.some(call=>call.sql==="COMMIT"));
+});
+
+test("not_scanned automatic-release audit is written only after the version becomes available", async () => {
+  const pool=fakePool(sql=>{
+    if(["BEGIN","COMMIT","ROLLBACK"].includes(sql))return {rowCount:0,rows:[]};
+    if(sql.startsWith("select v.upload_status,v.scan_status,v.review_status,v.published_storage_key"))
+      return {rowCount:1,rows:[{upload_status:"quarantined",scan_status:"not_scanned",review_status:"approved",published_storage_key:null}]};
+    if(sql.startsWith("update document_versions set upload_status='available'"))
+      return {rowCount:1,rows:[{document_version_id:"version-1"}]};
+    return {rowCount:1,rows:[]};
+  });
+  const repository=createPostgresRepository({pool,security});
+  const result=await repository.markDocumentVersionAvailable({
+    documentId:"11111111-1111-4111-8111-111111111111",
+    versionId:"22222222-2222-4222-8222-222222222222",
+    publishedStorageKey:"documents/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222",
+    actorSubject:"partner-1",publishedAt:"2026-12-18T12:00:00.000Z"
+  });
+  assert.equal(result.published,true);
+  const auditCalls=pool.calls.filter(call=>call.sql.startsWith("insert into document_audit_events"));
+  assert.equal(auditCalls.length,2);
+  assert.match(auditCalls[0].sql,/document\\.published/);
+  assert.match(auditCalls[1].sql,/document\\.auto_released/);
   assert.ok(pool.calls.some(call=>call.sql==="COMMIT"));
 });
 
