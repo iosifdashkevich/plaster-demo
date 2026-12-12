@@ -25,8 +25,9 @@ The commission feature is additive and uses the existing API and PostgreSQL data
 17. Run `backend/migrations/20261226_commission_terms_lock_after_company_report.sql` to freeze the approved estimate and commission split once the company submits any financial report. Reports containing only a contact note do not lock terms; existing reports are not rewritten.
 18. Run `backend/migrations/20261229_company_commission_settlement_ledgers.sql` to add immutable records of the full commission pool received from the construction company and separate partner distributions by OBEKTIKA. This is additive; existing customer receipts and legacy commission payout history are preserved.
 19. Run `backend/migrations/20261230_remove_customer_advance_commission_gate.sql` after the settlement ledger migration to remove the obsolete 8% customer advance minimum.
-20. Confirm each statement completes successfully. Do not drop or recreate existing tables.
-21. Redeploy/restart the API service only as part of the approved release.
+20. Run `backend/migrations/20261231_commission_pool_5_8.sql` after the commission formula and settlement migrations to enforce the approved 5–8% total pool range. This validates the constraint and does not rewrite financial records.
+21. Confirm each statement completes successfully. Do not drop or recreate existing tables.
+22. Redeploy/restart the API service only as part of the approved release.
 
 ## Legacy transition model — historical migration context only
 
