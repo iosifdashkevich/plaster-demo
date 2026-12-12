@@ -146,6 +146,14 @@ with checks(migration, marker, present) as (
   select '20261229_company_commission_settlement_ledgers', 'company commission balance view',
          to_regclass('public.company_commission_balance_by_lead') is not null
   union all
+  select '20261229_company_commission_settlement_ledgers', 'company receipt TRUNCATE guard trigger',
+         exists(select 1 from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace
+           where n.nspname='public' and c.relname='company_commission_receipts' and t.tgname='company_commission_receipt_no_truncate' and not t.tgisinternal)
+  union all
+  select '20261229_company_commission_settlement_ledgers', 'partner distribution TRUNCATE guard trigger',
+         exists(select 1 from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace
+           where n.nspname='public' and c.relname='partner_commission_distributions' and t.tgname='partner_commission_distribution_no_truncate' and not t.tgisinternal)
+  union all
   select '20261231_commission_pool_5_8', 'approved total pool 5–8 percent constraint',
          exists(select 1 from pg_constraint where conrelid=to_regclass('public.deal_commission_terms') and conname='deal_commission_pool_percent_5_8_check' and pg_get_constraintdef(oid) ilike '%5%' and pg_get_constraintdef(oid) ilike '%8%')
 )
