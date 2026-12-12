@@ -254,6 +254,31 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
     actorSubject: "integration-admin", recordedAt: new Date(Date.parse(now) + 1500).toISOString()
   });
   assert.equal(clearance.contractsRecorded, true);
+  // Execute the real production migrations after an unpaid lead exists. Commission
+  // terms stay blocked until the complete settlement schema and 5-8% policy are ready.
+  await pool.query(platformRemainderMigration);
+  await pool.query(partnerInstallmentSequenceMigration);
+  await pool.query(commissionPayoutIntegrityMigration);
+  await pool.query(commissionPayoutActualDateMigration);
+  await pool.query(commissionTermsCompanyReportLockMigration);
+  await pool.query(companyCommissionSettlementMigration);
+  await pool.query(removeCustomerAdvanceGateMigration);
+  const prePolicyTerms = await repository.saveCommissionTerms(leadId, {
+    estimateAmount: 100000, totalPoolPercent: 6, partnerPercent: 2,
+    companyId, actorSubject: "integration-admin",
+    confirmedAt: new Date(Date.parse(now) + 1600).toISOString()
+  });
+  assert.deepEqual(prePolicyTerms,{conflict:true,reason:"COMMISSION_SETTLEMENT_NOT_MIGRATED"});
+  const prePolicySettlement = await repository.recordCompanyCommissionReceipt({
+    leadId:crypto.randomUUID(),amount:1,paymentDate:now.slice(0,10),
+    referenceCipher:security.encrypt("pre-policy-migration"),
+    referenceHash:security.hashOpaque("pre-policy-migration"),
+    actorSubject:"integration-admin",recordedAt:now
+  });
+  assert.equal(prePolicySettlement.conflict,true);
+  assert.equal(prePolicySettlement.reason,"COMMISSION_SETTLEMENT_NOT_MIGRATED",
+    "new settlement operations must remain closed until the 5-8% policy constraint is validated");
+  await pool.query(commissionPoolPolicyMigration);
   const commissionTerms = await repository.saveCommissionTerms(leadId, {
     estimateAmount: 100000, totalPoolPercent: 6, partnerPercent: 2,
     companyId, actorSubject: "integration-admin",
@@ -270,24 +295,6 @@ const integration = test("PostgreSQL integration: onboarding, lead dedupe, trans
   const canonicalContract=await pool.query("select contract_amount from leads where lead_id=$1",[leadId]);
   assert.equal(Number(canonicalContract.rows[0].contract_amount),100000,
     "direct SQL cannot detach the contract amount from the approved estimate");
-  // Execute the real production migration against PostgreSQL after an unpaid deal exists.
-  await pool.query(platformRemainderMigration);
-  await pool.query(partnerInstallmentSequenceMigration);
-  await pool.query(commissionPayoutIntegrityMigration);
-  await pool.query(commissionPayoutActualDateMigration);
-  await pool.query(commissionTermsCompanyReportLockMigration);
-  await pool.query(companyCommissionSettlementMigration);
-  await pool.query(removeCustomerAdvanceGateMigration);
-  const prePolicySettlement = await repository.recordCompanyCommissionReceipt({
-    leadId:crypto.randomUUID(),amount:1,paymentDate:now.slice(0,10),
-    referenceCipher:security.encrypt("pre-policy-migration"),
-    referenceHash:security.hashOpaque("pre-policy-migration"),
-    actorSubject:"integration-admin",recordedAt:now
-  });
-  assert.equal(prePolicySettlement.conflict,true);
-  assert.equal(prePolicySettlement.reason,"COMMISSION_SETTLEMENT_NOT_MIGRATED",
-    "new settlement operations must remain closed until the 5-8% policy constraint is validated");
-  await pool.query(commissionPoolPolicyMigration);
   const migratedUnpaidTerms = await pool.query("select platform_percent,admin_amount,partner_amount from deal_commission_terms where lead_id=$1",[leadId]);
   assert.equal(Number(migratedUnpaidTerms.rows[0].platform_percent),4);
   assert.equal(Number(migratedUnpaidTerms.rows[0].admin_amount),4000);
