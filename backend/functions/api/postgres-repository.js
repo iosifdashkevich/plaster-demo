@@ -294,7 +294,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     );
     if(!result.rowCount)return null;
     const email=decryptOrNull(result.rows[0].client_email_cipher);
-    if(typeof email!=="string" || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email.trim()))return null;
+    if(typeof email!=="string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))return null;
     return {email:email.trim().toLowerCase(),leadId:result.rows[0].lead_id,companyId:result.rows[0].company_id};
   }
 
@@ -358,7 +358,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
       } else return { invalid: true };
 
       if (typeof verifiedEmail !== "string" ||
-          !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(verifiedEmail.trim()) ||
+          !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(verifiedEmail.trim()) ||
           typeof record.otpCode !== "string" || !/^\\d{6}$/.test(record.otpCode))
         return { identityVerificationRequired: true };
 
