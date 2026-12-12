@@ -1091,9 +1091,12 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     const where = status ? "and l.status=$2" : "";
     const args = status ? [companyId,status,limit,offset] : [companyId,limit,offset];
     const lim = status ? "$3" : "$2", off = status ? "$4" : "$3";
+    const activeConsentScope = `and exists(select 1 from consent_records cp where cp.lead_id=l.lead_id and cp.purpose='client_processing' and cp.status='active')
+      and exists(select 1 from consent_records ct where ct.lead_id=l.lead_id and ct.purpose='company_transfer'
+        and ct.company_id=l.company_id and ct.status='active' and ct.verification_method='email_otp')`;
     const rows = await pool.query(`select l.lead_id,l.client_name_cipher,l.client_phone_cipher,l.client_email_cipher,l.city,l.object_type,l.requested_service,l.status,l.consent_at,l.consent_version,l.created_at,l.updated_at
-      from leads l where l.company_id=$1 ${where} order by l.company_assigned_at desc limit ${lim} offset ${off}`,args);
-    const count = await pool.query(`select count(*)::int as total from leads l where l.company_id=$1 ${where}`,status?[companyId,status]:[companyId]);
+      from leads l where l.company_id=$1 ${activeConsentScope} ${where} order by l.company_assigned_at desc limit ${lim} offset ${off}`,args);
+    const count = await pool.query(`select count(*)::int as total from leads l where l.company_id=$1 ${activeConsentScope} ${where}`,status?[companyId,status]:[companyId]);
     return { items: rows.rows.map(row => ({ leadId: row.lead_id, clientName: decryptOrNull(row.client_name_cipher),
       clientPhone: decryptOrNull(row.client_phone_cipher), clientEmail: decryptOrNull(row.client_email_cipher), city: row.city, objectType: row.object_type,
       requestedService: row.requested_service, status: row.status, consentAt: iso(row.consent_at), consentVersion: row.consent_version, createdAt: iso(row.created_at), updatedAt: iso(row.updated_at) })),
@@ -1102,7 +1105,11 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
 
   async function updateCompanyLead(leadId, companyId, { status, note, workCompleted, actorSubject, updatedAt }) {
     return withTransaction(async client => {
-      const lead = await client.query("select status from leads where lead_id=$1 and company_id=$2 for update",[leadId,companyId]);
+      const lead = await client.query(`select l.status from leads l where l.lead_id=$1 and l.company_id=$2
+        and exists(select 1 from consent_records cp where cp.lead_id=l.lead_id and cp.purpose='client_processing' and cp.status='active')
+        and exists(select 1 from consent_records ct where ct.lead_id=l.lead_id and ct.purpose='company_transfer'
+          and ct.company_id=l.company_id and ct.status='active' and ct.verification_method='email_otp')
+        for update of l`,[leadId,companyId]);
       if (!lead.rowCount) return null; // deliberately indistinguishable from an unassigned lead
       const previousStatus = lead.rows[0].status;
       const allowed = { in_progress: ["transferred"], rejected: ["transferred"], contract: ["in_progress"], closed: ["in_progress", "contract"], paid: ["contract"] };
@@ -1134,7 +1141,11 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   async function insertCompanyDealReport(leadId, companyId, report, { actorSubject, createdAt }) {
     return withTransaction(async client => {
       const locked = await client.query(
-        "select partner_id,status,contract_amount from leads where lead_id=$1 and company_id=$2 for update",
+        `select l.partner_id,l.status,l.contract_amount from leads l where l.lead_id=$1 and l.company_id=$2
+         and exists(select 1 from consent_records cp where cp.lead_id=l.lead_id and cp.purpose='client_processing' and cp.status='active')
+         and exists(select 1 from consent_records ct where ct.lead_id=l.lead_id and ct.purpose='company_transfer'
+           and ct.company_id=l.company_id and ct.status='active' and ct.verification_method='email_otp')
+         for update of l`,
         [leadId,companyId]
       );
       if (!locked.rowCount) return null;
@@ -2264,7 +2275,10 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   }
   async function listCompanyDocuments(companyId,{includeLeadDocuments=true,limit=25,offset=0}={}) {
     const leadClause=includeLeadDocuments
-      ? "and (d.lead_id is null or exists(select 1 from leads l where l.lead_id=d.lead_id and l.company_id=$1))"
+      ? `and (d.lead_id is null or exists(select 1 from leads l where l.lead_id=d.lead_id and l.company_id=$1
+          and exists(select 1 from consent_records cp where cp.lead_id=l.lead_id and cp.purpose='client_processing' and cp.status='active')
+          and exists(select 1 from consent_records ct where ct.lead_id=l.lead_id and ct.purpose='company_transfer'
+            and ct.company_id=l.company_id and ct.status='active' and ct.verification_method='email_otp')))`
       : "and d.lead_id is null";
     const platformContractClause=includeLeadDocuments
       ? "or (d.category='platform_company_contract' and d.audience='company_and_admin')"
@@ -2331,7 +2345,10 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
                or (c.representative_verification_status='verified' and (
                  (d.category='platform_company_contract' and d.lead_id is null and d.audience='company_and_admin')
                  or (d.lead_id is not null and d.audience in ('company_and_admin','assigned_parties_and_admin')
-                   and exists(select 1 from leads l where l.lead_id=d.lead_id and l.company_id=$5))
+                   and exists(select 1 from leads l where l.lead_id=d.lead_id and l.company_id=$5
+                     and exists(select 1 from consent_records cp where cp.lead_id=l.lead_id and cp.purpose='client_processing' and cp.status='active')
+                     and exists(select 1 from consent_records ct where ct.lead_id=l.lead_id and ct.purpose='company_transfer'
+                       and ct.company_id=l.company_id and ct.status='active' and ct.verification_method='email_otp'))))
                ))
              )
            ))
