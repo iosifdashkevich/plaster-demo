@@ -7,8 +7,16 @@ on:
       - "backend/functions/api/**"
       - "backend/**"
       - "partner.html"
+      - "index.html"
+      - "privacy.html"
+      - "client-consent-obektika.html"
+      - "client-consent-company.html"
+      - "consent.html"
+      - "consent-record.html"
+      - "partner-application-consent.html"
       - "admin.html"
       - "company.html"
+      - "account.html"
       - "api-config.js"
       - "api-config.test.js"
       - "portal-smoke.test.js"
@@ -18,12 +26,24 @@ on:
       - "backend/functions/api/**"
       - "backend/**"
       - "partner.html"
+      - "index.html"
+      - "privacy.html"
+      - "client-consent-obektika.html"
+      - "client-consent-company.html"
+      - "consent.html"
+      - "consent-record.html"
+      - "partner-application-consent.html"
       - "admin.html"
       - "company.html"
+      - "account.html"
       - "api-config.js"
       - "api-config.test.js"
       - "portal-smoke.test.js"
       - ".github/workflows/backend-tests.yml"
+
+concurrency:
+  group: backend-tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -60,10 +80,42 @@ jobs:
         run: npm test
       - name: Test shared API endpoint safety and portal integration
         run: node --test api-config.test.js portal-smoke.test.js
-      - name: Syntax-check shared API config and partner, admin and company portal JavaScript
+      - name: Syntax-check every inline client and portal script
         run: |
           node --check api-config.js
-          node --input-type=module -e 'import fs from "node:fs"; for (const file of ["partner.html","admin.html","company.html"]) { const html=fs.readFileSync(file,"utf8"); const start=html.lastIndexOf("<script>")+8; const end=html.indexOf("</script>",start); if(start<8||end<0) throw new Error(file+" script not found"); fs.writeFileSync("/tmp/"+file.replace(".html",".js"),html.slice(start,end)); }'
-          node --check /tmp/partner.js
-          node --check /tmp/admin.js
-          node --check /tmp/company.js
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const files = [
+            "index.html",
+            "partner.html",
+            "admin.html",
+            "company.html",
+            "account.html",
+            "consent.html",
+            "consent-record.html",
+            "partner-application-consent.html"
+          ];
+          const generated = [];
+          for (const file of files) {
+            const html = fs.readFileSync(file, "utf8");
+            const re = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
+            let match;
+            let index = 0;
+            while ((match = re.exec(html)) !== null) {
+              const attrs = match[1];
+              if (/\bsrc\s*=/i.test(attrs)) continue;
+              const type = attrs.match(/\btype\s*=\s*["']?([^\s"'>]+)/i)?.[1]?.toLowerCase();
+              if (type && !["module", "text/javascript", "application/javascript"].includes(type)) continue;
+              const extension = type === "module" ? "mjs" : "js";
+              const target = `/tmp/obektika-${file.replace(/[^a-z0-9]/gi, "-")}-${index++}.${extension}`;
+              fs.writeFileSync(target, match[2]);
+              generated.push(target);
+            }
+          }
+          if (generated.length === 0) throw new Error("No inline JavaScript blocks were found");
+          fs.writeFileSync("/tmp/obektika-inline-js-files.txt", generated.join("\n") + "\n");
+          console.log(`Extracted ${generated.length} inline JavaScript blocks`);
+          NODE
+          while IFS= read -r file; do
+            node --check "$file"
+          done < /tmp/obektika-inline-js-files.txt

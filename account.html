@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f5f7f4"><title>Доступ к аккаунту — OBEKTIKA</title>
+<link rel="icon" type="image/svg+xml" href="./assets/obektika-icon.svg?v=2"><script src="./api-config.js"></script>
+<style>
+:root{color-scheme:light;--green:#1f7048;--ink:#1d2b22;--muted:#6d7b71;--line:#dce5dd;--paper:#fff;--bg:#f4f7f4}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;display:grid;place-items:center;padding:24px 16px}
+main{width:min(100%,440px);background:var(--paper);border:1px solid var(--line);border-radius:24px;padding:28px;box-shadow:0 18px 50px #193c2910}
+.brand{font-weight:850;letter-spacing:.14em;color:var(--green);font-size:20px;margin-bottom:8px}.eyebrow{font-size:12px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase}h1{font-size:23px;line-height:1.2;margin:16px 0 8px}p{color:var(--muted);margin:0 0 18px}label{display:block;font-size:13px;font-weight:650;margin:14px 0 6px}input{width:100%;border:1px solid var(--line);border-radius:12px;padding:13px 14px;font:inherit;background:#fff;color:var(--ink)}button{width:100%;border:0;border-radius:12px;padding:14px 16px;margin-top:18px;background:var(--green);color:white;font:inherit;font-weight:700;cursor:pointer}button:disabled{opacity:.55;cursor:wait}.status{margin-top:16px;padding:12px;border-radius:12px;background:#f2f6f2;color:var(--ink);font-size:14px;min-height:44px}.status.error{background:#fff2f0;color:#9b3028}.links{display:flex;justify-content:space-between;gap:12px;margin-top:18px;font-size:13px}.links a{color:var(--green);text-decoration:none}.hidden{display:none!important}.hint{font-size:12px;color:var(--muted);margin-top:10px}
+</style></head>
+<body><main>
+<div class="brand">OBEKTIKA</div><div class="eyebrow">Защищённый доступ к аккаунту</div>
+<h1 id="title">Управление доступом</h1><p id="description">Подтверждение электронной почты и восстановление пароля.</p>
+<section id="verifyPanel" class="hidden"><p>Подтвердите адрес электронной почты, чтобы использовать его для входа в OBEKTIKA.</p><button id="verifyButton" type="button">Подтвердить email</button></section>
+<section id="resetPanel" class="hidden"><form id="resetForm"><label for="newPassword">Новый пароль</label><input id="newPassword" type="password" minlength="12" maxlength="256" autocomplete="new-password" required><label for="confirmPassword">Повторите пароль</label><input id="confirmPassword" type="password" minlength="12" maxlength="256" autocomplete="new-password" required><button type="submit">Сохранить новый пароль</button></form><div class="hint">Не менее 12 символов. После смены пароля остальные активные сессии будут завершены.</div></section>
+<section id="forgotPanel" class="hidden"><form id="forgotForm"><label for="forgotEmail">Email аккаунта</label><input id="forgotEmail" type="email" autocomplete="email" maxlength="180" required placeholder="name@example.com"><button type="submit">Отправить ссылку для восстановления</button></form></section>
+<section id="resendPanel" class="hidden"><form id="resendForm"><label for="resendEmail">Email аккаунта</label><input id="resendEmail" type="email" autocomplete="email" maxlength="180" required placeholder="name@example.com"><button type="submit">Отправить письмо повторно</button></form></section>
+<div id="status" class="status" role="status" aria-live="polite">Проверяем параметры ссылки…</div>
+<div class="links"><a href="./partner.html">Кабинет партнёра</a><a href="./company.html">Кабинет компании</a><a href="./admin.html">Администратор</a></div>
+</main>
+<script>
+(()=>{"use strict";
+const API=String(window.PLASTER_API_BASE||"").replace(/\/$/,"");
+const params=new URLSearchParams(location.search),fragment=new URLSearchParams(location.hash.slice(1)),action=params.get("action")||"",token=fragment.get("token")||"";
+const $=id=>document.getElementById(id);
+function status(message,error=false){$("status").textContent=message;$("status").classList.toggle("error",error)}
+async function api(path,body){if(!API)throw new Error("Сервер авторизации пока не настроен.");const response=await fetch(API+path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});let data={};try{data=await response.json()}catch{}if(!response.ok)throw new Error(({EMAIL_DELIVERY_NOT_CONFIGURED:"Отправка писем пока не настроена. Обратитесь к администратору OBEKTIKA.",EMAIL_TOKEN_INVALID_OR_EXPIRED:"Ссылка недействительна или срок её действия истёк.",PASSWORD_TOKEN_INVALID_OR_EXPIRED:"Ссылка для смены пароля недействительна или истекла.",PASSWORD_VALIDATION_FAILED:"Пароль должен содержать не менее 12 символов, а оба поля должны совпадать."})[data.error]||data.message||"Не удалось выполнить запрос.");return data}
+function show(panel,title,description){$(panel).classList.remove("hidden");$("title").textContent=title;$("description").textContent=description}
+if(action==="verify"){show("verifyPanel","Подтверждение email","Завершите подтверждение адреса электронной почты.");if(!token)status("В ссылке отсутствует токен подтверждения.",true);else status("Нажмите кнопку, чтобы подтвердить адрес.");}
+else if(action==="reset"){show("resetPanel","Новый пароль","Создайте новый пароль для входа в OBEKTIKA.");if(!token)status("В ссылке отсутствует токен восстановления.",true);else status("Введите новый пароль.");}
+else if(action==="forgot"){show("forgotPanel","Восстановление пароля","Если email зарегистрирован и подтверждён, мы отправим инструкцию.");status("Укажите email, который используется для входа.");}
+else if(action==="resend"){show("resendPanel","Повторное письмо","Отправим новое письмо, если аккаунт ожидает подтверждения email.");status("Укажите email аккаунта.");}
+else{show("forgotPanel","Восстановление доступа","Можно запросить новую ссылку для смены пароля.");status("Выберите восстановление доступа или вернитесь в кабинет.");}
+$("verifyButton").addEventListener("click",async()=>{const button=$("verifyButton");button.disabled=true;try{await api("/auth/email/verify",{token});status("Email подтверждён. Теперь можно войти по адресу электронной почты.");history.replaceState(null,"",location.pathname+location.search);button.textContent="Email подтверждён";}catch(error){status(error.message,true);button.disabled=false;}});
+$("resetForm").addEventListener("submit",async event=>{event.preventDefault();const button=event.submitter;button.disabled=true;try{await api("/auth/password/reset",{token,password:$("newPassword").value,confirmPassword:$("confirmPassword").value});status("Пароль изменён. Все прежние сессии завершены. Вернитесь в кабинет и войдите с новым паролем.");history.replaceState(null,"",location.pathname+location.search);$("resetForm").classList.add("hidden");}catch(error){status(error.message,true);button.disabled=false;}});
+$("forgotForm").addEventListener("submit",async event=>{event.preventDefault();const button=event.submitter;button.disabled=true;try{await api("/auth/password/forgot",{email:$("forgotEmail").value});status("Если адрес зарегистрирован и подтверждён, инструкция будет отправлена на почту.");}catch(error){status(error.message,true);}finally{button.disabled=false;}});
+$("resendForm").addEventListener("submit",async event=>{event.preventDefault();const button=event.submitter;button.disabled=true;try{await api("/auth/email/verification/resend",{email:$("resendEmail").value});status("Если аккаунт ожидает подтверждения, письмо будет отправлено на указанный адрес.");}catch(error){status(error.message,true);}finally{button.disabled=false;}});
+})();
+</script><footer style="max-width:900px;margin:24px auto;padding:12px 16px;text-align:center;color:#69766c;font:12px/1.5 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif"><a href="./privacy.html" style="color:#426c50;font-weight:700">Политика обработки персональных данных OBEKTIKA</a></footer>
+</body></html>

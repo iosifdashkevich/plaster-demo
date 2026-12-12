@@ -1,6 +1,10 @@
 import { verifyPassword, createOpaqueSessionToken, hashSessionToken } from "./security.js";
 
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Fixed dummy scrypt hash keeps password-verification cost similar for unknown,
+// inactive, and malformed accounts without creating a real credential.
+const DUMMY_PASSWORD_HASH = "scrypt$b2Jla3Rpa2EtYXV0aC1kdW1teS1zYWx0$VkRzVEMSrm9FmrzBGrt7ekYT2mg5-zIxDQgvNMi1T3I8TVuN9oLDIp3p5jYsSLFmmTsZ2tlWk7MSfx4FCGNpKQ";
 
 function bearer(event) {
   const headers = event?.headers || {};
@@ -19,10 +23,18 @@ export function createAuthService({ users, sessions, security, now = () => Date.
 
   async function login(identifier, password) {
     const normalized = String(identifier ?? "").trim().toLowerCase();
-    if (!normalized || typeof password !== "string" || password.length > 256) return null;
+    // Email is the only login identifier for every role. Phone numbers remain
+    // mandatory contact data, but are never accepted as credentials.
+    if (!EMAIL_RE.test(normalized) || normalized.length > 180 || typeof password !== "string" || password.length > 256) return null;
     const user = await users.findByEmailHash(security.contactHash(normalized));
-    // Keep invalid-user and invalid-password responses indistinguishable.
-    if (!user || !user.active || !user.passwordHash || !(await verifyPassword(password, user.passwordHash))) return null;
+    // Always perform one scrypt verification so account existence/active state does
+    // not create a cheap timing distinction from an incorrect password.
+    const passwordMatches = await verifyPassword(password, user?.passwordHash || DUMMY_PASSWORD_HASH);
+    if (!user || !user.active || (["partner","company"].includes(user.role) && user.status !== "active") || !user.passwordHash || !passwordMatches) return null;
+    // The verified email must be the exact identifier stored for login. Legacy
+    // phone-only accounts are deliberately denied until their email identity is migrated.
+    if (!user.emailHash || user.loginHash !== user.emailHash) return null;
+    if (!user.emailVerifiedAt) return { verificationRequired: true };
 
     const token = createOpaqueSessionToken();
     const tokenHash = hashSessionToken(token);
@@ -41,7 +53,11 @@ export function createAuthService({ users, sessions, security, now = () => Date.
     const session = await sessions.getByHash(hashSessionToken(token));
     if (!session || session.revoked || Date.parse(session.expiresAt) <= now()) return null;
     const user = await users.getById(session.userId);
-    if (!user || !user.active || user.tokenVersion !== session.tokenVersion) return null;
+    if (!user || !user.active || (["partner","company"].includes(user.role) && user.status !== "active") || user.tokenVersion !== session.tokenVersion) return null;
+    // Existing sessions are allowed to finish the email-migration step. New
+    // sessions are still blocked in login() until the email is verified.
+    // Once an email identity exists, it must remain the account's login identifier.
+    if (user.emailHash && user.loginHash !== user.emailHash) return null;
     return { userId: user.userId, role: user.role, partnerId: user.partnerId ?? null, companyId: user.companyId ?? null, status: user.status ?? (user.active ? "active" : "inactive") };
   }
 

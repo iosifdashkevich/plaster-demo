@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ru">
 <head>
-<meta charset="utf-8"><meta name="theme-color" content="#17251e"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="theme-color" content="#17251e"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>OBEKTIKA — Кабинет строительной компании</title>
 <meta name="description" content="Работа с переданными заявками OBEKTIKA">
 <style>
@@ -13,7 +13,16 @@ main{max-width:980px;margin:36px auto;padding:0 18px}.intro{margin-bottom:24px}.
 .panel,.lead{background:#fff;border:1px solid var(--line);border-radius:20px;padding:24px;box-shadow:0 8px 30px #152b1b08}
 form{display:grid;gap:14px;max-width:460px}label{font-weight:650;font-size:14px}input{width:100%;margin-top:6px;border:1px solid #d5ded7;border-radius:12px;padding:13px;font:inherit;background:#fff}button{border:0;border-radius:12px;padding:12px 16px;font:inherit;font-weight:700;cursor:pointer;background:var(--green);color:white}button.secondary{background:#edf4ef;color:var(--green)}button:disabled{opacity:.45;cursor:not-allowed}.toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:20px 0}.toolbar h2{margin:0;font-size:22px}.grid{display:grid;gap:14px}.lead-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.lead h3{margin:0;font-size:19px}.tag{background:#edf4ef;color:var(--green);border-radius:999px;padding:5px 10px;font-size:12px;font-weight:800;white-space:nowrap}.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:18px 0}.meta div{background:#f7f9f7;border-radius:12px;padding:10px}.meta small{display:block;color:var(--muted);font-size:12px}.meta strong{display:block;overflow-wrap:anywhere}.actions{display:flex;gap:10px;flex-wrap:wrap}.notice{padding:12px 14px;border-radius:12px;background:#fff7e7;color:#75521a;margin-bottom:16px}.hidden{display:none!important}.statusline{font-size:14px;color:var(--muted);margin-top:10px}.empty{text-align:center;padding:32px;color:var(--muted)}footer{text-align:center;padding:35px 18px;color:var(--muted);font-size:13px}
 @media(max-width:560px){header{padding:13px 15px;align-items:flex-start;flex-direction:column}main{margin:24px auto}.panel,.lead{padding:18px;border-radius:16px}.lead-head{flex-direction:column}}
-.report-form{margin-top:16px;padding:14px;border:1px solid var(--line,#ddd);border-radius:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.report-form h4{grid-column:1/-1;margin:0}.report-field{display:flex;flex-direction:column;gap:6px;font-size:13px}.report-field input,.report-field textarea{width:100%;min-width:0;padding:10px;border:1px solid #d5d9d5;border-radius:10px;font:inherit}.report-status{grid-column:1/-1;margin:0;font-size:13px;color:var(--muted)}.report-form button{grid-column:1/-1}button.danger{background:#ff3b30;color:#fff}button.danger:hover{background:#e63228}button.danger:active{background:#d70015}button.danger:focus-visible{outline:3px solid #ff3b3055;outline-offset:3px}
+.lead-filters{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0}
+.lead-filters label{font-size:13px;color:var(--muted)}
+.lead-filters select{min-width:min(100%,260px);border:1px solid var(--line);border-radius:11px;padding:10px 12px;background:#fff;color:var(--ink);font:inherit}
+.list-pager{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:14px 0 22px;padding:10px 0}
+.list-pager span{font-size:13px;color:var(--muted);text-align:center;flex:1}
+.list-pager button{min-width:94px}
+.list-pager button:disabled{opacity:.4;cursor:not-allowed}
+@media(max-width:420px){.list-pager{gap:7px}.list-pager button{min-width:78px;padding:10px}.list-pager span{font-size:11px}}
+
+.report-form{margin-top:16px;padding:14px;border:1px solid var(--line,#ddd);border-radius:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.report-form h4{grid-column:1/-1;margin:0}.report-field{display:flex;flex-direction:column;gap:6px;font-size:13px}.report-field input,.report-field textarea{width:100%;min-width:0;padding:10px;border:1px solid #d5d9d5;border-radius:10px;font:inherit}.report-status{grid-column:1/-1;margin:0;font-size:13px;color:var(--muted)}.report-form button{grid-column:1/-1}.report-check{display:flex;flex-direction:row;align-items:flex-start;gap:10px;min-width:0}.report-check input{width:20px;min-width:20px;min-height:20px;margin:2px 0 0;flex:0 0 20px;accent-color:var(--green)}.report-check span{line-height:1.4}button.danger{background:#ff3b30;color:#fff}button.danger:hover{background:#e63228}button.danger:active{background:#d70015}button.danger:focus-visible{outline:3px solid #ff3b3055;outline-offset:3px}
 .plaster-confirm{width:min(420px,calc(100vw - 32px));max-width:calc(100vw - 32px);padding:0;border:1px solid rgba(26,40,32,.12);border-radius:24px;background:#fffefa;color:#1a2820;box-shadow:0 24px 80px rgba(0,0,0,.28)}
 .plaster-confirm::backdrop{background:rgba(18,25,20,.42);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
 .plaster-confirm-body{padding:25px}
@@ -32,16 +41,46 @@ form{display:grid;gap:14px;max-width:460px}label{font-weight:650;font-size:14px}
 .profile-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:16px 0}.profile-meta div{background:#f7f9f7;border-radius:12px;padding:12px;min-width:0}.profile-meta small{display:block;color:var(--muted);font-size:12px}.profile-meta strong{display:block;overflow-wrap:anywhere}.profile-status{border-radius:12px;padding:12px 14px;background:#fff1d7;color:#765a28;font-size:13px;margin:12px 0}.profile-status.verified{background:#e2eee4;color:#386b45}
 </style>
 <script src="./api-config.js"></script>
-<link rel="icon" type="image/svg+xml" href="./assets/obektika-icon.svg?v=2"></head>
-<body>
+<link rel="icon" type="image/svg+xml" href="./assets/obektika-icon.svg?v=2"><style id="obektika-notifications-style">
+.ob-notify{position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:10020;font:inherit}.ob-notify-toggle{border:1px solid #dce7df;background:#fff;color:#183d2b;border-radius:999px;padding:10px 14px;box-shadow:0 6px 24px #17251e18;cursor:pointer;font-weight:650}.ob-notify-count{display:inline-grid;place-items:center;min-width:19px;height:19px;margin-left:6px;border-radius:99px;background:#1f7a4d;color:#fff;font-size:11px}.ob-notify-panel{position:absolute;right:0;bottom:48px;top:auto;width:min(360px,calc(100vw - 32px));max-height:min(70vh,560px);overflow:auto;background:#fff;border:1px solid #dce7df;border-radius:18px;box-shadow:0 18px 50px #10271d30;padding:14px;color:#183d2b}
+@supports (height: 1dvh){.ob-notify-panel{max-height:min(70dvh,560px)}}.ob-notify-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}.ob-notify-head button,.ob-notify-item button{border:0;background:transparent;color:#28744a;cursor:pointer;font:inherit}.ob-notify-item{padding:12px 4px;border-top:1px solid #edf1ed}.ob-notify-item.unread{background:#f4faf5;margin:0 -6px;padding:12px 10px;border-radius:10px}.ob-notify-item strong{display:block;font-size:14px}.ob-notify-item p{margin:5px 0;color:#627267;font-size:13px;line-height:1.4}.ob-notify-item small{color:#87948b;font-size:11px}.ob-notify-empty{padding:24px 8px;text-align:center;color:#718077;font-size:13px}
+</style></head>
+<body><div class="ob-notify" id="obNotifyRoot"><button class="ob-notify-toggle" id="obNotifyToggle" type="button" aria-expanded="false" aria-controls="obNotifyPanel">Уведомления <span class="ob-notify-count" id="obNotifyCount" hidden>0</span></button><section class="ob-notify-panel" id="obNotifyPanel" aria-label="Центр уведомлений" hidden><div class="ob-notify-head"><strong>Уведомления</strong><button id="obNotifyReadAll" type="button">Прочитать все</button><button id="obNotifyDeleteAll" type="button" hidden>Удалить все</button></div><div id="obNotifyList"><div class="ob-notify-empty">Загрузка…</div></div></section></div>
 <header><div class="brand"><img src="./assets/obektika-logo.svg" alt="OBEKTIKA"></div><nav><a href="./">Главная</a><a href="./partner.html">Партнёрам</a><a href="./admin.html">Администратор</a></nav></header>
 <main>
 <section class="intro"><div class="eyebrow">Рабочий кабинет</div><h1>Заявки вашей компании</h1><p>Здесь отображаются только заявки, которые администратор передал вашей компании через платформу.</p></section>
 <div id="configNotice" class="notice hidden">Backend пока не подключён. Кабинет не сохраняет данные локально и не работает в демо-режиме.</div>
-<section id="loginPanel" class="panel"><h2>Вход для компании</h2><p style="margin:5px 0 18px">Используйте выданные администратором логин и пароль.</p>
-<form id="loginForm"><label>Email<input id="email" type="email" autocomplete="username" required maxlength="180"></label><label>Пароль<input id="password" type="password" autocomplete="current-password" required maxlength="256"></label><button id="loginButton" type="submit">Войти в кабинет</button></form><div id="loginStatus" class="statusline" role="status"></div></section>
-<section id="appPanel" class="hidden"><div class="toolbar"><h2>Кабинет компании</h2><div class="actions"><button class="secondary" id="refreshButton">Обновить</button><button class="danger" id="logoutButton" type="button">Выйти</button></div></div><section class="panel" id="companyProfilePanel"><h2>Профиль компании</h2><div id="companyProfileStatus" class="profile-status">Загружаем профиль…</div><div id="companyProfile"></div></section><div class="toolbar"><h2>Переданные заявки</h2></div><div id="appStatus" class="statusline" role="status"></div><div id="leads" class="grid"></div><section class="panel" id="companyReportHistoryPanel" style="margin-top:20px"><div class="toolbar"><h2>История отчётов</h2><button class="secondary" id="refreshReportsButton" type="button">Обновить</button></div><p>Здесь отображаются ваши отправленные отчёты и решение администратора. Отчёт не является подтверждением поступления оплаты.</p><div id="companyReports" class="grid" style="margin-top:16px"></div></section></section>
-</main><footer>OBEKTIKA · История передачи и действий фиксируется платформой.</footer>
+<section id="loginPanel" class="panel"><h2>Вход для компании</h2><p style="margin:5px 0 18px">Вход только по подтверждённому email и паролю. Телефон компании используется как обязательный контактный реквизит, а не как логин.</p>
+<form id="loginForm"><label>Email<input id="email" type="email" autocomplete="username" required maxlength="180"></label><label>Пароль<input id="password" type="password" autocomplete="current-password" required maxlength="256"></label><button id="loginButton" type="submit">Войти в кабинет</button></form><p><a href="./account.html?action=forgot">Забыли пароль?</a> · <a href="./account.html?action=resend">Подтвердить email</a></p><div id="loginStatus" class="statusline" role="status"></div></section>
+<section id="appPanel" class="hidden"><div class="toolbar"><h2>Кабинет компании</h2><div class="actions"><button class="secondary" id="refreshButton">Обновить</button><button class="danger" id="logoutButton" type="button">Выйти</button></div></div><section class="panel" id="companyProfilePanel"><h2>Профиль компании</h2><div id="companyProfileStatus" class="profile-status">Загружаем профиль…</div><div id="companyProfile"></div></section><section class="panel" id="companyDocumentsPanel" style="margin-top:16px"><div class="toolbar"><h2>Документы компании</h2><button class="secondary" id="refreshCompanyDocuments" type="button">Обновить</button></div><p>Регистрационные документы доступны до проверки представителя. Документы сделок и договор с OBEKTIKA откроются после подтверждения полномочий. Скачать можно только опубликованные версии. Перед выдачей временной ссылки сервер повторно проверяет права компании.</p><div class="document-upload" style="margin:14px 0;padding:14px;border:1px solid var(--line);border-radius:12px">
+ <h3 style="margin:0 0 8px">Загрузить документ</h3>
+ <p class="statusline">PDF, JPG, PNG или WebP · до 15 МБ. Сервер проверит формат, размер и целостность файла, затем автоматически разместит его в закрытом хранилище. Антивирус пока не подключён; статус «не проверен» будет показан явно.</p>
+ <form id="companyDocumentUploadForm">
+  <label for="companyUploadCategory">Тип документа</label>
+  <select id="companyUploadCategory" required style="width:100%;margin:6px 0 10px">
+   <option value="company_registration">Регистрационные документы компании</option>
+   <option value="representative_authority">Документы о полномочиях представителя</option>
+   <option value="platform_company_contract">Подписанный договор с OBEKTIKA</option>
+   <option value="company_estimate">Утверждённая смета</option>
+   <option value="customer_company_contract">Договор с клиентом</option>
+   <option value="partner_company_contract">Договор с партнёром</option>
+   <option value="acceptance_act">Акт приёмки</option>
+  </select>
+  <div id="companyUploadLeadWrap" hidden><label for="companyUploadLead">Объект / заявка</label><select id="companyUploadLead" style="width:100%;margin:6px 0 10px"><option value="">Сначала загрузите список заявок</option></select></div>
+  <label for="companyUploadTitle">Название документа (необязательно)</label>
+  <input id="companyUploadTitle" maxlength="180" placeholder="Например, смета по объекту" style="width:100%;margin:6px 0 10px">
+  <label for="companyUploadFile">Файл</label>
+  <input id="companyUploadFile" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" required style="display:block;width:100%;margin:6px 0 10px">
+  <button class="primary" id="companyUploadSubmit" type="submit">Загрузить документ</button>
+  <p id="companyUploadMessage" class="statusline" role="status" aria-live="polite"></p>
+ </form>
+</div>
+<div id="companyDocuments"><p class="statusline">Загрузка реестра…</p></div></section><div class="toolbar"><h2>Переданные заявки</h2></div>
+<div class="lead-filters"><label for="companyLeadStatusFilter">Статус заявки</label><select id="companyLeadStatusFilter"><option value="">Все заявки</option><option value="transferred">Ожидают решения</option><option value="in_progress">В работе</option><option value="contract">Договор заключён</option><option value="paid">Объект закрыт</option><option value="rejected">Отклонены</option><option value="closed">Закрыты без сделки</option></select></div>
+<div id="appStatus" class="statusline" role="status"></div><div id="leads" class="grid"></div>
+<div class="list-pager" id="companyLeadPager"><button class="secondary" id="companyLeadPrev" type="button" disabled>Назад</button><span id="companyLeadPageInfo" aria-live="polite">Загрузка списка…</span><button class="secondary" id="companyLeadNext" type="button" disabled>Далее</button></div><section class="panel" id="companyReportHistoryPanel" style="margin-top:20px"><div class="toolbar"><h2>История отчётов</h2><button class="secondary" id="refreshReportsButton" type="button">Обновить</button></div><p>Здесь отображаются ваши отправленные отчёты и решение администратора. Клиентские платежи в OBEKTIKA не передаются и не подтверждаются.</p><div id="companyReports" class="grid" style="margin-top:16px"></div>
+<div class="list-pager" id="companyReportPager"><button class="secondary" id="companyReportPrev" type="button" disabled>Назад</button><span id="companyReportPageInfo" aria-live="polite">Загрузка истории…</span><button class="secondary" id="companyReportNext" type="button" disabled>Далее</button></div></section></section>
+</main><footer>OBEKTIKA · История передачи и действий фиксируется платформой. · <a href="./privacy.html" rel="noopener">Политика обработки персональных данных</a></footer>
 <script>
 function plasterConfirm(message,{title="Подтвердите действие",confirmText="Подтвердить",destructive=true}={}){
   if(!("HTMLDialogElement" in window)||typeof document.createElement("dialog").showModal!=="function")return Promise.resolve(window.confirm(message));
@@ -63,18 +102,41 @@ function plasterConfirm(message,{title="Подтвердите действие"
 (() => {
 const API=String(window.PLASTER_API_BASE||"").replace(/\/$/,"");
 const $=id=>document.getElementById(id);
-let token=sessionStorage.getItem("plaster_company_token")||"";
-const labels={transferred:"Ожидает решения",in_progress:"В работе",contract:"Договор заключён",paid:"Объект закрыт — работы завершены, расчёт подтверждён",rejected:"Отклонена",closed:"Закрыта без сделки"};
+const COMPANY_TOKEN_KEY="plaster_company_token";
+function readSessionToken(){try{return sessionStorage.getItem(COMPANY_TOKEN_KEY)||""}catch{return""}}
+function writeSessionToken(value){try{sessionStorage.setItem(COMPANY_TOKEN_KEY,value);return true}catch{return false}}
+function removeSessionToken(){try{sessionStorage.removeItem(COMPANY_TOKEN_KEY)}catch{}}
+let token=readSessionToken();
+let companyRepresentativeVerified=false;
+let companyUploadLeads=[];
+const COMPANY_PAGE_SIZE=25;
+let companyLeadOffset=0,companyLeadTotal=0,companyReportOffset=0,companyReportTotal=0;
+
+const labels={transferred:"Ожидает решения",in_progress:"В работе",contract:"Договор заключён",paid:"Объект закрыт — работы завершены",rejected:"Отклонена",closed:"Закрыта без сделки"};
 function status(message,area="appStatus"){ $(area).textContent=message||""; }
-function request(path,options={}){return fetch(API+path,{...options,headers:{"content-type":"application/json",...(token?{authorization:"Bearer "+token}:{}),...(options.headers||{})}}).then(async r=>{let data={};try{data=await r.json()}catch{}if(!r.ok)throw new Error(data.error||"REQUEST_FAILED");return data})}
+function expireCompanySession(){token="";removeSessionToken();obNotifyClear();showApp();status("Сессия истекла. Войдите снова.","loginStatus")}
+function request(path,options={}){const requestToken=token;return fetch(API+path,{...options,headers:{"content-type":"application/json",...(requestToken?{authorization:"Bearer "+requestToken}:{}),...(options.headers||{})}}).then(async r=>{let data={};try{data=await r.json()}catch{}if(requestToken&&token!==requestToken)throw new Error("SESSION_CHANGED");if(r.status===401&&requestToken)expireCompanySession();if(!r.ok)throw new Error(data.error||"REQUEST_FAILED");return data})}
 function showApp(){ $("loginPanel").classList.toggle("hidden",!!token);$("appPanel").classList.toggle("hidden",!token); }
 function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n}
+function attachCompanyTimeline(container,leadId){
+ const details=el("details","deal-timeline"),summary=el("summary","","История объекта"),body=el("div","timeline-items");
+ body.append(el("p","statusline","Откройте, чтобы загрузить историю объекта."));
+ details.append(summary,body);let loaded=false;
+ details.addEventListener("toggle",async()=>{if(!details.open||loaded)return;loaded=true;body.replaceChildren(el("p","statusline","Загружаем историю…"));
+  try{const data=await request("/company/leads/"+encodeURIComponent(leadId)+"/events");const events=data.events||[];body.replaceChildren();
+   if(!events.length){body.append(el("p","statusline","Событий пока нет."));return;}
+   events.forEach(event=>{const row=el("div","timeline-event"),title=el("strong","",event.title||"Событие"),meta=el("p","statusline",[event.oldStatus||event.newStatus?((labels[event.oldStatus]||event.oldStatus||"Создано")+" → "+(labels[event.newStatus]||event.newStatus)):null,event.createdAt?displayDate(event.createdAt,{withTime:true}):null].filter(Boolean).join(" · "));row.append(title);if(meta.textContent)row.append(meta);if(event.description)row.append(el("p","statusline",event.description));body.append(row)});
+  }catch(error){loaded=false;body.replaceChildren(el("p","statusline","Не удалось загрузить историю. Откройте раздел повторно: "+error.message));}
+ });
+ container.append(details);
+}
 function card(lead){
  const article=el("article","lead"),head=el("div","lead-head"),title=el("h3","",lead.clientName||"Клиент"),tag=el("span","tag",labels[lead.status]||lead.status);
  head.append(title,tag);article.append(head);
- const meta=el("div","meta");
- [["Телефон",lead.clientPhone],["Email",lead.clientEmail],["Город",lead.city],["Объект",lead.objectType],["Услуга",lead.requestedService],["Дата передачи",lead.createdAt?new Date(lead.createdAt).toLocaleDateString("ru-RU"):"—"],["Согласие клиента",lead.consentVersion||"Не указано"],["Согласие получено",lead.consentAt?new Date(lead.consentAt).toLocaleString("ru-RU"):"—"]].forEach(([k,v])=>{const box=el("div"),small=el("small","",k),strong=el("strong","",v||"—");box.append(small,strong);meta.append(box)});
+ const meta=el("div","meta"),clientOriginConsent=String(lead.consentVersion||"").startsWith("client-processing-");
+ [["Телефон",lead.clientPhone],["Email",lead.clientEmail],["Город",lead.city],["Объект",lead.objectType],["Услуга",lead.requestedService],["Дата передачи",lead.createdAt?new Date(lead.createdAt).toLocaleDateString("ru-RU"):"—"],[clientOriginConsent?"Версия согласия клиента":"Версия подтверждения партнёра",lead.consentVersion||"Не указано"],[clientOriginConsent?"Согласие клиента подтверждено":"Подтверждение партнёра зафиксировано",lead.consentAt?new Date(lead.consentAt).toLocaleString("ru-RU"):"—"]].forEach(([k,v])=>{const box=el("div"),small=el("small","",k),strong=el("strong","",v||"—");box.append(small,strong);meta.append(box)});
  article.append(meta);
+ attachCompanyTimeline(article,lead.leadId);
  if(lead.status==="transferred"){
   const actions=el("div","actions"),accept=el("button","","Принять в работу"),decline=el("button","secondary","Отклонить");
   accept.addEventListener("click",()=>changeLead(lead.leadId,"in_progress",""));decline.addEventListener("click",()=>{const reason=prompt("Укажите причину отклонения заявки");if(reason&&reason.trim().length>=3)changeLead(lead.leadId,"rejected",reason.trim());});
@@ -95,51 +157,43 @@ function card(lead){
  return article;
 }
 function createClosureForm(lead){
- const form=el("form","report-form"),heading=el("h4","","Закрытие объекта");
+ const form=el("form","report-form"),heading=el("h4","","Завершение работ на объекте");
  form.append(heading);
- const rule=el("p","report-status","Отметьте оба условия только после фактического завершения работ и получения всей оставшейся оплаты по основному договору. Дополнительные работы не меняют комиссионную базу.");
- form.append(rule);
- const checks=[];
- [["workCompleted","Работы на объекте завершены"],["finalPaymentReceived","Остаток оплаты по основному договору поступил полностью"]].forEach(([name,label])=>{
-  const wrap=el("label","report-field"),input=document.createElement("input"),text=el("span","",label);
-  input.type="checkbox";input.name=name;input.required=true;wrap.append(input,text);form.append(wrap);checks.push(input);
- });
- const submit=el("button","","Подтвердить завершение и полный расчёт"),message=el("p","report-status");
+ form.append(el("p","report-status","Подтвердите завершение работ. Информация о расчётах клиента со строительной компанией в OBEKTIKA не передаётся и для закрытия объекта не требуется."));
+ const wrap=el("label","report-field report-check"),input=document.createElement("input"),text=el("span","","Работы на объекте завершены");
+ input.type="checkbox";input.required=true;wrap.append(input,text);form.append(wrap);
+ const submit=el("button","","Подтвердить завершение работ"),message=el("p","report-status");
  submit.type="submit";form.append(submit,message);
  form.addEventListener("submit",async event=>{
-  event.preventDefault();
-  if(!checks.every(input=>input.checked)){message.textContent="Для закрытия необходимо подтвердить оба условия.";return;}
+  event.preventDefault();if(!input.checked){message.textContent="Подтвердите завершение работ.";return;}
   const confirmedAt=new Date().toLocaleString("ru-RU");
-  const note="Подтверждение строительной компании: работы на объекте завершены; остаток оплаты по основному договору получен полностью. Дата и время фиксации: "+confirmedAt+".";
-  const accepted=await plasterConfirm("Будет зафиксирован статус «Оплата подтверждена». Убедитесь, что работы действительно завершены и остаток оплаты поступил.",{title:"Закрыть объект",confirmText:"Подтвердить",destructive:false});
+  const note="Строительная компания подтвердила завершение работ на объекте. Дата и время: "+confirmedAt+".";
+  const accepted=await plasterConfirm("Зафиксировать завершение работ на объекте?",{title:"Закрыть объект",confirmText:"Подтвердить",destructive:false});
   if(!accepted)return;
-  submit.disabled=true;message.textContent="Фиксируем закрытие…";
-  try{await request("/company/leads/"+lead.leadId,{method:"PATCH",body:JSON.stringify({status:"paid",note,workCompleted:true,finalPaymentReceived:true})});status("Компания подтвердила завершение работ и полный расчёт. Администратор проверит комиссию и выплату.");await loadLeads();}
-  catch(error){message.textContent="Не удалось закрыть объект: "+error.message;}
+  submit.disabled=true;message.textContent="Фиксируем завершение…";
+  try{await request("/company/leads/"+lead.leadId,{method:"PATCH",body:JSON.stringify({status:"paid",note,workCompleted:true})});status("Завершение работ зафиксировано. Комиссионные расчёты OBEKTIKA ведутся отдельно от клиентских платежей.");await loadLeads();}
+  catch(error){message.textContent="Не удалось зафиксировать завершение: "+error.message;}
   finally{submit.disabled=false;}
  });
  return form;
 }
 function createDealReportForm(leadId){
  const form=el("form","report-form"),heading=el("h4","","Отчёт по сделке");
+ form.append(heading);
  const fields=[
   ["contactedAt","Дата и время контакта","datetime-local"],
-  ["estimateAmount","Смета, ₽","number"],
-  ["contractAmount","Сумма договора, ₽","number"],
-  ["paymentAmount","Фактически полученная оплата, ₽","number"],
-  ["paymentDate","Дата оплаты","date"]
+  ["contractEstimateAmount","Утверждённая смета = сумма основного договора, ₽","number"]
  ];
- form.append(heading);
- const rule=el("p","report-status","Сумма первоначального договора должна соответствовать утверждённой смете. Дополнительные работы, заказанные сверх неё, указывайте в комментарии: они не входят в комиссионную базу партнёрской программы. Даты договора, приёмки и оплаты указываются только сегодняшние или будущие — задним числом нельзя.");
+ const rule=el("p","report-status","Укажите утверждённую смету. Она же является суммой основного договора и единственной базой расчёта комиссии OBEKTIKA. Дополнительные работы вне утверждённой сметы в комиссионную базу не входят. Сведения о предоплатах и платежах клиента не требуются.");
  form.append(rule);
  fields.forEach(([name,label,type])=>{
   const wrap=el("label","report-field",label),input=document.createElement("input");
   input.name=name;input.type=type;input.required=false;
-  if(type==="number"){input.min="0";input.step="0.01";}if(name==="paymentDate"){const parts=new Intl.DateTimeFormat("en-US",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());const values=Object.fromEntries(parts.map(part=>[part.type,part.value]));const today=values.year+"-"+values.month+"-"+values.day;input.min=today;input.value=today;input.setAttribute("aria-describedby","paymentDateRule");}
+  if(type==="number"){input.min="0.01";input.step="0.01";input.inputMode="decimal";}
   wrap.append(input);form.append(wrap);
  });
- const noteLabel=el("label","report-field","Комментарий"),note=document.createElement("textarea");
- note.name="note";note.maxLength=1000;note.rows=2;note.placeholder="Краткая информация о ходе сделки";
+ const noteLabel=el("label","report-field","Комментарий о ходе сделки"),note=document.createElement("textarea");
+ note.name="note";note.maxLength=1000;note.rows=2;note.placeholder="Краткая информация о договоре или ходе работ";
  noteLabel.append(note);form.append(noteLabel);
  const submit=el("button","","Отправить отчёт"),message=el("p","report-status");
  submit.type="submit";form.append(submit,message);
@@ -147,20 +201,104 @@ function createDealReportForm(leadId){
   e.preventDefault();const data=new FormData(form),value=name=>String(data.get(name)||"").trim();
   const body={};
   if(value("contactedAt"))body.contactedAt=new Date(value("contactedAt")).toISOString();
-  ["estimateAmount","contractAmount","paymentAmount"].forEach(name=>{if(value(name)!=="")body[name]=Number(value(name));});
-  if(value("paymentDate"))body.paymentDate=value("paymentDate");
+  if(value("contractEstimateAmount"))body.contractEstimateAmount=Number(value("contractEstimateAmount"));
   if(value("note"))body.note=value("note");
-  if(!Object.keys(body).length){message.textContent="Заполните хотя бы одно поле отчёта.";return;}
-  if(body.paymentAmount!==undefined&&!body.paymentDate){message.textContent="Для суммы оплаты укажите дату оплаты.";return;}
+  if(!Object.keys(body).length){message.textContent="Укажите сумму утверждённой сметы, дату контакта или комментарий.";return;}
   submit.disabled=true;message.textContent="Отправляем…";
-  try{const result=await request("/company/leads/"+leadId+"/report",{method:"POST",body:JSON.stringify(body)});form.reset();await Promise.all([loadLeads(),loadCompanyReports()]);status("Отчёт отправлен и ожидает проверки администратора.");}
+  try{await request("/company/leads/"+leadId+"/report",{method:"POST",body:JSON.stringify(body)});form.reset();await Promise.all([loadLeads(),loadCompanyReports()]);status("Отчёт по сделке отправлен администратору.");}
   catch(err){message.textContent="Не удалось отправить отчёт: "+err.message;}
   finally{submit.disabled=false;}
  });
  return form;
 }
-async function loadCompanyProfile(){if(!token)return;const notice=$("companyProfileStatus"),root=$("companyProfile");notice.textContent="Загружаем профиль компании…";notice.classList.remove("verified");root.replaceChildren();try{const data=await request("/company/profile"),p=data.profile;root.append(el("h3","",p.legalName||p.name));const meta=el("div","profile-meta");[["Название в кабинете",p.name],["Телефон компании",p.phone],["Email для связи",p.contact],["ИНН",p.inn],["ОГРН / ОГРНИП",p.ogrn],["КПП",p.kpp],["Юридический адрес",p.legalAddress],["Статус ЕГРЮЛ",p.registryStatus],["Дата регистрации",p.registrationDate],["Основной ОКВЭД",p.okved],["Представитель",p.representativeName],["Должность",p.representativePosition]].forEach(([label,value])=>{const box=el("div"),small=el("small","",label),strong=el("strong","",value||"—");box.append(small,strong);meta.append(box)});root.append(meta);const verified=p.representativeVerificationStatus==="verified";notice.textContent=verified?"Представитель подтверждён администратором OBEKTIKA.":"Представитель ожидает проверки администратором OBEKTIKA. Доступ к кабинету не означает подтверждение полномочий.";notice.classList.toggle("verified",verified)}catch(e){notice.textContent=e.message==="COMPANY_PROFILE_MIGRATION_REQUIRED"?"Профиль компании будет доступен после установки обновления базы данных.":"Не удалось загрузить профиль: "+e.message;root.replaceChildren()}}
-async function loadLeads(){if(!token)return;status("Загружаем заявки…");$("leads").replaceChildren();try{const data=await request("/company/leads?limit=100&offset=0");(data.leads||[]).forEach(l=>$("leads").append(card(l)));status((data.total||0)+" заявок в кабинете.");if(!data.leads?.length)$("leads").append(el("div","empty","Пока нет переданных заявок."));}catch(e){status("Не удалось загрузить заявки: "+e.message);}}
+
+function companyDocumentLabel(value){return ({partner_source_material:"Материалы по объекту",company_estimate:"Смета",customer_company_contract:"Договор с клиентом",platform_company_contract:"Договор с OBEKTIKA",partner_company_contract:"Договор с партнёром",customer_payment_confirmation:"Подтверждение оплаты",acceptance_act:"Акт приёмки",company_registration:"Регистрационные документы",representative_authority:"Полномочия представителя"})[value]||value||"Документ"}
+function companyDocumentStatus(value){return ({pending_upload:"Ожидает загрузки",uploaded:"Загружен",quarantined:"Автоматическая обработка",available:"Доступен участникам сделки",pending:"Ожидает проверки",clean:"Проверен антивирусом",not_scanned:"Антивирусная проверка не выполнялась",infected:"Обнаружена угроза",failed:"Ошибка проверки",pending_review:"На проверке",approved:"Одобрен",rejected:"Отклонён"})[value]||value||"Не указан"}
+function companyDocumentError(code){if(code==="DOCUMENT_REGISTRY_MIGRATION_REQUIRED")return "Реестр документов станет доступен после установки миграции базы данных.";if(code==="DOCUMENT_REGISTRY_NOT_CONFIGURED")return "Реестр документов пока не настроен на сервере.";return "Не удалось загрузить документы. Попробуйте обновить раздел."}
+async function downloadCompanyDocument(item,version,button){
+ if(!item?.documentId||!version?.versionId)return;
+ button.disabled=true;
+ try{
+  const result=await request("/documents/"+encodeURIComponent(item.documentId)+"/versions/"+encodeURIComponent(version.versionId)+"/download");
+  if(!result.downloadUrl||!result.downloadUrl.startsWith("https://"))throw new Error("DOCUMENT_DOWNLOAD_URL_FAILED");
+  window.location.assign(result.downloadUrl);
+ }catch(error){
+  const message=error.message==="DOCUMENT_STORAGE_NOT_CONFIGURED"?"Скачивание пока недоступно: защищённое хранилище ещё не подключено.":error.message==="DOCUMENT_NOT_AVAILABLE"?"Документ ещё не опубликован.":error.message==="DOCUMENT_VERSION_NOT_FOUND"?"Документ недоступен вашей компании.":"Не удалось получить ссылку на скачивание: "+error.message;
+  rootNotice(message);
+ }finally{button.disabled=false}
+}
+function rootNotice(message){const node=$("companyDocuments");if(node)node.append(el("div","empty",message))}
+const COMPANY_PROFILE_DOCUMENT_CATEGORIES=new Set(["company_registration","representative_authority","platform_company_contract"]);
+function renderCompanyUploadLeadOptions(){
+ const select=$("companyUploadLead"),wrap=$("companyUploadLeadWrap"),category=$("companyUploadCategory");if(!select||!wrap||!category)return;
+ const needsLead=!COMPANY_PROFILE_DOCUMENT_CATEGORIES.has(category.value);wrap.hidden=!needsLead;select.required=needsLead;
+ const previous=select.value;select.replaceChildren();
+ const placeholder=el("option","","Выберите объект");placeholder.value="";select.append(placeholder);
+ companyUploadLeads.forEach(item=>{const option=el("option","",[item.clientName||"Клиент",item.city||"Город не указан",item.objectType||"Объект"].filter(Boolean).join(" · "));option.value=item.leadId;select.append(option)});
+ if(companyUploadLeads.some(item=>item.leadId===previous))select.value=previous;
+}
+async function uploadCompanyDocument(event){
+ event.preventDefault();
+ const form=$("companyDocumentUploadForm"),button=$("companyUploadSubmit"),message=$("companyUploadMessage"),file=$("companyUploadFile").files?.[0],category=$("companyUploadCategory").value,leadId=COMPANY_PROFILE_DOCUMENT_CATEGORIES.has(category)?null:$("companyUploadLead").value;
+ message.textContent="";
+ if(!file||(!COMPANY_PROFILE_DOCUMENT_CATEGORIES.has(category)&&!leadId)){message.textContent="Выберите объект и файл.";return}
+ if(file.size<1||file.size>15*1024*1024){message.textContent="Размер файла должен быть не более 15 МБ.";return}
+ if(!["application/pdf","image/jpeg","image/png","image/webp"].includes(file.type)){message.textContent="Допустимы только PDF, JPG, PNG и WebP.";return}
+ button.disabled=true;message.textContent="Создаём защищённую загрузку…";
+ try{
+  const intent=await request("/documents/upload-intents",{method:"POST",body:JSON.stringify({category,leadId,filename:file.name,contentType:file.type,contentLength:file.size,title:$("companyUploadTitle").value.trim()||null})});
+  const put=await fetch(intent.uploadUrl,{method:"PUT",headers:intent.requiredHeaders||{"content-type":file.type},body:file,credentials:"omit",redirect:"error"});
+  if(!put.ok)throw new Error("DOCUMENT_BINARY_UPLOAD_FAILED");
+  message.textContent="Файл загружен в закрытое хранилище. Сервер проверяет целостность и выполняет доступную проверку безопасности.";
+  const completion=await request("/documents/"+encodeURIComponent(intent.documentId)+"/versions/"+encodeURIComponent(intent.versionId)+"/complete-upload",{method:"POST",body:"{}"});
+  form.reset();renderCompanyUploadLeadOptions();
+  message.textContent=completion.scanStatus==="not_scanned"
+    ?"Файл опубликован в закрытом хранилище после проверки целостности. Антивирусная проверка не выполнялась; доступ есть только у участников сделки с соответствующими правами."
+    :"Файл проверен антивирусом и размещён в закрытом хранилище. Доступ есть только у участников сделки с соответствующими правами.";
+  await loadCompanyDocuments();
+ }catch(error){
+  const messages={DOCUMENT_STORAGE_NOT_CONFIGURED:"Закрытое хранилище документов ещё не подключено на сервере.",DOCUMENT_HASHING_NOT_CONFIGURED:"Серверная проверка целостности не настроена.",DOCUMENT_HASHING_UNAVAILABLE:"Не удалось проверить целостность файла.",DOCUMENT_UPLOAD_REJECTED:"Файл не прошёл проверку содержимого и не был открыт участникам сделки.",DOCUMENT_AUTO_RELEASE_COPY_FAILED:"Файл проверен, но не удалось завершить безопасное размещение. Повторите завершение загрузки позже.",DOCUMENT_AUTO_RELEASE_FAILED:"Не удалось завершить автоматическую публикацию файла. Повторите попытку позже.",DOCUMENT_AUTO_RELEASE_NOT_CONFIGURED:"Автоматическая загрузка пока не настроена на сервере.",DOCUMENT_REGISTRY_MIGRATION_REQUIRED:"Сначала требуется установить миграцию реестра документов.",DOCUMENT_BINARY_UPLOAD_FAILED:"Не удалось передать файл в хранилище. Повторите попытку."};
+  message.textContent=messages[error.message]||"Не удалось загрузить документ: "+error.message;
+ }finally{button.disabled=false}
+}
+async function loadCompanyDocuments(){
+ if(!token)return;const root=$("companyDocuments");if(!root)return;root.replaceChildren(el("p","statusline","Загружаем документы…"));
+ try{const data=await request("/company/documents?limit=50&offset=0"),documents=Array.isArray(data.documents)?data.documents:[];root.replaceChildren();
+  if(!documents.length){root.append(el("div","empty","Документы пока не зарегистрированы."));return;}
+  documents.forEach(item=>{const version=item.currentVersion||{},card=el("article","lead"),title=el("h3","",item.title||version.filename||companyDocumentLabel(item.category)),meta=el("p","statusline",[companyDocumentLabel(item.category),version.filename||"Файл ещё не загружен",version.versionNumber?"Версия "+version.versionNumber:null,version.byteSize?Math.round(version.byteSize/1024)+" КБ":null,item.createdAt?new Date(item.createdAt).toLocaleDateString("ru-RU"):null].filter(Boolean).join(" · ")),state=el("p","statusline","Загрузка: "+companyDocumentStatus(version.uploadStatus)+" · Проверка: "+companyDocumentStatus(version.scanStatus)+" · Допуск: "+(version.releaseMode==="automatic"?"Автоматически открыт по ролям":companyDocumentStatus(version.reviewStatus)));card.append(title,meta,state);if(item.accessBlockedAt){card.append(el("p","statusline","Доступ к документу временно заблокирован администратором."))}else if(version.uploadStatus==="available"&&version.versionId&&item.documentId){const actions=el("div","actions"),download=el("button","secondary","Скачать документ");download.type="button";download.addEventListener("click",()=>downloadCompanyDocument(item,version,download));actions.append(download);card.append(actions)}root.append(card)});
+ }catch(error){root.replaceChildren(el("div","empty",companyDocumentError(error.message)))}
+}
+
+async function loadCompanyProfile(){if(!token)return;const notice=$("companyProfileStatus"),root=$("companyProfile");notice.textContent="Загружаем профиль компании…";notice.classList.remove("verified");root.replaceChildren();try{const data=await request("/company/profile"),p=data.profile;companyRepresentativeVerified=p.status==="active"&&p.representativeVerificationStatus==="verified";root.append(el("h3","",p.legalName||p.name));const meta=el("div","profile-meta");[["Название в кабинете",p.name],["Телефон компании",p.phone],["Email для связи",p.contact],["ИНН",p.inn],["ОГРН / ОГРНИП",p.ogrn],["КПП",p.kpp],["Юридический адрес",p.legalAddress],["Статус ЕГРЮЛ",p.registryStatus],["Дата регистрации",p.registrationDate],["Основной ОКВЭД",p.okved],["Представитель",p.representativeName],["Должность",p.representativePosition]].forEach(([label,value])=>{const box=el("div"),small=el("small","",label),strong=el("strong","",value||"—");box.append(small,strong);meta.append(box)});root.append(meta);const verificationStatus=p.representativeVerificationStatus||"unverified";const verified=companyRepresentativeVerified;notice.textContent=verified?"Представитель подтверждён администратором OBEKTIKA.":verificationStatus==="rejected"?"Администратор отклонил подтверждение полномочий. Клиентские заявки, отчёты и работа с объектами недоступны. Свяжитесь с администратором и обновите документы.":verificationStatus==="unverified"?"Профиль компании ещё не прошёл проверку. Добавьте ИНН и сведения о представителе; до подтверждения доступны только профиль и уведомления.":"Данные представителя ожидают проверки администратором OBEKTIKA. До решения доступны только профиль и уведомления; клиентские заявки, отчёты и работа с объектами закрыты.";notice.classList.toggle("verified",verified)}catch(e){companyRepresentativeVerified=false;notice.textContent=e.message==="COMPANY_PROFILE_MIGRATION_REQUIRED"?"Профиль компании будет доступен после установки обновления базы данных.":"Не удалось загрузить профиль: "+e.message;root.replaceChildren()}}
+async function loadLeads(reset=true){
+ if(!token)return;
+ if(reset)companyLeadOffset=0;
+ const root=$("leads");root.replaceChildren();
+ if(!companyRepresentativeVerified){
+  root.append(el("div","empty","Доступ к клиентским заявкам откроется после подтверждения полномочий представителя администратором OBEKTIKA."));
+  status("Ожидается подтверждение представителя.");
+  $("companyLeadPageInfo").textContent="Доступ пока закрыт";
+  $("companyLeadPrev").disabled=true;$("companyLeadNext").disabled=true;
+  return;
+ }
+ status("Загружаем заявки…");
+ try{
+  const query=new URLSearchParams({limit:String(COMPANY_PAGE_SIZE),offset:String(companyLeadOffset)});
+  const selectedStatus=$("companyLeadStatusFilter").value;
+  if(selectedStatus)query.set("status",selectedStatus);
+  const data=await request("/company/leads?"+query);
+  companyUploadLeads=Array.isArray(data.leads)?data.leads:[];
+  renderCompanyUploadLeadOptions();
+  companyLeadTotal=Number(data.total)||0;
+  (data.leads||[]).forEach(l=>root.append(card(l)));
+  status("Заявок по выбранному фильтру: "+companyLeadTotal+".");
+  if(!data.leads?.length)root.append(el("div","empty",companyLeadTotal?"На этой странице заявок нет.":"По выбранному фильтру заявок пока нет."));
+  const from=companyLeadTotal?companyLeadOffset+1:0,to=Math.min(companyLeadOffset+(data.leads||[]).length,companyLeadTotal);
+  $("companyLeadPageInfo").textContent=from+"–"+to+" из "+companyLeadTotal;
+  $("companyLeadPrev").disabled=companyLeadOffset===0;
+  $("companyLeadNext").disabled=companyLeadOffset+(data.leads||[]).length>=companyLeadTotal;
+ }catch(e){root.append(el("div","empty","Не удалось загрузить заявки: "+e.message));status("Не удалось загрузить заявки: "+e.message);}
+}
 const reportReviewLabels={pending_review:"На проверке",confirmed:"Подтверждён",disputed:"Требует уточнения"};
 const money=value=>value===null||value===undefined?"—":new Intl.NumberFormat("ru-RU",{style:"currency",currency:"RUB",maximumFractionDigits:2}).format(Number(value));
 function displayDate(value,{withTime=false}={}){if(!value)return "—";const s=String(value);const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s);if(m){const date=`${m[3]}.${m[2]}.${m[1]}`;if(!withTime)return date;const d=new Date(value);return Number.isNaN(d.getTime())?date:date+" "+new Intl.DateTimeFormat("ru-RU",{hour:"2-digit",minute:"2-digit"}).format(d)}const d=new Date(value);return Number.isNaN(d.getTime())?"Дата не указана":new Intl.DateTimeFormat("ru-RU",withTime?{dateStyle:"short",timeStyle:"short"}:{dateStyle:"short"}).format(d)}
@@ -170,25 +308,114 @@ function reportCard(report){
  head.append(el("h3","","Отчёт · "+created),el("span","tag",reportReviewLabels[report.reviewStatus]||report.reviewStatus||"Статус не указан"));
  article.append(head);
  const meta=el("div","meta");
- [["Заявка",String(report.leadId||"—").slice(0,8)],["Город",report.city],["Смета",money(report.estimateAmount)],["Сумма договора",money(report.contractAmount)],["Сообщённая оплата",money(report.paymentAmount)],["Дата оплаты",displayDate(report.paymentDate)],["Подтверждено в платёжном реестре",money(report.verifiedPaymentAmount)],["Платёжных записей",String(report.verifiedPaymentCount||0)]].forEach(([label,value])=>{const box=el("div"),small=el("small","",label),strong=el("strong","",value||"—");box.append(small,strong);meta.append(box)});
+ [["Заявка",String(report.leadId||"—").slice(0,8)],["Город",report.city],["Утверждённая смета = сумма основного договора",money(report.contractAmount??report.estimateAmount)]].forEach(([label,value])=>{
+  const box=el("div"),small=el("small","",label),strong=el("strong","",value||"—");box.append(small,strong);meta.append(box);
+ });
  article.append(meta);
- (report.verifiedPayments||[]).forEach(payment=>article.append(el("p","statusline","Подтверждённый платёж · "+money(payment.amount)+" · "+displayDate(payment.paymentDate)+" · референс "+(payment.reference||"не указан"))));
  if(report.note)article.append(el("p","statusline","Комментарий компании: "+report.note));
  if(report.reviewNote)article.append(el("p","statusline","Комментарий администратора: "+report.reviewNote));
  if(report.reviewedAt)article.append(el("p","statusline","Проверено: "+displayDate(report.reviewedAt,{withTime:true})));
  return article;
 }
-async function loadCompanyReports(){
+async function loadCompanyReports(reset=true){
  if(!token)return;
+ if(reset)companyReportOffset=0;
  const root=$("companyReports");root.replaceChildren();
- try{const data=await request("/company/reports?limit=100&offset=0");(data.reports||[]).forEach(report=>root.append(reportCard(report)));
- if(!data.reports?.length)root.append(el("div","empty","Вы ещё не отправляли отчёты по сделкам."));
+ if(!companyRepresentativeVerified){
+  root.append(el("div","empty","История отчётов станет доступна после подтверждения полномочий представителя."));
+  $("companyReportPageInfo").textContent="Доступ пока закрыт";
+  $("companyReportPrev").disabled=true;$("companyReportNext").disabled=true;
+  return;
+ }
+ try{
+  const query=new URLSearchParams({limit:String(COMPANY_PAGE_SIZE),offset:String(companyReportOffset)});
+  const data=await request("/company/reports?"+query);
+  companyReportTotal=Number(data.total)||0;
+  (data.reports||[]).forEach(report=>root.append(reportCard(report)));
+  if(!data.reports?.length)root.append(el("div","empty",companyReportTotal?"На этой странице отчётов нет.":"Вы ещё не отправляли отчёты по сделкам."));
+  const from=companyReportTotal?companyReportOffset+1:0,to=Math.min(companyReportOffset+(data.reports||[]).length,companyReportTotal);
+  $("companyReportPageInfo").textContent=from+"–"+to+" из "+companyReportTotal;
+  $("companyReportPrev").disabled=companyReportOffset===0;
+  $("companyReportNext").disabled=companyReportOffset+(data.reports||[]).length>=companyReportTotal;
  }catch(e){root.append(el("div","empty","Не удалось загрузить историю отчётов: "+e.message));}
 }
 async function changeLead(id,next,note){try{await request("/company/leads/"+id,{method:"PATCH",body:JSON.stringify({status:next,note})});status("Статус заявки обновлён.");await loadLeads();}catch(e){status("Не удалось изменить заявку: "+e.message);}}
-$("loginForm").addEventListener("submit",async e=>{e.preventDefault();if(!API){status("API не настроен. Вход временно недоступен.","loginStatus");return;}const button=$("loginButton");button.disabled=true;status("Проверяем доступ…","loginStatus");try{const data=await request("/auth/login",{method:"POST",body:JSON.stringify({email:$("email").value.trim(),password:$("password").value})});if(data.user?.role!=="company")throw new Error("Эта учётная запись не является аккаунтом компании.");token=data.token;sessionStorage.setItem("plaster_company_token",token);showApp();await loadCompanyProfile();await Promise.all([loadLeads(),loadCompanyReports()]);}catch(err){status("Вход не выполнен: "+err.message,"loginStatus");}finally{button.disabled=false;}});
-$("refreshButton").addEventListener("click",()=>Promise.all([loadCompanyProfile(),loadLeads(),loadCompanyReports()]));$("refreshReportsButton").addEventListener("click",loadCompanyReports);$("logoutButton").addEventListener("click",async()=>{if(!await plasterConfirm("Вы сможете войти снова.",{title:"Выйти из кабинета компании?",confirmText:"Выйти"}))return;try{await request("/auth/logout",{method:"POST",body:"{}"});}catch{}token="";sessionStorage.removeItem("plaster_company_token");showApp();status("","loginStatus");});
-if(!API){$("configNotice").classList.remove("hidden");$("loginButton").disabled=true;}showApp();if(token){loadCompanyProfile();loadLeads();loadCompanyReports();}
+$("loginForm").addEventListener("submit",async e=>{e.preventDefault();if(!API){status("API не настроен. Вход временно недоступен.","loginStatus");return;}const button=$("loginButton");button.disabled=true;status("Проверяем доступ…","loginStatus");try{const data=await request("/auth/login",{method:"POST",body:JSON.stringify({email:$("email").value.trim(),password:$("password").value})});if(data.user?.role!=="company")throw new Error("Эта учётная запись не является аккаунтом компании.");token=data.token;if(!writeSessionToken(token)){token="";removeSessionToken();throw new Error("Не удалось сохранить сессию в браузере. Разрешите хранилище сайта и повторите вход.")}showApp();await loadCompanyProfile();await Promise.all([loadLeads(),loadCompanyReports(),loadCompanyDocuments()]);await obNotifyLoad();}catch(err){status(err.message==="EMAIL_VERIFICATION_REQUIRED"?"Подтвердите email по ссылке из письма или запросите письмо повторно.":"Вход не выполнен: "+err.message,"loginStatus");}finally{button.disabled=false;}});
+$("refreshButton").addEventListener("click",async()=>{await loadCompanyProfile();await Promise.all([loadLeads(),loadCompanyReports(),loadCompanyDocuments()]);});
+$("refreshReportsButton").addEventListener("click",()=>loadCompanyReports());
+$("companyDocumentUploadForm").addEventListener("submit",uploadCompanyDocument);
+$("companyUploadCategory").addEventListener("change",renderCompanyUploadLeadOptions);
+renderCompanyUploadLeadOptions();
+$("refreshCompanyDocuments").addEventListener("click",loadCompanyDocuments);
+$("companyLeadStatusFilter").addEventListener("change",()=>loadLeads(true));
+$("companyLeadPrev").addEventListener("click",()=>{companyLeadOffset=Math.max(0,companyLeadOffset-COMPANY_PAGE_SIZE);loadLeads(false)});
+$("companyLeadNext").addEventListener("click",()=>{companyLeadOffset+=COMPANY_PAGE_SIZE;loadLeads(false)});
+$("companyReportPrev").addEventListener("click",()=>{companyReportOffset=Math.max(0,companyReportOffset-COMPANY_PAGE_SIZE);loadCompanyReports(false)});
+$("companyReportNext").addEventListener("click",()=>{companyReportOffset+=COMPANY_PAGE_SIZE;loadCompanyReports(false)});$("logoutButton").addEventListener("click",async()=>{if(!await plasterConfirm("Вы сможете войти снова.",{title:"Выйти из кабинета компании?",confirmText:"Выйти"}))return;try{await request("/auth/logout",{method:"POST",body:"{}"});}catch{}token="";removeSessionToken();obNotifyClear();showApp();status("","loginStatus");});
+
+const obNotifyRoot=document.getElementById("obNotifyRoot"),obNotifyToggle=document.getElementById("obNotifyToggle"),obNotifyPanel=document.getElementById("obNotifyPanel"),obNotifyCount=document.getElementById("obNotifyCount"),obNotifyList=document.getElementById("obNotifyList");
+obNotifyRoot.hidden=true;
+function obNotifyDestination(path){return ({"/company/leads":"company.html#leads","/company/reports":"company.html#companyReportHistoryPanel"})[path]||null}
+function obNotifyClear(){obNotifyRoot.hidden=true;obNotifyPanel.hidden=true;obNotifyCount.hidden=true;obNotifyCount.textContent="0";obNotifyList.replaceChildren()}
+function obNotifyDate(value){try{return new Intl.DateTimeFormat("ru-RU",{dateStyle:"short",timeStyle:"short"}).format(new Date(value))}catch{return""}}
+let obNotifyLoading=false;
+
+async function obNotifyLoad(){
+ if(obNotifyLoading)return;
+ obNotifyLoading=true;
+ let sessionToken="";
+ try{
+  sessionToken=token;
+  if(!sessionToken){obNotifyRoot.hidden=true;return;}
+  obNotifyRoot.hidden=false;
+  const data=await request("/notifications?limit=30");
+  if(token!==sessionToken)return;
+  obNotifyCount.textContent=String(data.unreadCount||0);
+  obNotifyCount.hidden=!(data.unreadCount>0);
+  document.getElementById("obNotifyReadAll").hidden=!(data.unreadCount>0);
+  document.getElementById("obNotifyDeleteAll").hidden=!(data.total>0);
+  obNotifyList.replaceChildren();
+  if(!data.notifications?.length){
+   const empty=document.createElement("div");empty.className="ob-notify-empty";
+   empty.textContent="Пока нет уведомлений";obNotifyList.append(empty);return;
+  }
+  for(const item of data.notifications){
+   const row=document.createElement("article");row.className="ob-notify-item"+(item.readAt?"":" unread");
+   const title=document.createElement("strong");title.textContent=item.title;
+   const body=document.createElement("p");body.textContent=item.body;
+   const date=document.createElement("small");date.textContent=obNotifyDate(item.createdAt);
+   row.append(title,body,date);
+   if(!item.readAt){
+    const mark=document.createElement("button");mark.type="button";mark.textContent="Прочитано";
+    mark.addEventListener("click",async()=>{
+     try{await request("/notifications/"+item.notificationId+"/read",{method:"PATCH"});await obNotifyLoad();}
+     catch(error){obNotifyList.textContent="Не удалось отметить уведомление: "+error.message;}
+    });row.append(mark);
+   }
+   const destination=obNotifyDestination(item.actionPath);
+   if(destination){
+    const open=document.createElement("button");open.type="button";open.textContent="Открыть";open.style.marginLeft="12px";
+    open.addEventListener("click",async()=>{
+     try{if(!item.readAt)await request("/notifications/"+item.notificationId+"/read",{method:"PATCH"});location.href=destination;}
+     catch(error){obNotifyList.textContent="Не удалось открыть уведомление: "+error.message;}
+    });row.append(open);
+   }
+   obNotifyList.append(row);
+  }
+ }catch(error){
+  if(sessionToken&&token===sessionToken)obNotifyList.textContent="Не удалось загрузить уведомления: "+error.message;
+ }finally{obNotifyLoading=false;}
+}
+obNotifyToggle.addEventListener("click",()=>{const open=obNotifyPanel.hidden;obNotifyPanel.hidden=!open;obNotifyToggle.setAttribute("aria-expanded",String(open));if(open)obNotifyLoad()});
+document.addEventListener("keydown",event=>{if(event.key==="Escape"&&!obNotifyPanel.hidden){obNotifyPanel.hidden=true;obNotifyToggle.setAttribute("aria-expanded","false");obNotifyToggle.focus()}});
+document.getElementById("obNotifyReadAll").addEventListener("click",async()=>{try{await request("/notifications/read-all",{method:"POST",body:"{}"});await obNotifyLoad()}catch(error){obNotifyList.textContent="Не удалось обновить уведомления"}});
+document.getElementById("obNotifyDeleteAll").addEventListener("click",async()=>{
+ if(!confirm("Удалить все уведомления этого аккаунта? Это действие нельзя отменить."))return;
+ try{await request("/notifications",{method:"DELETE"});await obNotifyLoad();}
+ catch(error){obNotifyList.textContent="Не удалось удалить уведомления";}
+});
+
+if(!API){$("configNotice").classList.remove("hidden");$("loginButton").disabled=true;}showApp();if(token){loadCompanyProfile().then(()=>Promise.all([loadLeads(),loadCompanyReports()]));obNotifyLoad();}window.addEventListener("focus",obNotifyLoad);document.addEventListener("visibilitychange",()=>{if(!document.hidden)obNotifyLoad()});window.setInterval(()=>{if(!document.hidden)obNotifyLoad()},60000);
 })();
 </script>
 </body></html>

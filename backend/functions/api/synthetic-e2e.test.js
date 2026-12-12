@@ -13,11 +13,16 @@ function integrationStore() {
     async query(sql, p = []) {
       sql = String(sql).trim();
       if (/^(BEGIN|COMMIT|ROLLBACK)$/i.test(sql) || sql.includes("pg_advisory_xact_lock")) return { rowCount: 0, rows: [] };
+      if (sql.startsWith("select application_id from partner_applications where email_hash=")) { const row=[...apps.values()].find(app=>app.email_hash===p[0] && ["pending_review","approved"].includes(app.status)); return { rowCount:row?1:0, rows:row?[{application_id:row.application_id}]:[] }; }
+      if (sql.startsWith("insert into partner_applications")) {
+        apps.set(p[0],{application_id:p[0],name_cipher:p[1],contact_cipher:p[2],contact_hash:p[3],email_cipher:p[4],email_hash:p[5],city:p[6],role:p[7],company_cipher:p[8],comment_cipher:p[9],consent_at:p[10],consent_version:p[11],status:p[12],created_at:p[13]});
+        return { rowCount: 1, rows: [{ application_id: p[0] }] };
+      }
       if (sql.startsWith("select * from partner_applications")) {
         const row = apps.get(p[0]); return { rowCount: row ? 1 : 0, rows: row ? [{ ...row }] : [] };
       }
       if (sql.startsWith("select user_id from users")) {
-        const row = [...users.values()].find(user => user.email_hash === p[0]);
+        const row = [...users.values()].find(user => user.login_hash === p[0] || user.email_hash === p[0]);
         return { rowCount: row ? 1 : 0, rows: row ? [{ user_id: row.user_id }] : [] };
       }
       if (sql.startsWith("select invitation_id from partner_invitations")) {
@@ -36,16 +41,17 @@ function integrationStore() {
         const invite = invitations.get(p[0]);
         if (!invite) return { rowCount: 0, rows: [] };
         const app = apps.get(invite.application_id);
-        return { rowCount: 1, rows: [{ ...invite, name_cipher: app.name_cipher, contact_cipher: app.contact_cipher, city: app.city, role: app.role, company_cipher: app.company_cipher }] };
+        return { rowCount: 1, rows: [{ ...invite, name_cipher: app.name_cipher, contact_cipher: app.contact_cipher, email_hash: app.email_hash, email_cipher: app.email_cipher, city: app.city, role: app.role, company_cipher: app.company_cipher }] };
       }
       if (sql.startsWith("insert into users")) {
-        users.set(p[0], { user_id:p[0], email_hash:p[1], email_cipher:p[2], password_hash:p[3], role:p[4], partner_id:null, active:true, token_version:0, created_at:p[5] }); return { rowCount:1, rows:[] };
+        users.set(p[0], { user_id:p[0], login_hash:p[1], login_cipher:p[2], email_hash:p[1], email_cipher:p[2], password_hash:p[3], role:p[4], partner_id:null, active:true, token_version:0, created_at:p[5] }); return { rowCount:1, rows:[] };
       }
       if (sql.startsWith("insert into partners")) {
         partners.set(p[0], { partner_id:p[0], user_id:p[1], name_cipher:p[2], contact_cipher:p[3], contact_hash:p[4], city:p[5], role:p[6], company_cipher:p[7], status:p[8], referral_code:p[9], created_at:p[10], updated_at:p[10] }); return { rowCount:1, rows:[] };
       }
       if (sql.startsWith("update users set partner_id")) { users.get(p[1]).partner_id=p[0]; return { rowCount:1, rows:[] }; }
       if (sql.startsWith("update partner_invitations set consumed_at")) { const invite=[...invitations.values()].find(item=>item.invitation_id===p[1]); if(invite) invite.consumed_at=p[0]; return { rowCount:invite?1:0, rows:[] }; }
+      if (sql.startsWith("insert into user_notifications")) return { rowCount: 0, rows: [] };
       if (sql.startsWith("insert into audit_log")) { audits.push({ sql, params:p }); return { rowCount:1, rows:[] }; }
       if (sql.startsWith("select pg_advisory_xact_lock")) return { rowCount:0, rows:[] };
       if (sql.startsWith("select lead_id from leads")) {
@@ -73,7 +79,7 @@ function integrationStore() {
     async query(sql,p=[]){
       sql=String(sql).trim();
       if(sql.startsWith("insert into partner_applications")){
-        apps.set(p[0],{application_id:p[0],name_cipher:p[1],contact_cipher:p[2],contact_hash:p[3],city:p[4],role:p[5],company_cipher:p[6],comment_cipher:p[7],consent_at:p[8],consent_version:p[9],status:p[10],created_at:p[11]});
+        apps.set(p[0],{application_id:p[0],name_cipher:p[1],contact_cipher:p[2],contact_hash:p[3],email_cipher:p[4],email_hash:p[5],city:p[6],role:p[7],company_cipher:p[8],comment_cipher:p[9],consent_at:p[10],consent_version:p[11],status:p[12],created_at:p[13]});
         return {rowCount:1,rows:[{application_id:p[0]}]};
       }
       if(sql.startsWith("select partner_id,name_cipher")){const row=partners.get(p[0]);return {rowCount:row?1:0,rows:row?[row]:[]};}
@@ -88,7 +94,7 @@ test("synthetic end-to-end: partner application -> approval/invite -> activation
   const security=createSecurity({encryptionKey:Buffer.alloc(32,3).toString("base64"),hmacKey:Buffer.alloc(32,4).toString("base64")});
   const repo=createPostgresRepository({pool:store.pool,security,clock:()=>new Date("2026-12-08T00:00:00.000Z")});
   const applicationId=crypto.randomUUID();
-  await repo.insertApplication({applicationId,nameCipher:security.encrypt("Synthetic Partner"),contactCipher:security.encrypt("+79990000001"),contactHash:security.contactHash("+79990000001"),city:"Екатеринбург",role:"agent",companyCipher:null,commentCipher:null,consentAt:"2026-12-08T00:00:00.000Z",consentVersion:"test-v1",status:"pending_review",createdAt:"2026-12-08T00:00:00.000Z"});
+  await repo.insertApplication({applicationId,nameCipher:security.encrypt("Synthetic Partner"),contactCipher:security.encrypt("+79990000001"),contactHash:security.contactHash("+79990000001"),emailCipher:security.encrypt("synthetic-partner@example.test"),emailHash:security.contactHash("synthetic-partner@example.test"),city:"Екатеринбург",role:"agent",companyCipher:null,commentCipher:null,consentAt:"2026-12-08T00:00:00.000Z",consentVersion:"test-v1",status:"pending_review",createdAt:"2026-12-08T00:00:00.000Z"});
   const reviewed=await repo.reviewApplication(applicationId,{status:"approved",note:"synthetic test",reviewerSubject:"admin-test",reviewedAt:"2026-12-08T00:00:00.000Z",allowedPreviousStatuses:applicationAllowedPreviousStatuses("approved")});
   assert.equal(reviewed.status,"approved");
   const invitation=reviewed.invitation;
@@ -110,19 +116,24 @@ test("synthetic end-to-end: partner application -> approval/invite -> activation
   const duplicate=await repo.insertLead({leadId:duplicateId,partnerId:activation.partnerId,clientNameCipher:security.encrypt("Synthetic Client 2"),clientPhoneCipher:security.encrypt("+79990000002"),phoneHash:security.contactHash("+79990000002"),city:"Екатеринбург",objectType:"apartment",requestedService:"acceptance",budgetAmount:0,consentAt:"2026-12-08T00:03:00.000Z",consentVersion:"test-v1",referralTokenHash:null,status:"submitted",createdAt:"2026-12-08T00:03:00.000Z"});
   assert.equal(duplicate.status,"duplicate_check");
   assert.equal(duplicate.duplicateCandidate,true);
-  const sequence=["duplicate_check","approved","transferred","in_progress","contract","paid","reward_due"];
+  const sequence=["duplicate_check","approved"];
   let previous="submitted";
   for(const status of sequence){
-    const changed=await repo.reviewLead(leadId,{status,note:"synthetic progression",reviewerSubject:"admin-test",reviewedAt:"2026-12-08T00:04:00.000Z",allowedPreviousStatuses:leadAllowedPreviousStatuses(status)});
+    const changed=await repo.reviewLead(leadId,{status,note:"synthetic review progression",reviewerSubject:"admin-test",reviewedAt:"2026-12-08T00:04:00.000Z",allowedPreviousStatuses:leadAllowedPreviousStatuses(status)});
     assert.equal(changed.previousStatus,previous);
     assert.equal(changed.status,status);
     previous=status;
   }
-  const blockedRewardPaid=await repo.reviewLead(leadId,{status:"reward_paid",note:"synthetic attempt without commission ledger",reviewerSubject:"admin-test",reviewedAt:"2026-12-08T00:05:00.000Z",allowedPreviousStatuses:leadAllowedPreviousStatuses("reward_paid")});
-  assert.equal(blockedRewardPaid.reason,"COMMISSION_LEDGER_NOT_COMPLETE");
-  assert.equal(store.leads.get(leadId).status,"reward_due");
-  assert.ok(store.events.length>=7);
-  assert.ok(store.audits.length>=8);
+  // Post-approval assignment and operational lifecycle are owned by their
+  // dedicated company/assignment endpoints, not the administrator review API.
+  for(const status of ["transferred","in_progress","contract","paid","reward_due","reward_paid","closed"]){
+    const blocked=await repo.reviewLead(leadId,{status,note:"must use dedicated workflow",reviewerSubject:"admin-test",reviewedAt:"2026-12-08T00:05:00.000Z",allowedPreviousStatuses:leadAllowedPreviousStatuses(status)});
+    assert.equal(blocked.conflict,true,status+" must not be writable through admin review");
+    assert.equal(blocked.currentStatus,"approved");
+  }
+  assert.equal(store.leads.get(leadId).status,"approved");
+  assert.equal(store.events.length,4); // two lead submissions plus the two admin-review transitions
+  assert.ok(store.audits.length>=3);
   const reused=await repo.activateInvitation(security.hashOpaque(invitation.token),await hashPassword(password),"2026-12-08T00:05:00.000Z");
   assert.deepEqual(reused,{invalid:true});
 });

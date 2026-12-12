@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#17251e">
+<title>Отдельное согласие партнёра — OBEKTIKA</title>
+<script src="./api-config.js"></script>
+<style>
+:root{--forest:#17251e;--cream:#f4f2eb;--paper:#fffefa;--ink:#1a2820;--muted:#69766c;--line:#dce2d9;--green:#426c50}
+*{box-sizing:border-box}body{margin:0;background:var(--cream);color:var(--ink);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+header{background:var(--forest);color:#fff;padding:18px 20px}header a{color:#d5e4d5;text-decoration:none;font-weight:750}.wrap{width:min(850px,calc(100% - 28px));margin:0 auto}
+.top{padding:28px 0 16px}.top h1{font-size:clamp(28px,6vw,42px);line-height:1.12;letter-spacing:-.04em;margin:8px 0}.meta{color:var(--muted);font-size:12px}
+.paper{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:clamp(18px,4vw,36px);margin-bottom:26px;white-space:pre-wrap;overflow-wrap:anywhere}
+.notice{background:#fbf5e9;border:1px solid #e8dcc5;border-radius:12px;padding:13px 15px;color:#604c2c;font-size:13px;margin:14px 0}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 20px}.actions button,.actions a{border:0;border-radius:12px;padding:11px 15px;background:var(--green);color:white;text-decoration:none;font:700 13px -apple-system,BlinkMacSystemFont,"Segoe UI",Arial;cursor:pointer}
+footer{padding:0 0 30px;text-align:center;color:var(--muted);font-size:12px}
+@media print{body{background:white}.hide-print,header,footer,.notice{display:none!important}.wrap{width:100%;max-width:none}.top{padding:0 0 10px}.paper{border:0;border-radius:0;padding:0;margin:0;box-shadow:none}}
+</style>
+</head>
+<body>
+<header class="hide-print"><div class="wrap"><a href="./partner.html">← В кабинет партнёра OBEKTIKA</a></div></header>
+<main class="wrap">
+<section class="top">
+<div class="meta">ОТДЕЛЬНЫЙ ДОКУМЕНТ СОГЛАСИЯ</div>
+<h1>Согласие партнёра на обработку персональных данных</h1>
+<p class="meta" id="version">Загружаем действующую редакцию…</p>
+</section>
+<div class="actions hide-print"><button type="button" id="print" disabled>Распечатать / сохранить PDF</button><a href="./privacy.html">Политика обработки персональных данных</a></div>
+<div class="notice" id="notice">Этот документ показывается отдельно от анкеты. Электронное подтверждение выполняется в форме заявки партнёра отдельной галочкой и самостоятельной кнопкой. Открытие или печать документа сами по себе не являются согласием.</div>
+<article class="paper" id="text">Загружаем утверждённый текст…</article>
+</main>
+<footer class="wrap">OBEKTIKA · Отдельное согласие заявителя</footer>
+<script>
+(async()=>{
+ const text=document.getElementById("text"),notice=document.getElementById("notice"),version=document.getElementById("version"),print=document.getElementById("print");
+ const base=window.PLASTER_API_BASE||"";
+ if(!base){text.textContent="API ещё не подключён. Не используйте старую бумажную форму как подтверждение электронной подачи.";version.textContent="Редакция недоступна";notice.textContent="Электронное согласие не активировано. Заявка не может быть отправлена.";return}
+ try{
+  const response=await fetch(base+"/partner-application-consent/preview",{method:"POST",headers:{"content-type":"application/json"},body:"{}",cache:"no-store",credentials:"omit"});
+  const data=await response.json();if(!response.ok)throw new Error(data.error||"CONSENT_UNAVAILABLE");
+  text.textContent=data.textTemplate;
+  version.textContent="Версия "+data.version+" · SHA-256 шаблона "+data.templateSha256;
+  print.disabled=false;
+ }catch(error){
+  text.textContent="Утверждённая и активная редакция отдельного согласия пока недоступна. Не подписывайте и не используйте старую печатную форму как электронное согласие.";
+  version.textContent="Редакция не активирована";
+  notice.textContent="Заявка партнёра остаётся закрытой до утверждения текста, настройки электронной фиксации и завершения юридических/инфраструктурных проверок.";
+ }
+})();
+document.getElementById("print").addEventListener("click",()=>window.print());
+</script>
+</body>
+</html>

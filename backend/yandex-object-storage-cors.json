@@ -1,0 +1,22 @@
+{
+  "CORSRules": [
+    {
+      "AllowedHeaders": [
+        "Content-Type",
+        "If-None-Match"
+      ],
+      "AllowedMethods": [
+        "PUT"
+      ],
+      "AllowedOrigins": [
+        "https://iosifdashkevich.github.io",
+        "https://obektika.ru",
+        "https://www.obektika.ru",
+        "https://partner.obektika.ru",
+        "https://company.obektika.ru",
+        "https://admin.obektika.ru"
+      ],
+      "MaxAgeSeconds": 600
+    }
+  ]
+}
