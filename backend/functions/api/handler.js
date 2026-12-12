@@ -44,6 +44,36 @@ function validPhone(value) {
 function validConsent(body) {
   return body.consent === true && cleanString(body.consentVersion, 40).length > 0;
 }
+const PARTNER_APPLICATION_RECEIPT_TTL_MS = 30 * 60 * 1000;
+function safeTextEqual(left, right) {
+  const a = Buffer.from(String(left));
+  const b = Buffer.from(String(right));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+function signPartnerApplicationConsentReceipt(payload, security) {
+  const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const signature = security.hashOpaque("obektika-partner-application-consent:v1:" + encoded);
+  return encoded + "." + signature;
+}
+function verifyPartnerApplicationConsentReceipt(token, security, now = Date.now()) {
+  if (typeof token !== "string" || token.length > 4096) return null;
+  const parts = token.split(".");
+  if (parts.length !== 2 || !/^[A-Za-z0-9_-]+$/.test(parts[0]) || !/^[0-9a-f]{64}$/.test(parts[1])) return null;
+  const expected = security.hashOpaque("obektika-partner-application-consent:v1:" + parts[0]);
+  if (!safeTextEqual(parts[1], expected)) return null;
+  let payload;
+  try { payload = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8")); } catch { return null; }
+  if (!payload || payload.v !== 1 || typeof payload.version !== "string" ||
+      !/^[0-9a-f]{64}$/.test(payload.templateSha256 || "") ||
+      !/^[0-9a-f]{64}$/.test(payload.textSha256 || "") ||
+      !/^[0-9a-f]{64}$/.test(payload.nameHash || "") ||
+      !/^[0-9a-f]{64}$/.test(payload.emailHash || "") ||
+      !/^[0-9a-f]{64}$/.test(payload.nonce || "") ||
+      !Number.isSafeInteger(payload.issuedAt) ||
+      payload.issuedAt > now + 30_000 || now - payload.issuedAt > PARTNER_APPLICATION_RECEIPT_TTL_MS) return null;
+  return payload;
+}
+
 function profileVerificationPending(upload) { return false; }
 function requestId(event) {
   return cleanString(event?.headers?.["x-request-id"] || event?.headers?.["X-Request-Id"], 80) || crypto.randomUUID();
@@ -831,6 +861,34 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           message:"Отдельное согласие партнёра пока не утверждено и не активировано."},origin);
         return response(200,{version:template.version,templateSha256:template.templateSha256,textTemplate:template.textTemplate},origin);
       }
+      if(method==="POST" && path==="/partner-application-consent/accept"){
+        const body=readBody(event);
+        const name=cleanString(body.name,120);
+        const email=cleanString(body.email,180).toLowerCase();
+        if(body.confirmed!==true || name.length<2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+          return response(400,{error:"PARTNER_APPLICATION_CONSENT_CONFIRMATION_INVALID"},origin);
+        if(typeof repository.getPartnerApplicationConsentTemplate!=="function")
+          return response(503,{error:"PARTNER_APPLICATION_E_CONSENT_NOT_CONFIGURED"},origin);
+        let template;
+        try{template=await repository.getPartnerApplicationConsentTemplate();}
+        catch(error){if(error?.code==="42P01"||error?.code==="42703")return response(503,{error:"PARTNER_APPLICATION_E_CONSENT_NOT_CONFIGURED"},origin);throw error;}
+        if(!template)return response(503,{error:"PARTNER_APPLICATION_E_CONSENT_NOT_CONFIGURED",
+          message:"Отдельное согласие партнёра пока не утверждено и не активировано."},origin);
+        if(cleanString(body.version,80)!==template.version ||
+           cleanString(body.templateSha256,64)!==template.templateSha256)
+          return response(409,{error:"PARTNER_APPLICATION_CONSENT_VERSION_MISMATCH"},origin);
+        const textSnapshot=template.textTemplate.replaceAll("{{SUBJECT_NAME}}",name).replaceAll("{{SUBJECT_EMAIL}}",email);
+        if(/\{\{[A-Z_]+\}\}/.test(textSnapshot))
+          return response(503,{error:"PARTNER_APPLICATION_CONSENT_TEMPLATE_INVALID"},origin);
+        const issuedAt=Date.now();
+        const payload={v:1,version:template.version,templateSha256:template.templateSha256,
+          textSha256:crypto.createHash("sha256").update(textSnapshot,"utf8").digest("hex"),
+          nameHash:security.contactHash(name),emailHash:security.contactHash(email),
+          issuedAt,nonce:crypto.randomBytes(32).toString("hex")};
+        const receiptToken=signPartnerApplicationConsentReceipt(payload,security);
+        return response(200,{receiptToken,grantedAt:new Date(issuedAt).toISOString(),
+          version:template.version,templateSha256:template.templateSha256},origin);
+      }
 
       if (method === "POST" && path === "/partner-applications") {
         const body = readBody(event);
@@ -842,8 +900,8 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         const company = cleanString(body.company,160);
         const comment = cleanString(body.comment,500);
         if (name.length < 2 || !validPhone(contact) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
-            city.length < 2 || role.length < 2 || body.consent !== true)
-          return response(400, { error: "VALIDATION_FAILED", fields: ["name", "contact", "email", "city", "role", "consent"] }, origin);
+            city.length < 2 || role.length < 2)
+          return response(400, { error: "VALIDATION_FAILED", fields: ["name", "contact", "email", "city", "role"] }, origin);
         if(!personalDataIntakeEnabled)
           return response(503,{error:"PERSONAL_DATA_INTAKE_DISABLED",message:"Приём заявок партнёров отключён до завершения правовых и инфраструктурных проверок."},origin);
         if(typeof repository.getPartnerApplicationConsentTemplate!=="function" ||
@@ -854,16 +912,21 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         catch(error){if(error?.code==="42P01"||error?.code==="42703")return response(503,{error:"PARTNER_APPLICATION_E_CONSENT_NOT_CONFIGURED"},origin);throw error;}
         if(!template)return response(503,{error:"PARTNER_APPLICATION_E_CONSENT_NOT_CONFIGURED",
           message:"Отдельное согласие партнёра пока не утверждено и не активировано."},origin);
-        if(cleanString(body.consentVersion,80)!==template.version ||
-           cleanString(body.consentTemplateSha256,64)!==template.templateSha256)
-          return response(409,{error:"PARTNER_APPLICATION_CONSENT_VERSION_MISMATCH"},origin);
-        const textSnapshot=template.textTemplate
-          .replaceAll("{{SUBJECT_NAME}}",name)
-          .replaceAll("{{SUBJECT_EMAIL}}",email);
+        const receipt=verifyPartnerApplicationConsentReceipt(body.consentReceipt,security);
+        if(!receipt)
+          return response(409,{error:"PARTNER_APPLICATION_CONSENT_RECEIPT_INVALID_OR_EXPIRED",
+            message:"Срок подтверждения истёк или подтверждение недействительно. Прочитайте и примите согласие заново."},origin);
+        if(receipt.version!==template.version || receipt.templateSha256!==template.templateSha256 ||
+           receipt.nameHash!==security.contactHash(name) || receipt.emailHash!==security.contactHash(email))
+          return response(409,{error:"PARTNER_APPLICATION_CONSENT_RECEIPT_MISMATCH",
+            message:"Данные заявителя или редакция согласия изменились. Подтвердите согласие заново."},origin);
+        const textSnapshot=template.textTemplate.replaceAll("{{SUBJECT_NAME}}",name).replaceAll("{{SUBJECT_EMAIL}}",email);
         if(/\{\{[A-Z_]+\}\}/.test(textSnapshot))
           return response(503,{error:"PARTNER_APPLICATION_CONSENT_TEMPLATE_INVALID"},origin);
-        const consentAt=new Date().toISOString();
         const textSha256=crypto.createHash("sha256").update(textSnapshot,"utf8").digest("hex");
+        if(receipt.textSha256!==textSha256)
+          return response(409,{error:"PARTNER_APPLICATION_CONSENT_RECEIPT_MISMATCH"},origin);
+        const consentAt=new Date(receipt.issuedAt).toISOString();
         const result=await repository.insertApplication({
           applicationId:crypto.randomUUID(),
           name,nameCipher:security.encrypt(name),
@@ -873,12 +936,13 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           commentCipher:comment?security.encrypt(comment):null,
           consentAt,consentVersion:template.version,consentTemplateSha256:template.templateSha256,
           consentTextSnapshot:textSnapshot,consentTextSha256:textSha256,
-          consentTextSnapshotCipher:security.encrypt(textSnapshot),consentCaptureMethod:"separate_checkbox",
-          status:"pending_review",createdAt:consentAt
+          consentTextSnapshotCipher:security.encrypt(textSnapshot),consentCaptureMethod:"server_signed_receipt",
+          consentReceiptNonce:receipt.nonce,status:"pending_review",createdAt:consentAt
         });
         if(result?.consentTemplateUnavailable)return response(503,{error:"PARTNER_APPLICATION_E_CONSENT_NOT_CONFIGURED"},origin);
         if(result?.consentTemplateMismatch)return response(409,{error:"PARTNER_APPLICATION_CONSENT_VERSION_MISMATCH"},origin);
         if(result?.consentEvidenceInvalid)return response(400,{error:"PARTNER_APPLICATION_CONSENT_EVIDENCE_INVALID"},origin);
+        if(result?.consentReceiptConsumed)return response(409,{error:"PARTNER_APPLICATION_CONSENT_RECEIPT_ALREADY_USED"},origin);
         if(result?.conflict)return response(409,{error:"PARTNER_APPLICATION_ALREADY_EXISTS"},origin);
         return response(201,{applicationId:result.applicationId,message:"Заявка отправлена. После проверки администратор свяжется с вами."},origin);
       }
