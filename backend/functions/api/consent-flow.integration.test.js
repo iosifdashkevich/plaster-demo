@@ -82,8 +82,8 @@ test("PostgreSQL consent intake creates lead and immutable consent atomically an
  assert.deepEqual(confirmed,{identityVerificationRequired:true});
  const lead=await pool.query("select lead_id from leads where lead_id=$1",[leadId]);
  assert.equal(lead.rowCount,0);
- const evidence=await pool.query("select consent_id from consent_records where consent_id=$1",[consentId]);
- assert.equal(evidence.rowCount,0);
+ const evidenceBeforeOtp=await pool.query("select consent_id from consent_records where consent_id=$1",[consentId]);
+ assert.equal(evidenceBeforeOtp.rowCount,0);
  return;
 
  const legacyLead=await pool.query("select partner_id,client_name_cipher,client_phone_cipher,client_email_cipher,consent_version,status from leads where lead_id=$1",[leadId]);
