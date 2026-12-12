@@ -113,7 +113,7 @@ export async function cleanupPublishedDocumentQuarantine({
         const cleanedAt=now();
         if(!(cleanedAt instanceof Date)||!Number.isFinite(cleanedAt.getTime()))
           throw new Error("DOCUMENT_CLEANUP_CLOCK_INVALID");
-        await storage.deleteObject({objectKey:current.objectKey,privileged:true});
+        await storage.deleteOrphanedPublishedObject({objectKey:current.objectKey,privileged:true});
         const marked=await repository.markDocumentQuarantineCleanupComplete({
           documentId:current.documentId,versionId:current.versionId,actorSubject,cleanedAt:cleanedAt.toISOString()
         });
