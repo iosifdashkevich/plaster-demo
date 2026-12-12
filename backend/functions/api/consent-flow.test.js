@@ -98,14 +98,27 @@ test("admin creates a recipient-bound company transfer consent request",async()=
  })};
  const handler=createEnabledHandler({repository,security,auth:{requireAdmin:async()=>({userId:"admin-user"})}});
  const res=await handler(event("POST",`/admin/leads/${leadId}/company-consent-request`,{
-  companyId,companyPrivacyPolicyUrl:"https://company.example/privacy"
+  companyId
  }));
  assert.equal(res.statusCode,201);
  assert.equal(saved.purpose,"company_transfer");
  assert.equal(saved.leadId,leadId);
  assert.equal(saved.companyId,companyId);
- assert.equal(saved.companyPrivacyPolicyUrl,"https://company.example/privacy");
+ assert.equal(Object.hasOwn(saved,"companyPrivacyPolicyUrl"),false);
  assert.match(JSON.parse(res.body).consentUrl,/^https:\/\/obektika\.ru\/consent\.html#t=/);
+});
+
+test("admin can save only an HTTPS company privacy policy URL",async()=>{
+ let saved;
+ const companyId="223e4567-e89b-42d3-a456-426614174000";
+ const repository={...base,updateCompanyPrivacyPolicyUrl:async value=>(saved=value,{companyId,privacyPolicyUrl:value.privacyPolicyUrl})};
+ const handler=createEnabledHandler({repository,security,auth:{requireAdmin:async()=>({userId:"admin-user"})}});
+ const res=await handler(event("PATCH",`/admin/companies/${companyId}/privacy-policy`,{privacyPolicyUrl:"https://company.example/privacy"}));
+ assert.equal(res.statusCode,200);
+ assert.equal(saved.companyId,companyId);
+ assert.equal(saved.privacyPolicyUrl,"https://company.example/privacy");
+ const invalid=await handler(event("PATCH",`/admin/companies/${companyId}/privacy-policy`,{privacyPolicyUrl:"http://company.example/privacy"}));
+ assert.equal(invalid.statusCode,400);
 });
 
 test("company transfer request is rejected when the original lead has no usable email",async()=>{
