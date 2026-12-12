@@ -14,13 +14,13 @@
 <div class="brand">OBEKTIKA</div>
 <section class="card">
 <h1>Подтверждение согласия</h1>
-<p class="muted">Пожалуйста, внимательно прочитайте текст. Отправить подтверждение можете только вы; партнёр не может поставить отметку согласия вместо клиента.</p><div class="notice">Не пересылайте эту ссылку другим лицам. Сейчас она подтверждает владение одноразовой ссылкой, но не является отдельной проверкой вашей личности.</div>
+<p class="muted">Пожалуйста, внимательно прочитайте текст. Отправить подтверждение можете только вы; партнёр не может поставить отметку согласия вместо клиента.</p><div class="notice">Не пересылайте эту ссылку другим лицам. Для подтверждения потребуется одноразовый код из письма. Для передачи строительной компании код направляется только на email, ранее указанный вами в заявке.</div>
 <div id="loadStatus" class="notice">Проверяем защищённую ссылку…</div>
 <div id="content" class="hidden">
 <div id="companyInfo" class="notice hidden"></div>
 <h2 id="purposeTitle">Текст согласия</h2>
 <div id="consentText" class="text"></div>
-<p class="muted">Имя, телефон и сведения о заявке останутся в браузере до подтверждения. Email будет передан OBEKTIKA только для отправки кода проверки после вашего действия ниже.</p>
+<p class="muted">Имя и телефон вводятся вами самостоятельно. Для согласия на обработку OBEKTIKA вы укажете email и сведения о заявке. Для передачи конкретной компании email и сведения заявки повторно не запрашиваются: проверочный код направляется на ранее подтверждённый адрес.</p>
 <form id="consentForm">
 <div class="field"><label for="clientName">Ваши фамилия, имя и отчество</label><input id="clientName" name="clientName" autocomplete="name" maxlength="120" required></div>
 <div class="field"><label for="clientPhone">Ваш номер телефона</label><input id="clientPhone" name="clientPhone" type="tel" autocomplete="tel" maxlength="40" placeholder="+7…" required></div>
@@ -30,7 +30,8 @@
 <div class="field"><label for="objectType">Тип объекта</label><select id="objectType" required><option value="">Выберите</option><option>Квартира</option><option>Дом</option><option>Коммерческое помещение</option><option>Другое</option></select></div>
 <div class="field"><label for="service">Какая услуга вас интересует?</label><input id="service" maxlength="160" required></div>
 </div>
-<label class="check"><input id="consent" type="checkbox" required><span>Я прочитал(а) текст выше, понимаю цель обработки и хочу самостоятельно подтвердить согласие. Я понимаю, что согласие на обработку OBEKTIKA само по себе не разрешает передачу данных строительной компании.</span></label>
+<div id="transferOtpNotice" class="notice hidden">Код будет отправлен на email, который вы ранее указали при подаче заявки. Адрес не отображается и не может быть изменён на этой странице.</div>
+<label class="check"><input id="consent" type="checkbox" required><span id="consentCopy">Я прочитал(а) текст выше, понимаю цель обработки и хочу самостоятельно подтвердить согласие.</span></label>
 <button class="btn secondary" id="requestOtp" type="button" disabled>Отправить код на email</button>
 <div class="field"><label for="otpCode">Шестизначный код из письма</label><input id="otpCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="000000" required disabled></div>
 <button class="btn" id="submit" type="submit" disabled>Подтвердить согласие</button>
@@ -76,11 +77,11 @@ async function load(){
     $("companyInfo").append(policy);
    }
    $("companyInfo").classList.remove("hidden");
-   $("consentForm").classList.add("hidden");
-   const blocked=document.createElement("div");
-   blocked.className="notice error";
-   blocked.textContent="Подтверждение передачи данных этой компании временно недоступно: независимая проверка email клиента ещё не подключена. Не вводите здесь персональные данные. Запросите новую ссылку после уведомления OBEKTIKA о готовности проверки.";
-   $("content").insertBefore(blocked,$("consentText"));
+   $("processingFields").classList.add("hidden");
+   $("transferOtpNotice").classList.remove("hidden");
+   $("clientEmail").required=false;
+   $("city").required=false;$("objectType").required=false;$("service").required=false;
+   $("consentCopy").textContent="Я прочитал(а) текст выше, согласен(на) на передачу перечисленных данных именно указанной строительной компании и хочу самостоятельно подтвердить это согласие.";
   }
   $("clientName").addEventListener("input",renderText);
   renderText();updateOtpControls();$("content").classList.remove("hidden");$("loadStatus").classList.add("hidden");
@@ -89,7 +90,9 @@ async function load(){
 function updateOtpControls(){
  const email=$("clientEmail").value.trim();
  const validEmail=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
- $("requestOtp").disabled=!(request&&request.purpose==="client_processing"&&$("consent").checked&&validEmail);
+ const purposeReady=request&&(request.purpose==="company_transfer"||
+  (request.purpose==="client_processing"&&validEmail));
+ $("requestOtp").disabled=!(purposeReady&&$("consent").checked);
 }
 $("clientEmail").addEventListener("input",()=>{
  $("otpCode").value="";$("otpCode").disabled=true;$("submit").disabled=true;updateOtpControls();
@@ -100,11 +103,12 @@ $("requestOtp").addEventListener("click",async()=>{
  $("requestOtp").disabled=true;$("requestOtp").textContent="Отправляем…";
  try{
   const res=await fetch(apiBase+"/consent/otp/request",{method:"POST",headers:{"content-type":"application/json","accept":"application/json"},
-   body:JSON.stringify({token,email:$("clientEmail").value.trim()}),cache:"no-store",credentials:"omit",redirect:"error"});
+   body:JSON.stringify(request.purpose==="client_processing"
+    ?{token,email:$("clientEmail").value.trim()}:{token}),cache:"no-store",credentials:"omit",redirect:"error"});
   const data=await res.json().catch(()=>({}));
   if(!res.ok)throw new Error(data.error||"OTP_REQUEST_FAILED");
   $("otpCode").disabled=false;$("submit").disabled=false;
-  $("result").textContent=data.message||"Если запрос действителен, код будет отправлен на указанный email.";
+  $("result").textContent=data.message||"Если запрос действителен, код будет отправлен на email, указанный при подаче заявки.";
   $("requestOtp").textContent="Отправить код повторно";updateOtpControls();
  }catch(error){
   $("result").textContent="Не удалось запросить код. Попробуйте позже.";
@@ -118,8 +122,9 @@ $("consentForm").addEventListener("submit",async e=>{
  try{
   const body={token,consent:true,consentVersion:request.version,templateSha256:request.templateSha256,
    clientName:$("clientName").value.trim(),clientPhone:$("clientPhone").value.trim(),
-   clientEmail:$("clientEmail").value.trim(),otpCode:$("otpCode").value.trim()};
+   otpCode:$("otpCode").value.trim()};
   if(request.purpose==="client_processing")Object.assign(body,{
+   clientEmail:$("clientEmail").value.trim(),
    city:$("city").value.trim(),
    objectType:$("objectType").value,requestedService:$("service").value.trim()
   });
