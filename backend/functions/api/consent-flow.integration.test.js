@@ -91,16 +91,14 @@ test("PostgreSQL consent intake creates lead and immutable consent atomically an
  assert.equal(evidence.rows[0].text_sha256,record.textSha256);
  assert.equal(evidence.rows[0].status,"active");
 
- // A transfer request is tied to one verified company and cannot be replayed for another recipient.
+ // Recipient-transfer consent must not be persisted by repository calls that only prove link possession.
  await pool.query("update leads set status='approved' where lead_id=$1",[leadId]);
- const companyId=crypto.randomUUID(),otherCompanyId=crypto.randomUUID();
- await pool.query("insert into companies(company_id,name_cipher,full_name_cipher,inn,legal_address_cipher,status,representative_verification_status) values($1,$2,$3,$4,$5,'active','verified'),($6,$7,$8,$9,$10,'active','verified')",
-  [companyId,"enc:Build Co","enc:Build Co LLC","1234567890","enc:Synthetic legal address",
-   otherCompanyId,"enc:Other Co","enc:Other Co LLC","1234567891","enc:Other legal address"]);
+ const companyId=crypto.randomUUID();
+ await pool.query("insert into companies(company_id,name_cipher,full_name_cipher,inn,legal_address_cipher,status,representative_verification_status) values($1,$2,$3,$4,$5,'active','verified')",
+  [companyId,"enc:Build Co","enc:Build Co LLC","1234567890","enc:Synthetic legal address"]);
  await pool.query("insert into lead_contract_clearances(lead_id,platform_contract_number,partner_contract_number,platform_contract_date,partner_contract_date) values($1,'PL-1','PT-1','2026-12-01','2026-12-02')",[leadId]);
- await pool.query("insert into deal_commission_terms(lead_id,company_id) values($1,$2),($1,$3)",[leadId,companyId,otherCompanyId]);
+ await pool.query("insert into deal_commission_terms(lead_id,company_id) values($1,$2)",[leadId,companyId]);
  const companyRequestHash=crypto.createHash("sha256").update("synthetic-company-consent-token").digest("hex");
- const companyRevocationHash=crypto.createHash("sha256").update("synthetic-company-revocation-token").digest("hex");
  const companyRequest=await repository.createConsentRequest({requestId:crypto.randomUUID(),tokenHash:companyRequestHash,
   purpose:"company_transfer",leadId,companyId,companyPrivacyPolicyUrl:"https://build.example/privacy",
   actorSubject:"synthetic-admin",createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+86400000).toISOString()});
@@ -110,103 +108,21 @@ test("PostgreSQL consent intake creates lead and immutable consent atomically an
   .replace("{{SUBJECT_NAME}}","Synthetic Client").replace("{{COMPANY_NAME}}","Build Co LLC")
   .replace("{{COMPANY_INN}}","1234567890").replace("{{COMPANY_ADDRESS}}","Synthetic legal address")
   .replace("{{COMPANY_PRIVACY_URL}}","https://build.example/privacy");
- const staleCompanyTokenHash=crypto.createHash("sha256").update("synthetic-stale-company-consent-token").digest("hex");
- await pool.query(
-  "insert into consent_requests(request_id,token_hash,purpose,text_version,template_sha256,lead_id,company_id,company_snapshot,created_by,created_at,expires_at) values($1,$2,'company_transfer',$3,$4,$5,$6,$7::jsonb,'synthetic-admin',now()-interval '2 minutes',now()+interval '24 hours')",
-  [crypto.randomUUID(),staleCompanyTokenHash,companyPreview.version,companyPreview.templateSha256,leadId,companyId,JSON.stringify(companyPreview.companySnapshot)]
- );
- const companyGrantedAt=new Date().toISOString();
- const companyConsent=await repository.confirmConsentRequest({
-  tokenHash:companyRequestHash,revocationTokenHash:companyRevocationHash,consentId:crypto.randomUUID(),leadId:crypto.randomUUID(),
-  textVersion:companyPreview.version,templateSha256:companyPreview.templateSha256,textSnapshot:companyText,
-  textSnapshotCipher:security.encrypt(companyText),textSha256:crypto.createHash("sha256").update(companyText,"utf8").digest("hex"),
-  grantedAt:companyGrantedAt,clientName:"Synthetic Client",clientPhone:"+79990000001",
-  clientNameCipher:"enc:Synthetic Client",clientPhoneCipher:"enc:+79990000001",phoneHash:"synthetic-phone-hash"
- });
- assert.equal(companyConsent.purpose,"company_transfer");
- assert.equal(companyConsent.companyId,companyId);
- const companyEvidenceEmail=await pool.query("select subject_email_cipher from consent_records where consent_id=$1",[companyConsent.consentId]);
- assert.equal(companyEvidenceEmail.rows[0].subject_email_cipher,"enc:synthetic@example.test",
-  "recipient-specific consent evidence must retain the email captured in the original client intake");
-
- // A second link may have been issued before the first consent was confirmed.
- // Confirmation must still serialize on the lead and reject a second active grant.
- const duplicateCompanyRequestId=crypto.randomUUID();
- const duplicateCompanyTokenHash=crypto.createHash("sha256").update("synthetic-company-consent-token-duplicate").digest("hex");
- await pool.query(
-  "insert into consent_requests(request_id,token_hash,purpose,text_version,template_sha256,lead_id,company_id,company_snapshot,created_by,created_at,expires_at) values($1,$2,'company_transfer',$3,$4,$5,$6,$7::jsonb,'synthetic-admin',now(),now()+interval '24 hours')",
-  [duplicateCompanyRequestId,duplicateCompanyTokenHash,companyPreview.version,companyPreview.templateSha256,leadId,companyId,JSON.stringify(companyPreview.companySnapshot)]
- );
- const duplicateCompanyConsent=await repository.confirmConsentRequest({
-  tokenHash:duplicateCompanyTokenHash,revocationTokenHash:crypto.createHash("sha256").update("synthetic-company-revocation-token-duplicate").digest("hex"),
+ const companyConsentResult=await repository.confirmConsentRequest({
+  tokenHash:companyRequestHash,revocationTokenHash:crypto.createHash("sha256").update("synthetic-company-revocation-token").digest("hex"),
   consentId:crypto.randomUUID(),leadId:crypto.randomUUID(),textVersion:companyPreview.version,
   templateSha256:companyPreview.templateSha256,textSnapshot:companyText,
   textSnapshotCipher:security.encrypt(companyText),textSha256:crypto.createHash("sha256").update(companyText,"utf8").digest("hex"),
   grantedAt:new Date().toISOString(),clientName:"Synthetic Client",clientPhone:"+79990000001",
   clientNameCipher:"enc:Synthetic Client",clientPhoneCipher:"enc:+79990000001",phoneHash:"synthetic-phone-hash"
  });
- assert.deepEqual(duplicateCompanyConsent,{companyConsentAlreadyActive:true});
- const consumedDuplicateRequest=await pool.query("select consumed_at from consent_requests where token_hash=$1",[duplicateCompanyTokenHash]);
- assert.ok(consumedDuplicateRequest.rows[0].consumed_at,"redundant link must be consumed to prevent later surprise consent");
- assert.deepEqual(await repository.confirmConsentRequest({
-  tokenHash:duplicateCompanyTokenHash,revocationTokenHash:crypto.createHash("sha256").update("synthetic-company-revocation-token-duplicate").digest("hex"),
-  consentId:crypto.randomUUID(),leadId:crypto.randomUUID(),textVersion:companyPreview.version,
-  templateSha256:companyPreview.templateSha256,textSnapshot:companyText,
-  textSnapshotCipher:security.encrypt(companyText),textSha256:crypto.createHash("sha256").update(companyText,"utf8").digest("hex"),
-  grantedAt:new Date().toISOString(),clientName:"Synthetic Client",clientPhone:"+79990000001",
-  clientNameCipher:"enc:Synthetic Client",clientPhoneCipher:"enc:+79990000001",phoneHash:"synthetic-phone-hash"
- }),{consumed:true});
- const duplicateActiveCount=await pool.query(
-  "select count(*)::int as count from consent_records where lead_id=$1 and purpose='company_transfer' and company_id=$2 and status='active'",
-  [leadId,companyId]
- );
- assert.equal(duplicateActiveCount.rows[0].count,1);
- const repeatedRequest=await repository.createConsentRequest({
-  requestId:crypto.randomUUID(),tokenHash:crypto.createHash("sha256").update("synthetic-company-consent-repeat").digest("hex"),
-  purpose:"company_transfer",leadId,companyId,companyPrivacyPolicyUrl:"https://build.example/privacy",
-  actorSubject:"synthetic-admin",createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+86400000).toISOString()
- });
- assert.equal(repeatedRequest.companyConsentAlreadyActive,true);
-
- const wrongRecipient=await repository.assignLeadToCompany(leadId,otherCompanyId,{actorSubject:"synthetic-admin",assignedAt:new Date().toISOString()});
- assert.equal(wrongRecipient.companyConsentMissing,true);
- const identityGate=await repository.assignLeadToCompany(leadId,companyId,{actorSubject:"synthetic-admin",assignedAt:new Date().toISOString()});
- assert.equal(identityGate.companyConsentIdentityUnverified,true);
- const notTransferred=await pool.query("select company_id,status from leads where lead_id=$1",[leadId]);
- assert.equal(notTransferred.rows[0].company_id,null);
- assert.equal(notTransferred.rows[0].status,"approved");
-
- // Revoking a recipient-specific grant invalidates every older, still-pending link.
- const companyEvidence=await pool.query(
-  "select consent_id,status from consent_records where purpose='company_transfer' and company_id=$1 and lead_id=$2",
-  [companyId,leadId]);
- assert.equal(companyEvidence.rowCount,1);
- assert.equal(companyEvidence.rows[0].status,"active");
- const companyRevoked=await repository.revokeConsent(companyRevocationHash,new Date().toISOString());
- assert.deepEqual(companyRevoked,{
-  revoked:true,consentId:companyEvidence.rows[0].consent_id,leadId,purpose:"company_transfer",companyId
- });
- const companyEvidenceAfter=await repository.getConsentByRevocationToken(companyRevocationHash);
- assert.equal(companyEvidenceAfter.status,"revoked");
- assert.equal(companyEvidenceAfter.companyId,companyId);
- const staleAttempt=await repository.confirmConsentRequest({
-  tokenHash:staleCompanyTokenHash,revocationTokenHash:crypto.createHash("sha256").update("synthetic-stale-company-revocation").digest("hex"),
-  consentId:crypto.randomUUID(),leadId:crypto.randomUUID(),textVersion:companyPreview.version,
-  templateSha256:companyPreview.templateSha256,textSnapshot:companyText,
-  textSnapshotCipher:security.encrypt(companyText),textSha256:crypto.createHash("sha256").update(companyText,"utf8").digest("hex"),
-  grantedAt:new Date().toISOString(),clientName:"Synthetic Client",clientPhone:"+79990000001",
-  clientNameCipher:"enc:Synthetic Client",clientPhoneCipher:"enc:+79990000001",phoneHash:"synthetic-phone-hash"
- });
- assert.deepEqual(staleAttempt,{consentRequestSuperseded:true});
- const staleRequest=await pool.query("select consumed_at from consent_requests where token_hash=$1",[staleCompanyTokenHash]);
- assert.ok(staleRequest.rows[0].consumed_at);
- const companyEvents=await pool.query(
-  "select event_type from consent_events where consent_id=$1 order by created_at",
-  [companyEvidence.rows[0].consent_id]);
- assert.deepEqual(companyEvents.rows.map(row=>row.event_type),["consent.granted","consent.revoked"]);
- assert.deepEqual(await repository.revokeConsent(companyRevocationHash,new Date().toISOString()),{consumed:true});
- const assignmentAfterCompanyRevoke=await repository.assignLeadToCompany(leadId,companyId,{actorSubject:"synthetic-admin",assignedAt:new Date().toISOString()});
- assert.equal(assignmentAfterCompanyRevoke.companyConsentMissing,true);
+ assert.deepEqual(companyConsentResult,{identityVerificationRequired:true});
+ const noTransferEvidence=await pool.query("select count(*)::int as count from consent_records where lead_id=$1 and purpose='company_transfer'",[leadId]);
+ assert.equal(noTransferEvidence.rows[0].count,0);
+ const requestStillPending=await pool.query("select consumed_at from consent_requests where token_hash=$1",[companyRequestHash]);
+ assert.equal(requestStillPending.rows[0].consumed_at,null);
+ const assignmentWithoutOtp=await repository.assignLeadToCompany(leadId,companyId,{actorSubject:"synthetic-admin",assignedAt:new Date().toISOString()});
+ assert.equal(assignmentWithoutOtp.companyConsentMissing,true);
 
  const viewed=await repository.getConsentByRevocationToken(revocationTokenHash);
  assert.equal(viewed.consentId,consentId);
