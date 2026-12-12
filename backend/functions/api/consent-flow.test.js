@@ -78,22 +78,18 @@ test("client confirmation stores the exact rendered text and encrypted contact d
  assert.equal(saved.revocationTokenHash,"hmac:"+payload.revocationToken);
 });
 
-test("company consent request is bound to the exact selected lead and company",async()=>{
- let saved;
+test("company transfer consent links fail closed until independent client email OTP exists",async()=>{
+ let createCalls=0;
  const leadId="123e4567-e89b-42d3-a456-426614174000",companyId="223e4567-e89b-42d3-a456-426614174000";
- const repository={...base,createConsentRequest:async record=>(saved=record,{requestId:record.requestId,purpose:record.purpose,expiresAt:record.expiresAt})};
+ const repository={...base,createConsentRequest:async()=>{createCalls++;throw new Error("must not issue unusable transfer link")}};
  const handler=createEnabledHandler({repository,security,auth:{requireAdmin:async()=>({userId:"admin-user"})}});
  const res=await handler(event("POST",`/admin/leads/${leadId}/company-consent-request`,{
   companyId,companyPrivacyPolicyUrl:"https://company.example/privacy"
  }));
- assert.equal(res.statusCode,201);
- assert.equal(saved.purpose,"company_transfer");
- assert.equal(saved.leadId,leadId);
- assert.equal(saved.companyId,companyId);
- assert.equal(saved.companyPrivacyPolicyUrl,"https://company.example/privacy");
+ assert.equal(res.statusCode,503);
+ assert.equal(JSON.parse(res.body).error,"CLIENT_EMAIL_OTP_NOT_CONFIGURED");
+ assert.equal(createCalls,0);
 });
-
-
 test("client can view consent evidence using its separate revocation credential",async()=>{
  let receivedHash;
  const record={consentId:"consent-1",purpose:"client_processing",status:"active",textSnapshot:"Synthetic evidence"};
