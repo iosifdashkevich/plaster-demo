@@ -524,3 +524,13 @@ test("partner referral form uses the new OBEKTIKA-only consent version and links
  assert.ok(first.includes("Оно не разрешает передачу моих контактных данных строительной компании."));
  assert.ok(second.includes("Наименование строительной компании"));
 });
+
+
+test("partner referral form links both separate client-consent templates and describes the two-stage consent flow",()=>{
+ const partner=fs.readFileSync(new URL("./partner.html",import.meta.url),"utf8");
+ const policy=fs.readFileSync(new URL("./privacy.html",import.meta.url),"utf8");
+ assert.ok(partner.includes("./client-consent-obektika.html"));
+ assert.ok(partner.includes("./client-consent-company.html"));
+ assert.ok(partner.includes("второе отдельное согласие"));
+ assert.ok(policy.includes("полное наименование, ИНН и адрес конкретной компании"));
+});
