@@ -302,10 +302,74 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
          request.template_sha256.trim()!==record.templateSha256 ||
          request.text_version!==record.textVersion)return {templateChanged:true};
       if(!record.textSnapshot || crypto.createHash("sha256").update(record.textSnapshot,"utf8").digest("hex")!==record.textSha256 || !/^[0-9a-f]{64}$/.test(record.revocationTokenHash||""))return {textIntegrityError:true};
-      // Defense in depth: link possession is not independent mailbox verification.
-      // Both consent purposes remain blocked until OTP verification is atomically consumed here.
-      if(request.purpose==="client_processing" || request.purpose==="company_transfer")
-        return {identityVerificationRequired:true};
+      // The client-processing OTP is checked and consumed under the same request lock
+      // and transaction that writes the lead and immutable consent evidence.
+      // Company-transfer remains fail-closed until its stored-email OTP path is added.
+      let verificationMethod = "link_possession";
+      if (request.purpose === "client_processing") {
+        const submittedEmail = decryptOrNull(record.clientEmailCipher);
+        if (!request.partner_id || !submittedEmail || !record.clientNameCipher || !record.clientPhoneCipher ||
+            !record.phoneHash || !record.city || !record.objectType || !record.requestedService)
+          return { intakeInvalid: true };
+        if (typeof record.otpCode !== "string" || !/^\\d{6}$/.test(record.otpCode))
+          return { identityVerificationRequired: true };
+
+        const emailHash = security.contactHash(submittedEmail);
+        const challengeResult = await client.query(
+          `select challenge_id,email_hash,code_hash,attempts,expires_at
+           from consent_email_otp_challenges
+           where request_id=$1 and purpose='client_processing'
+             and consumed_at is null and invalidated_at is null
+           order by created_at desc limit 1 for update`,
+          [request.request_id]
+        );
+        if (!challengeResult.rowCount) return { identityVerificationRequired: true };
+        const challenge = challengeResult.rows[0];
+        if (String(challenge.email_hash).trim() !== emailHash)
+          return { identityVerificationRequired: true };
+
+        if (new Date(challenge.expires_at).getTime() <= new Date(record.grantedAt).getTime() ||
+            Number(challenge.attempts) >= 5) {
+          await client.query(
+            `update consent_email_otp_challenges set invalidated_at=$2
+             where challenge_id=$1 and consumed_at is null and invalidated_at is null`,
+            [challenge.challenge_id, record.grantedAt]
+          );
+          return { identityVerificationRequired: true };
+        }
+
+        const expectedCodeHash = security.hashOpaque([
+          "obektika", "client-consent-otp", "v1", challenge.challenge_id, request.purpose, record.otpCode
+        ].join(":"));
+        const storedCodeHash = String(challenge.code_hash).trim();
+        const expectedBuffer = Buffer.from(expectedCodeHash, "hex");
+        const storedBuffer = Buffer.from(storedCodeHash, "hex");
+        const codeMatches = /^[0-9a-f]{64}$/.test(storedCodeHash) &&
+          expectedBuffer.length === storedBuffer.length && crypto.timingSafeEqual(expectedBuffer, storedBuffer);
+        if (!codeMatches) {
+          await client.query(
+            `update consent_email_otp_challenges
+             set attempts=attempts+1,
+                 invalidated_at=case when attempts+1>=5 then $2 else invalidated_at end
+             where challenge_id=$1 and consumed_at is null and invalidated_at is null`,
+            [challenge.challenge_id, record.grantedAt]
+          );
+          return { otpInvalid: true };
+        }
+
+        const consumed = await client.query(
+          `update consent_email_otp_challenges
+           set consumed_at=$2
+           where challenge_id=$1 and consumed_at is null and invalidated_at is null
+             and expires_at>$2 and attempts<5
+           returning challenge_id`,
+          [challenge.challenge_id, record.grantedAt]
+        );
+        if (!consumed.rowCount) return { identityVerificationRequired: true };
+        verificationMethod = "email_otp";
+      } else {
+        return { identityVerificationRequired: true };
+      }
 
       let leadId=request.lead_id;
       let subjectNameCipher=null,subjectPhoneCipher=null,subjectEmailCipher=null,subjectPhoneHash=null;
@@ -391,17 +455,17 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         `insert into consent_records(consent_id,request_id,lead_id,purpose,company_id,company_snapshot,
            subject_name_cipher,subject_phone_cipher,subject_email_cipher,subject_phone_hash,text_version,template_sha256,text_sha256,text_snapshot_cipher,
            granted_at,capture_method,verification_method,status)
-         values($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11,$12,$13,$14,$15,'client_one_time_link','link_possession','active')
+         values($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11,$12,$13,$14,$15,'client_one_time_link',$16,'active')
          returning consent_id`,
         [record.consentId,request.request_id,leadId,request.purpose,request.company_id||null,
          companySnapshot?JSON.stringify(companySnapshot):null,subjectNameCipher,subjectPhoneCipher,subjectEmailCipher,subjectPhoneHash,
-         request.text_version,request.template_sha256.trim(),record.textSha256,record.textSnapshotCipher,record.grantedAt]);
+         request.text_version,request.template_sha256.trim(),record.textSha256,record.textSnapshotCipher,record.grantedAt,verificationMethod]);
       await client.query("insert into consent_revocation_credentials(consent_id,token_hash,created_at) values($1,$2,$3)",
         [insertedConsent.rows[0].consent_id,record.revocationTokenHash,record.grantedAt]);
       await client.query("insert into consent_events(consent_id,actor_subject,event_type,details,created_at) values($1,'client_consent_link','consent.granted',$2::jsonb,$3)",
-        [insertedConsent.rows[0].consent_id,JSON.stringify({purpose:request.purpose,companyId:request.company_id||null,requestId:request.request_id,verificationMethod:"link_possession"}),record.grantedAt]);
+        [insertedConsent.rows[0].consent_id,JSON.stringify({purpose:request.purpose,companyId:request.company_id||null,requestId:request.request_id,verificationMethod}),record.grantedAt]);
       await client.query("insert into audit_log(actor_subject,action,entity_type,entity_id,details) values('client_consent_link','consent.granted','consent',$1,$2::jsonb)",
-        [insertedConsent.rows[0].consent_id,JSON.stringify({leadId,purpose:request.purpose,companyId:request.company_id||null,textVersion:request.text_version,verificationMethod:"link_possession"})]);
+        [insertedConsent.rows[0].consent_id,JSON.stringify({leadId,purpose:request.purpose,companyId:request.company_id||null,textVersion:request.text_version,verificationMethod})]);
       await client.query("update consent_requests set consumed_at=greatest($1,created_at) where request_id=$2",[record.grantedAt,request.request_id]);
       return {consentId:insertedConsent.rows[0].consent_id,leadId,purpose:request.purpose,companyId:request.company_id||null,status:"active"};
     });
