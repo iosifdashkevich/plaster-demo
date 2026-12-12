@@ -108,7 +108,7 @@ function fakePool(script) {
     calls.push({sql:normalized,params});
     const result=await script(normalized,params,calls);
     if(normalized.includes("to_regclass('public.company_commission_receipts')")&&!result?.rows?.[0]?.receipts)
-      return {rowCount:1,rows:[{receipts:"company_commission_receipts",distributions:"partner_commission_distributions",balance:"company_commission_balance_by_lead",advance_gate_removed:true}]};
+      return {rowCount:1,rows:[{receipts:"company_commission_receipts",distributions:"partner_commission_distributions",balance:"company_commission_balance_by_lead",advance_gate_removed:true,approved_pool_policy_ready:true}]};
     return result;
   };
   const client={query:run,release(){}};
@@ -847,10 +847,12 @@ test("partner deal timeline is scoped to the authenticated partner and exposes l
   assert.equal(events[0].newStatus,"approved");
   assert.equal(events[1].description,"250 ₽ · 2026-12-11");
   assert.equal("actorSubject" in events[1],false);
-  assert.match(pool.calls[0].sql,/l\.partner_id=\$1 and e\.lead_id=\$2/);
-  assert.match(pool.calls[1].sql,/l\.partner_id=\$1 and p\.lead_id=\$2/);
-  assert.deepEqual(pool.calls[0].params,["partner-own","lead-own",100]);
-  assert.deepEqual(pool.calls[1].params,["partner-own","lead-own",100]);
+  const statusQuery=pool.calls.find(call=>call.sql.startsWith("select e.old_status"));
+  const payoutQuery=pool.calls.find(call=>call.sql.startsWith("select p.payment_kind"));
+  assert.match(statusQuery.sql,/l\.partner_id=\$1 and e\.lead_id=\$2/);
+  assert.match(payoutQuery.sql,/l\.partner_id=\$1 and p\.lead_id=\$2/);
+  assert.deepEqual(statusQuery.params,["partner-own","lead-own",100]);
+  assert.deepEqual(payoutQuery.params,["partner-own","lead-own",100]);
 });
 
 test("company deal timeline includes only its report and verified payment history, never commission payouts", async () => {
