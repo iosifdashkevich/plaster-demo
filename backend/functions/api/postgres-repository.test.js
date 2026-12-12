@@ -1099,7 +1099,6 @@ test("manual publication of an unscanned file records publication without claimi
   const auditCalls=pool.calls.filter(call=>call.sql.startsWith("insert into document_audit_events"));
   assert.equal(auditCalls.length,1);
   assert.match(auditCalls[0].sql,/document\.published/);
-  assert.match(auditCalls[1].sql,/document\.auto_released/);
   assert.ok(pool.calls.some(call=>call.sql==="COMMIT"));
 });
 
