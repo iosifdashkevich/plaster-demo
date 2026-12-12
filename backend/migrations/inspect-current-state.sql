@@ -187,3 +187,88 @@ from pg_class c
 join pg_namespace n on n.oid=c.relnamespace
 where c.relkind='r' and n.nspname='public' and c.relname ilike '%migration%'
 order by c.relname;
+
+-- Detailed read-only metadata for migration reconciliation.
+-- These result sets expose schema definitions only; they do not read business rows.
+-- Compare the output with the migration DDL before deciding whether any migration
+-- is missing. A matching object name alone does not prove equivalent definitions.
+
+-- 1) Columns, types, nullability and defaults for tables touched by this release.
+select table_name, ordinal_position, column_name, data_type, udt_name,
+       is_nullable, column_default
+from information_schema.columns
+where table_schema = 'public'
+  and table_name in (
+    'users', 'partner_applications', 'partners', 'companies', 'leads',
+    'deal_commission_terms', 'lead_contract_clearances', 'company_deal_reports',
+    'verified_payments', 'commission_payments', 'company_commission_receipts',
+    'partner_commission_distributions', 'documents', 'document_versions',
+    'document_audit_events', 'auth_email_tokens', 'transactional_email_outbox',
+    'user_notifications', 'api_rate_limits'
+  )
+order by table_name, ordinal_position;
+
+-- 2) Exact primary, foreign-key, unique and check constraint definitions.
+select n.nspname as schema_name, t.relname as table_name, c.conname,
+       c.contype, c.convalidated, pg_get_constraintdef(c.oid, true) as definition
+from pg_constraint c
+join pg_class t on t.oid = c.conrelid
+join pg_namespace n on n.oid = t.relnamespace
+where n.nspname = 'public'
+  and t.relname in (
+    'users', 'partner_applications', 'partners', 'companies', 'leads',
+    'deal_commission_terms', 'lead_contract_clearances', 'company_deal_reports',
+    'verified_payments', 'commission_payments', 'company_commission_receipts',
+    'partner_commission_distributions', 'documents', 'document_versions',
+    'document_audit_events', 'auth_email_tokens', 'transactional_email_outbox',
+    'user_notifications', 'api_rate_limits'
+  )
+order by t.relname, c.contype, c.conname;
+
+-- 3) User-defined triggers and their exact trigger definitions.
+select n.nspname as schema_name, t.relname as table_name, g.tgname,
+       p.proname as function_name, pg_get_triggerdef(g.oid, true) as definition
+from pg_trigger g
+join pg_class t on t.oid = g.tgrelid
+join pg_namespace n on n.oid = t.relnamespace
+join pg_proc p on p.oid = g.tgfoid
+where n.nspname = 'public'
+  and not g.tgisinternal
+  and t.relname in (
+    'partners', 'companies', 'leads', 'deal_commission_terms',
+    'company_deal_reports', 'verified_payments', 'commission_payments',
+    'company_commission_receipts', 'partner_commission_distributions',
+    'documents', 'document_versions', 'document_audit_events'
+  )
+order by t.relname, g.tgname;
+
+-- 4) Index definitions for the same release-owned tables.
+select schemaname, tablename, indexname, indexdef
+from pg_indexes
+where schemaname = 'public'
+  and tablename in (
+    'users', 'partner_applications', 'partners', 'companies', 'leads',
+    'deal_commission_terms', 'lead_contract_clearances', 'company_deal_reports',
+    'verified_payments', 'commission_payments', 'company_commission_receipts',
+    'partner_commission_distributions', 'documents', 'document_versions',
+    'document_audit_events', 'auth_email_tokens', 'transactional_email_outbox',
+    'user_notifications', 'api_rate_limits'
+  )
+order by tablename, indexname;
+
+-- 5) Exact definitions of release-critical guard functions.
+select n.nspname as schema_name, p.proname as function_name,
+       pg_get_function_identity_arguments(p.oid) as arguments,
+       pg_get_functiondef(p.oid) as definition
+from pg_proc p
+join pg_namespace n on n.oid = p.pronamespace
+where n.nspname = 'public'
+  and p.proname in (
+    'enforce_commission_admin_residual',
+    'protect_commission_terms_after_payment',
+    'guard_company_commission_receipt_insert',
+    'guard_partner_commission_distribution_insert',
+    'prevent_company_commission_ledger_mutation',
+    'protect_document_identity'
+  )
+order by p.proname;
