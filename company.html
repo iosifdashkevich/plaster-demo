@@ -133,8 +133,8 @@ function attachCompanyTimeline(container,leadId){
 function card(lead){
  const article=el("article","lead"),head=el("div","lead-head"),title=el("h3","",lead.clientName||"Клиент"),tag=el("span","tag",labels[lead.status]||lead.status);
  head.append(title,tag);article.append(head);
- const meta=el("div","meta");
- [["Телефон",lead.clientPhone],["Email",lead.clientEmail],["Город",lead.city],["Объект",lead.objectType],["Услуга",lead.requestedService],["Дата передачи",lead.createdAt?new Date(lead.createdAt).toLocaleDateString("ru-RU"):"—"],["Версия подтверждения партнёра",lead.consentVersion||"Не указано"],["Подтверждение партнёра зафиксировано",lead.consentAt?new Date(lead.consentAt).toLocaleString("ru-RU"):"—"]].forEach(([k,v])=>{const box=el("div"),small=el("small","",k),strong=el("strong","",v||"—");box.append(small,strong);meta.append(box)});
+ const meta=el("div","meta"),clientOriginConsent=lead.consentVersion==="client-processing-v1";
+ [["Телефон",lead.clientPhone],["Email",lead.clientEmail],["Город",lead.city],["Объект",lead.objectType],["Услуга",lead.requestedService],["Дата передачи",lead.createdAt?new Date(lead.createdAt).toLocaleDateString("ru-RU"):"—"],[clientOriginConsent?"Версия согласия клиента":"Версия подтверждения партнёра",lead.consentVersion||"Не указано"],[clientOriginConsent?"Согласие клиента подтверждено":"Подтверждение партнёра зафиксировано",lead.consentAt?new Date(lead.consentAt).toLocaleString("ru-RU"):"—"]].forEach(([k,v])=>{const box=el("div"),small=el("small","",k),strong=el("strong","",v||"—");box.append(small,strong);meta.append(box)});
  article.append(meta);
  attachCompanyTimeline(article,lead.leadId);
  if(lead.status==="transferred"){
