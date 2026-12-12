@@ -45,24 +45,7 @@ create table if not exists partner_application_consent_records (
   text_snapshot_cipher text not null,
   subject_email_hash char(64) not null check (subject_email_hash ~ '^[0-9a-f]{64}$'),
   granted_at timestamptz not null,
-  capture_method text not null check (capture_method in ('separate_checkbox','server_signed_receipt')),
-  receipt_nonce char(64) check (receipt_nonce is null or receipt_nonce ~ '^[0-9a-f]{64}
-  checkbox_checked boolean not null check (checkbox_checked=true),
-  created_at timestamptz not null default now()
-);
-create index if not exists partner_application_consent_date_idx
-  on partner_application_consent_records(granted_at desc);
-create or replace function protect_partner_application_consent_record()
-returns trigger language plpgsql as $partner_consent$
-begin
-  raise exception 'PARTNER_APPLICATION_CONSENT_EVIDENCE_IMMUTABLE';
-end;
-$partner_consent$;
-drop trigger if exists partner_application_consent_immutable_guard on partner_application_consent_records;
-create trigger partner_application_consent_immutable_guard
-before update or delete on partner_application_consent_records
-for each row execute function protect_partner_application_consent_record();
-),
+  capture_method text not null check (capture_method='separate_checkbox'),
   checkbox_checked boolean not null check (checkbox_checked=true),
   created_at timestamptz not null default now()
 );
