@@ -91,7 +91,7 @@ test("PostgreSQL consent intake fails closed without OTP and persists only hashe
  const record={
   tokenHash,consentId,leadId,textVersion:preview.version,templateSha256:preview.templateSha256,textSnapshot,
   textSha256:crypto.createHash("sha256").update(textSnapshot,"utf8").digest("hex"),textSnapshotCipher,grantedAt,revocationTokenHash,
-  clientName:"Synthetic Client",clientNameCipher:"enc:Synthetic Client",clientPhoneCipher:"enc:+79990000001",
+  clientName:"Synthetic Client",clientPhone:"+79990000001",clientNameCipher:"enc:Synthetic Client",clientPhoneCipher:"enc:+79990000001",
   clientEmailCipher:"enc:synthetic@example.test",phoneHash:"synthetic-phone-hash",
   city:"Synthetic City",objectType:"Квартира",requestedService:"Отделка",budgetAmount:0
  };
@@ -116,4 +116,69 @@ test("PostgreSQL consent intake fails closed without OTP and persists only hashe
  assert.equal(evidence.rows[0].verification_method,"email_otp");
  const consumed=await pool.query("select consumed_at from consent_email_otp_challenges where challenge_id=$1",[challengeId]);
  assert.ok(consumed.rows[0].consumed_at);
+
+ // A second, separate consent is bound to one approved company and uses the
+ // email already stored on the lead; no email supplied by the browser is involved.
+ await pool.query("update leads set status='approved' where lead_id=$1",[leadId]);
+ const companyId=crypto.randomUUID();
+ await pool.query(
+  "insert into companies(company_id,name_cipher,full_name_cipher,inn,legal_address_cipher,status,representative_verification_status) values($1,$2,$3,$4,$5,'active','verified')",
+  [companyId,"enc:Test Company","enc:ООО Тестовая компания","1234567890","enc:Тестовый юридический адрес"]
+ );
+ await pool.query(
+  "insert into lead_contract_clearances(lead_id,platform_contract_number,partner_contract_number,platform_contract_date,partner_contract_date) values($1,'OB-TEST-1','PT-TEST-1',current_date,current_date)",
+  [leadId]
+ );
+ await pool.query("insert into deal_commission_terms(lead_id,company_id) values($1,$2)",[leadId,companyId]);
+ const transferRequestId=crypto.randomUUID();
+ const transferTokenHash=crypto.createHash("sha256").update("synthetic-company-transfer-token").digest("hex");
+ const transferCreated=await repository.createConsentRequest({
+  requestId:transferRequestId,tokenHash:transferTokenHash,purpose:"company_transfer",leadId,companyId,
+  companyPrivacyPolicyUrl:"https://company.example.test/privacy",actorSubject:"synthetic-admin",
+  createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+24*60*60*1000).toISOString()
+ });
+ assert.equal(transferCreated.purpose,"company_transfer");
+ const transferPreview=await repository.getConsentRequest(transferTokenHash);
+ assert.equal(transferPreview.companySnapshot.companyId,companyId);
+ assert.equal(transferPreview.companySnapshot.name,"ООО Тестовая компания");
+ const otpTarget=await repository.getConsentTransferOtpTarget(transferRequestId);
+ assert.deepEqual(otpTarget,{email:"synthetic@example.test",leadId,companyId});
+ const transferChallengeId=crypto.randomUUID(),transferOtp="731904";
+ const transferChallenge=await repository.createConsentOtpChallenge({
+  challengeId:transferChallengeId,requestId:transferRequestId,purpose:"company_transfer",leadId,companyId,
+  emailHash:security.contactHash("synthetic@example.test"),
+  codeHash:security.hashOpaque(["obektika","client-consent-otp","v1",transferChallengeId,"company_transfer",transferOtp].join(":")),
+  createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+10*60*1000).toISOString()
+ });
+ assert.deepEqual(transferChallenge,{created:true});
+ const transferText=transferPreview.textTemplate
+  .replaceAll("{{SUBJECT_NAME}}","Synthetic Client")
+  .replaceAll("{{COMPANY_NAME}}",transferPreview.companySnapshot.name)
+  .replaceAll("{{COMPANY_INN}}",transferPreview.companySnapshot.inn)
+  .replaceAll("{{COMPANY_ADDRESS}}",transferPreview.companySnapshot.address)
+  .replaceAll("{{COMPANY_PRIVACY_URL}}",transferPreview.companySnapshot.privacyPolicyUrl);
+ const transferConsentId=crypto.randomUUID(),transferGrantedAt=new Date().toISOString();
+ const transferRecord={
+  tokenHash:transferTokenHash,consentId:transferConsentId,leadId,
+  textVersion:transferPreview.version,templateSha256:transferPreview.templateSha256,
+  textSnapshot:transferText,textSha256:crypto.createHash("sha256").update(transferText,"utf8").digest("hex"),
+  textSnapshotCipher:security.encrypt(transferText),grantedAt:transferGrantedAt,
+  revocationTokenHash:security.hashOpaque("synthetic-transfer-revocation"),
+  clientName:"Synthetic Client",clientPhone:"+79990000001",phoneHash:"synthetic-phone-hash",
+  otpCode:"000000"
+ };
+ const wrongTransferOtp=await repository.confirmConsentRequest(transferRecord);
+ assert.deepEqual(wrongTransferOtp,{otpInvalid:true});
+ const transferAttempts=await pool.query("select attempts,consumed_at from consent_email_otp_challenges where challenge_id=$1",[transferChallengeId]);
+ assert.equal(transferAttempts.rows[0].attempts,1);
+ assert.equal(transferAttempts.rows[0].consumed_at,null);
+ const transferConfirmed=await repository.confirmConsentRequest({...transferRecord,otpCode:transferOtp});
+ assert.equal(transferConfirmed.purpose,"company_transfer");
+ assert.equal(transferConfirmed.companyId,companyId);
+ const transferEvidence=await pool.query("select verification_method,company_id,company_snapshot from consent_records where consent_id=$1",[transferConsentId]);
+ assert.equal(transferEvidence.rows[0].verification_method,"email_otp");
+ assert.equal(transferEvidence.rows[0].company_id,companyId);
+ assert.equal(transferEvidence.rows[0].company_snapshot.companyId,companyId);
+ const transferConsumed=await pool.query("select consumed_at from consent_email_otp_challenges where challenge_id=$1",[transferChallengeId]);
+ assert.ok(transferConsumed.rows[0].consumed_at);
 });
