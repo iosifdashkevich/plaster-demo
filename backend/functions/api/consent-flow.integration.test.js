@@ -30,11 +30,11 @@ test("PostgreSQL consent intake creates lead and immutable consent atomically an
   create table leads(
    lead_id uuid primary key,partner_id uuid,client_name_cipher text,client_phone_cipher text,client_email_cipher text,
    phone_hash text,city text,object_type text,requested_service text,budget_amount numeric,consent_at timestamptz,
-   consent_version text,referral_token_hash text,status text,duplicate_of uuid,created_at timestamptz,updated_at timestamptz,company_id uuid
+   consent_version text,referral_token_hash text,status text,duplicate_of uuid,created_at timestamptz,updated_at timestamptz,company_id uuid,company_assigned_at timestamptz
   );
   create table lead_status_events(lead_id uuid,old_status text,new_status text,actor_subject text,note_cipher text,created_at timestamptz);
   create table audit_log(actor_subject text,action text,entity_type text,entity_id uuid,details jsonb);
-  create table users(user_id uuid,role text,active boolean);
+  create table users(user_id uuid,role text,active boolean,partner_id uuid,company_id uuid);
   create table user_notifications(
    recipient_user_id uuid,recipient_role text,event_type text,title text,body text,entity_type text,entity_id uuid,
    action_path text,dedupe_key text unique,created_at timestamptz
@@ -82,6 +82,43 @@ test("PostgreSQL consent intake creates lead and immutable consent atomically an
  assert.equal(security.decrypt(evidence.rows[0].text_snapshot_cipher),textSnapshot);
  assert.equal(evidence.rows[0].text_sha256,record.textSha256);
  assert.equal(evidence.rows[0].status,"active");
+
+ // A transfer request is tied to one verified company and cannot be replayed for another recipient.
+ await pool.query("update leads set status='approved' where lead_id=$1",[leadId]);
+ const companyId=crypto.randomUUID(),otherCompanyId=crypto.randomUUID();
+ await pool.query("insert into companies(company_id,name_cipher,full_name_cipher,inn,legal_address_cipher,status,representative_verification_status) values($1,$2,$3,$4,$5,'active','verified'),($6,$7,$8,$9,$10,'active','verified')",
+  [companyId,"enc:Build Co","enc:Build Co LLC","1234567890","enc:Synthetic legal address",
+   otherCompanyId,"enc:Other Co","enc:Other Co LLC","1234567891","enc:Other legal address"]);
+ await pool.query("insert into lead_contract_clearances(lead_id,platform_contract_number,partner_contract_number,platform_contract_date,partner_contract_date) values($1,'PL-1','PT-1','2026-12-01','2026-12-02')",[leadId]);
+ await pool.query("insert into deal_commission_terms(lead_id,company_id) values($1,$2),($1,$3)",[leadId,companyId,otherCompanyId]);
+ const companyRequestHash=crypto.createHash("sha256").update("synthetic-company-consent-token").digest("hex");
+ const companyRevocationHash=crypto.createHash("sha256").update("synthetic-company-revocation-token").digest("hex");
+ const companyRequest=await repository.createConsentRequest({requestId:crypto.randomUUID(),tokenHash:companyRequestHash,
+  purpose:"company_transfer",leadId,companyId,companyPrivacyPolicyUrl:"https://build.example/privacy",
+  actorSubject:"synthetic-admin",createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+86400000).toISOString()});
+ assert.equal(companyRequest.purpose,"company_transfer");
+ const companyPreview=await repository.getConsentRequest(companyRequestHash);
+ const companyText=companyPreview.textTemplate
+  .replace("{{SUBJECT_NAME}}","Synthetic Client").replace("{{COMPANY_NAME}}","Build Co LLC")
+  .replace("{{COMPANY_INN}}","1234567890").replace("{{COMPANY_ADDRESS}}","Synthetic legal address")
+  .replace("{{COMPANY_PRIVACY_URL}}","https://build.example/privacy");
+ const companyGrantedAt=new Date().toISOString();
+ const companyConsent=await repository.confirmConsentRequest({
+  tokenHash:companyRequestHash,revocationTokenHash:companyRevocationHash,consentId:crypto.randomUUID(),leadId:crypto.randomUUID(),
+  textVersion:companyPreview.version,templateSha256:companyPreview.templateSha256,textSnapshot:companyText,
+  textSnapshotCipher:security.encrypt(companyText),textSha256:crypto.createHash("sha256").update(companyText,"utf8").digest("hex"),
+  grantedAt:companyGrantedAt,clientName:"Synthetic Client",clientPhone:"+79990000001",
+  clientNameCipher:"enc:Synthetic Client",clientPhoneCipher:"enc:+79990000001",phoneHash:"synthetic-phone-hash"
+ });
+ assert.equal(companyConsent.purpose,"company_transfer");
+ assert.equal(companyConsent.companyId,companyId);
+ const wrongRecipient=await repository.assignLeadToCompany(leadId,otherCompanyId,{actorSubject:"synthetic-admin",assignedAt:new Date().toISOString()});
+ assert.equal(wrongRecipient.companyConsentMissing,true);
+ const assigned=await repository.assignLeadToCompany(leadId,companyId,{actorSubject:"synthetic-admin",assignedAt:new Date().toISOString()});
+ assert.deepEqual(assigned,{leadId,companyId,status:"transferred"});
+ const transferred=await pool.query("select company_id,status from leads where lead_id=$1",[leadId]);
+ assert.equal(transferred.rows[0].company_id,companyId);
+ assert.equal(transferred.rows[0].status,"transferred");
  const viewed=await repository.getConsentByRevocationToken(revocationTokenHash);
  assert.equal(viewed.consentId,consentId);
  assert.equal(viewed.status,"active");
