@@ -93,7 +93,7 @@
 <div class="field"><label for="companyPassword">Пароль (минимум 12 символов)</label><input id="companyPassword" type="password" required minlength="12" maxlength="256" autocomplete="new-password"></div></div>
 <div class="field full" style="align-self:end"><button class="btn" type="submit" id="createCompanyBtn" disabled>Создать профиль и учётную запись</button></div>
 </form><p id="companyArchivePager" class="muted"></p><div id="companies" class="list"></div></section>
-<section class="panel hidden" id="commissionTab"><div class="head"><h2>Комиссии и расчёты OBEKTIKA</h2><button class="btn secondary" id="reloadCommission">Обновить</button></div><section class="card"><h3>Поступления от строительных компаний и распределение партнёрам</h3><p class="muted">Компания перечисляет весь комиссионный пул OBEKTIKA. Администратор фиксирует поступление, затем отдельно отмечает фактические выплаты партнёрам. Клиентские платежи в этом реестре не участвуют.</p><div id="commissionSettlementSummary" class="list"><p class="muted">Загрузка финансового реестра…</p></div><div id="commissionSettlementList" class="list"></div></section><section class="card" id="legacyCommissionDetails"><h3>Исторические финансовые записи</h3><p class="muted">Старые клиентские платёжные сверки и прежние транши сохранены в базе данных, но больше не участвуют в новых расчётах OBEKTIKA. Сделки с историческими выплатами отмечаются отдельно и блокируются от повторных операций до сверки. Новый порядок — поступление полного комиссионного пула от строительной компании и отдельное распределение партнёру.</p></section></section><section class="panel hidden" id="reportsTab"><div class="head"><h2>Отчёты компаний</h2><button class="btn secondary" id="reloadReports">Обновить</button></div><p class="muted">Сведения о контакте, утверждённой смете (она же сумма договора), документах и ходе работ. Клиентские платежи здесь не собираются и не подтверждаются.</p><div class="field"><label for="reportFilter">Состояние проверки отчёта</label><select id="reportFilter"><option value="pending_review">Ожидают проверки</option><option value="">Все</option><option value="confirmed">Подтверждены</option><option value="disputed">Есть расхождения</option></select></div><div id="companyReports" class="list"></div></section><section class="panel hidden" id="documentsTab"><div class="head"><h2>Реестр документов</h2><button class="btn secondary" id="reloadDocuments" type="button">Обновить</button></div><p class="muted">Файлы регистрируются и размещаются автоматически в приватном хранилище. Доступ партнёра и строительной компании определяется правами соответствующей сделки. Администратор может заблокировать доступ к отдельному документу.</p><div id="adminDocuments" class="list"><p class="muted">Загрузите очередь документов.</p></div><div class="head" style="margin-top:14px"><p id="adminDocumentPager" class="muted" aria-live="polite">0 документов</p><div class="actions"><button class="btn secondary" id="prevAdminDocuments" type="button" disabled>Назад</button><button class="btn secondary" id="nextAdminDocuments" type="button" disabled>Далее</button></div></div></section></section>
+<section class="panel hidden" id="commissionTab"><div class="head"><h2>Комиссии и расчёты OBEKTIKA</h2><button class="btn secondary" id="reloadCommission">Обновить</button></div><section class="card"><h3>Поступления от строительных компаний и распределение партнёрам</h3><p class="muted">Компания перечисляет весь комиссионный пул OBEKTIKA. Администратор фиксирует поступление, затем отдельно отмечает фактические выплаты партнёрам. Клиентские платежи в этом реестре не участвуют.</p><div id="commissionSettlementSummary" class="list"><p class="muted">Загрузка финансового реестра…</p></div><div id="commissionSettlementList" class="list"></div></section><section class="card" id="legacyCommissionDetails"><h3>Исторические финансовые записи</h3><p class="muted">Старые клиентские платёжные сверки и прежние транши сохранены в базе данных, но больше не участвуют в новых расчётах OBEKTIKA. Сделки с историческими выплатами отмечаются отдельно и блокируются от повторных операций до сверки. Новый порядок — поступление полного комиссионного пула от строительной компании и отдельное распределение партнёру.</p></section></section><section class="panel hidden" id="reportsTab"><div class="head"><h2>Отчёты компаний</h2><button class="btn secondary" id="reloadReports">Обновить</button></div><p class="muted">Сведения о контакте, утверждённой смете (она же сумма договора), документах и ходе работ. Клиентские платежи здесь не собираются и не подтверждаются.</p><div class="field"><label for="reportFilter">Состояние проверки отчёта</label><select id="reportFilter"><option value="pending_review">Ожидают проверки</option><option value="">Все</option><option value="confirmed">Подтверждены</option><option value="disputed">Есть расхождения</option></select></div><div id="companyReports" class="list"></div></section><section class="panel hidden" id="documentsTab"><div class="head"><h2>Реестр документов</h2><button class="btn secondary" id="reloadDocuments" type="button">Обновить</button></div><p class="muted">Файлы хранятся в закрытом карантине до автоматической проверки или решения администратора. Если антивирусная проверка недоступна, публикация возможна только после ручной проверки. Доступ партнёра и строительной компании определяется правами сделки.</p><div id="adminDocuments" class="list"><p class="muted">Загрузите очередь документов.</p></div><div class="head" style="margin-top:14px"><p id="adminDocumentPager" class="muted" aria-live="polite">0 документов</p><div class="actions"><button class="btn secondary" id="prevAdminDocuments" type="button" disabled>Назад</button><button class="btn secondary" id="nextAdminDocuments" type="button" disabled>Далее</button></div></div></section></section>
 </main><div class="toast" id="toast" role="status"></div>
 <script>
 function plasterConfirm(message,{title="Подтвердите действие",confirmText="Подтвердить",destructive=true}={}){
@@ -140,6 +140,44 @@ card.append(actions);return card}
 function adminDocumentLabel(value){return ({partner_source_material:"Материалы партнёра",company_estimate:"Смета",customer_company_contract:"Договор с клиентом",platform_company_contract:"Договор с OBEKTIKA",partner_company_contract:"Договор с партнёром",customer_payment_confirmation:"Подтверждение оплаты",acceptance_act:"Акт приёмки",company_registration:"Регистрационные документы",representative_authority:"Полномочия представителя"})[value]||value||"Документ"}
 function adminDocumentStatus(value){return ({pending_upload:"Ожидает загрузки",uploaded:"Загружен",quarantined:"В карантине",available:"Доступен по ролям",pending:"Ожидает проверки",clean:"Проверен антивирусом",not_scanned:"Антивирусная проверка не выполнялась",infected:"Обнаружена угроза",failed:"Ошибка проверки",pending_review:"На проверке",approved:"Одобрен",rejected:"Отклонён"})[value]||value||"Не указан"}
 function adminDocumentError(code){if(code==="DOCUMENT_REGISTRY_MIGRATION_REQUIRED")return "Реестр документов станет доступен после установки миграции базы данных.";if(code==="DOCUMENT_REGISTRY_NOT_CONFIGURED")return "Реестр документов пока не настроен на сервере.";return "Не удалось загрузить очередь документов. Попробуйте обновить раздел."}
+async function publishAdminDocument(item,version,button){
+ if(!item?.documentId||!version?.versionId)return;
+ if(button)button.disabled=true;
+ try{
+  await api("/admin/documents/"+encodeURIComponent(item.documentId)+"/versions/"+encodeURIComponent(version.versionId)+"/publish",{method:"POST",body:"{}"});
+  toast("Документ опубликован после проверки администратора");
+  await loadAdminDocuments();
+ }catch(error){
+  notice("Не удалось опубликовать документ: "+error.message,true);
+ }finally{if(button)button.disabled=false}
+}
+async function reviewAdminDocument(item,version,decision,button){
+ if(!item?.documentId||!version?.versionId)return;
+ const note=(prompt(decision==="approved"?"Комментарий проверки и основание одобрения (обязательно):":"Причина отклонения (обязательно):","")||"").trim();
+ if(note.length<3){notice("Укажите комментарий проверки не короче 3 символов.",true);return}
+ const confirmed=await plasterConfirm(decision==="approved"
+  ?"Одобрить файл после ручной проверки и открыть публикацию?"
+  :"Отклонить файл и запретить его публикацию?",
+  {title:"Проверка документа",confirmText:decision==="approved"?"Одобрить":"Отклонить"});
+ if(!confirmed)return;
+ if(button)button.disabled=true;
+ try{
+  await api("/admin/documents/"+encodeURIComponent(item.documentId)+"/versions/"+encodeURIComponent(version.versionId)+"/review",
+   {method:"POST",body:JSON.stringify({decision,note})});
+  if(decision==="approved"){
+   try{
+    await api("/admin/documents/"+encodeURIComponent(item.documentId)+"/versions/"+encodeURIComponent(version.versionId)+"/publish",
+     {method:"POST",body:"{}"});
+    toast("Документ одобрен и опубликован");
+   }catch(error){
+    notice("Одобрение сохранено, но публикация не завершилась. Используйте кнопку «Опубликовать» в карточке документа. Причина: "+error.message,true);
+   }
+  }else toast("Документ отклонён и останется закрытым");
+  await loadAdminDocuments();
+ }catch(error){
+  notice("Не удалось завершить проверку документа: "+error.message,true);
+ }finally{if(button)button.disabled=false}
+}
 async function downloadAdminDocument(item,version,button){
  if(!item?.documentId||!version?.versionId)return;
  button.disabled=true;
@@ -178,14 +216,23 @@ async function loadAdminDocuments(){
    head.append(title,el("span","status "+(item.accessBlockedAt?"rejected":version.uploadStatus==="available"?"approved":"pending_review"),state));
    card.append(head,field("Категория",adminDocumentLabel(item.category)),field("Файл",version.filename||"Файл ещё не загружен"),field("Версия",version.versionNumber||"—"),field("Размер",version.byteSize?Math.round(version.byteSize/1024)+" КБ":"—"),field("Состояние",adminDocumentStatus(version.uploadStatus)),field("Антивирусная проверка",adminDocumentStatus(version.scanStatus)),field("Режим допуска",version.releaseMode==="automatic"?"Автоматический выпуск после проверки формата и целостности":"Историческая ручная отметка"),field("Создан",item.createdAt?new Date(item.createdAt).toLocaleString("ru-RU"):"—"),field("Партнёр",item.partnerId||"—"),field("Компания",item.companyId||"—"),field("Сделка",item.leadId||"—"));
    if(version.scanStatus==="not_scanned")card.append(el("p","muted","Антивирусная проверка не выполнялась. Файл прошёл проверку допустимого формата, размера и целостности; это не является подтверждением отсутствия вредоносного содержимого."));
-   if(version.uploadStatus==="available"&&item.documentId&&version.versionId){
+   if(version.uploadStatus==="quarantined"&&version.reviewStatus==="pending_review"&&item.documentId&&version.versionId){
+    const actions=el("div","actions");
+    const approve=actionButton("Одобрить и опубликовать","",()=>reviewAdminDocument(item,version,"approved",approve));
+    const reject=actionButton("Отклонить","danger",()=>reviewAdminDocument(item,version,"rejected",reject));
+    actions.append(approve,reject);card.append(actions);
+    card.append(el("p","muted","До решения администратора файл недоступен партнёру и строительной компании."));
+   }else if(version.uploadStatus==="quarantined"&&version.reviewStatus==="approved"&&item.documentId&&version.versionId){
+    const actions=el("div","actions"),publish=actionButton("Опубликовать","",()=>publishAdminDocument(item,version,publish));
+    actions.append(publish);card.append(actions);
+   }else if(version.uploadStatus==="available"&&item.documentId&&version.versionId){
     const actions=el("div","actions"),download=actionButton("Скачать документ","secondary",()=>downloadAdminDocument(item,version,download));
     actions.append(download);
     if(item.accessBlockedAt)actions.append(actionButton("Восстановить доступ","",()=>toggleAdminDocumentAccess(item,false,actions.querySelector("button:last-child"))));
     else actions.append(actionButton("Заблокировать доступ","danger",()=>toggleAdminDocumentAccess(item,true,actions.querySelector("button:last-child"))));
     card.append(actions);
    }else{
-    card.append(el("p","muted","Файл появится в закрытом реестре после завершения загрузки и автоматической обработки."));
+    card.append(el("p","muted","Файл появится в закрытом реестре после завершения загрузки."));
    }
    root.append(card);
   });

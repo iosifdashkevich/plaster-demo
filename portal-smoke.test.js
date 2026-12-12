@@ -629,3 +629,12 @@ test("client consent page preserves revoke access when evidence integrity fails"
   assert.ok(html.includes("record.integrityError?"),"client must not display a corrupted snapshot as verified text");
   assert.ok(html.includes("Вы по-прежнему можете отозвать согласие."),"client must be told revocation remains available");
 });
+
+test("admin document registry exposes explicit review and publication actions for quarantined files",()=>{
+ const html=fs.readFileSync(new URL("./admin.html",import.meta.url),"utf8");
+ assert.ok(html.includes("reviewAdminDocument(item,version,\"approved\""),"quarantined documents need an admin approval action");
+ assert.ok(html.includes("reviewAdminDocument(item,version,\"rejected\""),"quarantined documents need an admin rejection action");
+ assert.ok(html.includes('"/review"'),"admin review action must call the review endpoint");
+ assert.ok(html.includes('"/publish"'),"approved quarantined documents must have a publication action");
+ assert.ok(html.includes("До решения администратора файл недоступен партнёру и строительной компании."));
+});
