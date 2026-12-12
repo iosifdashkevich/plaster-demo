@@ -617,7 +617,8 @@ test("health check stays not-ready until the notifications migration is installe
     if (sql.includes("to_regclass('public.user_notifications')")) {
       return { rowCount: 1, rows: [{
         applications: "partner_applications", leads: "leads", users: "users",
-        sessions: "auth_sessions", notifications: notificationsInstalled ? "user_notifications" : null
+        sessions: "auth_sessions", notifications: notificationsInstalled ? "user_notifications" : null,
+        rate_limits: "api_rate_limits"
       }] };
     }
     return { rowCount: 0, rows: [] };
@@ -907,8 +908,7 @@ test("upload completion atomically records digest, quarantine status, scan resul
   assert.match(update.sql,/sha256_hex=\$3/);
   assert.match(update.sql,/reviewed_by=case when \$4 in/);
   const audit=pool.calls.find(call=>call.sql.startsWith("insert into document_audit_events"));
-  assert.match(audit.sql,/upload\.completed/);
-  assert.match(audit.sql,/scan\.completed/);
+  assert.deepEqual(audit.params.slice(5),["upload.completed","scan.completed"]);
   assert.doesNotMatch(audit.sql,/document\.auto_released/);
   assert.ok(pool.calls.some(call=>call.sql==="COMMIT"));
 });
