@@ -203,7 +203,7 @@ async function loadLeadConsents(leadId,container){
    const row=el("div","event-row");
    const title=record.purpose==="company_transfer"?"Согласие на передачу конкретной компании":"Согласие на обработку OBEKTIKA";
    row.append(el("strong","",title),field("Статус",record.status==="active"?"Активно":"Отозвано"));
-   row.append(field("Версия текста",record.textVersion),field("Дата подтверждения",record.grantedAt),field("SHA-256 текста",record.textSha256));
+   row.append(field("Версия текста",record.textVersion),field("Дата подтверждения",record.grantedAt),field("SHA-256 текста",record.textSha256),field("Способ подтверждения",record.verificationMethod==="link_possession"?"Владение ссылкой — личность не проверена":record.verificationMethod==="email_otp"?"Одноразовый код email":record.verificationMethod||"—"));
    if(record.companySnapshot)row.append(field("Получатель",record.companySnapshot.name),field("ИНН",record.companySnapshot.inn),field("Адрес",record.companySnapshot.address),field("Политика получателя",record.companySnapshot.privacyPolicyUrl));
    if(record.revokedAt)row.append(field("Дата отзыва",record.revokedAt));
    const snapshot=el("div","event-row");snapshot.append(el("strong","","Точный сохранённый текст согласия"));
