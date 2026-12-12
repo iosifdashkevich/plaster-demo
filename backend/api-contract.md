@@ -34,7 +34,7 @@ Status: API contract for the release implementation. Backend routes and tests ex
 - GET /company/leads — company-role session only; returns only leads whose company_id equals the authenticated user's company ID. Client contact is revealed only after assignment. Company lead DTO includes the recorded consent version and timestamp. Company deal reports are append-only and preserve company, lead and partner IDs from the server-side assignment.
 - GET /company/reports — active company-role session only; returns the authenticated company's own append-only deal reports, with amounts, report date, review status and administrator review note. Scope is derived from the session's company ID; another company's reports are never returned.
 - PATCH /company/leads/{id} — company may accept a transferred lead into in_progress, report contract signed by moving in_progress → contract, or close an in_progress/contract lead without a deal using a required reason. It cannot mark a lead paid; paid status is driven by verified administrator-registered receipts. The query requires both lead ID and authenticated company ID; other-company or unassigned leads return not found.
-- POST /company/leads/{id}/report — company appends an immutable report for contact date, estimate, contract amount, actual payment amount/date and note. Lead and partner attribution are derived from the assigned lead, never the request. Reported payment is not treated as verified or paid in the platform.
+- POST /company/leads/{id}/report — company appends an immutable report containing contact date, the single approved estimate/main-contract amount and a work-progress note. The API derives lead/company/partner attribution from the assigned lead and always persists `payment_amount=null` and `payment_date=null`; customer payment fields are not accepted as business facts.
 
 ## Administrator endpoints
 - `POST /admin/login` — rate-limited login (same auth service as `/auth/login`).
@@ -70,15 +70,15 @@ A new lead's initial status is recorded as an event with `old_status=null`, its 
 - Rate limits, SmartCaptcha on public application form, consent timestamp/version, audit log, backups and deletion/retention policy.
 - Never send unapproved leads to PLASTER. Partner users can access only their own referrals. Company users can access only leads assigned to their company tenant; company_id is derived from the authenticated user, never from request parameters. Attribution partner_id is immutable through company endpoints.
 
-## Hosting and cost constraints
-The PostgreSQL schema and runtime are reference implementation only; no database or API is deployed. The earlier Yandex Cloud/YDB approach is paused and `schema.yql` is retained only as historical reference. Select a provider, confirm data region, pricing, billing and overage limits, backups and operational access before provisioning. Do not deploy or connect real personal data until the owner explicitly approves the provider and cost.
+## Hosting and infrastructure constraints
+The current architecture is GitHub Pages for the frontend, EthioDeploy for the Node.js API and PostgreSQL 16, and Selectel S3 (`ru-6`) as the deferred primary document-storage provider. The historical EthioDeploy API health route has responded, but this does not prove that the current release branch is deployed or that the public site is wired to it. The public domain was last observed serving an older frontend with missing consent/account pages. Do not assume Production matches this contract or enable personal-data intake until the current release is published and verified. Russian physical data/backup localization, processor agreements, retention, backup/restore and regulatory gates remain open. The earlier Yandex Cloud/YDB approach is paused and `schema.yql` is historical only. OBEKTIKA does not use Render.
 
 ## Admin approval and partner activation
 
 1. Admin reviews a partner application through `PATCH /admin/applications/{applicationId}` with `status=approved`.
 2. In the same PostgreSQL transaction, the repository locks the application, issues a 32-byte random invitation token, persists only its keyed hash with a 72-hour expiry, marks the application approved, and records the audit event.
 3. The API returns the invitation URL only to the authenticated admin. The raw token is not stored; the URL keeps it in the browser fragment (`#activate?token=...`) so it is not sent in the initial HTTP request or ordinary web-server access logs.
-4. Admin copies and sends the invitation to the applicant using a verified channel. Automated email/SMS delivery is not configured yet.
+4. Admin copies the invitation and sends it through an approved channel. The NotiSend adapter and email-auth flow exist in the release branch, but production credentials and actual delivery remain disabled until the final email-integration stage.
 5. Applicant opens `partner.html` from the invitation, chooses a password (minimum 12 characters), and submits `POST /partner-activation`.
 6. The repository locks the invitation row, checks it is unconsumed and unexpired, creates the user and active partner record, consumes the invitation and writes audit data in one transaction. Password is stored as a scrypt hash; invitation token is stored as HMAC only.
 7. Partner then signs in through `POST /auth/login`. The API returns an opaque session token; partner endpoints derive partner scope from the authenticated session, never from browser-supplied partner IDs.
@@ -92,21 +92,21 @@ Admin can reissue a lost/expired link with `POST /admin/applications/{applicatio
 3. The transaction locks the lead, assigns company_id and timestamp, changes status to transferred, and appends status and audit records. Partner attribution remains the original partner_id.
 4. The assigned company sees the lead's client contact in its separate cabinet and may accept it into work or decline it with a reason.
 5. The company cannot reassign the lead, alter partner attribution, delete the lead, access another company's leads, or set reward rates.
-6. Contract and actual payment reporting, reward calculation, export/handoff reconciliation and company employee subaccounts are not yet implemented. Until then, the company can accept or decline; subsequent deal progression remains administrator-controlled.
+6. The company can append contact/progress reports with the approved estimate/main-contract amount, accept or decline the assigned lead, and confirm work completion. Customer payment amounts and dates are not collected. The separate company-to-OBEKTIKA commission receipt and OBEKTIKA-to-partner distribution ledgers are administered in the admin cabinet. Company employee subaccounts remain out of scope.
 
 The company portal is company.html. It uses the same server API and session-scoped bearer token as the other cabinets; no local demo records are used.
 
 
 ## Company deal reporting
-Company reports are stored in company_deal_reports with review_status=pending_review. The company may submit contact timestamp, estimated budget, contract amount, reported payment amount/date and a note. Payment amount requires a payment date. Amounts are claims submitted by the company and must not automatically update leads.paid_amount, change the lead to paid, or create a partner reward. The admin report queue displays these submissions for later verification and reconciliation.
+Company reports are stored in `company_deal_reports` with `review_status=pending_review`. The company may submit a contact timestamp, the single approved estimate/main-contract amount and a work-progress note. The API explicitly stores `payment_amount=null` and `payment_date=null`, even if legacy payment fields are sent by a client. Customer payments are outside OBEKTIKA's commission settlement workflow and are never used to calculate, authorize, delay or reconcile company commission receipts or partner distributions. The administrator reviews report facts; review does not itself create a commission receipt or partner payout.
 
 
 ## Administrator review of company reports
 An administrator may review a submitted company report with `PATCH /admin/company-reports/{reportId}` and status `confirmed` or `disputed`. A dispute requires a reason (at least 3 characters). Review is allowed only from `pending_review`; repeat review attempts return a conflict. The original submitted report facts remain immutable. Review metadata and an audit event record the reviewer and timestamp. Confirming a report means the submitted information was reviewed; it does not verify bank receipt, update canonical lead payment totals, or accrue partner rewards.
 
 
-## Verified payments
-Administrators register verified receipts with `POST /admin/verified-payments` using a confirmed company report, amount, payment date and a bank/payment reference. The reference is encrypted and HMAC-indexed; duplicate references within a company are rejected. The immutable payment ledger records the report, lead, company and partner attribution. Registration adds the amount to the lead's canonical `paid_amount`; if the lead is in `contract` and cumulative verified receipts reach the contract amount, the lead transitions to `paid` with a status event. This endpoint does not calculate or pay partner rewards. `GET /admin/verified-payments` returns the admin-only ledger.
+## Legacy verified customer payments
+`GET /admin/verified-payments` remains available to administrators for read-only access to historical customer-payment records. `POST /admin/verified-payments` returns HTTP 410 (`LEGACY_CUSTOMER_PAYMENT_FLOW_DISABLED`). OBEKTIKA does not receive or verify customer payments. The current commission workflow uses `company_commission_receipts` for money received from the construction company and `partner_commission_distributions` for actual partner payouts; these are separate from customer-payment history.
 
 ## Document registry and automatic private file lifecycle
 
