@@ -31,5 +31,6 @@ test("cleanup selects the configured storage provider used by the API runtime",(
   const createYandex=({env})=>({provider:"yandex",env});
   assert.equal(createCleanupStorageAdapter({env:{DOCUMENT_STORAGE_PROVIDER:"selectel_s3"},createSelectel,createYandex}).provider,"selectel");
   assert.equal(createCleanupStorageAdapter({env:{DOCUMENT_STORAGE_PROVIDER:"yandex_s3"},createSelectel,createYandex}).provider,"yandex");
-  assert.equal(createCleanupStorageAdapter({env:{},createSelectel,createYandex}).provider,"yandex");
+  assert.equal(createCleanupStorageAdapter({env:{},createSelectel,createYandex}).provider,"selectel");
+  assert.throws(()=>createCleanupStorageAdapter({env:{DOCUMENT_STORAGE_PROVIDER:"unknown"},createSelectel,createYandex}),/DOCUMENT_STORAGE_PROVIDER_UNSUPPORTED/);
 });
