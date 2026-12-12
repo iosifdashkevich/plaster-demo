@@ -3,6 +3,15 @@
 alter table partner_application_consent_records
   add column if not exists receipt_nonce char(64);
 
+-- Existing evidence remains readable; new application evidence uses a signed server receipt.
+alter table partner_application_consent_records
+  drop constraint if exists partner_application_consent_records_capture_method_check;
+alter table partner_application_consent_records
+  add constraint partner_application_consent_records_capture_method_check
+  check (capture_method in ('separate_checkbox','server_signed_receipt')) not valid;
+alter table partner_application_consent_records
+  validate constraint partner_application_consent_records_capture_method_check;
+
 do $migration$
 begin
   if not exists (
