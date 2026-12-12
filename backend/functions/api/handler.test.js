@@ -1115,6 +1115,36 @@ test("authenticated account email change requires a session and reserves the add
   assert.deepEqual(calls[0], { userId: "partner-user", email: "new@example.com" });
 });
 
+test("admin bootstrap rejects mismatched password confirmation before creating the administrator", async () => {
+  let bootstrapCalls = 0;
+  let verificationCalls = 0;
+  const repository = {
+    ready: true, insertApplication: async value => value, insertLead: async value => value,
+    bootstrapAdmin: async () => { bootstrapCalls++; return { userId: "admin-1" }; }
+  };
+  const emailAuth = { ready: true, sendVerification: async () => { verificationCalls++; } };
+  const handler = createHandler({
+    repository, security: testSecurity, emailAuth, bootstrapSecret: "S".repeat(40)
+  });
+  const base = {
+    email: "admin@example.com", phone: "+79991234567",
+    password: "A-long-admin-password", confirmPassword: "different-password",
+    bootstrapToken: "B".repeat(40)
+  };
+  const rejected = await handler(event("POST", "/admin/bootstrap", base));
+  assert.equal(rejected.statusCode, 400);
+  assert.equal(JSON.parse(rejected.body).error, "VALIDATION_FAILED");
+  assert.equal(bootstrapCalls, 0);
+  assert.equal(verificationCalls, 0);
+
+  const accepted = await handler(event("POST", "/admin/bootstrap", {
+    ...base, confirmPassword: base.password
+  }));
+  assert.equal(accepted.statusCode, 201);
+  assert.equal(bootstrapCalls, 1);
+  assert.equal(verificationCalls, 1);
+});
+
 test("account-creation flows fail closed when email delivery is absent or not ready", async () => {
   let bootstrapped = 0, activated = 0, companiesCreated = 0;
   const repository = {
