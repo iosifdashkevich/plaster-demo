@@ -117,6 +117,12 @@ begin
   if old.status='active' and new.status='revoked' and new.revoked_at is null then
     raise exception 'CONSENT_REVOCATION_TIME_REQUIRED';
   end if;
+  if old.status='active' and new.status='revoked' and not exists(
+    select 1 from consent_events e where e.consent_id=old.consent_id
+      and e.event_type='consent.revoked' and e.created_at=new.revoked_at
+  ) then
+    raise exception 'CONSENT_REVOCATION_EVENT_REQUIRED';
+  end if;
   return new;
 end;
 $consent_record$;
@@ -133,6 +139,7 @@ create table if not exists consent_events (
   created_at timestamptz not null default now()
 );
 create index if not exists consent_events_record_date_idx on consent_events(consent_id,created_at desc);
+create unique index if not exists consent_events_record_type_unique_idx on consent_events(consent_id,event_type);
 create or replace function reject_consent_event_mutation()
 returns trigger language plpgsql as $consent_event$
 begin
