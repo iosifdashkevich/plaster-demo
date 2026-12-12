@@ -2180,19 +2180,21 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
        objectKey!==`documents/${documentId}/${versionId}`||
        typeof actorSubject!=="string"||!actorSubject.trim()||actorSubject.length>200)
       throw new Error("DOCUMENT_ORPHAN_CLEANUP_INPUT_INVALID");
-    const result=await pool.query(
+    const inserted=await pool.query(
       `insert into document_storage_cleanup_queue(object_key,document_id,document_version_id,reason,created_by,created_at)
-       values($1,$2,$3,'publication_denied_after_copy',$4,$5)
-       on conflict(object_key) do update set updated_at=excluded.updated_at
-       where document_storage_cleanup_queue.status='pending'
-       returning object_key,status`,
+       select $1,d.document_id,v.document_version_id,'publication_denied_after_copy',$4,$5
+       from documents d join document_versions v on v.document_id=d.document_id
+       where d.document_id=$2 and v.document_version_id=$3 and d.deleted_at is null
+         and not (v.upload_status='available' and v.published_storage_key=$1)
+       on conflict(object_key) do nothing returning object_key`,
       [objectKey,documentId,versionId,actorSubject,createdAt]
     );
-    if(result.rowCount===1) return {queued:true,alreadyQueued:true};
+    if(inserted.rowCount===1) return {queued:true,alreadyQueued:false};
     const existing=await pool.query(
       "select status from document_storage_cleanup_queue where object_key=$1",[objectKey]);
-    return {queued:existing.rows[0]?.status==="pending",alreadyQueued:existing.rows[0]?.status==="pending",
-      alreadyCleaned:existing.rows[0]?.status==="deleted"};
+    if(existing.rows[0]?.status==="pending") return {queued:true,alreadyQueued:true};
+    if(existing.rows[0]?.status==="deleted") return {queued:false,alreadyCleaned:true};
+    return {queued:false,notEligible:true};
   }
 
   async function listPendingOrphanedPublishedObjects({limit=100}={}) {
