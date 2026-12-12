@@ -140,6 +140,11 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
           [record.leadId]
         );
         if (!clientConsent.rowCount) return { clientConsentMissing: true };
+        const existingCompanyConsent = await client.query(
+          "select 1 from consent_records where lead_id=$1 and purpose='company_transfer' and company_id=$2 and status='active' limit 1 for share",
+          [record.leadId,record.companyId]
+        );
+        if (existingCompanyConsent.rowCount) return { companyConsentAlreadyActive: true };
         const company = await client.query(
           "select company_id,name_cipher,full_name_cipher,inn,legal_address_cipher,status,representative_verification_status from companies where company_id=$1 for share",
           [record.companyId]
@@ -273,6 +278,13 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         if(!companySnapshot || companySnapshot.companyId!==request.company_id ||
            companySnapshot.name!==currentName || companySnapshot.inn!==currentCompany.inn ||
            companySnapshot.address!==currentAddress || !companySnapshot.privacyPolicyUrl) return {companyProfileChanged:true};
+        // The lead row is already locked FOR UPDATE, so concurrent confirmations for
+        // the same lead serialize before checking this recipient-specific active grant.
+        const existingCompanyConsent=await client.query(
+          "select 1 from consent_records where lead_id=$1 and purpose='company_transfer' and company_id=$2 and status='active' limit 1 for share",
+          [request.lead_id,request.company_id]
+        );
+        if(existingCompanyConsent.rowCount)return {companyConsentAlreadyActive:true};
       } else return {invalid:true};
 
       const insertedConsent=await client.query(
