@@ -649,7 +649,7 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
         if (result.companyProfileIncomplete) return response(409,{error:"COMPANY_LEGAL_PROFILE_INCOMPLETE"},origin);
         if (result.templateMissing) return response(503,{error:"CONSENT_TEMPLATE_NOT_CONFIGURED"},origin);
         return response(201,{requestId:result.requestId,purpose:result.purpose,expiresAt:result.expiresAt,
-          consentUrl:"https://obektika.ru/consent.html?t="+encodeURIComponent(token)},origin);
+          consentUrl:"https://obektika.ru/consent.html#t="+encodeURIComponent(token)},origin);
       }
 
       const companyAssignment = /^\/admin\/leads\/([0-9a-f-]{36})\/company$/.exec(path);
@@ -983,11 +983,13 @@ export function createHandler({ repository = null, auth = null, limiter = null, 
           consentUrl:"https://obektika.ru/consent.html?t="+encodeURIComponent(token)},origin);
       }
 
-      const consentPreview = /^\/consent\/requests\/([A-Za-z0-9_-]{43})$/.exec(path);
-      if (method === "GET" && consentPreview) {
+      if (method === "POST" && path === "/consent/preview") {
         if (typeof repository.getConsentRequest !== "function") return response(503,{error:"CONSENT_REGISTRY_NOT_CONFIGURED"},origin);
-        const request = await repository.getConsentRequest(security.hashOpaque(consentPreview[1]));
-        if (!request) return response(404,{error:"CONSENT_REQUEST_INVALID_OR_EXPIRED"},origin);
+        const body=readBody(event);
+        const token=cleanString(body.token,80);
+        if(!/^[A-Za-z0-9_-]{43}$/.test(token))return response(400,{error:"CONSENT_TOKEN_INVALID"},origin);
+        const request=await repository.getConsentRequest(security.hashOpaque(token));
+        if(!request)return response(404,{error:"CONSENT_REQUEST_INVALID_OR_EXPIRED"},origin);
         return response(200,{purpose:request.purpose,version:request.version,templateSha256:request.templateSha256,
           textTemplate:request.textTemplate,companySnapshot:request.companySnapshot,expiresAt:request.expiresAt},origin);
       }
