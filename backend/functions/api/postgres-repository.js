@@ -325,7 +325,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
   async function revokeConsent(tokenHash, revokedAt) {
     return withTransaction(async client=>{
       const selected=await client.query(
-        "select r.consent_id,r.consumed_at,c.lead_id,c.purpose,c.company_id,c.status,l.company_id as assigned_company_id from consent_revocation_credentials r join consent_records c on c.consent_id=r.consent_id join leads l on l.lead_id=c.lead_id where r.token_hash=$1 for update of r,c,l",
+        "select r.consent_id,r.consumed_at,c.lead_id,c.purpose,c.company_id,c.status,l.company_id as assigned_company_id from consent_revocation_credentials r join consent_records c on c.consent_id=r.consent_id join leads l on l.lead_id=c.lead_id where r.token_hash=$1 for update of r,c",
         [tokenHash]
       );
       if(!selected.rowCount)return {invalid:true};
