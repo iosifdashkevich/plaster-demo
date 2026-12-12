@@ -79,30 +79,43 @@ test("partner applications fail closed when no active electronic consent templat
   assert.equal(JSON.parse(res.body).error, "PARTNER_APPLICATION_E_CONSENT_NOT_CONFIGURED");
   assert.equal(inserted, false);
 });
-test("partner application preview and submission use a separate immutable consent template",async()=>{
+test("partner application consent is separately accepted by the server and bound to a single application",async()=>{
  const template={version:"partner-application-draft-2026-12-12",templateSha256:"a".repeat(64),
   textTemplate:"Согласие {{SUBJECT_NAME}} · {{SUBJECT_EMAIL}} · обработка OBEKTIKA."};
  let saved;
- const repository={ready:true,
-  getPartnerApplicationConsentTemplate:async()=>template,
-  insertApplication:async value=>(saved=value,{applicationId:"application-1"})
- };
- const security={encrypt:value=>"enc:"+value,contactHash:value=>"b".repeat(64),hashOpaque:value=>"h:"+value};
+ const hash=value=>crypto.createHash("sha256").update(String(value)).digest("hex");
+ const security={encrypt:value=>"enc:"+value,contactHash:value=>hash("contact:"+String(value).trim().toLowerCase()),hashOpaque:hash};
+ const repository={ready:true,getPartnerApplicationConsentTemplate:async()=>template,
+  insertApplication:async value=>(saved=value,{applicationId:"application-1"})};
  const handler=createHandler({repository,security,personalDataIntakeEnabled:true});
  const preview=await handler(event("POST","/partner-application-consent/preview",{}));
  assert.equal(preview.statusCode,200);
  assert.equal(JSON.parse(preview.body).version,template.version);
+ const accepted=await handler(event("POST","/partner-application-consent/accept",{
+  name:"Test User",email:"partner@example.com",version:template.version,templateSha256:template.templateSha256,confirmed:true
+ }));
+ assert.equal(accepted.statusCode,200);
+ const receipt=JSON.parse(accepted.body);
+ assert.ok(receipt.receiptToken);
+ assert.ok(receipt.grantedAt);
+ const forged=await handler(event("POST","/partner-applications",{
+  name:"Test User",contact:"+79991234567",email:"partner@example.com",city:"Москва",role:"designer",consent:true
+ }));
+ assert.equal(forged.statusCode,409);
+ assert.equal(JSON.parse(forged.body).error,"PARTNER_APPLICATION_CONSENT_RECEIPT_INVALID_OR_EXPIRED");
  const res=await handler(event("POST","/partner-applications",{
   name:"Test User",contact:"+79991234567",email:"partner@example.com",city:"Москва",role:"designer",
-  consent:true,consentVersion:template.version,consentTemplateSha256:template.templateSha256
+  consentReceipt:receipt.receiptToken
  }));
  assert.equal(res.statusCode,201);
- assert.equal(saved.consentCaptureMethod,"separate_checkbox");
+ assert.equal(saved.consentCaptureMethod,"server_signed_receipt");
  assert.equal(saved.consentVersion,template.version);
  assert.ok(saved.consentTextSnapshot.includes("Test User"));
  assert.ok(saved.consentTextSnapshot.includes("partner@example.com"));
- assert.equal(saved.consentTextSha256,crypto.createHash("sha256").update(saved.consentTextSnapshot,"utf8").digest("hex"));
+ assert.equal(saved.consentAt,receipt.grantedAt);
+ assert.equal(saved.consentTextSha256,hash(saved.consentTextSnapshot));
  assert.equal(saved.consentTextSnapshotCipher,"enc:"+saved.consentTextSnapshot);
+ assert.match(saved.consentReceiptNonce,/^[0-9a-f]{64}$/);
 });
 
 test("partner application remains blocked by the global personal data intake flag",async()=>{
