@@ -1921,7 +1921,7 @@ test("public partner and referral intake fails closed when personal-data readine
  assert.equal(application.statusCode,503);
  assert.equal(JSON.parse(application.body).error,"PERSONAL_DATA_INTAKE_DISABLED");
  const lead=await handler(event("POST","/partner-leads",{
-  clientName:"Synthetic Client",clientPhone:"+79990000002",consent:true,consentVersion:"partner-referral-consent-v2"
+  clientName:"Synthetic Client",clientPhone:"+79990000002",consent:true,consentVersion:"partner-referral-consent-v3"
  }));
  assert.equal(lead.statusCode,503);
  assert.equal(JSON.parse(lead.body).error,"PERSONAL_DATA_INTAKE_DISABLED");
