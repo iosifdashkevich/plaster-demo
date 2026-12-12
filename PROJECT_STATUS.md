@@ -40,6 +40,7 @@
 - Email outbox хранит зашифрованное содержимое и статус. Отправка выполняется синхронно; фонового worker и автоматического retry processor пока нет.
 - Не отправлять реальные письма до публикации `account.html`, проверки SPF/DKIM/отправителя и согласования включения доставки.
 - Selectel S3 ru-6 — выбранный primary provider. Само наличие адаптера не доказывает готовность bucket/credentials/policy/CORS.
+- Selectel adapter не отправляет SSE-заголовки (`serverSideEncryption` отключён в адаптере). До загрузки реальных документов необходимо отдельно подтвердить и задокументировать шифрование данных на стороне bucket/provider либо согласовать отдельный client-side encryption design; не считать SSE автоматически включённым.
 - Реальные клиентские файлы не загружать до подтверждения локализации, приватности bucket, least-privilege credentials, conditional-write policy, CORS, backup/restore и успешного synthetic E2E.
 - Cleanup карантина не включать, пока фактическое отключение bucket versioning не подтверждено.
 
