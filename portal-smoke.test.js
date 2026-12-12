@@ -403,6 +403,20 @@ test("admin document download is restricted to admin route and exact published v
 });
 
 
+test("public landing finance illustration follows the current company-pool and partner-share model",()=>{
+  const html=fs.readFileSync(new URL("./index.html",import.meta.url),"utf8");
+  assert.ok(html.includes("РАСЧЁТНАЯ КОМИССИЯ ПАРТНЁРА"));
+  assert.ok(html.includes("160 000 ₽"));
+  assert.ok(html.includes("Комиссионный пул компании · 8%"));
+  assert.ok(html.includes("60 000 ₽"));
+  assert.ok(html.includes("Партнёрская доля · 3%"));
+  assert.ok(html.includes("100 000 ₽"));
+  assert.ok(html.includes("Остаток платформы · 5%"));
+  assert.ok(!html.includes("Первый этап · выплата подтверждена"));
+  assert.ok(!html.includes("Второй этап · после приёмки объекта"));
+  assert.ok(html.includes("Клиентские платежи и дополнительные работы вне утверждённой сметы не являются основанием для расчёта партнёрской комиссии."));
+});
+
 test("OBEKTIKA social preview references the published PNG asset consistently",()=>{
   const html=fs.readFileSync(new URL("./index.html",import.meta.url),"utf8");
   const image="https://obektika.ru/assets/og-obektika.png?v=20261210-png";
