@@ -873,7 +873,7 @@ test("company deal timeline includes only its report and verified payment histor
   assert.equal(events.some(event=>event.eventType==="commission_payment"),false);
   for(const call of pool.calls)assert.deepEqual(call.params,["company-own","lead-own",100]);
   assert.ok(pool.calls[0].sql.includes("l.company_id=$1 and e.lead_id=$2"));
-  assert.ok(pool.calls[1].sql.includes("where company_id=$1 and lead_id=$2"));
+  assert.ok(pool.calls[1].sql.includes("where r.company_id=$1 and r.lead_id=$2"));
   assert.ok(pool.calls[2].sql.includes("where company_id=$1 and lead_id=$2"));
 });
 
@@ -899,7 +899,7 @@ test("upload completion lookup is scoped to tenant and exact uploader session", 
 test("upload completion atomically records digest, quarantine status, scan result and audit events", async () => {
   const pool=fakePool(sql=>{
     if(["BEGIN","COMMIT","ROLLBACK"].includes(sql))return {rowCount:0,rows:[]};
-    if(sql.startsWith("select d.document_id,v.document_version_id"))return {rowCount:1,rows:[{
+    if(sql.startsWith("select d.document_id,d.lead_id,d.company_id,d.category,v.document_version_id"))return {rowCount:1,rows:[{
       document_id:"doc-1",document_version_id:"version-1",upload_status:"pending_upload"
     }]};
     if(sql.startsWith("update document_versions"))return {rowCount:1,rows:[{document_version_id:"version-1"}]};
@@ -924,7 +924,7 @@ test("upload completion atomically records digest, quarantine status, scan resul
 test("upload completion is idempotent after quarantine and returns the existing scan state", async () => {
   const pool=fakePool(sql=>{
     if(["BEGIN","COMMIT","ROLLBACK"].includes(sql))return {rowCount:0,rows:[]};
-    if(sql.startsWith("select d.document_id,v.document_version_id"))return {rowCount:1,rows:[{
+    if(sql.startsWith("select d.document_id,d.lead_id,d.company_id,d.category,v.document_version_id"))return {rowCount:1,rows:[{
       document_id:"doc-1",document_version_id:"version-1",upload_status:"quarantined",scan_status:"not_scanned"
     }]};
     return {rowCount:0,rows:[]};
@@ -951,7 +951,7 @@ test("upload completion rejects malformed scan evidence before opening a transac
 test("admin document review locks the exact quarantined clean version and appends an immutable audit event", async () => {
   const pool=fakePool(sql=>{
     if(["BEGIN","COMMIT","ROLLBACK"].includes(sql))return {rowCount:0,rows:[]};
-    if(sql.startsWith("select d.document_id,v.document_version_id,v.upload_status"))
+    if(sql.startsWith("select d.document_id,d.lead_id,v.document_version_id,v.upload_status"))
       return {rowCount:1,rows:[{document_id:"doc-1",document_version_id:"version-1",
         upload_status:"quarantined",scan_status:"clean",review_status:"pending_review"}]};
     if(sql.startsWith("update document_versions"))return {rowCount:1,rows:[{review_status:"approved"}]};
@@ -963,7 +963,7 @@ test("admin document review locks the exact quarantined clean version and append
     note:"  Проверено  ",actorSubject:"admin-1",reviewedAt:"2026-12-11T12:00:00.000Z"
   });
   assert.deepEqual(result,{reviewed:true,decision:"approved",reviewedAt:"2026-12-11T12:00:00.000Z"});
-  const lock=pool.calls.find(call=>call.sql.startsWith("select d.document_id,v.document_version_id,v.upload_status"));
+  const lock=pool.calls.find(call=>call.sql.startsWith("select d.document_id,d.lead_id,v.document_version_id,v.upload_status"));
   assert.match(lock.sql,/for update of d,v/);
   const update=pool.calls.find(call=>call.sql.startsWith("update document_versions"));
   assert.deepEqual(update.params,["doc-1","version-1","approved","admin-1","2026-12-11T12:00:00.000Z","enc:Проверено"]);
@@ -976,7 +976,7 @@ test("admin document review locks the exact quarantined clean version and append
 test("document review refuses pending uploads and infected documents without writing a decision", async () => {
   const pool=fakePool(sql=>{
     if(["BEGIN","COMMIT","ROLLBACK"].includes(sql))return {rowCount:0,rows:[]};
-    if(sql.startsWith("select d.document_id,v.document_version_id,v.upload_status"))
+    if(sql.startsWith("select d.document_id,d.lead_id,v.document_version_id,v.upload_status"))
       return {rowCount:1,rows:[{document_id:"doc-1",document_version_id:"version-1",
         upload_status:"quarantined",scan_status:"rejected",review_status:"pending_review"}]};
     return {rowCount:1,rows:[]};
@@ -1003,7 +1003,7 @@ test("document review validates decision before opening a transaction", async ()
 test("document publication commits exact private destination and append-only audit atomically", async () => {
   const pool=fakePool(sql=>{
     if(["BEGIN","COMMIT","ROLLBACK"].includes(sql))return {rowCount:0,rows:[]};
-    if(sql.startsWith("select v.upload_status,v.scan_status,v.review_status,v.published_storage_key"))
+    if(sql.startsWith("select d.lead_id,d.company_id,d.category,v.upload_status,v.scan_status,v.review_status,v.published_storage_key"))
       return {rowCount:1,rows:[{upload_status:"quarantined",scan_status:"clean",review_status:"approved",published_storage_key:null}]};
     if(sql.startsWith("update document_versions set upload_status='available'"))
       return {rowCount:1,rows:[{document_version_id:"version-1"}]};
@@ -1030,7 +1030,7 @@ test("document publication commits exact private destination and append-only aud
 test("not_scanned automatic-release audit is written only after the version becomes available", async () => {
   const pool=fakePool(sql=>{
     if(["BEGIN","COMMIT","ROLLBACK"].includes(sql))return {rowCount:0,rows:[]};
-    if(sql.startsWith("select v.upload_status,v.scan_status,v.review_status,v.published_storage_key"))
+    if(sql.startsWith("select d.lead_id,d.company_id,d.category,v.upload_status,v.scan_status,v.review_status,v.published_storage_key"))
       return {rowCount:1,rows:[{upload_status:"quarantined",scan_status:"not_scanned",review_status:"approved",published_storage_key:null}]};
     if(sql.startsWith("update document_versions set upload_status='available'"))
       return {rowCount:1,rows:[{document_version_id:"version-1"}]};
@@ -1054,7 +1054,7 @@ test("not_scanned automatic-release audit is written only after the version beco
 test("document publication refuses unapproved versions and duplicate publication is idempotent", async () => {
   const pool=fakePool(sql=>{
     if(["BEGIN","COMMIT","ROLLBACK"].includes(sql))return {rowCount:0,rows:[]};
-    if(sql.startsWith("select v.upload_status,v.scan_status,v.review_status,v.published_storage_key"))
+    if(sql.startsWith("select d.lead_id,d.company_id,d.category,v.upload_status,v.scan_status,v.review_status,v.published_storage_key"))
       return {rowCount:1,rows:[{upload_status:"available",scan_status:"clean",review_status:"approved",
         published_storage_key:"documents/doc-1/version-1"}]};
     return {rowCount:0,rows:[]};
@@ -1297,7 +1297,7 @@ test("consent evidence reads verify the decrypted snapshot against its stored SH
 
 
 test("company and partner tenant queries stop exposing lead data and files after required consent is revoked", async () => {
-  const pool=fakePool(()=>({rowCount:0,rows:[]}));
+  const pool=fakePool(sql=>sql.startsWith("select count(*)::int as total from leads")?({rowCount:1,rows:[{total:0}]}):({rowCount:0,rows:[]}));
   const repository=createPostgresRepository({pool,security});
   await repository.listCompanyLeads("company-1",{limit:25,offset:0});
   await repository.listCompanyDocuments("company-1",{includeLeadDocuments:true,limit:25,offset:0});
