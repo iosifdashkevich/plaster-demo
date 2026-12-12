@@ -845,10 +845,12 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
     // entire recommendations list when one migration has not yet been applied.
     const optionalTables = await pool.query(`select to_regclass('lead_contract_clearances') is not null as has_clearances,
       to_regclass('deal_commission_terms') is not null as has_terms,
-      to_regclass('consent_records') is not null as has_consent_records`);
+      to_regclass('consent_records') is not null as has_consent_records,
+      exists(select 1 from information_schema.columns where table_schema='public' and table_name='leads' and column_name='client_email_cipher') as has_client_email`);
     const hasClearances = optionalTables.rows[0]?.has_clearances === true;
     const hasCommissionTerms = optionalTables.rows[0]?.has_terms === true;
     const hasConsentRecords = optionalTables.rows[0]?.has_consent_records === true;
+    const clientEmailExpr = optionalTables.rows[0]?.has_client_email === true ? "l.client_email_cipher" : "null::text";
     const contractsRecordedExpr = hasClearances
       ? "exists(select 1 from lead_contract_clearances cc where cc.lead_id=l.lead_id and trim(cc.platform_contract_number)<>'' and trim(cc.partner_contract_number)<>'' and cc.platform_contract_date is not null and cc.partner_contract_date is not null)"
       : "false";
@@ -863,7 +865,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
           order by cc.granted_at desc limit 1)`
       : "null::jsonb";
     const items = await pool.query(
-      `select l.lead_id,l.partner_id,p.name_cipher as partner_name_cipher,l.client_name_cipher,l.client_phone_cipher,l.client_email_cipher,
+      `select l.lead_id,l.partner_id,p.name_cipher as partner_name_cipher,l.client_name_cipher,l.client_phone_cipher,${clientEmailExpr} as client_email_cipher,
        l.city,l.object_type,l.requested_service,l.budget_amount,l.status,l.consent_at,l.consent_version,l.internal_note_cipher,l.created_at,l.updated_at,
        ${contractsRecordedExpr} as contracts_recorded,
        ${commissionTermsExpr} as commission_terms_recorded,
