@@ -140,7 +140,7 @@ export function canReviewDocument(actor, document) {
  */
 export function canSetVersionReviewStatus(actor, version, nextStatus) {
   return isAdmin(actor) &&
-    version?.scanStatus === "clean" &&
+    ["clean", "not_scanned"].includes(version?.scanStatus) &&
     ["approved", "rejected"].includes(nextStatus) &&
     version.reviewStatus === "pending_review";
 }
