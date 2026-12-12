@@ -228,12 +228,14 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         const partner = await client.query("select partner_id,status from partners where partner_id=$1 for share",[record.partnerId]);
         if (!partner.rowCount || partner.rows[0].status !== "active") return { partnerInactive: true };
       } else if (record.purpose === "company_transfer") {
-        const lead = await client.query("select lead_id,status,company_id,client_email_cipher from leads where lead_id=$1 for share",[record.leadId]);
+        const lead = await client.query("select lead_id,status,company_id,client_email_cipher,city,object_type,requested_service from leads where lead_id=$1 for share",[record.leadId]);
         if (!lead.rowCount) return { leadNotFound: true };
         if (lead.rows[0].status !== "approved" || lead.rows[0].company_id) return { leadConflict: true };
         const clientEmail=decryptOrNull(lead.rows[0].client_email_cipher);
         if(typeof clientEmail!=="string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clientEmail.trim()))
           return { clientEmailMissing:true };
+        if(!lead.rows[0].city || !lead.rows[0].object_type || !lead.rows[0].requested_service)
+          return { leadDetailsMissing:true };
         const clientConsent = await client.query(
           "select 1 from consent_records where lead_id=$1 and purpose='client_processing' and status='active' limit 1 for share",
           [record.leadId]
@@ -260,7 +262,12 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
           name:decryptOrNull(c.full_name_cipher)||decryptOrNull(c.name_cipher),
           inn:c.inn||"",
           address:decryptOrNull(c.legal_address_cipher)||"",
-          privacyPolicyUrl:c.privacy_policy_url||""
+          privacyPolicyUrl:c.privacy_policy_url||"",
+          lead:{
+            city:lead.rows[0].city,
+            objectType:lead.rows[0].object_type,
+            requestedService:lead.rows[0].requested_service
+          }
         };
         if (!snapshot.name || !snapshot.inn || !snapshot.address || !snapshot.privacyPolicyUrl) return { companyProfileIncomplete: true };
         record.companySnapshot = snapshot;
@@ -459,7 +466,7 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         subjectEmailCipher=record.clientEmailCipher||null;subjectPhoneHash=record.phoneHash;
       } else if(request.purpose==="company_transfer"){
         if(!request.lead_id || !request.company_id || !record.clientName || !record.clientPhone)return {intakeInvalid:true};
-        const lead=await client.query("select lead_id,client_name_cipher,client_phone_cipher,client_email_cipher,phone_hash,status,company_id from leads where lead_id=$1 for update",[request.lead_id]);
+        const lead=await client.query("select lead_id,client_name_cipher,client_phone_cipher,client_email_cipher,phone_hash,status,company_id,city,object_type,requested_service from leads where lead_id=$1 for update",[request.lead_id]);
         if(!lead.rowCount)return {leadNotFound:true};
         if(lead.rows[0].status!=="approved" || lead.rows[0].company_id)return {leadConflict:true};
         const clientConsent=await client.query(
@@ -481,6 +488,10 @@ export function createPostgresRepository({ pool, security, clock = () => new Dat
         if(!companySnapshot || companySnapshot.companyId!==request.company_id ||
            companySnapshot.name!==currentName || companySnapshot.inn!==currentCompany.inn ||
            companySnapshot.address!==currentAddress || companySnapshot.privacyPolicyUrl!==currentCompany.privacy_policy_url || !companySnapshot.privacyPolicyUrl) return {companyProfileChanged:true};
+        if(!companySnapshot.lead || companySnapshot.lead.city!==lead.rows[0].city ||
+           companySnapshot.lead.objectType!==lead.rows[0].object_type ||
+           companySnapshot.lead.requestedService!==lead.rows[0].requested_service)
+          return {leadDetailsChanged:true};
         // The lead row is already locked FOR UPDATE, so concurrent confirmations for
         // the same lead serialize before checking this recipient-specific active grant.
         const existingCompanyConsent=await client.query(
