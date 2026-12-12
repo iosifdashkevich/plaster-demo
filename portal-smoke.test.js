@@ -482,7 +482,8 @@ test("admin and company portals label the referral consent timestamp as partner 
 test("admin UI and API fail closed until an immutable client-origin consent record exists",()=>{
  const admin=fs.readFileSync(new URL("./admin.html",import.meta.url),"utf8");
  const handler=fs.readFileSync(new URL("./backend/functions/api/handler.js",import.meta.url),"utf8");
- assert.ok(admin.includes("Передача временно заблокирована. Нужна электронная запись согласия, которую клиент подтвердил самостоятельно для конкретной строительной компании."));
+ assert.ok(admin.includes("/company-consent-request"));
+ assert.ok(admin.includes("Передача компании пока не выполнена."));
 
  assert.ok(!admin.includes("consentEvidenceConfirmed:true"));
  assert.ok(!admin.includes("consentEvidenceReference:evidenceReference.trim()"));
