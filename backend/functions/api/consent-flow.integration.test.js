@@ -56,7 +56,8 @@ test("PostgreSQL consent intake fails closed without OTP and persists only hashe
  await client.query("insert into partners(partner_id,status) values($1,'active')",[partnerId]);
  await client.query("insert into users(user_id,role,active) values($1,'admin',true)",[crypto.randomUUID()]);
  client.release();
- const security={encrypt:value=>"enc:"+value,decrypt:value=>String(value).replace(/^enc:/,""),contactHash:value=>crypto.createHash("sha256").update(String(value).trim().toLowerCase()).digest("hex")};
+ const otpTestKey="integration-only-key-never-used-outside-this-isolated-test";
+ const security={encrypt:value=>"enc:"+value,decrypt:value=>String(value).replace(/^enc:/,""),contactHash:value=>crypto.createHmac("sha256",otpTestKey).update("contact:"+String(value).trim().toLowerCase()).digest("hex"),hashOpaque:value=>crypto.createHmac("sha256",otpTestKey).update(String(value)).digest("hex")};
  const repository=createPostgresRepository({pool,security});
  const createdAt=new Date().toISOString(),expiresAt=new Date(Date.now()+24*60*60*1000).toISOString();
  const tokenHash=crypto.createHash("sha256").update("synthetic-one-time-token").digest("hex");
@@ -64,17 +65,19 @@ test("PostgreSQL consent intake fails closed without OTP and persists only hashe
   actorSubject:"synthetic-partner-user",createdAt,expiresAt});
  assert.equal(issued.requestId,requestId);
  assert.equal(issued.purpose,"client_processing");
+ const challengeId=crypto.randomUUID();
+ const otpCode="482731";
  const challenge=await repository.createConsentOtpChallenge({
-  challengeId:crypto.randomUUID(),requestId,purpose:"client_processing",
+  challengeId,requestId,purpose:"client_processing",
   emailHash:security.contactHash("synthetic@example.test"),
-  codeHash:crypto.createHash("sha256").update("synthetic-otp-hash-only").digest("hex"),
+  codeHash:security.hashOpaque(["obektika","client-consent-otp","v1",challengeId,"client_processing",otpCode].join(":")),
   createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+10*60*1000).toISOString()
  });
  assert.deepEqual(challenge,{created:true});
  const storedChallenge=await pool.query("select email_hash,code_hash,attempts,consumed_at,invalidated_at from consent_email_otp_challenges where request_id=$1",[requestId]);
  assert.equal(storedChallenge.rowCount,1);
  assert.equal(storedChallenge.rows[0].email_hash,security.contactHash("synthetic@example.test"));
- assert.equal(storedChallenge.rows[0].code_hash,crypto.createHash("sha256").update("synthetic-otp-hash-only").digest("hex"));
+ assert.equal(storedChallenge.rows[0].code_hash,security.hashOpaque(["obektika","client-consent-otp","v1",challengeId,"client_processing",otpCode].join(":")));
  assert.equal(storedChallenge.rows[0].attempts,0);
  assert.equal(storedChallenge.rows[0].consumed_at,null);
  assert.equal(storedChallenge.rows[0].invalidated_at,null);
@@ -92,12 +95,18 @@ test("PostgreSQL consent intake fails closed without OTP and persists only hashe
   clientEmailCipher:"enc:synthetic@example.test",phoneHash:"synthetic-phone-hash",
   city:"Synthetic City",objectType:"Квартира",requestedService:"Отделка",budgetAmount:0
  };
- // A one-time link is not proof of mailbox control. Until OTP is atomically
- // consumed with consent persistence, repository confirmation must fail closed.
- const confirmed=await repository.confirmConsentRequest(record);
- assert.deepEqual(confirmed,{identityVerificationRequired:true});
- const lead=await pool.query("select lead_id from leads where lead_id=$1",[leadId]);
- assert.equal(lead.rowCount,0);
+ // Link possession alone is not enough; the correct OTP must be consumed atomically with consent persistence.
+ const withoutOtp=await repository.confirmConsentRequest(record);
+ assert.deepEqual(withoutOtp,{identityVerificationRequired:true});
  const evidenceBeforeOtp=await pool.query("select consent_id from consent_records where consent_id=$1",[consentId]);
  assert.equal(evidenceBeforeOtp.rowCount,0);
+ const confirmed=await repository.confirmConsentRequest({...record,clientEmailHash:security.contactHash("synthetic@example.test"),otpCode});
+ assert.equal(confirmed.purpose,"client_processing");
+ assert.equal(confirmed.leadId,leadId);
+ const lead=await pool.query("select lead_id from leads where lead_id=$1",[leadId]);
+ assert.equal(lead.rowCount,1);
+ const evidence=await pool.query("select verification_method from consent_records where consent_id=$1",[consentId]);
+ assert.equal(evidence.rows[0].verification_method,"email_otp");
+ const consumed=await pool.query("select consumed_at from consent_email_otp_challenges where challenge_id=$1",[challengeId]);
+ assert.ok(consumed.rows[0].consumed_at);
 });
