@@ -62,6 +62,9 @@ with checks(migration, marker, present) as (
   select '20261214_account_email_identity', 'transactional_email_outbox table',
          to_regclass('public.transactional_email_outbox') is not null
   union all
+  select '20261214_api_rate_limits', 'api_rate_limits table',
+         to_regclass('public.api_rate_limits') is not null
+  union all
   select '20261215_lead_contract_amount_guard', 'lead_commission_contract_amount_guard trigger',
          exists(select 1 from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relname='leads' and t.tgname='lead_commission_contract_amount_guard' and not t.tgisinternal)
   union all
