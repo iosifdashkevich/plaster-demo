@@ -397,11 +397,13 @@ It requires the same backend-only PostgreSQL, PII encryption/HMAC, and configure
 ### Client consent OTP foundation (12 Dec 2026)
 
 - Added an additive challenge registry migration at `20261212_otp_client_consent_email_challenges.sql`. It stores only keyed email/code hashes, request/purpose and optional lead/company bindings, expiry, attempt/resend counters, and consumption/invalidation timestamps.
-- Added an isolated delivery service boundary in `client-consent-otp.js`: six-digit cryptographically generated codes, ten-minute TTL, domain-separated HMAC, neutral response shape, and challenge invalidation if NotiSend delivery fails or is ambiguous.
-- Added unit coverage for hash-only persistence payloads, normalization, purpose binding, anti-enumeration response shape, and failed delivery invalidation.
-- This is foundation code, NOT a completed or enabled OTP flow: PostgreSQL challenge creation/invalidation and request-locked resend serialization are now implemented. API issue/confirm routes, per-email/lead/IP rate limits, atomic challenge consumption inside consent persistence, wrong-code attempt accounting, concurrency/rollback integration tests and live delivery verification remain outstanding.
-- The new service is not wired into runtime or the consent handler. The existing handler and repository guards remain in force. Do not remove them.
-- Do not apply this migration to production, enable intake, activate legal consent templates, or send real email until the remaining implementation and approval gates are closed.
+- Added an isolated delivery service in `client-consent-otp.js`: six-digit cryptographically generated codes, ten-minute TTL, domain-separated HMAC, neutral response shape, and invalidation on failed or ambiguous NotiSend delivery.
+- Runtime now wires the dedicated client-consent OTP service to the existing NotiSend adapter. The public consent page has an email/code request-and-confirmation UI; the API exposes a neutral `POST /consent/otp/request` route and requires email plus six-digit OTP on `POST /consent/confirm`.
+- PostgreSQL confirmation checks the keyed email/code hashes, records failed attempts, invalidates after five failures, and consumes the valid challenge in the same transaction that writes the lead and immutable consent evidence. The evidence records `email_otp` only after successful server-side consumption.
+- Challenge issuance is serialized per consent request, limited to four challenges per request/hour, and additionally limited to five challenges per keyed email/hour across different requests. The migration includes an index for this keyed-email rate-limit lookup.
+- Integration coverage exercises wrong-code accounting followed by successful atomic consumption. A repository regression test covers the cross-request email limit.
+- This remains a staged implementation, not permission to process real personal data: `PERSONAL_DATA_INTAKE_ENABLED=false`, no production migration/deploy, no live email delivery test, and no legal consent-template activation. Company-transfer OTP remains fail-closed until it uses the client's already verified stored email and its own atomic consumption path.
+- Do not apply this migration to production or enable intake until the remaining tests, legal review, and infrastructure approval gates are closed.
 
 ### Consent confirmation safety correction (12 Dec 2026)
 
