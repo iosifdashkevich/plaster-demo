@@ -29,7 +29,7 @@ export function createPostgresRateLimiter({ pool, security, clock = () => new Da
       const bucketStart = new Date(Math.floor(now.getTime() / 60_000) * 60_000);
       const cleanupBoundary = Math.floor(now.getTime() / 600_000) * 600_000;
       const key = security.hashOpaque(String(ip) + "|" + String(path));
-      const limit = /login|activation|bootstrap|password|verification|email[/](change|verify)/i.test(path) ? 10 : 60;
+      const limit = /otp/i.test(path) ? 5 : /login|activation|bootstrap|password|verification|email[/](change|verify)/i.test(path) ? 10 : 60;
       if (bucketStart.getUTCMinutes() % 10 === 0 && lastCleanupBoundary !== cleanupBoundary) {
         const previousBoundary = lastCleanupBoundary;
         lastCleanupBoundary = cleanupBoundary;
@@ -88,50 +88,3 @@ export function createRuntime({ pool, env = process.env } = {}) {
     storage = createYandexS3DocumentStorageAdapter({ env });
   } else {
     throw new Error("DOCUMENT_STORAGE_PROVIDER_UNSUPPORTED");
-  }
-  const scannerProvider = String(env.DOCUMENT_SCANNER_PROVIDER || "").trim().toLowerCase();
-  let scanner = createDisabledDocumentScanner();
-  if (scannerProvider && scannerProvider !== "clamav") throw new Error("DOCUMENT_SCANNER_PROVIDER_UNSUPPORTED");
-  if (scannerProvider === "clamav") {
-    if (!storage.enabled || typeof storage.readQuarantineObject !== "function") {
-      throw new Error("DOCUMENT_SCANNER_STORAGE_STREAM_UNAVAILABLE");
-    }
-    const scanObject = createClamAvScanObject({
-      host: env.CLAMAV_HOST,
-      port: env.CLAMAV_PORT ? Number(env.CLAMAV_PORT) : 3310,
-      timeoutMs: env.CLAMAV_TIMEOUT_MS ? Number(env.CLAMAV_TIMEOUT_MS) : 30000,
-      readObject: ({ objectKey }) => storage.readQuarantineObject({ objectKey, authorized: true })
-    });
-    scanner = createDocumentScannerAdapter({ scanObject, enabled: true });
-  }
-  return createHandler({
-    repository, auth, limiter, security, emailAuth, storage, scanner,
-    bootstrapSecret: env.ADMIN_BOOTSTRAP_TOKEN || "",
-    personalDataIntakeEnabled: String(env.PERSONAL_DATA_INTAKE_ENABLED || "").trim().toLowerCase() === "true"
-  });
-}
-
-export function createPostgresPoolOptions(env = process.env) {
-  return {
-    connectionString: env.DATABASE_URL,
-    // EthioDeploy's injected internal DATABASE_URL uses its private network and
-    // needs no SSL override. External URLs can carry sslmode=require; when a
-    // trusted CA is supplied, verify the server certificate explicitly.
-    ...(env.PGSSL_CA ? { ssl: { ca: env.PGSSL_CA, rejectUnauthorized: true } } : {}),
-    max: 5,
-    connectionTimeoutMillis: 5000,
-    idleTimeoutMillis: 30000
-  };
-}
-
-function createConfiguredHandler() {
-  const env = process.env;
-  const required = ["DATABASE_URL", "PII_ENCRYPTION_KEY", "PII_LOOKUP_HMAC_KEY"];
-  if (required.some(key => !env[key])) {
-    return createHandler(); // fail-closed /health and API response; no storage fallback
-  }
-  const pool = new Pool(createPostgresPoolOptions(env));
-  return createRuntime({ pool, env });
-}
-
-export const handler = createConfiguredHandler();
