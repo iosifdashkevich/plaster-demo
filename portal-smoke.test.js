@@ -490,13 +490,13 @@ test("admin UI and API fail closed until an immutable client-origin consent reco
 });
 
 
-test("partner intake UI blocks client details until client-origin consent links are implemented",()=>{
+test("partner UI creates a client-origin consent link without collecting client personal data",()=>{
  const partner=fs.readFileSync(new URL("./partner.html",import.meta.url),"utf8");
- assert.ok(partner.includes("Не вводите и не передавайте ФИО, телефон или email клиента"));
- assert.ok(partner.includes('id="clientName" required minlength="2" maxlength="120" disabled'));
- assert.ok(partner.includes('id="clientPhone" type="tel" required maxlength="40" placeholder="+7…" disabled'));
- assert.ok(partner.includes("CLIENT_CONSENT_FLOW_NOT_CONFIGURED"));
- assert.ok(partner.includes("Рекомендации временно недоступны"));
+ assert.ok(partner.includes('id="createClientConsentLink"'));
+ assert.ok(partner.includes('api("/partner/consent-requests"'));
+ assert.ok(partner.includes("Партнёр не вводит и не передаёт персональные данные клиента"));
+ assert.ok(!partner.includes('id="clientName"'));
+ assert.ok(!partner.includes('id="clientPhone"'));
 });
 
 
@@ -514,33 +514,33 @@ test("privacy policy describes the current hosting uncertainty and consent-evide
 });
 
 
-test("partner referral form is disabled pending client-origin consent and retains separate consent templates",()=>{
+test("electronic consent templates and server routes are separate by purpose",()=>{
  const partner=fs.readFileSync(new URL("./partner.html",import.meta.url),"utf8");
  const handler=fs.readFileSync(new URL("./backend/functions/api/handler.js",import.meta.url),"utf8");
  const repository=fs.readFileSync(new URL("./backend/functions/api/postgres-repository.js",import.meta.url),"utf8");
- const admin=fs.readFileSync(new URL("./admin.html",import.meta.url),"utf8");
  const first=fs.readFileSync(new URL("./client-consent-obektika.html",import.meta.url),"utf8");
  const second=fs.readFileSync(new URL("./client-consent-company.html",import.meta.url),"utf8");
- assert.ok(partner.includes('const CONSENT_VERSION="partner-referral-consent-v3"'));
- assert.ok(partner.includes("./client-consent-obektika.html"));
- assert.ok(partner.includes("Приём клиентских рекомендаций временно отключён"));
- assert.ok(partner.includes("Не вводите и не передавайте ФИО, телефон или email клиента"));
- assert.ok(handler.includes('const LEAD_CONSENT_VERSION = "partner-referral-consent-v3"'));
- assert.ok(repository.includes('"partner-referral-consent-v2", "partner-referral-consent-v3"'));
- assert.ok(admin.includes("./client-consent-company.html"));
+ const page=fs.readFileSync(new URL("./consent.html",import.meta.url),"utf8");
+ assert.ok(partner.includes('api("/partner/consent-requests"'));
+ assert.ok(handler.includes('path === "/consent/confirm"'));
+ assert.ok(handler.includes('path === "/partner/consent-requests"'));
+ assert.ok(repository.includes("consent_text_versions"));
+ assert.ok(page.includes("/consent/requests/"));
+ assert.ok(page.includes("/consent/confirm"));
  assert.ok(first.includes("Оно не разрешает передачу моих контактных данных строительной компании."));
  assert.ok(second.includes("Наименование строительной компании"));
  assert.ok(second.includes("Ссылка на Политику обработки персональных данных компании"));
 });
 
 
-test("client consent templates remain available while the electronic flow is being built",()=>{
- const partner=fs.readFileSync(new URL("./partner.html",import.meta.url),"utf8");
- const policy=fs.readFileSync(new URL("./privacy.html",import.meta.url),"utf8");
- assert.ok(partner.includes("./client-consent-obektika.html"));
- assert.ok(partner.includes("./client-consent-company.html"));
- assert.ok(partner.includes("Не вводите и не передавайте ФИО, телефон или email клиента"));
- assert.ok(policy.includes("полное наименование, ИНН и адрес конкретной компании"));
+test("client consent page is noindex, displays exact text and requires an explicit unchecked confirmation",()=>{
+ const page=fs.readFileSync(new URL("./consent.html",import.meta.url),"utf8");
+ assert.ok(page.includes('name="robots" content="noindex,nofollow"'));
+ assert.ok(page.includes('id="consent" type="checkbox" required'));
+ assert.ok(page.includes('body:JSON.stringify(body)')===false);
+ assert.ok(page.includes('consent:true'));
+ assert.ok(page.includes('credentials:"omit"'));
+ assert.ok(page.includes('cache:"no-store"'));
 });
 
 
