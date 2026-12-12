@@ -32,6 +32,7 @@ test("client consent OTP stores only keyed hashes and emails a six-digit code", 
   assert.equal(JSON.stringify(saved).includes("person@example.test"), false);
   assert.equal(service.maxAttempts, 5);
   assert.equal(service.maxResends, 3);
+  assert.deepEqual(await service.issue({requestId:"request-2",purpose:"client_processing",email:"valid.person@example.test"}),{accepted:true});
 });
 
 test("OTP issue is anti-enumerating and never sends for invalid purpose or email", async () => {
